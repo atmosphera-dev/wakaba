@@ -8,6 +8,7 @@
 #include <QCursor>
 #include <QRect>
 #include <QSize>
+#include <QString>
 
 #include <functional>
 
@@ -24,10 +25,18 @@ class PageClient : public CefClient,
                    public CefDownloadHandler,
                    public CefJSDialogHandler,
                    public CefLifeSpanHandler,
+                   public CefLoadHandler,
                    public CefRenderHandler,
                    public CefRequestHandler
 {
 public:
+    struct Loading
+    {
+        bool loading = false;
+        bool canGoBack = false;
+        bool canGoForward = false;
+    };
+
     // Sizes and areas are in units of the item, pixels in device pixels.
     struct Callbacks
     {
@@ -41,6 +50,9 @@ public:
         std::function<void(const QCursor &cursor)> cursorChanged;
         std::function<void(bool wanted)> textInputChanged;
         std::function<void(const QRect &area)> compositionMoved;
+        std::function<void(const QString &title)> titleChanged;
+        std::function<void(const QString &address)> addressChanged;
+        std::function<void(const Loading &state)> loadingChanged;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
@@ -58,6 +70,7 @@ public:
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
 
@@ -71,6 +84,9 @@ public:
                       const std::vector<CefString> &descriptions,
                       CefRefPtr<CefFileDialogCallback> callback) override;
 
+    void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                         const CefString &url) override;
+    void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) override;
     bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level,
                           const CefString &message, const CefString &source, int line) override;
     bool OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle handle,
@@ -93,6 +109,9 @@ public:
                        CefRefPtr<CefDictionaryValue> &extraInfo, bool *noOpener) override;
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool canGoBack,
+                              bool canGoForward) override;
 
     void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect &rect) override;
     bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo &info) override;

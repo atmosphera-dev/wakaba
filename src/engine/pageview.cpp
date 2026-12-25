@@ -4,6 +4,7 @@
 #include "pageview.h"
 
 #include "contexts_p.h"
+#include "devtoolstransport.h"
 #include "framesource.h"
 #include "inputmapping.h"
 #include "openpages.h"
@@ -17,6 +18,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <utility>
 
 namespace wakaba {
 
@@ -46,6 +49,11 @@ struct PageView::Private
     CefRefPtr<PageClient> client;
     CefRefPtr<CefBrowser> browser;
     QUrl loadedAddress;
+    const std::shared_ptr<DevToolsTransport> transport = std::make_shared<DevToolsTransport>();
+
+    QString shownAddress;
+    QString title;
+    PageClient::Loading loading;
 
     CpuFrameSource frames;
     ClickCounter clicks = clickCounter();
@@ -54,6 +62,16 @@ struct PageView::Private
     bool takesText = false;
     bool composing = false;
     QRectF textCursor;
+    QPointF lastHover{-1, -1};
+
+    // A movement the page has not been told about.
+    struct Movement
+    {
+        QPointF position;
+        Qt::KeyboardModifiers modifiers;
+    };
+    bool mouseHeld = false;
+    std::optional<Movement> heldMovement;
 
     QSize viewSize() const
     {
@@ -138,10 +156,29 @@ PageClient::Callbacks PageView::Private::callbacks()
         textCursor = area;
         q->updateInputMethod(Qt::ImCursorRectangle);
     };
+    result.addressChanged = [this](const QString &shown) {
+        shownAddress = shown;
+        emit q->shownAddressChanged();
+    };
+    result.titleChanged = [this](const QString &newTitle) {
+        title = newTitle;
+        emit q->titleChanged();
+    };
+    result.loadingChanged = [this](const PageClient::Loading &state) {
+        loading = state;
+        emit q->loadingChanged();
+    };
     result.processGone = [this] { setStopped(true); };
     result.closed = [this] {
         release();
         clear();
+        shownAddress.clear();
+        title.clear();
+        loading = {};
+        emit q->shownAddressChanged();
+        emit q->titleChanged();
+        emit q->loadingChanged();
+        emit q->closed();
     };
     return result;
 }
@@ -153,6 +190,8 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
     updateScale();
     updateHidden();
     browser->GetHost()->SetFocus(q->hasActiveFocus());
+    transport->connect(browser);
+    emit q->opened();
     if (loadedAddress != address)
         load();
 }
@@ -178,6 +217,7 @@ void PageView::Private::release()
         client->release();
     client = nullptr;
     browser = nullptr;
+    transport->disconnect();
 }
 
 // Leaves nothing of the last page behind in the item.
@@ -313,6 +353,74 @@ void PageView::reload()
     d->browser->Reload();
 }
 
+void PageView::setZoom(double zoom)
+{
+    // Alloy counts in steps of 20 percent.
+    if (d->browser)
+        d->browser->GetHost()->SetZoomLevel(std::log(zoom) / std::log(1.2));
+}
+
+void PageView::goBack()
+{
+    if (!d->browser)
+        return;
+    d->setStopped(false);
+    d->browser->GoBack();
+}
+
+void PageView::goForward()
+{
+    if (!d->browser)
+        return;
+    d->setStopped(false);
+    d->browser->GoForward();
+}
+
+bool PageView::isMouseHeld() const
+{
+    return d->mouseHeld;
+}
+
+void PageView::setMouseHeld(bool held)
+{
+    if (d->mouseHeld == held)
+        return;
+    d->mouseHeld = held;
+    emit mouseHeldChanged();
+    if (const auto movement = std::exchange(d->heldMovement, std::nullopt); movement && !held)
+        d->moveMouse(movement->position, movement->modifiers, Qt::NoButton);
+}
+
+QString PageView::shownAddress() const
+{
+    return d->shownAddress;
+}
+
+QString PageView::title() const
+{
+    return d->title;
+}
+
+bool PageView::isLoading() const
+{
+    return d->loading.loading;
+}
+
+bool PageView::canGoBack() const
+{
+    return d->loading.canGoBack;
+}
+
+bool PageView::canGoForward() const
+{
+    return d->loading.canGoForward;
+}
+
+std::shared_ptr<ProtocolTransport> PageView::transport() const
+{
+    return d->transport;
+}
+
 QVariant PageView::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     switch (query) {
@@ -375,6 +483,7 @@ QSGNode *PageView::updatePaintNode(QSGNode *node, UpdatePaintNodeData *)
 
 void PageView::mousePressEvent(QMouseEvent *event)
 {
+    emit touched();
     forceActiveFocus(Qt::MouseFocusReason);
     const auto button = mouseButton(event->button());
     const auto page = d->host();
@@ -419,16 +528,25 @@ void PageView::mouseUngrabEvent()
 
 void PageView::hoverMoveEvent(QHoverEvent *event)
 {
-    d->moveMouse(event->position(), event->modifiers(), Qt::NoButton);
+    // Qt tells the same place again when something moved under the mouse.
+    if (std::exchange(d->lastHover, event->scenePosition()) != event->scenePosition())
+        emit touched();
+    emit mouseMoving(event->scenePosition());
+    if (d->mouseHeld)
+        d->heldMovement = {event->position(), event->modifiers()};
+    else
+        d->moveMouse(event->position(), event->modifiers(), Qt::NoButton);
 }
 
 void PageView::hoverLeaveEvent(QHoverEvent *event)
 {
+    d->heldMovement.reset();
     d->moveMouse(event->position(), event->modifiers(), Qt::NoButton, true);
 }
 
 void PageView::wheelEvent(QWheelEvent *event)
 {
+    emit touched();
     const auto step = wheelStep(*event);
     const auto page = d->host();
     if (step && page)
@@ -437,6 +555,7 @@ void PageView::wheelEvent(QWheelEvent *event)
 
 void PageView::keyPressEvent(QKeyEvent *event)
 {
+    emit touched();
     d->sendKey(*event);
 }
 

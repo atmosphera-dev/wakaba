@@ -15,6 +15,11 @@ QRect toQRect(const CefRect &rect)
     return {rect.x, rect.y, rect.width, rect.height};
 }
 
+QString toQString(const CefString &text)
+{
+    return QString::fromStdU16String(text.ToString16());
+}
+
 } // namespace
 
 PageClient::PageClient(Callbacks callbacks, OpenPages *pages)
@@ -43,6 +48,19 @@ bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefSt
 {
     callback->Cancel();
     return true;
+}
+
+void PageClient::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                 const CefString &url)
+{
+    if (!m_released && frame->IsMain())
+        m_callbacks.addressChanged(toQString(url));
+}
+
+void PageClient::OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title)
+{
+    if (!m_released)
+        m_callbacks.titleChanged(toQString(title));
 }
 
 // Handled means Alloy doesn't log it.
@@ -102,6 +120,13 @@ void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser)
     m_pages->closed(browser);
     if (!m_released)
         m_callbacks.closed();
+}
+
+void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool canGoBack,
+                                      bool canGoForward)
+{
+    if (!m_released)
+        m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
 }
 
 void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)
