@@ -335,7 +335,7 @@ int SourceWriter::elementOf(int nodeId) const
     return nodeId;
 }
 
-// Returns how many attributes are behind the fold, open or not.
+// Returns how many attributes are behind the fold in whole or in part, open or not.
 int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, int foldOwner) const
 {
     addSpan(spans, SourceSpan::Tag, u'<' + tagName(node));
@@ -345,21 +345,33 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
 
     const bool open = isOpen(foldOwner, FoldKind::Attributes);
     int foldable = 0;
+    int cut = 0;
+    const QChar sign = open ? u'-' : u'+';
     for (const DomAttribute &attribute : node.attributes) {
-        const bool shown = isShownAttribute(attribute.name);
+        const bool shown = isShownAttribute(node, attribute.name);
         if (!shown)
             ++foldable;
-        if (shown || open) {
-            addSpan(spans, SourceSpan::Attribute,
-                    u' ' + attribute.name + "=\""_L1 + escapedAttribute(attribute.value) + u'"');
+        if (!shown && !open)
+            continue;
+        const qsizetype length = shownLength(node, attribute);
+        const qsizetype rest = attribute.value.size() - length;
+        const QString value = open ? attribute.value : attribute.value.first(length);
+        const QString written = u' ' + attribute.name + "=\""_L1 + escapedAttribute(value);
+        if (rest == 0) {
+            addSpan(spans, SourceSpan::Attribute, written + u'"');
+            continue;
         }
+        ++cut;
+        addSpan(spans, SourceSpan::Attribute, written);
+        addSpan(spans, SourceSpan::Fold, sign + u"%1 letters"_s.arg(rest));
+        addSpan(spans, SourceSpan::Attribute, u"\""_s);
     }
     if (foldable > 0) {
         addSpan(spans, SourceSpan::Tag, u" "_s);
-        addSpan(spans, SourceSpan::Fold, (open ? u'-' : u'+') + QString::number(foldable));
+        addSpan(spans, SourceSpan::Fold, sign + QString::number(foldable));
     }
     addSpan(spans, SourceSpan::Tag, u">"_s);
-    return foldable;
+    return foldable + cut;
 }
 
 void SourceWriter::addAttributeFold(SourceRow &row, int foldOwner) const

@@ -20,7 +20,11 @@ bool foldsAtFirst(const DomNode &node);
 bool isWrapper(const DomTree &tree, const DomNode &node);
 
 // Whether an attribute is shown right away. The others are behind a small fold in the tag.
-bool isShownAttribute(const QString &name);
+bool isShownAttribute(const DomNode &node, const QString &name);
+
+// How much of an attribute's value is shown right away: all of it, or the beginning of one
+// that would bury everything around it. The rest is behind the same fold.
+qsizetype shownLength(const DomNode &node, const DomAttribute &attribute);
 
 // Whether line breaks and spaces in this element are part of the page.
 bool keepsWhiteSpace(const DomNode &node);

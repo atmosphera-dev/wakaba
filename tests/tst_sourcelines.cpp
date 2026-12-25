@@ -192,11 +192,12 @@ private slots:
         written.open(written.page.find(u"svg"_s), FoldKind::Contents);
         written.open(written.page.find(u"template"_s), FoldKind::Contents);
         written.open(written.page.findText(u"one"_s), FoldKind::Contents);
-        QCOMPARE(written.text(),
-                 u"[- Hide <script> program code]\n<script src=\"a.js\" [+1]>if (a < b)\n"
-                 "  c()</script>\n[- Hide comment]\n<!-- one\n two -->\n"
-                 "[- Hide <svg> picture code]\n<svg [+1]>\n  <circle [+1]></circle>\n</svg>\n"
-                 "[- Hide <template> hidden pattern]\n<template>\n  <p>t</p>\n</template>\n"_s);
+        QCOMPARE(
+                written.text(),
+                u"[- Hide <script> program code]\n<script src=\"a.js\" [+1]>if (a < b)\n"
+                "  c()</script>\n[- Hide comment]\n<!-- one\n two -->\n"
+                "[- Hide <svg> picture code]\n<svg id=\"s\">\n  <circle r=\"5\"></circle>\n</svg>\n"
+                "[- Hide <template> hidden pattern]\n<template>\n  <p>t</p>\n</template>\n"_s);
     }
 
     void openFrame()
@@ -208,6 +209,18 @@ private slots:
                  u"<iframe>\n  [- Hide page inside <iframe>]\n"
                  "  [+ Show <head> page information]\n  <body>\n    <p>in</p>\n  </body>\n"
                  "</iframe>\n"_s);
+    }
+
+    void longValues()
+    {
+        const QString file = "data:,"_L1 + QString(200, u'x');
+        Written written(u"<img alt='a' src='%1'/>"_s.arg(file));
+        const int image = written.page.find(u"img"_s);
+        QCOMPARE(written.text(),
+                 u"<img alt=\"a\" src=\"%1[+146 letters]\">\n"_s.arg(file.first(60)));
+        QCOMPARE(written.writer.openingRow(image, 0).foldId, foldIdOf(image, FoldKind::Attributes));
+        written.open(image, FoldKind::Attributes);
+        QCOMPARE(written.text(), u"<img alt=\"a\" src=\"%1[-146 letters]\">\n"_s.arg(file));
     }
 
     void openAttributesKeepTheirOrder()

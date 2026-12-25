@@ -93,9 +93,27 @@ private slots:
     void shownAttributes()
     {
         for (const char *name : {"href", "src", "alt", "style", "type", "placeholder", "value"})
-            QVERIFY2(isShownAttribute(QString::fromLatin1(name)), name);
+            QVERIFY2(isShownAttribute(element(u"a"_s), QString::fromLatin1(name)), name);
         for (const char *name : {"class", "id", "data-src", "onclick", "srcset", "aria-label"})
-            QVERIFY2(!isShownAttribute(QString::fromLatin1(name)), name);
+            QVERIFY2(!isShownAttribute(element(u"a"_s), QString::fromLatin1(name)), name);
+        DomNode path = element(u"path"_s);
+        path.svg = true;
+        QVERIFY(isShownAttribute(path, u"stroke-width"_s));
+    }
+
+    void shownPartOfAValue()
+    {
+        const DomNode link = element(u"a"_s);
+        DomNode path = element(u"path"_s);
+        path.svg = true;
+        const QString text(500, u'x');
+        const QString file = "data:image/png;base64,"_L1 + text;
+        QCOMPARE(shownLength(link, {u"href"_s, text.first(160)}), 160);
+        QCOMPARE(shownLength(link, {u"href"_s, text}), 60);
+        QCOMPARE(shownLength(link, {u"src"_s, file}), 60);
+        QCOMPARE(shownLength(link, {u"style"_s, text}), 500);
+        QCOMPARE(shownLength(path, {u"d"_s, text}), 500);
+        QCOMPARE(shownLength(path, {u"href"_s, file}), 60);
     }
 
     void whiteSpaceAndRawText()

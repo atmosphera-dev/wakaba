@@ -295,11 +295,12 @@ private slots:
 
     void openFoldsStayOpen()
     {
-        Followed f(Followed::bodyOf(u"<div><div><svg id='s'><g/></svg></div></div><p>a</p>"_s));
+        Followed f(Followed::bodyOf(u"<div><div><svg id='s'><g/></svg></div></div>"
+                                    "<p id='t'>a</p>"_s));
         const int svg = f.id(u"svg"_s);
         const int outer = f.id(u"div"_s);
         f.toggle(svg, FoldKind::Contents);
-        f.toggle(svg, FoldKind::Attributes);
+        f.toggle(f.id(u"p"_s), FoldKind::Attributes);
         f.toggle(outer, FoldKind::Wrapper);
         QCOMPARE(f.model.rows().at(2).spans.first().text, u"- Hide 2 <div> around this"_s);
 
@@ -309,7 +310,8 @@ private slots:
         f.send(f.page.insert(svg, 1, u"<g/>"_s));
         f.send(f.page.insert(body, 0, u"<div><p>closed</p></div>"_s));
         QVERIFY(f.isCurrent() && f.mirror.isCurrent());
-        QVERIFY(f.text().contains(u"<svg id=\"s\" [-1]>"_s));
+        QVERIFY(f.text().contains(u"<svg id=\"s\">\n"_s));
+        QVERIFY(f.text().contains(u"<p id=\"t\" [-1]>a</p>"_s));
         f.send(f.page.remove(f.id(u"b"_s)));
         QVERIFY(f.isCurrent() && f.mirror.isCurrent());
         QVERIFY(f.text().contains(u"- Hide 2 <div> around this"_s));

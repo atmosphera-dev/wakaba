@@ -63,11 +63,27 @@ bool isWrapper(const DomTree &tree, const DomNode &node)
     return elements == 1;
 }
 
-bool isShownAttribute(const QString &name)
+bool isShownAttribute(const DomNode &node, const QString &name)
 {
+    // Whoever opened a picture's code wants to see it.
+    if (node.svg)
+        return true;
     static const QSet<QString> names{u"href"_s, u"src"_s,         u"alt"_s,  u"style"_s,
                                      u"type"_s, u"placeholder"_s, u"value"_s};
     return names.contains(name);
+}
+
+qsizetype shownLength(const DomNode &node, const DomAttribute &attribute)
+{
+    constexpr qsizetype longest = 160;
+    constexpr qsizetype beginning = 60;
+    const bool isLong = attribute.value.size() > longest;
+    // Styles are what the kid changes, and a picture's code is long by nature. A file inside
+    // the page never says anything.
+    const bool isFile = attribute.value.startsWith("data:"_L1);
+    return isLong && (isFile || (!node.svg && attribute.name != "style"_L1))
+            ? beginning
+            : attribute.value.size();
 }
 
 bool keepsWhiteSpace(const DomNode &node)
