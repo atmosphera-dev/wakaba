@@ -4,6 +4,8 @@
 import QtQuick
 import QtQuick.Layouts
 
+import "Geometry.js" as Geometry
+
 // Everything in a browser window. It shows what it is given and reports what the
 // kid wants; it does nothing about it by itself.
 FocusScope {
@@ -36,15 +38,25 @@ FocusScope {
     default property alias page: pageSlot.data
     property alias hasPage: book.hasPage
     property alias darkPage: book.darkPage
+    // Whether it is one of Wakaba's own pages and not a site's.
+    property alias ownPage: book.ownPage
     property alias pointedBox: book.pointedBox
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
     readonly property alias mixing: book.mixing
     property alias bookRatio: book.ratio
+    // The first heading as code, shown while the source is folded; see FoldedSource.
+    property string glimpse
+    // Whether the kid closed the source. It belongs to the window, whatever page or
+    // profile is shown.
+    property bool sourceClosed: false
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
+    // Strips above the book, for example DownloadStrip, one under the other. They
+    // take the width of their parent.
+    property alias strips: stripSlot.data
     // Whether the site tried to open another page.
     property bool popupBlocked: false
 
@@ -68,7 +80,6 @@ FocusScope {
     signal popupOpenRequested()
     signal popupDismissed()
     signal pointed(int nodeId)
-    signal closeSourceRequested()
 
     function focusAddress(reason: int) {
         addressRow.focusAddress(reason)
@@ -76,15 +87,33 @@ FocusScope {
     function focusMode(reason: int) {
         modeButton.forceActiveFocus(reason)
     }
+    function closeSource(reason: int) {
+        if (narrow)
+            turned = false
+        else
+            sourceClosed = true
+        book.focusSourceButton(reason)
+    }
+    function openSource(reason: int) {
+        sourceClosed = false
+        turned = narrow
+        book.focusSourceButton(reason)
+    }
     function revealMatch() {
         book.revealMatch()
     }
 
+    readonly property bool slim: width < Theme.slimWindow
+    readonly property bool narrow: width < Theme.narrowWindow
+    // Whether a narrow window shows the source in place of the page.
+    property bool turned: false
+    readonly property var sides: Geometry.bookSides(narrow, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     readonly property bool locked: withProfiles && profileLocked
     readonly property color deep: Theme.deepColor(kind)
     readonly property string modeName: withProfiles
-                                       ? qsTr("%1: encrypted on disk").arg(selectedProfile)
+                                       ? (narrow ? qsTr("%1: encrypted")
+                                                 : qsTr("%1: encrypted on disk")).arg(selectedProfile)
                                        : kind === Theme.WindowKind.Guest ? qsTr("Guest")
                                                                          : qsTr("No profile")
     readonly property string modeGlyph: withProfiles
@@ -101,6 +130,9 @@ FocusScope {
         }
     }
 
+    // A window that gets narrow again starts with the page.
+    onNarrowChanged: turned = false
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -108,6 +140,7 @@ FocusScope {
         ProfileColumn {
             id: profileColumn
 
+            slim: view.slim
             visible: view.withProfiles
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
@@ -162,20 +195,22 @@ FocusScope {
 
                     anchors {
                         fill: parent
-                        leftMargin: 14
-                        rightMargin: 20
+                        leftMargin: view.narrow ? 8 : 14
+                        rightMargin: view.narrow ? 8 : 20
                         topMargin: 6
                         bottomMargin: 7
                     }
-                    spacing: 5
+                    spacing: view.narrow ? 0 : 5
 
                     Brand {
+                        slim: view.narrow
                         visible: !view.withProfiles
                         Layout.rightMargin: 10
                     }
                     TabStrip {
                         id: tabStrip
 
+                        compact: view.narrow
                         Layout.fillWidth: true
                         onTabChosen: (tabId) => view.tabChosen(tabId)
                         onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
@@ -190,8 +225,8 @@ FocusScope {
                         tip: view.explained ? "" : view.explanation
                         ink: Theme.onDeep
                         fill: view.deep
-                        horizontalPadding: 13
-                        Layout.leftMargin: 6
+                        horizontalPadding: view.narrow ? 7 : 13
+                        Layout.leftMargin: view.narrow ? 0 : 6
                         onClicked: view.explanationToggled()
                     }
                 }
@@ -200,6 +235,7 @@ FocusScope {
             AddressRow {
                 id: addressRow
 
+                compact: view.narrow
                 showLock: view.withProfiles
                 showRecords: view.kind !== Theme.WindowKind.NoProfile
                 showSettings: view.kind !== Theme.WindowKind.NoProfile
@@ -227,13 +263,24 @@ FocusScope {
                 onDismissed: view.popupDismissed()
             }
 
+            // Not a layout, which keeps its height when the last strip is hidden.
+            Column {
+                id: stripSlot
+
+                Layout.fillWidth: true
+            }
+
             Book {
                 id: book
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onPointed: (nodeId) => view.pointed(nodeId)
-                onCloseSourceRequested: view.closeSourceRequested()
+                showPage: view.sides.page
+                showSource: view.sides.source
+                glimpse: view.narrow ? "" : view.glimpse
+                onCloseSourceRequested: (reason) => view.closeSource(reason)
+                onOpenSourceRequested: (reason) => view.openSource(reason)
 
                 Item {
                     id: pageSlot

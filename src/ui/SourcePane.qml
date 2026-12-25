@@ -18,7 +18,8 @@ Rectangle {
     readonly property alias mixing: styles.mixing
 
     signal pointed(int nodeId)
-    signal closeRequested()
+    // The reason is Qt.TabFocusReason when the keyboard did it.
+    signal closeRequested(int reason)
 
     // The visible part of the highlighted lines in this item's coordinates.
     readonly property rect matchBox: {
@@ -29,6 +30,9 @@ Rectangle {
              : Qt.rect(0, 0, 0, 0)
     }
 
+    function focusClose(reason: int) {
+        close.forceActiveFocus(reason)
+    }
     function revealMatch() {
         lines.revealMatch()
     }
@@ -42,13 +46,15 @@ Rectangle {
         color: Theme.sourceLabel
         glyph: "code"
         title: qsTr("Source")
-        kind: "HTML"
+        kind: pane.ownPage ? "HTML / Wakaba" : "HTML"
 
         FlatButton {
+            id: close
+
             glyph: "close"
             label: qsTr("Close source")
             ink: Theme.labelInk
-            onClicked: pane.closeRequested()
+            onClicked: pane.closeRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
         }
     }
 

@@ -14,6 +14,8 @@ Rectangle {
     property bool showLock: false
     property bool showRecords: false
     property bool showSettings: false
+    // Buttons without their texts.
+    property bool compact: false
 
     signal backRequested()
     signal forwardRequested()
@@ -73,13 +75,17 @@ Rectangle {
         FlatButton {
             visible: row.showLock
             glyph: "lock"
-            text: qsTr("Lock")
+            text: row.compact ? "" : label
+            label: qsTr("Lock")
+            tip: row.compact ? label : ""
             onClicked: row.lockRequested()
         }
         FlatButton {
             visible: row.showRecords
             glyph: "records"
-            text: qsTr("Site records")
+            text: row.compact ? "" : label
+            label: qsTr("Site records")
+            tip: row.compact ? label : ""
             onClicked: row.recordsRequested()
         }
         FlatButton {

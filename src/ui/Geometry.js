@@ -37,12 +37,28 @@ function rowLength(count, width, gap) {
     return count === 0 ? 0 : count * (width + gap) - gap
 }
 
+// The gap between things that share the room left over, between least and most.
+function sharedGap(room, count, least, most) {
+    if (count === 0)
+        return least
+    return Math.max(least, Math.min(most, Math.floor(room / count)))
+}
+
 // Where to scroll from offset so that a part of the content is in the shown length,
 // moving as little as possible. Of a part that is too long the start is shown.
 function scrolledToShow(offset, shown, start, length) {
     if (start < offset || length > shown)
         return start
     return Math.max(offset, start + length - shown)
+}
+
+// Which sides of the book are shown. In a narrow window it is one of them: the page,
+// or the source when it is turned over to that. Otherwise it is both, unless the
+// source was closed.
+function bookSides(narrow, closed, turned) {
+    if (narrow)
+        return { page: !turned, source: turned }
+    return { page: true, source: !closed }
 }
 
 // How wide the page side is, so that neither side gets narrower than minimum.

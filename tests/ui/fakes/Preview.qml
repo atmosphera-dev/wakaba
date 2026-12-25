@@ -21,6 +21,11 @@ Window {
 
         anchors.fill: parent
         focus: true
-        Component.onCompleted: settle()
+    }
+    // Only what is on the screen can be opened.
+    Timer {
+        interval: 100
+        running: true
+        onTriggered: view.settle()
     }
 }

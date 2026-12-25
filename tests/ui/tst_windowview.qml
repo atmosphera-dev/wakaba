@@ -34,6 +34,10 @@ Item {
 
         property FakeWindow window
 
+        function init() {
+            root.width = 1440
+        }
+
         function open(frame) {
             window = createTemporaryObject(windowComponent, root, { frame: frame })
             verify(window)
@@ -86,10 +90,13 @@ Item {
         // Tab reaches every control that is on, and comes back to the first.
         function test_tabKey_data() {
             return [{ tag: "profiles", frame: 2 }, { tag: "locked", frame: 4 },
+                    { tag: "source folded", frame: 12 }, { tag: "narrow", frame: 1, width: 900 },
+                    { tag: "download", frame: 17 },
                     { tag: "no profile", frame: 5 },
                     { tag: "guest", frame: 6 }]
         }
         function test_tabKey(data) {
+            root.width = data.width ?? 1440
             open(data.frame)
             const wanted = Finder.all(window, (item) => item.activeFocusOnTab && item.enabled)
             wanted[0].forceActiveFocus(Qt.TabFocusReason)
@@ -123,8 +130,7 @@ Item {
                 { tag: "Reload", name: "reloadRequested" },
                 { tag: "Lock", name: "lockRequested" },
                 { tag: "Site records", name: "recordsRequested" },
-                { tag: "Settings", name: "settingsRequested" },
-                { tag: "Close source", name: "closeSourceRequested" }
+                { tag: "Settings", name: "settingsRequested" }
             ]
         }
         function test_signals(data) {
@@ -193,6 +199,140 @@ Item {
                                                                    signalName: "settingsRequested" })
             mouseClick(named("Settings"))
             compare(spy.count, 1)
+        }
+
+        function part(type) {
+            return Finder.all(window, (item) => item instanceof type)[0]
+        }
+        // Waits for bindings and layouts after the window got another width.
+        function resize(width) {
+            root.width = width
+            waitForPolish(root.Window.window)
+        }
+
+        function test_foldingTheSource_data() {
+            return [{ tag: "mouse" }, { tag: "keyboard" }]
+        }
+        function test_foldingTheSource(data) {
+            open(1)
+            const press = (control) => {
+                if (data.tag === "mouse") {
+                    mouseClick(control)
+                } else {
+                    control.forceActiveFocus(Qt.TabFocusReason)
+                    keyClick(Qt.Key_Return)
+                }
+                waitForPolish(root.Window.window)
+            }
+            press(named("Close source"))
+            verify(window.sourceClosed)
+            verify(!part(SourcePane) && !part(Spine) && !part(JoiningLine))
+            const strip = part(FoldedSource)
+            compare(part(PagePane).width, part(Book).width)
+            compare(Finder.placeIn(strip, window), Qt.rect(1440 - strip.width, 106, strip.width, 45))
+            verify(Finder.all(strip, (item) => item instanceof UiText)
+                         .some((item) => item.text === "<h1>How volcanoes form</h1>"))
+            // The outline is only there together with the code.
+            compare(Finder.all(part(PagePane), (item) => item.border?.width === 2).length, 0)
+            // The keyboard stays where the way back is.
+            verify(strip.activeFocus)
+            compare(strip.visualFocus, data.tag === "keyboard")
+
+            press(strip)
+            verify(!window.sourceClosed)
+            verify(part(SourcePane) && part(JoiningLine) && !part(FoldedSource))
+            verify(named("Close source").activeFocus)
+        }
+
+        function test_longGlimpse() {
+            open(12)
+            window.glimpse = "<h1>" + "A very long heading ".repeat(20) + "</h1>"
+            waitForPolish(root.Window.window)
+            const strip = part(FoldedSource)
+            verify(strip.width <= part(Book).width * 0.6 + 1)
+            const icons = Finder.all(strip, (item) => item instanceof Icon)
+            verify(Finder.placeIn(icons[1], strip).x + 20 <= strip.width)
+        }
+
+        function test_narrowWindow() {
+            open(1)
+            resize(1000)
+            compare(part(ProfileColumn).width, 68)
+            verify(part(SourcePane) && part(PagePane))
+            resize(900)
+            verify(part(PagePane) && !part(SourcePane))
+            verify(!window.sourceClosed)
+            // Turn over to the source and back.
+            mouseClick(part(FoldedSource))
+            waitForPolish(root.Window.window)
+            verify(part(SourcePane) && !part(PagePane) && !part(FoldedSource))
+            compare(part(SourcePane).width, part(Book).width)
+            mouseClick(named("Close source"))
+            waitForPolish(root.Window.window)
+            verify(part(PagePane) && !part(SourcePane))
+            // With room again both are there.
+            resize(1440)
+            verify(part(PagePane) && part(SourcePane))
+            compare(part(ProfileColumn).width, 146)
+        }
+
+        function test_closedStaysClosed() {
+            open(1)
+            mouseClick(named("Close source"))
+            resize(900)
+            resize(1440)
+            verify(!part(SourcePane))
+            // Opened in the narrow window, it is open in the wide one.
+            resize(900)
+            mouseClick(part(FoldedSource))
+            resize(1440)
+            verify(part(SourcePane) && part(PagePane))
+        }
+
+        // Nothing loses its name with its text, and hovering tells it.
+        function test_namesInANarrowWindow() {
+            open(1)
+            const wide = names()
+            resize(900)
+            const gone = ["Fold between page and source", "Close source", "Source",
+                          "Drag font size", "Mix color", "school: encrypted on disk"]
+            compare(names().sort(), wide.filter((name) => !gone.includes(name))
+                                        .concat("Open source", "school: encrypted").sort())
+            for (const name of ["Lock", "Site records", "Lock all", "New guest window",
+                                "New no-profile window", "Add profile"])
+                compare((named(name) as FlatButton).tip, name)
+            compare(named("personal").Accessible.description, "Locked")
+        }
+
+        function test_centersInANarrowWindow() {
+            open(1)
+            resize(900)
+            for (const name of ["Add profile", "personal", "general", "Lock all",
+                                "New guest window", "New no-profile window"])
+                fuzzyCompare(Finder.centerX(named(name), window),
+                             Finder.centerX(named("school"), window), 0.51, name)
+        }
+
+        // What the source of Wakaba's own pages is, is said beside it.
+        function test_ownPages() {
+            open(14)
+            const kind = () => Finder.all(part(SourcePane), (item) => item instanceof UiText)[1].text
+            compare(kind(), "HTML / Wakaba")
+            verify(named("Address").activeFocus)
+            open(1)
+            compare(kind(), "HTML")
+        }
+
+        function test_strips() {
+            open(17)
+            const strip = part(DownloadStrip)
+            compare(Finder.placeIn(strip, window), Qt.rect(146, 106, 1294, 57))
+            compare(Finder.placeIn(part(Book), window).y, 163)
+            mouseClick(named("Save"))
+            tryVerify(() => strip.phase === DownloadStrip.Phase.Saved, 10000)
+            mouseClick(named("Dismiss"))
+            verify(!part(DownloadStrip))
+            tryVerify(() => Finder.placeIn(part(Book), window).y === 106)
         }
 
         function test_offControl() {
@@ -286,12 +426,13 @@ Item {
         }
 
         function test_noText_isCutOff() {
-            for (const frame of [1, 2, 3, 4, 5, 6]) {
+            for (const frame of [1, 2, 3, 4, 5, 6, 11, 12, 14, 15, 16, 17, 18]) {
                 open(frame)
                 for (const item of Finder.all(window, (item) => item instanceof UiText)) {
-                    verify(!item.truncated, item.text)
-                    verify(item.width === 0 || item.contentWidth <= item.width + 1, item.text)
-                    verify(item.text === "" || item.contentHeight > 0 && item.height > 0, item.text)
+                    const where = frame + ": " + item.text
+                    verify(!item.truncated, where)
+                    verify(item.width === 0 || item.contentWidth <= item.width + 1, where)
+                    verify(item.text === "" || item.contentHeight > 0 && item.height > 0, where)
                 }
             }
         }

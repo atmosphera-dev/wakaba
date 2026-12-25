@@ -17,10 +17,13 @@ struct FakeElement
     QString text;
     double fontSize = 0;
     QColor color;
+    // As in the code, for example href="...".
+    QString attributes = {};
 };
 
 // The elements of a page in the approved look, the article first. The name is
-// volcanoes or night-sky; any other page is empty.
+// volcanoes, night-sky, or one of Wakaba's own: not-an-address, no-such-place and
+// stopped. Any other page is empty.
 QList<FakeElement> fakePage(const QString &name);
 
 } // namespace wakaba

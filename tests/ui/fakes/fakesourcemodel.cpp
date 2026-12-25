@@ -23,6 +23,8 @@ QVariantMap lineSpan(const char *kind, const QString &text)
 QVariantList elementSpans(const FakeElement &element, const QString &style)
 {
     QVariantList spans{lineSpan("tag", u'<' + element.tag)};
+    if (!element.attributes.isEmpty())
+        spans << lineSpan("attribute", u' ' + element.attributes);
     if (!style.isEmpty())
         spans << lineSpan("attribute", u" style=\"%1\""_s.arg(style));
     spans << lineSpan("tag", u">"_s) << lineSpan("text", element.text)

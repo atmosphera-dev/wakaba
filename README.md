@@ -23,10 +23,12 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To see the window with a made-up page:
+To see the window with a made-up page (frames 1 to 6 and 11 to 18), and to write
+Wakaba's own pages, such as "No such place", to files for any browser:
 
 ```sh
 build/tests/ui/wakaba_preview --frame 1
+build/tests/ui/wakaba_preview --write-pages .
 ```
 
 ## Dependencies

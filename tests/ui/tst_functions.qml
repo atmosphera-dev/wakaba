@@ -74,6 +74,27 @@ TestCase {
         compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
     }
 
+    function test_sharedGap() {
+        compare(Geometry.sharedGap(100, 0, 4, 14), 4)
+        compare(Geometry.sharedGap(55, 5, 4, 14), 11)
+        compare(Geometry.sharedGap(200, 2, 4, 14), 14)
+        compare(Geometry.sharedGap(-30, 4, 4, 14), 4)
+    }
+
+    function test_bookSides_data() {
+        return [
+            { tag: "wide", narrow: false, closed: false, turned: false, page: true, source: true },
+            { tag: "wide, closed", narrow: false, closed: true, turned: false, page: true, source: false },
+            { tag: "narrow", narrow: true, closed: false, turned: false, page: true, source: false },
+            { tag: "narrow, turned", narrow: true, closed: false, turned: true, page: false, source: true },
+            { tag: "narrow, closed", narrow: true, closed: true, turned: false, page: true, source: false }
+        ]
+    }
+    function test_bookSides(data) {
+        const sides = Geometry.bookSides(data.narrow, data.closed, data.turned)
+        compare([sides.page, sides.source], [data.page, data.source])
+    }
+
     function test_colors() {
         const color = Qt.color("#80ac3653")
         compare([0, 1, 2].map((channel) => Colors.channelOf(color, channel)), [172, 54, 83])

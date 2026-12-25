@@ -72,6 +72,7 @@ Item {
         }
 
         function init() {
+            strip.compact = false
             strip.width = 420
             strip.activeTab = 1
             fill(8)
@@ -178,6 +179,42 @@ Item {
             verify(button("Add tab").activeFocus)
             keyClick(Qt.Key_Backtab)
             verify(button("Close Mammals").activeFocus)
+        }
+
+        // Whole titles, and the room that is left goes between the tabs.
+        function test_compact() {
+            strip.compact = true
+            strip.width = 629
+            fill(4)
+            tryVerify(() => strip.natural > 0)
+            waitForPolish(root.Window.window)
+            let end = 0
+            for (let i = 1; i <= 4; ++i) {
+                const text = Finder.all(item(i), (child) => child instanceof UiText)[0]
+                verify(!text.truncated, text.text)
+                const place = Finder.placeIn(item(i), strip)
+                compare(place.x, end)
+                end = place.x + place.width + strip.gap
+            }
+            verify(strip.gap > 4 && strip.gap <= 14)
+            compare(button("Add tab").x, end)
+            verify(end + 36 <= strip.width)
+        }
+
+        function test_compactScrolls() {
+            strip.compact = true
+            strip.width = 400
+            fill(8)
+            tryVerify(() => strip.natural > 400)
+            for (const tab of [8, 5, 1]) {
+                strip.activeTab = tab
+                tryVerify(() => inView(item(tab)), 5000, "tab " + tab)
+            }
+            const add = button("Add tab")
+            verify(add.x + add.width <= strip.width)
+            // One very long title does not take everything.
+            tabs.setProperty(0, "title", "A very long title that goes on and on")
+            tryCompare(item(1), "width", 184)
         }
 
         // Pressing a tab that is cut off chooses it.

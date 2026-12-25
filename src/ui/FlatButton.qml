@@ -20,6 +20,7 @@ T.Button {
     property string label: text
     property string tip
     property bool stacked: false
+    property real gap: Theme.controlGap
     property real lineHeight: Theme.controlLine
 
     implicitWidth: Math.max(Theme.control, implicitContentWidth + leftPadding + rightPadding)
@@ -60,7 +61,7 @@ T.Button {
             rows: button.stacked ? 2 : 1
             columns: button.stacked ? 1 : 3
             rowSpacing: 4
-            columnSpacing: Theme.controlGap
+            columnSpacing: button.gap
 
             Icon {
                 visible: button.glyph !== ""
