@@ -12,6 +12,8 @@ endfunction()
 
 wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
+wakaba_add_test(globalsettings)
+wakaba_add_test(jsonfile)
 wakaba_add_test(popuppolicy)
 wakaba_add_test(tablistmodel)
 
