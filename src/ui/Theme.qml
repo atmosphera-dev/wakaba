@@ -42,6 +42,7 @@ QtObject {
     readonly property color passwordField: "white"
     readonly property color info: "#cedff9"
     readonly property color notice: "#fff2cd"
+    readonly property color danger: "#8a311d"
     readonly property color focus: "#215bdf"
     readonly property color focusGap: "white"
 
@@ -142,6 +143,7 @@ QtObject {
     readonly property font addressFont: sans(15, 400, 0)
     readonly property font fieldLabelFont: sans(16, 700, 0)
     readonly property font noticeFont: sans(15, 650, 0)
+    readonly property font problemFont: sans(15, 600, 0)
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)

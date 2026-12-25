@@ -51,6 +51,11 @@ private slots:
     void cleanup();
     void submits();
     void submitsOnce();
+    void givesTheOnlyCopy();
+    void takesBackWhatNobodyTook();
+    void mayBeDeletedWhileSubmitting();
+    void compares();
+    void tellsOfEdits();
     void edits();
     void pastesButNeverCopies();
     void takesTextFromInputMethods();
@@ -117,9 +122,12 @@ void TestPasswordInput::type(const QString &text)
 
 QString TestPasswordInput::content()
 {
-    QSignalSpy sent(m_input, &PasswordInput::submitted);
+    QString taken;
+    const auto connection = connect(m_input, &PasswordInput::submitted, this,
+                                    [&](PasswordHandover *password) { taken = password->take(); });
     m_input->submit();
-    return sent.isEmpty() ? QString() : sent.first().first().toString();
+    disconnect(connection);
+    return taken;
 }
 
 QImage TestPasswordInput::picture()
@@ -139,7 +147,72 @@ void TestPasswordInput::submits()
     type(Secret);
     QTest::keyClick(m_window.get(), Qt::Key_Return);
     QCOMPARE(sent.count(), 1);
-    QCOMPARE(sent.first().first().toString(), Secret);
+    type(Secret);
+    QCOMPARE(content(), Secret);
+}
+
+void TestPasswordInput::givesTheOnlyCopy()
+{
+    type(Secret);
+    QString first;
+    QString second;
+    connect(m_input, &PasswordInput::submitted, this, [&](PasswordHandover *password) {
+        first = password->take();
+        // Nobody else holds its memory.
+        QVERIFY(first.isDetached());
+        second = password->take();
+    });
+    m_input->submit();
+    QCOMPARE(first, Secret);
+    QCOMPARE(second, QString());
+}
+
+void TestPasswordInput::takesBackWhatNobodyTook()
+{
+    type(Secret);
+    PasswordHandover *handover = nullptr;
+    connect(m_input, &PasswordInput::submitted, this, [&](PasswordHandover *password) {
+        handover = password;
+        // QML gets this object, but no way to the text in it.
+        const QMetaObject *meta = password->metaObject();
+        QCOMPARE(meta->propertyCount(), QObject::staticMetaObject.propertyCount());
+        QCOMPARE(meta->methodCount(), QObject::staticMetaObject.methodCount());
+    });
+    m_input->submit();
+    QVERIFY(handover);
+    QCOMPARE(handover->take(), QString());
+}
+
+void TestPasswordInput::mayBeDeletedWhileSubmitting()
+{
+    type(Secret);
+    connect(m_input, &PasswordInput::submitted, this, [&] { m_window.reset(); });
+    m_input->submit();
+    QVERIFY(!m_window);
+}
+
+void TestPasswordInput::compares()
+{
+    PasswordInput other;
+    QVERIFY(m_input->isEmpty());
+    QVERIFY(m_input->hasSameText(&other));
+    type(Secret);
+    QVERIFY(!m_input->isEmpty());
+    QVERIFY(!m_input->hasSameText(&other));
+    QVERIFY(m_input->hasSameText(m_input));
+    QVERIFY(!m_input->hasSameText(nullptr));
+}
+
+void TestPasswordInput::tellsOfEdits()
+{
+    QSignalSpy edits(m_input, &PasswordInput::edited);
+    type(u"ab"_s);
+    QTest::keyClick(m_window.get(), Qt::Key_Backspace);
+    QCOMPARE(edits.count(), 3);
+    QTest::keyClick(m_window.get(), Qt::Key_Home);
+    m_input->submit();
+    m_input->wipe();
+    QCOMPARE(edits.count(), 3);
 }
 
 void TestPasswordInput::submitsOnce()

@@ -81,12 +81,16 @@ WindowView {
     }
     onUnlockRequested: (password) => {
         unlockAttempt = LockPage.Attempt.Checking
-        answer.right = password === "meow"
+        answer.right = backend.take(password) === "meow"
         answer.start()
     }
     onExplanationToggled: explained = !explained
     onPopupDismissed: popupBlocked = false
     onPointed: (nodeId) => pointedNode = nodeId
+
+    FakeBackend {
+        id: backend
+    }
 
     // Checking a password takes a while.
     Timer {

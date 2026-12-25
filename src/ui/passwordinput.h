@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "passwordhandover.h"
 #include "secrettext.h"
 
 #include <QColor>
@@ -21,9 +22,9 @@ namespace wakaba {
 // can be read by everybody, it tells assistive programs the old text when it is
 // cleared, and Undo brings that text back.
 //
-// The password leaves only through submitted(). There is no property for it, no
-// copying and no undo. It is gone after submitting, and when the item is no longer
-// visible.
+// The password leaves only through submitted(), to the first one who takes it. There
+// is no property for it, no copying and no undo. It is gone after submitting, and
+// when the item is no longer visible.
 class PasswordInput : public QQuickPaintedItem
 {
     Q_OBJECT
@@ -58,12 +59,18 @@ public:
     // Sends the password and forgets it. Does nothing when there is none.
     Q_INVOKABLE void submit();
     Q_INVOKABLE void wipe();
+    Q_INVOKABLE bool isEmpty() const { return m_text.isEmpty(); }
+    // Whether the same was typed in both.
+    Q_INVOKABLE bool hasSameText(wakaba::PasswordInput *other) const;
 
     void paint(QPainter *painter) override;
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
 signals:
-    void submitted(const QString &password);
+    // Only valid while this is being handled; see PasswordHandover.
+    void submitted(wakaba::PasswordHandover *password);
+    // The kid changed the text.
+    void edited();
     void shownChanged();
     void readOnlyChanged();
     void fontChanged();
@@ -83,7 +90,8 @@ protected:
 
 private:
     // Whether the key was one that edits or moves.
-    bool handleKey(QKeyEvent *event);
+    bool handleKey(const QKeyEvent *event);
+    bool editText(const QKeyEvent *event);
     void layOut(QTextLayout &layout) const;
     QRectF cursorRectangle() const;
     int positionAt(qreal x) const;
@@ -92,6 +100,7 @@ private:
     void restartBlinking();
 
     SecretText m_text;
+    PasswordHandover m_handover;
     bool m_shown = false;
     bool m_readOnly = false;
     QFont m_font;

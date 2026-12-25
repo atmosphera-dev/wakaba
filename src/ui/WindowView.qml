@@ -48,7 +48,7 @@ FocusScope {
     property bool popupBlocked: false
 
     signal profileChosen(string handle)
-    signal unlockRequested(string password)
+    signal unlockRequested(PasswordHandover password)
     signal addProfileRequested()
     signal lockAllRequested()
     signal guestWindowRequested()

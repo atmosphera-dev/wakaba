@@ -176,14 +176,14 @@ Item {
             // The keyboard is ready to type the password.
             keyClick("x")
             keyClick(Qt.Key_Return)
-            compare(spy.signalArguments[0][0], "x")
+            compare(spy.count, 1)
             verify(page().checking)
             tryVerify(() => page().refused)
             for (const letter of "meow")
                 keyClick(letter)
             keyClick(Qt.Key_Return)
             tryVerify(() => book() && !page())
-            compare(spy.signalArguments[1][0], "meow")
+            compare(spy.count, 2)
             verify(named("personal: encrypted on disk"))
         }
 

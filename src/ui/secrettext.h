@@ -4,8 +4,12 @@
 #pragma once
 
 #include <QString>
+#include <QStringView>
 
 namespace wakaba {
+
+// Empties the string. Its memory is overwritten, unless another string shares it.
+void overwrite(QString &text);
 
 // A text that is being typed and shown as dots, with its cursor and selection.
 // Positions are between letters, counted in QChars. There is no undo, and what is
@@ -19,6 +23,8 @@ public:
     int cursor() const { return m_cursor; }
     int selectionStart() const { return qMin(m_cursor, m_anchor); }
     int selectionEnd() const { return qMax(m_cursor, m_anchor); }
+
+    bool operator==(const SecretText &other) const { return m_text == other.m_text; }
 
     // Replaces the selection. Line breaks and other control characters are left out.
     void insert(const QString &text);
@@ -47,7 +53,8 @@ public:
 private:
     int previous(int position) const;
     int next(int position) const;
-    void removeRange(int start, int end);
+    // Puts text in place of what is between start and end, and the cursor after it.
+    void replace(int start, int end, QStringView text);
 
     QString m_text;
     int m_cursor = 0;

@@ -13,6 +13,7 @@ qt_add_qml_module(wakaba_fakes
     IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
     DEPENDENCIES QtQuick Wakaba.Ui
     SOURCES
+        fakes/fakebackend.h
         fakes/fakepages.cpp fakes/fakepages.h
         fakes/fakesourcemodel.cpp fakes/fakesourcemodel.h
         fakes/fakestylemodel.cpp fakes/fakestylemodel.h
@@ -29,7 +30,7 @@ qt_add_qml_module(wakaba_fakes
         fakes/pictures/volcanoes.png
 )
 target_include_directories(wakaba_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
-target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shellplugin)
+target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shell wakaba_shellplugin)
 
 qt_add_executable(wakaba_preview preview.cpp)
 target_link_libraries(wakaba_preview PRIVATE Qt6::Quick wakaba_fakes wakaba_fakesplugin)

@@ -19,6 +19,7 @@ private slots:
     void countsLettersAndNotCharacters();
     void givesItselfAway();
     void wipes();
+    void overwritesOnlyItsOwn();
 };
 
 void TestSecretText::typesAndRemoves()
@@ -105,6 +106,15 @@ void TestSecretText::wipes()
     QCOMPARE(text.selectionEnd(), 0);
     text.insert(u"d"_s);
     QCOMPARE(text.display(true), u"d"_s);
+}
+
+void TestSecretText::overwritesOnlyItsOwn()
+{
+    QString text = u"abc"_s + u"def"_s;
+    const QString shared = text;
+    overwrite(text);
+    QVERIFY(text.isEmpty());
+    QCOMPARE(shared, u"abcdef"_s);
 }
 
 QTEST_APPLESS_MAIN(TestSecretText)

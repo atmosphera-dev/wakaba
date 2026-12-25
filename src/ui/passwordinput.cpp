@@ -10,6 +10,7 @@
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QStyleHints>
 #include <QTextLayout>
 
@@ -96,15 +97,24 @@ void PasswordInput::submit()
 {
     if (m_readOnly || m_text.isEmpty())
         return;
-    const QString password = m_text.take();
+    m_handover.offer(m_text.take());
     refresh();
-    emit submitted(password);
+    const QPointer<PasswordHandover> handover = &m_handover;
+    emit submitted(handover);
+    // Whoever handled it may have deleted this item, and the password with it.
+    if (handover)
+        handover->withdraw();
 }
 
 void PasswordInput::wipe()
 {
     m_text.wipe();
     refresh();
+}
+
+bool PasswordInput::hasSameText(PasswordInput *other) const
+{
+    return other && m_text == other->m_text;
 }
 
 void PasswordInput::layOut(QTextLayout &layout) const
@@ -212,7 +222,7 @@ bool PasswordInput::event(QEvent *event)
     return QQuickPaintedItem::event(event);
 }
 
-bool PasswordInput::handleKey(QKeyEvent *event)
+bool PasswordInput::handleKey(const QKeyEvent *event)
 {
     if (event->matches(QKeySequence::SelectAll))
         m_text.selectAll();
@@ -232,9 +242,14 @@ bool PasswordInput::handleKey(QKeyEvent *event)
         m_text.moveToEnd(false);
     else if (event->matches(QKeySequence::SelectEndOfLine))
         m_text.moveToEnd(true);
-    else if (m_readOnly)
-        return false;
-    else if (event->matches(QKeySequence::Paste))
+    else
+        return !m_readOnly && editText(event);
+    return true;
+}
+
+bool PasswordInput::editText(const QKeyEvent *event)
+{
+    if (event->matches(QKeySequence::Paste))
         m_text.insert(QGuiApplication::clipboard()->text());
     else if (event->key() == Qt::Key_Backspace)
         m_text.removeBefore();
@@ -244,6 +259,7 @@ bool PasswordInput::handleKey(QKeyEvent *event)
         m_text.insert(event->text());
     else
         return false;
+    emit edited();
     return true;
 }
 
@@ -263,6 +279,7 @@ void PasswordInput::inputMethodEvent(QInputMethodEvent *event)
     if (!m_readOnly && !event->commitString().isEmpty()) {
         m_text.insert(event->commitString());
         refresh();
+        emit edited();
     }
     event->accept();
 }
