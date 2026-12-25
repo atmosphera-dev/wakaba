@@ -23,10 +23,20 @@ function(wakaba_add_page_test module)
     target_link_libraries(tst_${module} PRIVATE wakaba_page)
 endfunction()
 
+wakaba_add_page_test(coordinates)
+wakaba_add_page_test(csscolor)
+wakaba_add_page_test(domnodes)
 wakaba_add_page_test(domtree)
+wakaba_add_page_test(inlinestyle)
+wakaba_add_page_test(pageinspector)
+wakaba_add_page_test(protocolclient)
+wakaba_add_page_test(realpage)
 wakaba_add_page_test(sourcelines)
 wakaba_add_page_test(sourcemodel)
 wakaba_add_page_test(sourcetidy)
+wakaba_add_page_test(stylemodel)
+wakaba_add_page_test(stylerows)
+target_sources(tst_realpage PRIVATE chromium.h)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py

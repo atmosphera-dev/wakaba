@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "styleeditor.h"
+#include "stylerows.h"
+
+#include <QAbstractListModel>
+#include <QHash>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+namespace wakaba {
+
+class PageInspector;
+
+// The styles of the pointed element, one row per property. Changing a row changes the page.
+//
+// Changes last until the page goes away, also while another element is shown.
+class StyleModel : public QAbstractListModel
+{
+    Q_OBJECT
+    // The element's tag, for example "h1". Empty when nothing is shown.
+    Q_PROPERTY(QString label READ label NOTIFY labelChanged)
+
+public:
+    enum Role {
+        PropertyRole = Qt::UserRole + 1,
+        // As shown: "48px", "#263653", "10px 20px".
+        ValueRole,
+        // "number", "color" or "text". Text can't be changed.
+        KindRole,
+        NumberRole,
+        UnitRole,
+        // In the form of a QML color: #RRGGBB, or #AARRGGBB when not opaque.
+        ColorRole,
+        // The value before the first change, empty when unchanged.
+        PreviousRole,
+    };
+    Q_ENUM(Role)
+
+    // The inspector must outlive the model.
+    explicit StyleModel(PageInspector *inspector, QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QString label() const { return m_label; }
+
+    // Cheap enough for every step of a drag. The row shows the new value at once and, when
+    // the page has answered, the value the page really uses.
+    // These do nothing for a row of another kind.
+    Q_INVOKABLE void setNumber(int row, double value);
+    // Takes a QML color, or a text in the form of ColorRole.
+    Q_INVOKABLE void setColor(int row, const QString &color);
+    Q_INVOKABLE void undo(int row);
+
+signals:
+    void labelChanged();
+    // An element got its first change, or its last one was undone. After the document was
+    // read again, the changed elements are told again with their new node ids.
+    void elementChanged(int nodeId, bool changed);
+
+private:
+    // What has to be known about an element before it can be shown.
+    struct Reading;
+
+    bool isRow(int row) const { return row >= 0 && row < m_rows.size(); }
+    std::optional<StyleValue> previousOf(const QString &property) const;
+    void select();
+    void show(const Reading &reading);
+    void showNothing();
+    void changeTo(int row, const StyleValue &value);
+    void setValue(int row, const StyleValue &value);
+    void onSettled(int element);
+    void onDomEvent(const QString &method, const QJsonObject &params);
+    void refresh();
+
+    PageInspector *m_inspector;
+    StyleEditor m_editor;
+
+    QString m_label;
+    QList<StyleRow> m_rows;
+    int m_nodeId = 0;
+    int m_element = 0;
+    QStringList m_automatic;
+
+    // Counts selections, to recognize answers about an earlier one.
+    int m_selection = 0;
+    bool m_refreshing = false;
+    bool m_refreshAgain = false;
+};
+
+} // namespace wakaba

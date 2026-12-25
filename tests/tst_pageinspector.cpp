@@ -1,0 +1,365 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "scriptedpage.h"
+#include "pageinspector.h"
+
+#include <QJsonArray>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+class TestPageInspector : public QObject
+{
+    Q_OBJECT
+
+private:
+    std::unique_ptr<ScriptedPage> m_page;
+    std::unique_ptr<PageInspector> m_inspector;
+
+    // What the private script says. Element n has node id 100 + n.
+    void report(int element, const QRectF &box = {40, 40, 600, 120}, QPointF scroll = {},
+                double pixelRatio = 1)
+    {
+        const QJsonObject payload{
+                {u"element"_s, element},
+                {u"box"_s, QJsonArray{box.x(), box.y(), box.width(), box.height()}},
+                {u"scroll"_s, QJsonArray{scroll.x(), scroll.y()}},
+                {u"view"_s, QJsonArray{800, 600}},
+                {u"page"_s, QJsonArray{800, 3000}},
+                {u"pixelRatio"_s, pixelRatio},
+        };
+        binding(u"wakabaReport"_s,
+                QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+    }
+    void binding(const QString &name, const QString &payload, int world = 9)
+    {
+        m_page->event(
+                u"Runtime.bindingCalled"_s,
+                {{u"name"_s, name}, {u"payload"_s, payload}, {u"executionContextId"_s, world}});
+    }
+
+private slots:
+    void init()
+    {
+        m_page = std::make_unique<ScriptedPage>();
+        m_page->scripts = {
+                {u"DOM.getDocument"_s,
+                 [](const QJsonObject &) {
+                     return ScriptedPage::Answer{{{u"root"_s, QJsonObject{{u"nodeId"_s, 1}}}}};
+                 }},
+                {u"Runtime.evaluate"_s,
+                 [](const QJsonObject &params) {
+                     const QString number =
+                             params.value("expression"_L1).toString().section(u'(', 1).chopped(1);
+                     return ScriptedPage::Answer{
+                             {{u"result"_s, QJsonObject{{u"objectId"_s, number}}}}};
+                 }},
+                {u"DOM.requestNode"_s,
+                 [](const QJsonObject &params) {
+                     const int element = params.value("objectId"_L1).toString().toInt();
+                     return ScriptedPage::Answer{{{u"nodeId"_s, 100 + element}}};
+                 }},
+        };
+        m_inspector = std::make_unique<PageInspector>(m_page.get());
+        m_inspector->start();
+    }
+    void cleanup()
+    {
+        for (const QString &method : m_page->sentMethods())
+            QVERIFY(!method.startsWith("Network."_L1));
+        m_inspector.reset();
+    }
+
+    void start()
+    {
+        QCOMPARE(m_page->sentMethods(),
+                 QStringList({u"DOM.enable"_s, u"CSS.enable"_s, u"Page.enable"_s,
+                              u"Runtime.enable"_s, u"Runtime.addBinding"_s,
+                              u"Page.addScriptToEvaluateOnNewDocument"_s,
+                              u"Page.getLayoutMetrics"_s, u"DOM.getDocument"_s}));
+        const QJsonObject script =
+                m_page->sentParams(u"Page.addScriptToEvaluateOnNewDocument"_s).constFirst();
+        QVERIFY(script.value("source"_L1).toString().contains("wakabaReport(text)"_L1));
+        QCOMPARE(script.value("runImmediately"_L1), true);
+        // The binding belongs to the script's world only.
+        const QJsonObject binding = m_page->sentParams(u"Runtime.addBinding"_s).constFirst();
+        QCOMPARE(binding.value("executionContextName"_L1), script.value("worldName"_L1));
+        QCOMPARE(m_page->sentParams(u"DOM.getDocument"_s).constFirst(),
+                 QJsonObject({{u"depth"_s, -1}, {u"pierce"_s, true}}));
+
+        QCOMPARE(m_page->sentParams(u"DOM.enable"_s).constFirst(),
+                 QJsonObject({{u"includeWhitespace"_s, u"all"_s}}));
+
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        QVERIFY(!m_inspector->stylesReady());
+        m_page->answerAll();
+        QCOMPARE(read.count(), 1);
+        QVERIFY(m_inspector->stylesReady());
+    }
+
+    void missingParts()
+    {
+        QSignalSpy failed(m_inspector.get(), &PageInspector::setupFailed);
+        m_page->scripts[u"CSS.enable"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{.refusal = u"'CSS.enable' wasn't found"_s};
+        };
+        m_page->answerAll();
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed[0][0].toString(), u"CSS.enable"_s);
+        QVERIFY(!m_inspector->stylesReady());
+    }
+
+    void pointedElement()
+    {
+        m_page->answerAll();
+        QSignalSpy nodes(m_inspector.get(), &PageInspector::nodeIdChanged);
+        report(1);
+        // The box doesn't wait for the node.
+        QCOMPARE(m_inspector->box(), QRectF(40, 40, 600, 120));
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_page->sent.last().params.value("contextId"_L1), 9);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        // The same element elsewhere is no new question.
+        const qsizetype asked = m_page->sent.size();
+        report(1, {40, 10, 600, 120}, {0, 30});
+        QCOMPARE(m_page->sent.size(), asked);
+        QCOMPARE(m_inspector->box(), QRectF(40, 10, 600, 120));
+        QCOMPARE(m_inspector->scroll(), QPointF(0, 30));
+        QCOMPARE(m_inspector->viewSize(), QSizeF(800, 600));
+        QCOMPARE(m_inspector->pageSize(), QSizeF(800, 3000));
+        QCOMPARE(nodes.count(), 1);
+        report(0);
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_inspector->box(), QRectF());
+    }
+
+    void fastMouseShowsOnlyTheLastElement()
+    {
+        m_page->answerAll();
+        QSignalSpy nodes(m_inspector.get(), &PageInspector::nodeIdChanged);
+        report(1);
+        m_page->answerNext();
+        report(2);
+        report(3);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 103);
+        QCOMPARE(nodes.count(), 1);
+    }
+
+    void elementBeforeTheDocument()
+    {
+        report(1);
+        QCOMPARE(m_page->sentMethods().count(u"Runtime.evaluate"_s), 0);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+    }
+
+    void reportsOfOthers()
+    {
+        m_page->answerAll();
+        binding(u"somethingElse"_s, u"{}"_s);
+        for (const QString &text : {u""_s, u"{}"_s, u"[]"_s, u"{\"element\":1}"_s})
+            binding(u"wakabaReport"_s, text);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_inspector->box(), QRectF());
+    }
+
+    void newPage()
+    {
+        m_page->answerAll();
+        report(1);
+        m_page->answerAll();
+        report(2);
+        const int late = m_page->waiting.takeFirst().id;
+
+        QSignalSpy left(m_inspector.get(), &PageInspector::pageLeft);
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        m_page->event(u"Runtime.executionContextsCleared"_s);
+        QCOMPARE(left.count(), 1);
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_inspector->box(), QRectF());
+        m_page->answer(late, {{{u"result"_s, QJsonObject{{u"objectId"_s, u"2"_s}}}}});
+        QCOMPARE(m_page->waiting.size(), 0);
+
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 1);
+        // Counting starts again in the new page, and the same number is another element.
+        report(1);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+    }
+
+    void onlyTheNewestDocumentCounts()
+    {
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        const QList<ScriptedPage::Request> old = std::exchange(m_page->waiting, {});
+        m_page->event(u"DOM.documentUpdated"_s);
+        for (const ScriptedPage::Request &request : old)
+            m_page->answer(request.id, {{{u"root"_s, QJsonObject{{u"nodeId"_s, 666}}}}});
+        QCOMPARE(read.count(), 0);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 1);
+        QCOMPARE(read[0][0].toJsonObject()["root"_L1]["nodeId"_L1], 1);
+        // Requests about the connection are not lost with a page.
+        QVERIFY(m_inspector->stylesReady());
+    }
+
+    void expiredIds()
+    {
+        m_page->answerAll();
+        report(4);
+        m_page->answerAll();
+        QSignalSpy left(m_inspector.get(), &PageInspector::pageLeft);
+        QSignalSpy expired(m_inspector.get(), &PageInspector::idsExpired);
+        QSignalSpy events(m_inspector.get(), &PageInspector::domEvent);
+        m_page->event(u"DOM.documentUpdated"_s);
+        QCOMPARE(expired.count(), 1);
+        QCOMPARE(events.count(), 1);
+        QCOMPARE(left.count(), 0);
+        QCOMPARE(m_inspector->nodeId(), 0);
+        // The mouse is still there, so the element is found again without a new report.
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 104);
+    }
+
+    void eventsArePassedOnUnchanged()
+    {
+        m_page->answerAll();
+        QSignalSpy events(m_inspector.get(), &PageInspector::domEvent);
+        const QJsonObject params{
+                {u"parentNodeId"_s, 3},
+                {u"previousNodeId"_s, 0},
+                {u"node"_s, QJsonObject{{u"nodeId"_s, 5}, {u"childNodeCount"_s, 2}}}};
+        m_page->event(u"DOM.childNodeInserted"_s, params);
+        m_page->event(u"CSS.styleSheetAdded"_s);
+        QCOMPARE(events.count(), 1);
+        QCOMPARE(events[0][0].toString(), u"DOM.childNodeInserted"_s);
+        QCOMPARE(events[0][1].toJsonObject(), params);
+        // Its children are missing.
+        QCOMPARE(m_page->sent.last().method, u"DOM.requestChildNodes"_s);
+        QCOMPARE(m_page->sent.last().params.value("nodeId"_L1), 5);
+    }
+
+    void askingForTheDocument()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.getDocument"_s).size(); };
+        m_inspector->requestDocument();
+        QCOMPARE(asked(), 1);
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        QSignalSpy expired(m_inspector.get(), &PageInspector::idsExpired);
+        m_page->answerAll();
+        m_inspector->requestDocument();
+        QCOMPARE(expired.count(), 1);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 2);
+        // Someone who asks because of a new page gets the one answer that is coming anyway.
+        connect(m_inspector.get(), &PageInspector::domEvent, m_inspector.get(),
+                &PageInspector::requestDocument);
+        m_page->event(u"DOM.documentUpdated"_s);
+        QCOMPARE(asked(), 3);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 3);
+    }
+
+    void askingForChildren()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.requestChildNodes"_s).size(); };
+        m_page->answerAll();
+        // Whoever keeps the tree sees the same gap.
+        connect(m_inspector.get(), &PageInspector::domEvent, m_inspector.get(),
+                [this] { m_inspector->requestChildren(5); });
+        m_page->event(u"DOM.childNodeInserted"_s,
+                      {{u"node"_s, QJsonObject{{u"nodeId"_s, 5}, {u"childNodeCount"_s, 2}}}});
+        QCOMPARE(asked(), 1);
+        m_page->answerAll();
+        m_inspector->requestChildren(5);
+        QCOMPARE(asked(), 2);
+    }
+
+    void askingForAttributes()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.getAttributes"_s).size(); };
+        m_page->answerAll();
+        const QJsonObject result{{u"attributes"_s, QJsonArray{u"style"_s, u"color: red"_s}}};
+        m_page->scripts[u"DOM.getAttributes"_s] = [&](const QJsonObject &) {
+            return ScriptedPage::Answer{result};
+        };
+        QSignalSpy read(m_inspector.get(), &PageInspector::attributesRead);
+        m_inspector->requestAttributes({5, 6});
+        // Changed again, many times: once more is enough, but not less.
+        for (int i = 0; i < 10; ++i)
+            m_inspector->requestAttributes({5});
+        QCOMPARE(asked(), 2);
+        m_page->answerAll();
+        QCOMPARE(asked(), 3);
+        QCOMPARE(read.count(), 3);
+        QCOMPARE(read[0], QVariantList({5, result}));
+        QCOMPARE(read[1], QVariantList({6, result}));
+        // An answer that never came because of a new page doesn't block the next question.
+        m_inspector->requestAttributes({5});
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        m_inspector->requestAttributes({5});
+        m_page->answerAll();
+        QCOMPARE(read.count(), 4);
+    }
+
+    void pageTooDeepForOneMessage()
+    {
+        m_page->scripts[u"DOM.getDocument"_s] = [](const QJsonObject &params) {
+            if (params.value("depth"_L1) == -1)
+                return ScriptedPage::Answer{.refusal = u"CBOR: stack limit exceeded"_s};
+            const QJsonObject cut{{u"nodeId"_s, 2}, {u"childNodeCount"_s, 1}};
+            return ScriptedPage::Answer{
+                    {{u"root"_s, QJsonObject{{u"nodeId"_s, 1}, {u"children"_s, QJsonArray{cut}}}}}};
+        };
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 1);
+        QCOMPARE(m_page->sentParams(u"DOM.requestChildNodes"_s).size(), 1);
+        QCOMPARE(m_page->sentParams(u"DOM.requestChildNodes"_s)[0].value("nodeId"_L1), 2);
+    }
+
+    void zoom()
+    {
+        m_page->answerAll();
+        double zoom = 1;
+        m_page->scripts[u"Page.getLayoutMetrics"_s] = [&zoom](const QJsonObject &) {
+            return ScriptedPage::Answer{{{u"cssVisualViewport"_s, QJsonObject{{u"zoom"_s, zoom}}}}};
+        };
+        m_page->scripts[u"DOM.getBoxModel"_s] = [](const QJsonObject &) {
+            const QJsonArray quad{120, 150, 160, 150, 160, 200, 120, 200};
+            return ScriptedPage::Answer{{{u"model"_s, QJsonObject{{u"border"_s, quad}}}}};
+        };
+        const QRectF box(120, 150, 40, 50);
+        report(1, box, {120, 1000});
+        // Another screen, the same zoom.
+        report(1, box, {120, 1000}, 2);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->box(), box);
+
+        zoom = 1.5;
+        report(1, box, {120, 1000}, 3);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->zoom(), 1.5);
+        QCOMPARE(m_inspector->box(), QRectF(180, 225, 60, 75));
+        QRectF asked;
+        m_inspector->boxOf(7, this, [&](QRectF b) { asked = b; });
+        m_inspector->nodeAt({330, 310}, this, [](int) { });
+        m_page->answerAll();
+        QCOMPARE(asked, QRectF(180, 225, 60, 75));
+        QCOMPARE(m_page->sentParams(u"DOM.getNodeForLocation"_s)[0],
+                 QJsonObject({{u"x"_s, 340}, {u"y"_s, 1206}}));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestPageInspector)
+#include "tst_pageinspector.moc"
