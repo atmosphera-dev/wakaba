@@ -29,6 +29,7 @@ wakaba_add_page_test(domnodes)
 wakaba_add_page_test(inlinestyle)
 wakaba_add_page_test(pageinspector)
 wakaba_add_page_test(protocolclient)
+wakaba_add_page_test(stylemodel)
 wakaba_add_page_test(stylerows)
 
 add_test(NAME fetch_deps

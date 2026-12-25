@@ -10,6 +10,8 @@ add_library(wakaba_page STATIC
     pagereport.cpp pagereport.h
     protocolclient.cpp protocolclient.h
     protocoltransport.h
+    styleeditor.cpp styleeditor.h
+    stylemodel.cpp stylemodel.h
     stylerows.cpp stylerows.h
 )
 
