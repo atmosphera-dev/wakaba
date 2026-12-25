@@ -36,8 +36,9 @@ Item {
 
         property FakeRecords page
 
-        function open(site) {
-            page = createTemporaryObject(pageComponent, root)
+        function open(site, width, height) {
+            page = createTemporaryObject(pageComponent, root, { width: width ?? root.width,
+                                                                height: height ?? root.height })
             verify(page)
             if (site)
                 page.choose(site)
@@ -277,21 +278,56 @@ Item {
             verify(sites().length < 40)
             const list = all((item) => item instanceof ListView)[0]
             mouseWheel(list, 100, 300, 0, -1200)
-            tryVerify(() => list.contentY > 0)
+            const start = list.originY
+            tryVerify(() => list.contentY > start + 100)
+            tryVerify(() => !list.moving)
+            page.width = 754
+            wait(50)
+            verify(list.contentY > list.originY + 100)
         }
 
-        // In a low window it starts at the top.
-        function test_startsAtTheTop() {
-            open("wikipedia.org")
-            page.height = 454
+        // In a small window the list starts at the top, and stays there when there is
+        // less room than before.
+        function test_startsAtTheTop_data() {
+            return [{ tag: "small", width: 754, height: 454 },
+                    { tag: "gets small", width: 1294, height: 794 }]
+        }
+        function test_startsAtTheTop(data) {
+            open("wikipedia.org", data.width, data.height)
             page.width = 754
-            waitForPolish(root.Window.window)
+            page.height = 454
             const heading = all((item) => item instanceof LeafHeading)[0]
+            tryVerify(() => Finder.placeIn(heading, page).y === 79)
+            wait(50)
             compare(Finder.placeIn(heading, page).y, 79)
             control("fieldbook.example").forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Down)
             const place = Finder.placeIn(root.Window.activeFocusItem, page)
             verify(place.y >= 45 && place.y + place.height <= page.height - 102)
+            // It doesn't go back there by itself.
+            page.width = 800
+            wait(50)
+            verify(Finder.placeIn(heading, page).y < 79)
+        }
+
+        // The answers to the question are in sight, however small the window is.
+        function test_answersAreInSight_data() {
+            return [{ tag: "one", ask: () => page.ask("wikipedia.org"), keep: "Keep site" },
+                    { tag: "all", ask: () => page.askAll(), keep: "Keep sites" }]
+        }
+        function test_answersAreInSight(data) {
+            open("wikipedia.org", 754, 300)
+            data.ask()
+            const inSight = () => {
+                const place = Finder.placeIn(control(data.keep), page)
+                return place.y >= 45 && place.y + place.height <= page.height
+            }
+            tryVerify(inSight)
+            // And stay there when everything has its place.
+            wait(50)
+            verify(inSight())
+            page.height = 260
+            tryVerify(inSight)
         }
 
         function test_manyPages() {

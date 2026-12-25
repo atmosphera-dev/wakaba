@@ -27,7 +27,9 @@ Item {
         area.show(column.y + place.y - area.room, place.height + 2 * area.room)
     }
 
+    // Again when everything has its place, which can be after it got the focus.
     onFocusedChanged: revealFocus()
+    onHeightChanged: Qt.callLater(revealFocus)
 
     ScrollArea {
         id: area
@@ -46,6 +48,7 @@ Item {
             y: leaf.margin - area.room
             width: leaf.widest > 0 ? Math.min(leaf.widest, available) : available
             spacing: 0
+            onHeightChanged: Qt.callLater(leaf.revealFocus)
         }
     }
 }

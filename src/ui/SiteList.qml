@@ -66,23 +66,35 @@ Item {
                 const item = itemAtIndex(to) as SiteRow
                 item?.focusName(reason)
                 currentIndex = to
+                scrolled = !atYBeginning
             }
 
             readonly property int side: Geometry.leafMargin(view.width)
 
+            // Whether the kid scrolled away from the start. Until then the list stays
+            // there, also when the texts above the sites need another line.
+            property bool scrolled: false
+
+            function stayAtStart() {
+                if (!scrolled)
+                    positionViewAtBeginning()
+            }
+
+            onOriginYChanged: Qt.callLater(stayAtStart)
+            onMovementEnded: scrolled = !atYBeginning
+
             clip: true
-            topMargin: Theme.leafMargin
             pixelAligned: true
             boundsBehavior: Flickable.StopAtBounds
-            interactive: contentHeight + topMargin > height
+            interactive: contentHeight > height
             // It only scrolls when the kid goes to a row.
             highlightFollowsCurrentItem: false
             currentIndex: 0
             // As long as its rows, so that the button comes right after them.
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: contentHeight + topMargin
-            Layout.maximumHeight: contentHeight + topMargin
+            Layout.preferredHeight: contentHeight
+            Layout.maximumHeight: contentHeight
 
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Site records")
@@ -104,7 +116,9 @@ Item {
                 event.accepted = true
             }
 
-            T.ScrollBar.vertical: ThinScrollBar {}
+            T.ScrollBar.vertical: ThinScrollBar {
+                onPressedChanged: list.scrolled = !list.atYBeginning
+            }
 
             header: ColumnLayout {
                 x: list.side
@@ -113,6 +127,8 @@ Item {
 
                 LeafHeading {
                     text: qsTr("Site records")
+                    // The margin of the leaf, which scrolls with it.
+                    Layout.topMargin: Theme.leafMargin
                 }
                 LeafText {
                     words: view.guest ? qsTr("These are all the sites this guest window remembers.")
