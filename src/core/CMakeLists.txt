@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+add_library(wakaba_core STATIC
+    browsingmode.cpp browsingmode.h
+)
+
+target_include_directories(wakaba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(wakaba_core PUBLIC Qt6::Core)
