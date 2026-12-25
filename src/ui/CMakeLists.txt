@@ -27,9 +27,11 @@ qt_add_qml_module(wakaba_shell
         ColorMixer.qml
         ColorSlider.qml
         Colors.js
+        DownloadStrip.qml
         EmptyPane.qml
         FlatButton.qml
         FocusRing.qml
+        FolderChoice.qml
         Geometry.js
         Icon.qml
         InfoBar.qml

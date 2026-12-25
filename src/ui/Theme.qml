@@ -41,6 +41,10 @@ QtObject {
     readonly property color addressHint: "#475750"
     readonly property color passwordField: "white"
     readonly property color info: "#cedff9"
+    readonly property color field: "white"
+    readonly property color fieldBorder: "#94a79d"
+    readonly property color progressTrack: "#e5e5e5"
+    readonly property color progressBorder: "#adadad"
     readonly property color notice: "#fff2cd"
     readonly property color focus: "#215bdf"
     readonly property color focusGap: "white"
@@ -145,6 +149,7 @@ QtObject {
     readonly property font profileStateFont: sans(13, 550, 0)
     readonly property font addressFont: sans(15, 400, 0)
     readonly property font fieldLabelFont: sans(16, 700, 0)
+    readonly property font fieldFont: sans(15, 550, 0)
     readonly property font noticeFont: sans(15, 650, 0)
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)

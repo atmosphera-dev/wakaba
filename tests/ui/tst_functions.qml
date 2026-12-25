@@ -87,6 +87,11 @@ TestCase {
         compare([0, 9, 172, 255].map(Colors.hexPair), ["00", "09", "AC", "FF"])
     }
 
+    function test_sizeText() {
+        compare([0, 999, 1000, 1540, 2000000, 12600000, 999600, 1400000000].map(Numbers.sizeText),
+                ["0 bytes", "999 bytes", "1 kB", "1.5 kB", "2 MB", "13 MB", "1 MB", "1.4 GB"])
+    }
+
     function test_escaped_data() {
         return [
             { tag: "markup", text: "<b a=\"1\">&amp;", markup: "&lt;b a=&quot;1&quot;&gt;&amp;amp;" },
