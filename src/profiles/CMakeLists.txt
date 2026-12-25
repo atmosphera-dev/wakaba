@@ -11,6 +11,7 @@ qt_add_library(wakaba_profiles STATIC
     profilepicture.cpp profilepicture.h
     profileregistry.cpp profileregistry.h
     profilesession.cpp profilesession.h
+    profilesessions.cpp profilesessions.h
 )
 
 target_include_directories(wakaba_profiles PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
