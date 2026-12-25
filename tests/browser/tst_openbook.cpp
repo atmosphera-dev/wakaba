@@ -191,9 +191,10 @@ private:
     PageServer m_server;
 
     // Opens a page and waits until it is shown and its source is there.
-    std::unique_ptr<Book> open(const QString &name, const QString &expectedSource)
+    std::unique_ptr<Book> open(const QString &name, const QString &expectedSource,
+                               const QSize &size = {1200, 700})
     {
-        auto book = std::make_unique<Book>(m_engine, m_server.address(name));
+        auto book = std::make_unique<Book>(m_engine, m_server.address(name), size);
         const bool ready =
                 QTest::qWaitForWindowActive(book->window)
                 && QTest::qWaitFor([&] { return book->sourceTextNow().contains(expectedSource); },
@@ -461,9 +462,16 @@ private slots:
         QTRY_COMPARE(book->live()->pointedBox().height(), height);
     }
 
+    void wayFromTheElementToItsNumber_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("small window") << QSize(1200, 700);
+        QTest::newRow("usual window") << QSize(1440, 900);
+    }
     void wayFromTheElementToItsNumber()
     {
-        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QFETCH(QSize, size);
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, size);
         QVERIFY(book);
         const auto pointAtTitle = [&] {
             return book->pointAtPage({100, 110},

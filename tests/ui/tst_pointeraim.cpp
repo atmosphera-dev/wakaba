@@ -5,6 +5,10 @@
 
 #include <QSignalSpy>
 #include <QTest>
+#include <QThread>
+#include <QTimer>
+
+#include <algorithm>
 
 using namespace wakaba;
 using namespace std::chrono_literals;
@@ -61,6 +65,36 @@ private slots:
         QTEST(isHeadingFor(steps, target, steps.last().time), "heading");
     }
 
+    // From a heading to the number of its size: nothing on the way may take over.
+    void wholeWay_data()
+    {
+        QTest::addColumn<QRectF>("target");
+        QTest::addColumn<QPointF>("from");
+        QTest::addColumn<QPointF>("to");
+        QTest::newRow("usual window") << QRectF(739, 678, 701, 222) << QPointF(460, 265)
+                                      << QPointF(896, 757);
+        QTest::newRow("from far left") << QRectF(739, 678, 701, 222) << QPointF(60, 265)
+                                       << QPointF(896, 757);
+        QTest::newRow("from the right") << QRectF(739, 678, 701, 222) << QPointF(700, 265)
+                                        << QPointF(896, 757);
+        QTest::newRow("to undo") << QRectF(739, 678, 701, 222) << QPointF(460, 265)
+                                 << QPointF(1050, 757);
+        QTest::newRow("small window") << QRectF(617, 478, 583, 222) << QPointF(101, 261)
+                                      << QPointF(775, 557);
+    }
+    void wholeWay()
+    {
+        QFETCH(QRectF, target);
+        QFETCH(QPointF, from);
+        QFETCH(QPointF, to);
+        const QList<PointerStep> steps = way(from, to, 60);
+        for (int i = 1; i < steps.size() && !target.contains(steps.at(i).place); ++i) {
+            const QList<PointerStep> last = steps.mid(std::max(0, i - 8), std::min(i, 8) + 1);
+            QVERIFY2(isHeadingFor(last, target, last.last().time),
+                     qPrintable(QDebug::toString(last.last().place)));
+        }
+    }
+
     void rests()
     {
         const QList<PointerStep> steps = way({400, 260}, {500, 400});
@@ -113,6 +147,28 @@ private slots:
         // The same place again is not a movement.
         aim.moveTo({420, 288});
         QVERIFY(!aim.isAiming());
+    }
+
+    // The program was busy for a while, and the next movement is already waiting.
+    void busyIsNoRest()
+    {
+        PointerAim aim;
+        aim.setProperty("target", target);
+        aim.moveTo({400, 260});
+        aim.moveTo({420, 288});
+        QVERIFY(aim.isAiming());
+        QSignalSpy changed(&aim, &PointerAim::aimingChanged);
+        bool moved = false;
+        // Due after the rest, so it is delivered after it.
+        QTimer::singleShot(aim::restAfter + 10ms, Qt::PreciseTimer, &aim, [&] {
+            aim.moveTo({440, 316});
+            moved = true;
+        });
+        QThread::sleep(aim::restAfter * 2);
+        QTRY_VERIFY(moved);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(aim.isAiming());
+        QTRY_VERIFY(!aim.isAiming());
     }
 };
 

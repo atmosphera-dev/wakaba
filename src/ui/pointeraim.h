@@ -26,17 +26,23 @@ namespace aim {
 
 // A pointer that did not move for this long rests.
 constexpr std::chrono::milliseconds restAfter{150};
+// When the program was busy, it hears of a rest too late, and before the movements that
+// are already waiting. It gives them this long.
+constexpr std::chrono::milliseconds catchUp{50};
 // The direction is taken over this time, so that a shaking hand doesn't matter.
 constexpr std::chrono::milliseconds directionOver{80};
 // A shorter way than this, in pixels, has no direction yet.
 constexpr double shortestWay = 3;
 // How many degrees beside the target still count.
 constexpr double widening = 8;
+// How much of the upper side counts for a pointer that comes from the page: the part
+// where the numbers and buttons are.
+constexpr double upperSide = 0.5;
 
 } // namespace aim
 
 // Whether a pointer is on its way to the target: it moves into the angle in which
-// it sees the side of the target that faces it. That is the left side, or the
+// it sees the sides of the target that face it. Those are the left side, and the
 // upper side for a pointer above the target. steps are the last places, the
 // newest at the end.
 bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
@@ -65,11 +71,13 @@ signals:
     void aimingChanged();
 
 private:
+    void rest();
     void update();
 
     QRectF m_target;
     QList<PointerStep> m_steps;
     QTimer m_rest;
+    bool m_catchingUp = false;
     bool m_aiming = false;
 };
 

@@ -43,9 +43,13 @@ bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
     if (way.length() < aim::shortestWay)
         return false;
 
-    const bool above = pointer.x() >= target.left() && pointer.y() < target.top();
-    const QPointF one = target.topLeft();
-    const QPointF other = above ? target.topRight() : target.bottomLeft();
+    const bool beside = pointer.x() < target.left();
+    const bool above = pointer.y() < target.top();
+    // From beside and above, the straight way in can also lead through the upper side.
+    const QPointF one = beside && above
+            ? target.topLeft() + QPointF(target.width() * aim::upperSide, 0)
+            : target.topLeft();
+    const QPointF other = beside || !above ? target.bottomLeft() : target.topRight();
     const double first = QLineF(pointer, one).angle();
     const double opening = turn(first, QLineF(pointer, other).angle());
     // Positive on the side of the other corner.
@@ -56,8 +60,7 @@ bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
 PointerAim::PointerAim(QObject *parent) : QObject(parent)
 {
     m_rest.setSingleShot(true);
-    m_rest.setInterval(aim::restAfter);
-    connect(&m_rest, &QTimer::timeout, this, &PointerAim::update);
+    connect(&m_rest, &QTimer::timeout, this, &PointerAim::rest);
 }
 
 void PointerAim::moveTo(QPointF place)
@@ -69,7 +72,19 @@ void PointerAim::moveTo(QPointF place)
     while (m_steps.size() > 1 && now - m_steps.at(1).time >= aim::directionOver)
         m_steps.removeFirst();
     m_steps.append({place, now});
-    m_rest.start();
+    m_catchingUp = false;
+    m_rest.start(aim::restAfter);
+    update();
+}
+
+void PointerAim::rest()
+{
+    const auto since = currentTime() - m_steps.last().time;
+    if (!m_catchingUp && since > aim::restAfter + aim::catchUp) {
+        m_catchingUp = true;
+        m_rest.start(aim::catchUp);
+        return;
+    }
     update();
 }
 

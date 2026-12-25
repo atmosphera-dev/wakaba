@@ -141,6 +141,7 @@ Item {
             tryVerify(() => view.matchBox.height > 0)
             verify(line.y >= list.contentY)
             verify(line.y + line.height <= list.contentY + view.height)
+            verify(view.matchBox.y + view.matchBox.height <= view.height)
             wait(50)
             compare(pointed.count, 0)
 
@@ -151,6 +152,19 @@ Item {
             const offset = list.contentY
             view.height = 50
             compare(list.contentY, offset)
+        }
+
+        // The same for an element that goes on far below.
+        function test_lessRoomForALongElement() {
+            for (let i = 0; i < 60; ++i)
+                source.addLine(77, 0, [{ kind: "text", text: "Line " + i }])
+            const start = source.firstRow(77)
+            view.pointedNode = 77
+            tryVerify(() => view.matchBox.height > 100)
+            const list = row(0).ListView.view
+            view.height = row(start).y - list.contentY + 10
+            verify(view.matchBox.height > 0)
+            compare(view.matchBox.y + view.matchBox.height, view.height)
         }
 
         // The lines move under a mouse that stands still: that is not pointing.
