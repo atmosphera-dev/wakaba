@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QHash>
+#include <QString>
+#include <QUrl>
+
+namespace wakaba {
+
+// The pages Wakaba shows itself when there is no page of a site to show.
+enum class LocalPage {
+    // What was typed can't be an address.
+    NotAnAddress,
+    // No computer has that name.
+    NoSuchPlace,
+    // The computer does not answer.
+    NoAnswer,
+    // The certificate is not good. There is no way around it.
+    NotSafe,
+    Blocked,
+    // The page's process is gone.
+    Stopped,
+};
+
+// What varies in these pages. A page ignores what it doesn't use.
+struct LocalPageDetails
+{
+    // The address that was asked for. The page names its host, and Reload goes there.
+    QUrl address = {};
+    // For Blocked: why, in a sentence for the kid.
+    QString reason = {};
+};
+
+// The whole page as HTML. It has no script and asks for nothing from outside.
+QString localPage(LocalPage page, const LocalPageDetails &details = {});
+
+// The title for the tab, the same as in the page.
+QString localPageTitle(LocalPage page);
+
+// Replaces every {{name}} by its value. The values are not looked through again, so
+// a value can't bring in another one. A name without a value becomes nothing.
+QString filledTemplate(const QString &text, const QHash<QString, QString> &values);
+
+// The address as a link target: only http and https, otherwise empty.
+QString linkTarget(const QUrl &address);
+
+} // namespace wakaba

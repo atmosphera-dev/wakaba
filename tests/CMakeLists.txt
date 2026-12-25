@@ -17,6 +17,8 @@ wakaba_add_test(jsonfile)
 wakaba_add_test(popuppolicy)
 wakaba_add_test(tablistmodel)
 wakaba_add_test(windowlayout)
+wakaba_add_test(localpage)
+target_link_libraries(tst_localpage PRIVATE wakaba_local)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
