@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+
+import "Durations.js" as Durations
+
+// The settings of a profile, and those shared by everyone on the computer. It shows
+// the values it is given and reports what the kid wants instead.
+Spread {
+    id: page
+
+    enum Scope {
+        Profile,
+        Global
+    }
+
+    // The profile. Without one there are only the global settings.
+    property string handle
+    property int scope: SettingsPage.Scope.Profile
+    // Says where the button that leaves this page leads.
+    property string closeLabel: qsTr("Close")
+
+    // After how many minutes without use the profile locks, and what there is to
+    // choose from. 0 means never.
+    property int lockMinutes: 15
+    property list<int> lockChoices
+    // Whether it also locks with the computer: sleep, screen lock, another user.
+    property bool lockWithComputer: true
+    property bool showBlockedNotice: true
+
+    // The global settings, in groups with glyph, title, text and settings. Every
+    // setting has key, title, glyph, text, on, source and reason, and locked if it can't
+    // be changed for another reason than a parent; see SettingSwitch.
+    property var groups: []
+    property int chosenGroup: 0
+
+    signal lockMinutesRequested(int minutes)
+    signal lockWithComputerRequested(bool on)
+    signal blockedNoticeRequested(bool on)
+    signal globalSettingRequested(string key, bool on)
+    signal closeRequested()
+
+    readonly property bool hasProfile: handle !== ""
+    readonly property bool global: scope === SettingsPage.Scope.Global || !hasProfile
+    readonly property var group: groups[chosenGroup] ?? null
+
+    leftLeaf: LeafPane {
+        anchors.fill: parent
+        pageSide: true
+        glyph: "settings"
+        title: qsTr("Settings")
+
+        LeafColumn {
+            anchors.fill: parent
+
+            Flow {
+                visible: page.hasProfile
+                spacing: 6
+                Layout.fillWidth: true
+                Layout.bottomMargin: 32
+                Accessible.role: Accessible.PageTabList
+
+                component ScopeButton: FlatButton {
+                    property bool chosen: false
+
+                    horizontalPadding: 14
+                    font: Theme.noticeFont
+                    width: Math.min(implicitWidth, parent?.width ?? implicitWidth)
+                    ink: chosen ? Theme.onDeep : Theme.ink
+                    fill: chosen ? Theme.deepColor(Theme.WindowKind.Profiles) : "transparent"
+                    Accessible.role: Accessible.PageTab
+                    Accessible.selected: chosen
+                }
+
+                ScopeButton {
+                    glyph: "book"
+                    text: qsTr("Profile: %1").arg(page.handle)
+                    chosen: !page.global
+                    onClicked: page.scope = SettingsPage.Scope.Profile
+                }
+                ScopeButton {
+                    glyph: "globe"
+                    text: qsTr("Global settings")
+                    chosen: page.global
+                    onClicked: page.scope = SettingsPage.Scope.Global
+                }
+            }
+
+            ColumnLayout {
+                visible: !page.global
+                spacing: 0
+
+                LeafHeading {
+                    text: qsTr("Profile settings")
+                }
+                LeafText {
+                    words: qsTr("These choices only affect %1.")
+                    values: [page.handle]
+                }
+                LeafHeading {
+                    section: true
+                    text: qsTr("Locking")
+                    Layout.topMargin: 30
+                    Layout.bottomMargin: 10
+                }
+                SettingLink {
+                    text: qsTr("Lock after no use")
+                    value: Durations.durationText(page.lockMinutes)
+                    chosen: true
+                    onClicked: lockTimes.focusChosen()
+                }
+                SettingSwitch {
+                    words: qsTr("Lock when the computer sleeps, the screen locks or someone switches users.")
+                    on: page.lockWithComputer
+                    onChangeRequested: (on) => page.lockWithComputerRequested(on)
+                }
+                LeafNote {
+                    words: qsTr("Closing Wakaba always locks this profile.")
+                }
+                LeafHeading {
+                    section: true
+                    text: qsTr("Blocked pages")
+                    Layout.topMargin: 30
+                    Layout.bottomMargin: 10
+                }
+                SettingSwitch {
+                    words: qsTr("Show a notice for blocked pages.")
+                    on: page.showBlockedNotice
+                    onChangeRequested: (on) => page.blockedNoticeRequested(on)
+                }
+            }
+
+            ColumnLayout {
+                visible: page.global
+                spacing: 0
+
+                LeafHeading {
+                    text: qsTr("Global settings")
+                }
+                LeafText {
+                    words: qsTr("Shared by everyone on this computer.")
+                }
+                Repeater {
+                    // A number, so that a new value doesn't make everything anew.
+                    model: page.groups.length
+
+                    ColumnLayout {
+                        id: entry
+
+                        required property int index
+                        readonly property var group: page.groups[index] ?? {}
+
+                        spacing: 0
+
+                        LeafHeading {
+                            visible: text !== ""
+                            section: true
+                            text: entry.group.section ?? ""
+                            Layout.topMargin: 30
+                            Layout.bottomMargin: 10
+                        }
+                        SettingLink {
+                            glyph: entry.group.glyph ?? ""
+                            text: entry.group.title ?? ""
+                            chosen: entry.index === page.chosenGroup
+                            onClicked: page.chosenGroup = entry.index
+                        }
+                    }
+                }
+                LeafNote {
+                    visible: page.groups.length > 0
+                    words: qsTr("You can change a setting unless your parent has locked it.")
+                }
+            }
+        }
+    }
+    rightLeaf: LeafPane {
+        anchors.fill: parent
+        glyph: page.global ? "globe" : "lock"
+        title: page.global ? qsTr("Global settings") : qsTr("Lock after no use")
+        closeLabel: page.closeLabel
+        onCloseRequested: page.closeRequested()
+
+        LeafColumn {
+            anchors.fill: parent
+            visible: !page.global
+
+            LeafHeading {
+                text: qsTr("Lock after")
+            }
+            LeafText {
+                words: qsTr("How long should %1 stay unlocked when you step away?")
+                values: [page.handle]
+            }
+            ChoiceList {
+                id: lockTimes
+
+                label: qsTr("Lock after")
+                choices: page.lockChoices.map(Durations.durationText)
+                chosen: page.lockChoices.indexOf(page.lockMinutes)
+                Layout.topMargin: 20
+                onChoiceRequested: (index) => page.lockMinutesRequested(page.lockChoices[index])
+            }
+            LeafNote {
+                visible: page.lockChoices.includes(0)
+                words: qsTr("\"Never\" turns off the timer. Other locks still work.")
+            }
+        }
+        LeafColumn {
+            anchors.fill: parent
+            visible: page.global
+
+            LeafHeading {
+                text: page.group?.title ?? qsTr("Nothing here yet")
+            }
+            LeafText {
+                visible: words !== ""
+                words: page.group ? page.group.text ?? "" : qsTr("Wakaba has no global settings yet.")
+            }
+            Repeater {
+                model: page.global ? page.group?.settings.length ?? 0 : 0
+
+                ColumnLayout {
+                    id: item
+
+                    required property int index
+                    readonly property var setting: page.group?.settings[index] ?? {}
+
+                    spacing: 0
+
+                    LeafRule {}
+                    LeafHeading {
+                        section: true
+                        glyph: item.setting.glyph ?? ""
+                        glyphSize: 23
+                        text: item.setting.title ?? ""
+                        Layout.bottomMargin: 10
+                    }
+                    SettingSwitch {
+                        words: item.setting.text ?? ""
+                        on: item.setting.on ?? false
+                        source: item.setting.source ?? SettingSwitch.Source.Default
+                        locked: item.setting.locked
+                                ?? item.setting.source === SettingSwitch.Source.Parent
+                        reason: item.setting.reason ?? ""
+                        sideMargin: 0
+                        onChangeRequested: (on) => page.globalSettingRequested(item.setting.key, on)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -24,8 +24,10 @@ qt_add_qml_module(wakaba_shell
         Book.qml
         Brand.qml
         BrandMark.qml
+        ChoiceList.qml
         CodeText.qml
         CreateProfilePage.qml
+        Durations.js
         EmptyPane.qml
         FieldLabel.qml
         FirstStartPage.qml
@@ -57,6 +59,9 @@ qt_add_qml_module(wakaba_shell
         RecordSource.qml
         Records.js
         ScrollArea.qml
+        SettingLink.qml
+        SettingSwitch.qml
+        SettingsPage.qml
         SetupBar.qml
         SetupView.qml
         SiteDetails.qml
