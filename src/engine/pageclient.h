@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "include/cef_client.h"
+
+#include <QRect>
+#include <QSize>
+
+#include <functional>
+
+namespace wakaba {
+
+class OpenPages;
+
+// Answers Alloy's questions about one page and passes on what happens in it.
+// Whatever Wakaba doesn't offer yet is refused here.
+class PageClient : public CefClient,
+                   public CefContextMenuHandler,
+                   public CefDialogHandler,
+                   public CefDisplayHandler,
+                   public CefDownloadHandler,
+                   public CefJSDialogHandler,
+                   public CefLifeSpanHandler,
+                   public CefRenderHandler,
+                   public CefRequestHandler
+{
+public:
+    // Sizes and areas are in units of the item, pixels in device pixels.
+    struct Callbacks
+    {
+        std::function<QSize()> viewSize;
+        std::function<qreal()> scale;
+        std::function<void(CefRefPtr<CefBrowser>)> created;
+        std::function<void(const void *pixels, const QSize &size)> pagePainted;
+        std::function<void(const void *pixels, const QSize &size)> menuPainted;
+        std::function<void(const QRect &area)> menuMoved;
+        std::function<void()> menuHidden;
+        std::function<void()> processGone;
+        // The page closed itself.
+        std::function<void()> closed;
+    };
+
+    PageClient(Callbacks callbacks, OpenPages *pages);
+
+    // No callback is called after this. The page itself may live on until Alloy
+    // has closed it.
+    void release();
+
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             CefRefPtr<CefContextMenuParams> params,
+                             CefRefPtr<CefMenuModel> model) override;
+
+    bool OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString &title,
+                      const CefString &defaultPath, const std::vector<CefString> &filters,
+                      const std::vector<CefString> &extensions,
+                      const std::vector<CefString> &descriptions,
+                      CefRefPtr<CefFileDialogCallback> callback) override;
+
+    bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level,
+                          const CefString &message, const CefString &source, int line) override;
+
+    bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString &url,
+                     const CefString &method) override;
+
+    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString &origin, JSDialogType type,
+                    const CefString &message, const CefString &defaultText,
+                    CefRefPtr<CefJSDialogCallback> callback, bool &suppress) override;
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString &message,
+                              bool isReload, CefRefPtr<CefJSDialogCallback> callback) override;
+
+    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popupId,
+                       const CefString &url, const CefString &frameName,
+                       cef_window_open_disposition_t disposition, bool userGesture,
+                       const CefPopupFeatures &features, CefWindowInfo &windowInfo,
+                       CefRefPtr<CefClient> &client, CefBrowserSettings &settings,
+                       CefRefPtr<CefDictionaryValue> &extraInfo, bool *noOpener) override;
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+    void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect &rect) override;
+    bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo &info) override;
+    void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override;
+    void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect &rect) override;
+    void OnPaint(CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList &dirty,
+                 const void *pixels, int width, int height) override;
+
+    bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                          const CefString &url, cef_window_open_disposition_t disposition,
+                          bool userGesture) override;
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status,
+                                   int errorCode, const CefString &error) override;
+
+private:
+    Callbacks m_callbacks;
+    OpenPages *m_pages;
+    bool m_released = false;
+    // Kept so the page can still be laid out while it closes.
+    QSize m_lastSize{1, 1};
+    qreal m_lastScale = 1;
+
+    IMPLEMENT_REFCOUNTING(PageClient);
+};
+
+} // namespace wakaba

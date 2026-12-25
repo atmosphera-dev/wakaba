@@ -3,18 +3,28 @@
 
 #include "engine.h"
 
+#include "contexts.h"
 #include "messagepump.h"
+#include "openpages.h"
 #include "platform.h"
 
 #include "include/cef_api_hash.h"
 #include "include/cef_app.h"
+
+#include <QEventLoop>
+#include <QTimer>
 
 #include <cstdio>
 #include <functional>
 
 namespace wakaba {
 
+using namespace std::chrono_literals;
+
 namespace {
+
+// A page that is slow to say goodbye is closed anyway after this.
+constexpr auto closingPatience = 3s;
 
 bool libraryFits()
 {
@@ -43,6 +53,8 @@ public:
                 platform::displayBackend(QProcessEnvironment::systemEnvironment()).toStdString());
         commandLine->AppendSwitch("disable-gpu");
         commandLine->AppendSwitch("disable-gpu-compositing");
+        // Alloy's own blocker would drop popups without telling us.
+        commandLine->AppendSwitch("disable-popup-blocking");
         // Replaces Chromium's downloader for AI models with one that does
         // nothing. The real one asks for the free disk space without a pause
         // when there is no user data directory, which takes a whole processor.
@@ -85,8 +97,10 @@ struct Engine::Private
         CefDoMessageLoopWork();
         platform::handleEngineEvents();
     }};
+    OpenPages pages;
     CefRefPtr<App> app;
     bool running = false;
+    bool initialized = false;
 };
 
 std::optional<int> Engine::runHelperProcess(int argc, char **argv)
@@ -103,7 +117,10 @@ std::optional<int> Engine::runHelperProcess(int argc, char **argv)
 
 Engine::Engine(QObject *parent) : QObject(parent), d(std::make_unique<Private>())
 {
-    d->app = new App(&d->pump, [this] { emit initialized(); });
+    d->app = new App(&d->pump, [this] {
+        d->initialized = true;
+        emit initialized();
+    });
 }
 
 Engine::~Engine()
@@ -123,7 +140,27 @@ void Engine::stop()
         return;
     d->running = false;
 
+    if (!d->pages.isEmpty()) {
+        QEventLoop closing;
+        connect(&d->pages, &OpenPages::allClosed, &closing, &QEventLoop::quit);
+        QTimer::singleShot(closingPatience, &closing, [this] { d->pages.closeNow(); });
+        closing.exec();
+    }
+
+    qDeleteAll(findChildren<BrowsingContext *>(Qt::FindDirectChildrenOnly));
+    // Lets Alloy see that the last contexts are gone before it shuts down.
+    CefDoMessageLoopWork();
     CefShutdown();
+}
+
+BrowsingContext *Engine::createNoProfileContext()
+{
+    auto *context = new BrowsingContext(&d->pages, this);
+    if (d->initialized)
+        context->open();
+    else
+        connect(this, &Engine::initialized, context, &BrowsingContext::open);
+    return context;
 }
 
 } // namespace wakaba

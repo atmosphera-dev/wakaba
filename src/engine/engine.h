@@ -10,6 +10,8 @@
 
 namespace wakaba {
 
+class BrowsingContext;
+
 // Starts and stops Alloy, once per process. Everything in this directory
 // belongs to the GUI thread unless it says otherwise.
 class Engine : public QObject
@@ -28,8 +30,13 @@ public:
 
     bool start(int argc, char **argv);
 
-    // Shuts Alloy down. It can't be started again.
+    // Waits until all pages are closed, ends every context and shuts Alloy
+    // down. It can't be started again. The page views have to be gone already.
     void stop();
+
+    // A new context without a profile, owned by the engine: nothing is stored,
+    // not even in memory, and every new page gets fresh network state.
+    BrowsingContext *createNoProfileContext();
 
 signals:
     void initialized();

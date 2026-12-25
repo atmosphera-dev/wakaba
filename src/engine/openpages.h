@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "include/cef_browser.h"
+
+#include <QObject>
+
+#include <vector>
+
+namespace wakaba {
+
+// The pages Alloy still has open. Closing one takes a while, and Alloy can only
+// be shut down when all are gone.
+class OpenPages : public QObject
+{
+    Q_OBJECT
+
+public:
+    bool isEmpty() const;
+
+    // A page counts from the moment it was asked for.
+    void creating();
+    void notCreated();
+    void created(CefRefPtr<CefBrowser> browser);
+    void closed(CefRefPtr<CefBrowser> browser);
+
+    // Closes without asking the pages.
+    void closeNow();
+
+signals:
+    void allClosed();
+
+private:
+    int m_creating = 0;
+    std::vector<CefRefPtr<CefBrowser>> m_browsers;
+};
+
+} // namespace wakaba

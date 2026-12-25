@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "pageclient.h"
+
+#include "openpages.h"
+
+namespace wakaba {
+
+namespace {
+
+QRect toQRect(const CefRect &rect)
+{
+    return {rect.x, rect.y, rect.width, rect.height};
+}
+
+} // namespace
+
+PageClient::PageClient(Callbacks callbacks, OpenPages *pages)
+    : m_callbacks(std::move(callbacks)), m_pages(pages)
+{
+}
+
+void PageClient::release()
+{
+    m_released = true;
+    m_callbacks = {};
+}
+
+// An empty menu isn't shown. This also removes the engine's own "View page
+// source", which writes the page to /tmp.
+void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                     CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model)
+{
+    model->Clear();
+}
+
+bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString &,
+                              const CefString &, const std::vector<CefString> &,
+                              const std::vector<CefString> &, const std::vector<CefString> &,
+                              CefRefPtr<CefFileDialogCallback> callback)
+{
+    callback->Cancel();
+    return true;
+}
+
+// Handled means Alloy doesn't log it.
+bool PageClient::OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString &,
+                                  const CefString &, int)
+{
+    return true;
+}
+
+bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &)
+{
+    return false;
+}
+
+bool PageClient::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &, JSDialogType,
+                            const CefString &, const CefString &, CefRefPtr<CefJSDialogCallback>,
+                            bool &suppress)
+{
+    suppress = true;
+    return false;
+}
+
+bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, bool,
+                                      CefRefPtr<CefJSDialogCallback> callback)
+{
+    callback->Continue(true, CefString());
+    return true;
+}
+
+bool PageClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &,
+                               const CefString &, cef_window_open_disposition_t, bool,
+                               const CefPopupFeatures &, CefWindowInfo &, CefRefPtr<CefClient> &,
+                               CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *)
+{
+    return true;
+}
+
+void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
+{
+    m_pages->created(browser);
+    if (m_released)
+        browser->GetHost()->CloseBrowser(false);
+    else
+        m_callbacks.created(browser);
+}
+
+void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser)
+{
+    m_pages->closed(browser);
+    if (!m_released)
+        m_callbacks.closed();
+}
+
+void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)
+{
+    if (!m_released)
+        m_lastSize = m_callbacks.viewSize();
+    rect = CefRect(0, 0, m_lastSize.width(), m_lastSize.height());
+}
+
+bool PageClient::GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo &info)
+{
+    if (!m_released) {
+        m_lastSize = m_callbacks.viewSize();
+        m_lastScale = m_callbacks.scale();
+    }
+    info.device_scale_factor = float(m_lastScale);
+    info.depth = 24;
+    info.depth_per_component = 8;
+    // Page menus stay inside the screen, and only the view can show them.
+    info.rect = CefRect(0, 0, m_lastSize.width(), m_lastSize.height());
+    info.available_rect = info.rect;
+    return true;
+}
+
+void PageClient::OnPopupShow(CefRefPtr<CefBrowser>, bool show)
+{
+    if (!m_released && !show)
+        m_callbacks.menuHidden();
+}
+
+void PageClient::OnPopupSize(CefRefPtr<CefBrowser>, const CefRect &rect)
+{
+    if (!m_released)
+        m_callbacks.menuMoved(toQRect(rect));
+}
+
+void PageClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList &,
+                         const void *pixels, int width, int height)
+{
+    if (m_released)
+        return;
+    if (type == PET_POPUP)
+        m_callbacks.menuPainted(pixels, QSize(width, height));
+    else
+        m_callbacks.pagePainted(pixels, QSize(width, height));
+}
+
+// Links opened with Ctrl or the middle button, which would need a tab.
+bool PageClient::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &,
+                                  cef_window_open_disposition_t disposition, bool)
+{
+    return disposition != CEF_WOD_CURRENT_TAB;
+}
+
+void PageClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus, int,
+                                           const CefString &)
+{
+    if (!m_released)
+        m_callbacks.processGone();
+}
+
+} // namespace wakaba

@@ -4,16 +4,25 @@
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0)
 
-qt_add_library(wakaba_engine STATIC
-    engine.cpp engine.h
-    messagepump.cpp messagepump.h
-    platform.h platform_linux.cpp
-    pumpschedule.cpp pumpschedule.h
+qt_add_library(wakaba_engine STATIC)
+qt_add_qml_module(wakaba_engine
+    URI Wakaba.Engine
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Engine"
+    SOURCES
+        contexts.cpp contexts.h contexts_p.h
+        engine.cpp engine.h
+        framesource.cpp framesource.h
+        messagepump.cpp messagepump.h
+        openpages.cpp openpages.h
+        pageclient.cpp pageclient.h
+        pageview.cpp pageview.h
+        platform.h platform_linux.cpp
+        pumpschedule.cpp pumpschedule.h
 )
 
 target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine
-    PUBLIC Qt6::Gui
+    PUBLIC Qt6::Quick
     PRIVATE Alloy::wrapper PkgConfig::GLIB
 )

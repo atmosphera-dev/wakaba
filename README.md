@@ -13,7 +13,7 @@ It is at its very beginning; there is no window yet. Linux only for now.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Core, Gui and Test), GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Core, Quick and Test), GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
