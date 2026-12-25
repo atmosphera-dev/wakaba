@@ -2,22 +2,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The window is a library so that the tests can open the same one.
-qt_add_library(wakaba_ui STATIC)
-qt_add_qml_module(wakaba_ui
+qt_add_library(wakaba_app STATIC)
+qt_add_qml_module(wakaba_app
     URI Wakaba
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba"
-    DEPENDENCIES QtQuick Wakaba.Engine
+    DEPENDENCIES QtQuick Wakaba.Engine Wakaba.Ui
     SOURCES startaddress.cpp startaddress.h
     QML_FILES
         BrowserWindow.qml
         Page.qml
 )
-target_include_directories(wakaba_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_ui
-    PUBLIC wakaba_engine wakaba_engineplugin
+target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(wakaba_app
+    PUBLIC wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin
     PRIVATE wakaba_core
 )
 
 qt_add_executable(wakaba main.cpp)
-target_link_libraries(wakaba PRIVATE wakaba_ui wakaba_uiplugin)
+target_link_libraries(wakaba PRIVATE wakaba_app wakaba_appplugin)
 wakaba_use_alloy_runtime(wakaba)

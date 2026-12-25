@@ -29,7 +29,7 @@ qt_add_qml_module(wakaba_fakes
         fakes/pictures/volcanoes.png
 )
 target_include_directories(wakaba_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
-target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shellplugin)
+target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_uiplugin)
 
 qt_add_executable(wakaba_preview preview.cpp)
 target_link_libraries(wakaba_preview PRIVATE Qt6::Quick wakaba_fakes wakaba_fakesplugin)
@@ -44,7 +44,7 @@ endfunction()
 
 qt_add_executable(tst_ui tst_ui.cpp)
 target_link_libraries(tst_ui PRIVATE
-    Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
+    Qt6::QuickTest wakaba_uiplugin wakaba_fakes wakaba_fakesplugin
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn windowview)
@@ -53,6 +53,6 @@ endforeach()
 
 foreach(name fonts passwordinput roundedpicture secrettext)
     qt_add_executable(tst_${name} tst_${name}.cpp)
-    target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_shell wakaba_shellplugin)
+    target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)
     wakaba_add_ui_test(${name} tst_${name})
 endforeach()

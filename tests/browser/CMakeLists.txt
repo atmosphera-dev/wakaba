@@ -7,7 +7,7 @@ find_package(Qt6 REQUIRED COMPONENTS Network)
 function(wakaba_add_browser_test module)
     add_executable(tst_${module} tst_${module}.cpp)
     target_link_libraries(tst_${module}
-        PRIVATE wakaba_ui wakaba_engine Alloy::wrapper Qt6::Test
+        PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::Test
     )
     wakaba_use_alloy_runtime(tst_${module})
     add_test(NAME ${module} COMMAND tst_${module})
@@ -34,7 +34,7 @@ qt_add_resources(tst_browserwindow pages PREFIX / FILES
     pages/refused.html
 )
 target_link_libraries(tst_browserwindow
-    PRIVATE wakaba_ui wakaba_uiplugin Qt6::Network Qt6::Test
+    PRIVATE wakaba_app wakaba_appplugin Qt6::Network Qt6::Test
 )
 wakaba_use_alloy_runtime(tst_browserwindow)
 foreach(scale IN ITEMS 1 2)
