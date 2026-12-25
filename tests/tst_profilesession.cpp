@@ -399,6 +399,20 @@ private slots:
         QCOMPARE(m_session->lockReason(), Reason::None);
     }
 
+    // A keyboard that spells a letter in another way opens the same profile.
+    void spellingDoesNotMatter()
+    {
+        QVERIFY(m_session->create(rightPasswordSpelledOtherwise()));
+        QVERIFY(m_backend->requests.last().hasRightPassword);
+        m_backend->answer(false);
+        for (const bool otherwise : {true, false}) {
+            QVERIFY(m_session->unlock(otherwise ? rightPasswordSpelledOtherwise()
+                                                : rightPassword()));
+            QVERIFY(m_backend->requests.last().hasRightPassword);
+            m_backend->answer(false);
+        }
+    }
+
     void emptyPasswordIsRefused()
     {
         QVERIFY(!m_session->unlock({}));

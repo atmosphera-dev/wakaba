@@ -5,7 +5,6 @@ find_package(Qt6 REQUIRED COMPONENTS Gui)
 
 qt_add_library(wakaba_profiles STATIC
     autolock.cpp autolock.h
-    password.cpp password.h
     profilebackend.h
     profilehandle.cpp profilehandle.h
     profilelistmodel.cpp profilelistmodel.h

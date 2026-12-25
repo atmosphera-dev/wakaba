@@ -21,7 +21,7 @@ public:
 
     Q_INVOKABLE QString take(wakaba::PasswordHandover *password) const
     {
-        return password ? password->take() : QString();
+        return password ? password->take().text().toString() : QString();
     }
 };
 

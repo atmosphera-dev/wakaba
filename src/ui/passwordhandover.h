@@ -3,10 +3,9 @@
 
 #pragma once
 
-#include "secrettext.h"
+#include "password.h"
 
 #include <QObject>
-#include <QString>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <utility>
@@ -26,23 +25,17 @@ class PasswordHandover : public QObject
 
 public:
     explicit PasswordHandover(QObject *parent = nullptr) : QObject(parent) { }
-    ~PasswordHandover() override { withdraw(); }
 
-    // Gives the password away; there is nothing left to take afterwards. No other
-    // string shares its memory, so whoever takes it can overwrite it.
-    QString take() { return std::exchange(m_password, {}); }
+    // Gives the password away; there is nothing left to take afterwards.
+    Password take() { return std::move(m_password); }
 
 private:
     friend class PasswordInput;
 
-    void offer(QString &&password)
-    {
-        withdraw();
-        m_password = std::move(password);
-    }
-    void withdraw() { overwrite(m_password); }
+    void offer(Password password) { m_password = std::move(password); }
+    void withdraw() { m_password.wipe(); }
 
-    QString m_password;
+    Password m_password;
 };
 
 } // namespace wakaba

@@ -16,28 +16,12 @@ ProfileSession::ProfileSession(QString folder, ProfileBackend &backend, QObject 
 
 bool ProfileSession::create(Password password, std::function<void(bool ok)> created)
 {
-    if (!canOpen(password))
-        return false;
-    m_state = State::Unlocking;
-    m_backend.create(m_folder, std::move(password),
-                     [self = QPointer(this), created = std::move(created),
-                      answer = expectAnswer(&ProfileSession::finishOpening)](bool ok) {
-                         answer(ok);
-                         if (self && created)
-                             created(ok);
-                     });
-    emit stateChanged();
-    return true;
+    return open(&ProfileBackend::create, std::move(password), std::move(created));
 }
 
 bool ProfileSession::unlock(Password password)
 {
-    if (!canOpen(password))
-        return false;
-    m_state = State::Unlocking;
-    m_backend.unlock(m_folder, std::move(password), expectAnswer(&ProfileSession::finishOpening));
-    emit stateChanged();
-    return true;
+    return open(&ProfileBackend::unlock, std::move(password), {});
 }
 
 bool ProfileSession::lock(LockReason reason)
@@ -55,9 +39,20 @@ bool ProfileSession::lock(LockReason reason)
     return true;
 }
 
-bool ProfileSession::canOpen(const Password &password) const
+bool ProfileSession::open(Open request, Password password, ProfileBackend::Answer opened)
 {
-    return m_state == State::Locked && !password.isEmpty();
+    if (m_state != State::Locked || password.isEmpty())
+        return false;
+    m_state = State::Unlocking;
+    (m_backend.*request)(m_folder, inOneSpelling(std::move(password)),
+                         [self = QPointer(this), opened = std::move(opened),
+                          answer = expectAnswer(&ProfileSession::finishOpening)](bool ok) {
+                             answer(ok);
+                             if (self && opened)
+                                 opened(ok);
+                         });
+    emit stateChanged();
+    return true;
 }
 
 ProfileBackend::Answer ProfileSession::expectAnswer(void (ProfileSession::*handle)(bool ok))

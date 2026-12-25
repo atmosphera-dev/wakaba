@@ -86,6 +86,42 @@ private slots:
         QCOMPARE(third.text(), typed());
     }
 
+    void oneSpelling_data()
+    {
+        QTest::addColumn<QString>("a");
+        QTest::addColumn<QString>("b");
+        QTest::addColumn<bool>("same");
+        QTest::newRow("latin") << u"caf\u00e9"_s << u"cafe\u0301"_s << true;
+        QTest::newRow("cyrillic") << u"\u0439"_s << u"\u0438\u0306"_s << true;
+        QTest::newRow("hangul") << u"\ud559"_s << u"\u1112\u1161\u11a8"_s << true;
+        QTest::newRow("order of accents") << u"a\u0323\u0302"_s << u"a\u0302\u0323"_s << true;
+        QTest::newRow("no accents") << u"correct horse!"_s << u"correct horse!"_s << true;
+        QTest::newRow("only latin-1") << u"\u00e9\u00df"_s << u"\u00e9\u00df"_s << true;
+        // What looks different is different.
+        QTest::newRow("accent and none") << u"caf\u00e9"_s << u"cafe"_s << false;
+        QTest::newRow("case") << u"\u00c9"_s << u"\u00e9"_s << false;
+        QTest::newRow("ligature") << u"\ufb01x"_s << u"fix"_s << false;
+    }
+
+    void oneSpelling()
+    {
+        QFETCH(QString, a);
+        QFETCH(QString, b);
+        QFETCH(const bool, same);
+        const Password first = inOneSpelling(Password::take(a));
+        const Password second = inOneSpelling(Password::take(b));
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(first.text() == second.text(), same);
+        // Once is enough.
+        QString again = first.text().toString();
+        QCOMPARE(inOneSpelling(Password::take(again)).text(), first.text());
+    }
+
+    void oneSpellingOfNothing()
+    {
+        QVERIFY(inOneSpelling({}).isEmpty());
+    }
+
     // The destructor and the assignment do the same.
     void wipingOverwrites()
     {

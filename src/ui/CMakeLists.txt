@@ -100,4 +100,4 @@ qt_add_qml_module(wakaba_shell
         fonts/WakabaSerif.ttf
 )
 target_include_directories(wakaba_shell PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_shell PUBLIC Qt6::Quick)
+target_link_libraries(wakaba_shell PUBLIC wakaba_core Qt6::Quick)

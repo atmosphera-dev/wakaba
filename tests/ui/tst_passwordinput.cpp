@@ -124,7 +124,7 @@ QString TestPasswordInput::content()
 {
     QString taken;
     const auto connection = connect(m_input, &PasswordInput::submitted, this,
-                                    [&](PasswordHandover *password) { taken = password->take(); });
+                                    [&](PasswordHandover *password) { taken = password->take().text().toString(); });
     m_input->submit();
     disconnect(connection);
     return taken;
@@ -154,17 +154,15 @@ void TestPasswordInput::submits()
 void TestPasswordInput::givesTheOnlyCopy()
 {
     type(Secret);
-    QString first;
-    QString second;
+    Password first;
+    Password second;
     connect(m_input, &PasswordInput::submitted, this, [&](PasswordHandover *password) {
         first = password->take();
-        // Nobody else holds its memory.
-        QVERIFY(first.isDetached());
         second = password->take();
     });
     m_input->submit();
-    QCOMPARE(first, Secret);
-    QCOMPARE(second, QString());
+    QCOMPARE(first.text(), Secret);
+    QVERIFY(second.isEmpty());
 }
 
 void TestPasswordInput::takesBackWhatNobodyTook()
@@ -180,7 +178,7 @@ void TestPasswordInput::takesBackWhatNobodyTook()
     });
     m_input->submit();
     QVERIFY(handover);
-    QCOMPARE(handover->take(), QString());
+    QVERIFY(handover->take().isEmpty());
 }
 
 void TestPasswordInput::mayBeDeletedWhileSubmitting()

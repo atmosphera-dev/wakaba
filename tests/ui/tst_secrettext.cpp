@@ -90,10 +90,10 @@ void TestSecretText::givesItselfAway()
 {
     SecretText text;
     text.insert(u"abc"_s);
-    QCOMPARE(text.take(), u"abc"_s);
+    QCOMPARE(text.take().text(), u"abc"_s);
     QVERIFY(text.isEmpty());
     QCOMPARE(text.cursor(), 0);
-    QCOMPARE(text.take(), QString());
+    QVERIFY(text.take().isEmpty());
 }
 
 void TestSecretText::wipes()

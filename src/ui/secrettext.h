@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "password.h"
+
 #include <QString>
 #include <QStringView>
 
@@ -47,7 +49,7 @@ public:
     int fromDisplay(int position, bool shown) const;
 
     // Gives the text away and keeps nothing of it.
-    QString take();
+    Password take();
     void wipe();
 
 private:

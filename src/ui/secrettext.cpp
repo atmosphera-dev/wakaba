@@ -128,10 +128,10 @@ int SecretText::fromDisplay(int position, bool shown) const
     return at;
 }
 
-QString SecretText::take()
+Password SecretText::take()
 {
     m_cursor = m_anchor = 0;
-    return std::exchange(m_text, {});
+    return Password::take(m_text);
 }
 
 void SecretText::wipe()

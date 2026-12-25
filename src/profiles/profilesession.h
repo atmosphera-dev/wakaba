@@ -70,7 +70,11 @@ signals:
     void lockFailed();
 
 private:
-    bool canOpen(const Password &password) const;
+    // The only way for a password to the backend, for creating and for unlocking.
+    using Open = void (ProfileBackend::*)(const QString &folder, Password password,
+                                          ProfileBackend::Answer answer);
+    // opened is told how it went, even if the profile was locked meanwhile.
+    bool open(Open request, Password password, ProfileBackend::Answer opened);
     // The answer to the request made now. Answers to earlier requests, and second
     // answers, do nothing.
     ProfileBackend::Answer expectAnswer(void (ProfileSession::*handle)(bool ok));
