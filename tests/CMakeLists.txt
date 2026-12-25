@@ -24,6 +24,7 @@ function(wakaba_add_page_test module)
 endfunction()
 
 wakaba_add_page_test(domtree)
+wakaba_add_page_test(sourcetidy)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py

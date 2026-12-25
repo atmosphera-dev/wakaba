@@ -3,6 +3,7 @@
 
 add_library(wakaba_page STATIC
     domtree.cpp domtree.h
+    sourcetidy.cpp sourcetidy.h
 )
 
 target_include_directories(wakaba_page PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

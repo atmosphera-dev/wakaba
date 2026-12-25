@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "domtree.h"
+
+#include <QString>
+#include <QStringList>
+
+// The decisions that make a page's source readable. Each is one pure function. None of them
+// changes what the page says: whatever isn't shown at first is behind a fold.
+
+namespace wakaba {
+
+// Whether everything in this node is behind a fold until the kid opens it.
+bool foldsAtFirst(const DomNode &node);
+
+// Whether this is a <div> or <span> that holds one element and nothing else.
+bool isWrapper(const DomTree &tree, const DomNode &node);
+
+// Whether an attribute is shown right away. The others are behind a small fold in the tag.
+bool isShownAttribute(const QString &name);
+
+// Whether line breaks and spaces in this element are part of the page.
+bool keepsWhiteSpace(const DomNode &node);
+
+// Whether text directly in this element is written as it is, without escapes.
+bool holdsRawText(const DomNode &node);
+
+// Whether this element never has a closing tag.
+bool isVoid(const DomNode &node);
+
+bool isWhiteSpace(const QString &text);
+// Turns every run of white space into one space. Never drops one: "a <b>" isn't "a<b>".
+QString withSingleSpaces(const QString &text);
+QString escapedText(const QString &text);
+QString escapedAttribute(const QString &value);
+
+// What a closed fold says it holds, for example "<svg> picture code".
+QString foldLabel(const DomNode &node);
+// The same for wrappers, given by name from the outside in.
+QString wrapperLabel(const QStringList &names);
+
+} // namespace wakaba
