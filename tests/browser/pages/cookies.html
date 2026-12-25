@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<meta charset="utf-8">
+<body style="background: #ffffff">
+<script>
+const stored = () => {
+    try {
+        return localStorage.getItem('name') || '';
+    } catch {
+        return '';
+    }
+};
+const say = what => fetch('/say?' + encodeURIComponent(what));
+const page = location.search.slice(1);
+say(`${page} found [${document.cookie}] [${stored()}]`);
+document.cookie = 'fromscript=1';
+try {
+    localStorage.setItem('name', 'value');
+} catch {
+}
+</script>

@@ -42,6 +42,7 @@ if(WAKABA_BUILD_BROWSER)
     qt_policy(SET QTP0004 NEW)
     include(cmake/AlloyRuntime.cmake)
     add_subdirectory(src/engine)
+    add_subdirectory(src/app)
 endif()
 
 if(BUILD_TESTING)
