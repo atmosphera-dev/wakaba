@@ -1,13 +1,20 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 // A window to look at the fake one in.
 Window {
     id: preview
 
-    property alias frame: view.frame
+    // A frame of the third round of the approved look.
+    property int frame: 1
+    // Or a screen of the fourth one: first-start or create.
+    property string screen
+
+    readonly property bool setup: ["first-start", "create"].includes(screen)
 
     width: 1440
     height: 900
@@ -16,11 +23,28 @@ Window {
     visible: true
     title: "Wakaba"
 
-    FakeWindow {
-        id: view
-
+    Loader {
         anchors.fill: parent
         focus: true
-        Component.onCompleted: settle()
+        sourceComponent: preview.setup ? setupComponent : windowComponent
+    }
+    Component {
+        id: windowComponent
+
+        FakeWindow {
+            frame: preview.frame
+            focus: true
+            Component.onCompleted: settle()
+        }
+    }
+    Component {
+        id: setupComponent
+
+        FakeSetup {
+            creating: preview.screen === "create"
+            focus: true
+            // After the form has emptied itself.
+            Component.onCompleted: Qt.callLater(settle)
+        }
     }
 }

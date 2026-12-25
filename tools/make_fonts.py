@@ -17,7 +17,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._f_v_a_r import NamedInstance
 
 FONTS = [
-    ("dm.woff2", "Wakaba Sans", [400, 550, 600, 650, 700, 800]),
+    ("dm.woff2", "Wakaba Sans", [400, 500, 550, 600, 650, 700, 750, 800]),
     ("serif.woff2", "Wakaba Serif", [400, 730]),
     ("jetbrains-mono-latin.woff2", "Wakaba Mono", [400, 520, 600, 700]),
 ]

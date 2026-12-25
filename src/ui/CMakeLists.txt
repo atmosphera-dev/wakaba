@@ -25,13 +25,23 @@ qt_add_qml_module(wakaba_shell
         Brand.qml
         BrandMark.qml
         CodeText.qml
+        CreateProfilePage.qml
         EmptyPane.qml
+        FieldLabel.qml
+        FirstStartPage.qml
         FlatButton.qml
         FocusRing.qml
         Geometry.js
         Icon.qml
         InfoBar.qml
         JoiningLine.qml
+        LeafButton.qml
+        LeafColumn.qml
+        LeafHeading.qml
+        LeafNote.qml
+        LeafPane.qml
+        LeafRule.qml
+        LeafText.qml
         LockBar.qml
         LockPage.qml
         NumberScrubber.qml
@@ -44,20 +54,25 @@ qt_add_qml_module(wakaba_shell
         ProfileButton.qml
         ProfileColumn.qml
         ScrollArea.qml
+        SetupBar.qml
+        SetupView.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
         SourceView.qml
         Spine.qml
+        Spread.qml
         StyleRow.qml
         StylesView.qml
         TabItem.qml
         TabStrip.qml
+        TextBox.qml
         Theme.qml
         ThinScrollBar.qml
         Tip.qml
         UiText.qml
         WindowView.qml
+        Words.js
     RESOURCES
         fonts/WakabaMono.ttf
         fonts/WakabaSans.ttf

@@ -16,6 +16,8 @@ T.Button {
     property string trailingGlyph
     property color ink: Theme.ink
     property color fill: "transparent"
+    // The border, if there should be one.
+    property color edge: "transparent"
     // What it is called when the text doesn't say it.
     property string label: text
     property string tip
@@ -41,6 +43,8 @@ T.Button {
     background: Rectangle {
         radius: Theme.controlRadius
         color: button.fill
+        border.width: button.edge.a > 0 ? 1 : 0
+        border.color: button.edge
 
         FocusRing {
             visible: button.visualFocus

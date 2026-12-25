@@ -23,7 +23,7 @@ void TestFonts::weights_data()
     QTest::addColumn<QList<int>>("weights");
 
     QTest::newRow("sans") << "WakabaSans" << "Wakaba Sans"
-                          << QList<int>{400, 550, 600, 650, 700, 800};
+                          << QList<int>{400, 500, 550, 600, 650, 700, 750, 800};
     QTest::newRow("serif") << "WakabaSerif" << "Wakaba Serif" << QList<int>{730};
     QTest::newRow("mono") << "WakabaMono" << "Wakaba Mono" << QList<int>{520, 600, 700};
 }

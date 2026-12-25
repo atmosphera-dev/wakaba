@@ -57,6 +57,14 @@ QtObject {
     readonly property color outline: "#126746"
     readonly property color outlineOnDark: "#ffdc49"
 
+    // Leaves with something of Wakaba's own
+    readonly property color leafPage: "#fffcf5"
+    readonly property color noteInk: "#39564e"
+    readonly property color quietButton: "white"
+    readonly property color quietButtonBorder: "#9bafa5"
+    readonly property color current: "#def6ea"
+    readonly property color choiceBorder: "#547468"
+
     // Source
     readonly property color source: "#f4fbf5"
     readonly property color sourceInk: "#203832"
@@ -114,6 +122,18 @@ QtObject {
     readonly property real emptyTextLine: 28.5
     readonly property real emptyTextLeading: 1.3
     readonly property int swatch: 13
+    readonly property int leafMargin: 34
+    readonly property int recordDate: 115
+    readonly property int setupMargin: 54
+    readonly property int setupColumn: 480
+    // Lines of headings and paragraphs. Paragraphs take a whole number of pixels, so
+    // that rounding doesn't add up over a leaf.
+    readonly property int leafTitleLine: 42
+    readonly property int setupTitleLine: 40
+    readonly property int sectionLine: 30
+    readonly property real leafLine: 25.16
+    readonly property real leafLeading: 1.5
+    readonly property real leafNoteLine: 22.2
 
     // Fonts. The files list exactly the weights used here.
     readonly property FontLoader sansFile: FontLoader { source: "fonts/WakabaSans.ttf" }
@@ -148,6 +168,16 @@ QtObject {
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
     readonly property font emptyTitleFont: serif(36, 730, -1)
+    readonly property font setupTitleFont: serif(35, 730, -1)
+    readonly property font sectionFont: serif(26, 730, -0.6)
+    readonly property font leafFont: sans(17, 400, 0)
+    readonly property font leafStrongFont: sans(17, 700, 0)
+    readonly property font linkFont: sans(17, 650, 0)
+    readonly property font leafNoteFont: sans(15, 400, 0)
+    readonly property font strongFont: sans(16, 750, 0)
+    readonly property font columnTitleFont: sans(14, 750, 0)
+    readonly property font timeFont: sans(14, 500, 0)
+    readonly property font choiceFont: sans(16, 550, 0)
     readonly property font emptyTextFont: sans(19, 400, 0)
     readonly property font codeFont: mono(17, 520)
     readonly property font codeTagFont: mono(17, 700)

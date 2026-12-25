@@ -51,3 +51,17 @@ function pageWidth(available, ratio, minimum) {
         return Math.round(available / 2)
     return Math.round(Math.min(available - minimum, Math.max(minimum, available * ratio)))
 }
+
+// The margin at both sides of a leaf: less when there is little room.
+function leafMargin(width) {
+    return width < 480 ? 18 : 34
+}
+
+// Whether an item is another one or somewhere in it.
+function isInside(item, other) {
+    for (let place = item; place; place = place.parent) {
+        if (place === other)
+            return true
+    }
+    return false
+}

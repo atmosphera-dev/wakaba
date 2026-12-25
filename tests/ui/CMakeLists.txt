@@ -19,6 +19,7 @@ qt_add_qml_module(wakaba_fakes
         fakes/fakestylemodel.cpp fakes/fakestylemodel.h
     QML_FILES
         fakes/FakePage.qml
+        fakes/FakeSetup.qml
         fakes/FakeWindow.qml
         fakes/Preview.qml
     RESOURCES
@@ -48,7 +49,7 @@ target_link_libraries(tst_ui PRIVATE
     Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
-        profilecolumn windowview)
+        profilecolumn windowview words setup)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
