@@ -19,6 +19,7 @@ include(CTest)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/core)
+add_subdirectory(src/page)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)
