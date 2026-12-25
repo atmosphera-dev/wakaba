@@ -31,6 +31,7 @@ qt_add_qml_module(wakaba_shell
         FirstStartPage.qml
         FlatButton.qml
         FocusRing.qml
+        ForgetQuestion.qml
         Geometry.js
         Icon.qml
         InfoBar.qml
@@ -53,9 +54,16 @@ qt_add_qml_module(wakaba_shell
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
+        RecordSource.qml
+        Records.js
         ScrollArea.qml
         SetupBar.qml
         SetupView.qml
+        SiteDetails.qml
+        SiteList.qml
+        SiteRecord.qml
+        SiteRecordsPage.qml
+        SiteRow.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
