@@ -13,7 +13,8 @@ This repository currently holds the core logic only; there is no window yet.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler and Qt 6 (Core and Test).
+Needs CMake 3.25+, Ninja, a C++20 compiler and Qt 6.8+ (Base, Declarative and
+Svg).
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -35,4 +36,6 @@ the SDK.
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under
+the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
+made them from DM Sans, Source Serif 4 and JetBrains Mono.
