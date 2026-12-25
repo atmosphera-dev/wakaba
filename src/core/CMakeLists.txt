@@ -4,6 +4,7 @@
 add_library(wakaba_core STATIC
     addressinput.cpp addressinput.h
     browsingmode.cpp browsingmode.h
+    popuppolicy.cpp popuppolicy.h
 )
 
 target_include_directories(wakaba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
