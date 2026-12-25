@@ -123,8 +123,10 @@ void TestPasswordInput::type(const QString &text)
 QString TestPasswordInput::content()
 {
     QString taken;
-    const auto connection = connect(m_input, &PasswordInput::submitted, this,
-                                    [&](PasswordHandover *password) { taken = password->take().text().toString(); });
+    const auto connection =
+            connect(m_input, &PasswordInput::submitted, this, [&](PasswordHandover *password) {
+                taken = password->take().text().toString();
+            });
     m_input->submit();
     disconnect(connection);
     return taken;

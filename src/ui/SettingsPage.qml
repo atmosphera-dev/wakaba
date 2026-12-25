@@ -30,7 +30,8 @@ Spread {
     property list<int> lockChoices
     // Whether it also locks with the computer: sleep, screen lock, another user.
     property bool lockWithComputer: true
-    property bool showBlockedNotice: true
+    // Only about pages a site tries to open. Other blocks are always shown.
+    property bool showPopupNotice: true
 
     // The global settings, in groups with glyph, title, text and settings. Every
     // setting has key, title, glyph, text, on, source and reason, and locked if it can't
@@ -40,7 +41,7 @@ Spread {
 
     signal lockMinutesRequested(int minutes)
     signal lockWithComputerRequested(bool on)
-    signal blockedNoticeRequested(bool on)
+    signal popupNoticeRequested(bool on)
     signal globalSettingRequested(string key, bool on)
     signal closeRequested()
 
@@ -123,14 +124,14 @@ Spread {
                 }
                 LeafHeading {
                     section: true
-                    text: qsTr("Blocked pages")
+                    text: qsTr("Pop-ups")
                     Layout.topMargin: 30
                     Layout.bottomMargin: 10
                 }
                 SettingSwitch {
-                    words: qsTr("Show a notice for blocked pages.")
-                    on: page.showBlockedNotice
-                    onChangeRequested: (on) => page.blockedNoticeRequested(on)
+                    words: qsTr("Show a notice when a site tries to open another page.")
+                    on: page.showPopupNotice
+                    onChangeRequested: (on) => page.popupNoticeRequested(on)
                 }
             }
 

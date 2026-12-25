@@ -60,6 +60,10 @@ FocusScope {
     property alias placeItem: placeSlot.data
     property alias backLabel: placeRow.backLabel
 
+    // Something that takes the whole window while covered is true, for example SetupView.
+    property alias cover: coverSlot.data
+    property bool covered: false
+
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
     // Strips above the book, for example DownloadStrip, one under the other. They
@@ -67,6 +71,8 @@ FocusScope {
     property alias strips: stripSlot.data
     // Whether the site tried to open another page.
     property bool popupBlocked: false
+    // Whether the kid wants to be told about that.
+    property bool popupNotice: true
 
     signal profileChosen(string handle)
     signal unlockRequested(PasswordHandover password)
@@ -145,8 +151,15 @@ FocusScope {
     // A window that gets narrow again starts with the page.
     onNarrowChanged: turned = false
 
+    Item {
+        id: coverSlot
+
+        anchors.fill: parent
+        visible: view.covered
+    }
     RowLayout {
         anchors.fill: parent
+        visible: !view.covered
         spacing: 0
 
         ProfileColumn {
@@ -289,7 +302,7 @@ FocusScope {
             }
 
             PopupNotice {
-                visible: view.popupBlocked && !view.placeShown
+                visible: view.popupBlocked && view.popupNotice && !view.placeShown
                 actionFill: view.deep
                 Layout.fillWidth: true
                 onOpenRequested: view.popupOpenRequested()

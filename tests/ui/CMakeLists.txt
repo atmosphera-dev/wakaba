@@ -11,15 +11,17 @@ qt_add_qml_module(wakaba_fakes
     URI Wakaba.Fakes
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Fakes"
     IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
-    DEPENDENCIES QtQuick Wakaba.Ui
+    DEPENDENCIES QtQuick Wakaba.Ui Wakaba.Window
     SOURCES
         fakes/fakebackend.h
         fakes/fakepages.cpp fakes/fakepages.h
+        fakes/fakeprofiles.cpp fakes/fakeprofiles.h
         fakes/fakerecordsmodel.cpp fakes/fakerecordsmodel.h
         fakes/fakesourcemodel.cpp fakes/fakesourcemodel.h
         fakes/fakestylemodel.cpp fakes/fakestylemodel.h
     QML_FILES
         fakes/FakePage.qml
+        fakes/FakeProfilesWindow.qml
         fakes/FakeRecords.qml
         fakes/FakeSettings.qml
         fakes/FakeSetup.qml
@@ -40,7 +42,9 @@ qt_add_qml_module(wakaba_fakes
         fakes/pictures/volcanoes.png
 )
 target_include_directories(wakaba_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
-target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shell wakaba_shellplugin)
+target_link_libraries(wakaba_fakes PUBLIC
+    Qt6::Quick wakaba_shell wakaba_shellplugin wakaba_window wakaba_windowplugin
+)
 
 qt_add_executable(wakaba_preview preview.cpp)
 target_link_libraries(wakaba_preview PRIVATE Qt6::Quick wakaba_fakes wakaba_fakesplugin
@@ -61,7 +65,7 @@ target_link_libraries(tst_ui PRIVATE
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn colormixer downloadstrip windowview words setup records
-        settings places)
+        settings places profileswindow)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
@@ -70,3 +74,8 @@ foreach(name fonts passwordinput roundedpicture secrettext)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_shell wakaba_shellplugin)
     wakaba_add_ui_test(${name} tst_${name})
 endforeach()
+
+# The way of a password from the keyboard to the backend.
+qt_add_executable(tst_passwordpath tst_passwordpath.cpp)
+target_link_libraries(tst_passwordpath PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
+wakaba_add_ui_test(passwordpath tst_passwordpath)

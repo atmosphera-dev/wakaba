@@ -4,17 +4,37 @@
 #include "roundedpicture.h"
 
 #include <QBrush>
+#include <QBuffer>
 #include <QImageReader>
 #include <QPainter>
 #include <QQmlFile>
 
+using namespace Qt::StringLiterals;
+
 namespace wakaba {
+
+QUrl pictureAddress(const QByteArray &png)
+{
+    return QUrl(u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64()));
+}
 
 QImage loadPicture(const QUrl &source, const QSize &size)
 {
-    if (size.isEmpty() || !QQmlFile::isLocalFile(source))
+    if (size.isEmpty())
         return {};
-    QImageReader reader(QQmlFile::urlToLocalFileOrQrc(source));
+    QBuffer bytes;
+    QImageReader reader;
+    if (source.scheme() == "data"_L1) {
+        const QByteArray text = source.path(QUrl::FullyEncoded).toLatin1();
+        if (!text.startsWith("image/png;base64,"))
+            return {};
+        bytes.setData(QByteArray::fromBase64(text.mid(text.indexOf(',') + 1)));
+        reader.setDevice(&bytes);
+    } else if (QQmlFile::isLocalFile(source)) {
+        reader.setFileName(QQmlFile::urlToLocalFileOrQrc(source));
+    } else {
+        return {};
+    }
     reader.setScaledSize(size);
     return reader.read();
 }

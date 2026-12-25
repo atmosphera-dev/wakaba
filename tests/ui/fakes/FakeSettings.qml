@@ -30,6 +30,6 @@ SettingsPage {
     lockChoices: [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 0]
     onLockMinutesRequested: (minutes) => lockMinutes = minutes
     onLockWithComputerRequested: (on) => lockWithComputer = on
-    onBlockedNoticeRequested: (on) => showBlockedNotice = on
+    onPopupNoticeRequested: (on) => showPopupNotice = on
     onGlobalSettingRequested: (key, on) => microphone = on
 }

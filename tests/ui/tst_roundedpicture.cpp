@@ -3,6 +3,7 @@
 
 #include "roundedpicture.h"
 
+#include <QBuffer>
 #include <QImage>
 #include <QPainter>
 #include <QTemporaryDir>
@@ -17,6 +18,7 @@ class TestRoundedPicture : public QObject
 private slots:
     void initTestCase();
     void loads();
+    void loadsWithoutAFile();
     void refusesOtherPlaces();
     void roundsCorners();
     void paintsNothingWithoutAPicture();
@@ -56,6 +58,20 @@ void TestRoundedPicture::loads()
     const QImage image = loadPicture(m_red, {20, 30});
     QCOMPARE(image.size(), QSize(20, 30));
     QCOMPARE(image.pixelColor(10, 10), QColor(Qt::red));
+}
+
+// A picture that was just chosen is in no file of ours yet.
+void TestRoundedPicture::loadsWithoutAFile()
+{
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    QVERIFY(loadPicture(m_red, {8, 8}).save(&buffer, "PNG"));
+    const QImage image = loadPicture(pictureAddress(png), {20, 30});
+    QCOMPARE(image.size(), QSize(20, 30));
+    QCOMPARE(image.pixelColor(10, 10), QColor(Qt::red));
+    QVERIFY(loadPicture(pictureAddress("no picture"), {20, 20}).isNull());
+    QVERIFY(loadPicture(QUrl(QStringLiteral("data:text/plain,hello")), {20, 20}).isNull());
 }
 
 void TestRoundedPicture::refusesOtherPlaces()

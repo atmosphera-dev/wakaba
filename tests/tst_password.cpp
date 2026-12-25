@@ -117,10 +117,7 @@ private slots:
         QCOMPARE(inOneSpelling(Password::take(again)).text(), first.text());
     }
 
-    void oneSpellingOfNothing()
-    {
-        QVERIFY(inOneSpelling({}).isEmpty());
-    }
+    void oneSpellingOfNothing() { QVERIFY(inOneSpelling({}).isEmpty()); }
 
     // The destructor and the assignment do the same.
     void wipingOverwrites()

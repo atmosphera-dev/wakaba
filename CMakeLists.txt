@@ -22,6 +22,7 @@ add_subdirectory(src/core)
 add_subdirectory(src/local)
 add_subdirectory(src/profiles)
 add_subdirectory(src/ui)
+add_subdirectory(src/window)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

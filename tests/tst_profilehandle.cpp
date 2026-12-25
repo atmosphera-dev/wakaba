@@ -64,7 +64,8 @@ private slots:
         QTest::newRow("empty") << QString() << HandleProblem::Empty;
         QTest::newRow("space") << u" \t\n\u3000"_s << HandleProblem::Empty;
         QTest::newRow("33 letters") << QString(33, u'a') << HandleProblem::TooLong;
-        QTest::newRow("33 letters of two units each") << u"🦊"_s.repeated(33) << HandleProblem::TooLong;
+        QTest::newRow("33 letters of two units each")
+                << u"🦊"_s.repeated(33) << HandleProblem::TooLong;
         QTest::newRow("line break") << u"a\nb"_s << HandleProblem::Unusable;
         QTest::newRow("carriage return") << u"a\rb"_s << HandleProblem::Unusable;
         QTest::newRow("tab") << u"a\tb"_s << HandleProblem::Unusable;
@@ -77,8 +78,8 @@ private slots:
         QTest::newRow("isolate") << u"a\u2066b"_s << HandleProblem::Unusable;
         QTest::newRow("only invisible characters") << u"\u200b\u200d"_s << HandleProblem::Empty;
         QTest::newRow("only an accent") << u"\u0301"_s << HandleProblem::Empty;
-        QTest::newRow("long and unusable") << QString(40, u'\t') + QString(40, u'a') + u"\tb"_s
-                                           << HandleProblem::Unusable;
+        QTest::newRow("long and unusable")
+                << QString(40, u'\t') + QString(40, u'a') + u"\tb"_s << HandleProblem::Unusable;
         QTest::newRow("half a character") << u"a"_s + QChar(0xd83e) << HandleProblem::Unusable;
     }
 

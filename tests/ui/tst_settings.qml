@@ -108,8 +108,8 @@ Item {
 
         function test_switches_data() {
             return [{ tag: "with the computer", words: sleepWords, property: "lockWithComputer" },
-                    { tag: "notice", words: "Show a notice for blocked pages.",
-                      property: "showBlockedNotice" }]
+                    { tag: "notice", words: "Show a notice when a site tries to open another page.",
+                      property: "showPopupNotice" }]
         }
         function test_switches(data) {
             open()
@@ -226,7 +226,7 @@ Item {
                 verify(place.x + text.contentWidth <= page.width + 1, text.text)
             }
             // Everything can be reached.
-            for (const name of ["Never", "Show a notice for blocked pages."]) {
+            for (const name of ["Never", "Show a notice when a site tries to open another page."]) {
                 control(name).forceActiveFocus(Qt.TabFocusReason)
                 const place = Finder.placeIn(control(name), page)
                 verify(place.y >= 45 && place.y + place.height <= page.height, name)

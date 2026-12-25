@@ -60,7 +60,7 @@ QList<FakeElement> fakePage(const QString &name)
                  u"fieldbook.example names the site. The part after it, /earth/volcanoes, "
                  "tells the site which page you want."_s,
                  18, ink},
-                {7, u"p"_s, u"Your question stayed here. Edit it in the address bar."_s, 18, ink},
+                {7, u"p"_s, u"What you typed stayed here. Edit it in the address bar."_s, 18, ink},
         };
     }
     if (name == u"no-such-place") {

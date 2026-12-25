@@ -9,8 +9,9 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-This repository currently holds the core logic, and the look of the window with
-made-up pages. It can't open real pages yet.
+This repository currently holds the core logic, and the window with made-up pages.
+Profiles can be made, locked and unlocked in it, but nothing is encrypted yet. It
+can't open real pages yet.
 
 ## Build and test
 
@@ -30,6 +31,7 @@ any browser:
 ```sh
 build/tests/ui/wakaba_preview --frame 1
 build/tests/ui/wakaba_preview --screen records
+build/tests/ui/wakaba_preview --screen new-profiles
 build/tests/ui/wakaba_preview --write-pages .
 ```
 

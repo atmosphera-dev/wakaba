@@ -1,0 +1,369 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Templates as T
+import QtTest
+import Wakaba.Fakes
+import Wakaba.Ui
+import Wakaba.Window
+
+import "Finder.js" as Finder
+import "qrc:/qt/qml/Wakaba/Window/LockReasons.js" as LockReasons
+
+// The screens and the real profiles together. Only the encryption is fake.
+Item {
+    id: root
+
+    width: 1440
+    height: 900
+
+    Component {
+        id: windowComponent
+
+        FakeProfilesWindow {
+            width: root.width
+            height: root.height
+        }
+    }
+    Component {
+        id: spyComponent
+
+        SignalSpy {}
+    }
+
+    TestCase {
+        name: "ProfilesWindow"
+        when: windowShown
+
+        property FakeProfilesWindow window
+
+        function open(handles) {
+            window = createTemporaryObject(windowComponent, root)
+            verify(window)
+            for (const handle of handles)
+                window.fake.add(handle, "meow")
+            waitForPolish(root.Window.window)
+        }
+        function all(matches) {
+            return Finder.all(window, matches)
+        }
+        function button(name) {
+            const found = all((item) => item instanceof T.AbstractButton && item.Accessible.name === name)
+            compare(found.length, 1, name)
+            return found[0]
+        }
+        function click(name) {
+            waitForPolish(root.Window.window)
+            mouseClick(button(name))
+        }
+        function shows(type) {
+            return all((item) => item instanceof type).length > 0
+        }
+        function texts() {
+            return all((item) => item instanceof UiText)
+                    .map((item) => item instanceof LeafText ? item.Accessible.name : item.text)
+        }
+        function type(text) {
+            for (const letter of text)
+                keyClick(letter)
+        }
+        function unlock(password) {
+            verify(all((item) => item instanceof PasswordInput)[0].activeFocus)
+            type(password)
+            keyClick(Qt.Key_Return)
+        }
+        // What the column says about each profile.
+        function states() {
+            return all((item) => item instanceof ProfileButton)
+                    .map((item) => item.handle + ": " + item.Accessible.description)
+        }
+        // Whether nothing of a profile can be seen.
+        function nothingOpen() {
+            return !shows(Book) && !shows(TabStrip) && !shows(AddressRow)
+                    && !texts().some((text) => text.includes("olcano"))
+        }
+        function fillForm(handle, first, second) {
+            const box = all((item) => item instanceof TextBox)[0]
+            verify(box.activeFocus)
+            type(handle)
+            const fields = all((item) => item instanceof PasswordInput)
+            fields[0].forceActiveFocus()
+            type(first)
+            fields[1].forceActiveFocus()
+            type(second)
+            keyClick(Qt.Key_Return)
+        }
+
+        // The numbers of the core are those of the screens.
+        function test_sameNumbers() {
+            const core = ProfilesController
+            compare([core.UnlockIdle, core.UnlockChecking, core.UnlockRefused],
+                    [LockPage.Attempt.Idle, LockPage.Attempt.Checking, LockPage.Attempt.Refused])
+            compare([core.CreateIdle, core.CreateWorking, core.CreateFailed],
+                    [CreateProfilePage.Attempt.Idle, CreateProfilePage.Attempt.Working,
+                     CreateProfilePage.Attempt.Failed])
+            open(["school"])
+            const problem = CreateProfilePage.HandleProblem
+            const controller = window.controller
+            compare(controller.handleProblem("home"), problem.None)
+            compare(controller.handleProblem("  "), problem.Empty)
+            compare(controller.handleProblem("a".repeat(33)), problem.TooLong)
+            compare(controller.handleProblem("a\nb"), problem.Unusable)
+            compare(controller.handleProblem("SCHOOL"), problem.Taken)
+        }
+
+        function test_reasons() {
+            compare(LockReasons.reasonText(1, 0), "You locked it")
+            compare(LockReasons.reasonText(2, 15), "Locked after 15 minutes without use")
+            compare(LockReasons.reasonText(2, 1), "Locked after 1 minute without use")
+            compare(LockReasons.reasonText(2, 60), "Locked after 1 hour without use")
+            compare(LockReasons.reasonText(2, 0), "Locked after a while without use")
+            const others = [0, 3, 4, 5, 6].map((reason) => LockReasons.reasonText(reason, 0))
+            compare(new Set(others).size, 5)
+        }
+
+        function test_firstStart() {
+            open([])
+            verify(shows(FirstStartPage))
+            verify(texts().includes("No profiles yet"))
+            verify(!shows(ProfileColumn))
+            keyClick(Qt.Key_Return)
+            verify(shows(CreateProfilePage))
+            window.fake.delay = 50
+            fillForm("school", "abc d", "abc d")
+            verify(button("Creating..."))
+            tryVerify(() => shows(Book))
+            compare(states(), ["school: Unlocked"])
+            compare(window.fake.receivedPasswords(), ["abc d"])
+            verify(button("school: encrypted on disk"))
+
+            // What was chosen is what unlocks it.
+            click("Lock")
+            tryVerify(() => shows(LockPage) && states()[0] === "school: Locked")
+            verify(nothingOpen())
+            verify(texts().includes("You locked it"))
+            unlock("abc")
+            tryVerify(() => texts().includes("Wrong password. You can try as often as you like."))
+            verify(nothingOpen())
+            unlock("abc d")
+            tryVerify(() => shows(Book))
+        }
+
+        function test_anotherProfile() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            click("Add profile")
+            verify(shows(CreateProfilePage) && !shows(ProfileColumn) && !shows(Book))
+            verify(!texts().includes("No profiles yet"))
+            fillForm("School", "abc", "abc")
+            verify(texts().includes("Another profile has this handle."))
+            click("Cancel")
+            verify(shows(Book))
+            // Nothing was kept from the form.
+            click("Add profile")
+            compare(all((item) => item instanceof TextBox)[0].text, "")
+
+            fillForm("home", "abc", "abc")
+            tryVerify(() => shows(Book))
+            compare(states(), ["school: Unlocked", "home: Unlocked"])
+            compare(window.selectedProfile, "home")
+            compare(window.fake.receivedPasswords(), ["meow", "abc"])
+        }
+
+        function test_creationThatFails() {
+            open([])
+            window.fake.refusesToCreate = true
+            keyClick(Qt.Key_Return)
+            fillForm("school", "abc", "abc")
+            const failure = (text) => text.startsWith("The profile was not created.")
+            tryVerify(() => texts().some(failure))
+            verify(!window.controller.hasProfiles)
+            window.fake.refusesToCreate = false
+            const fields = all((item) => item instanceof PasswordInput)
+            verify(fields[0].activeFocus)
+            type("abc")
+            fields[1].forceActiveFocus()
+            type("abc")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(Book))
+        }
+
+        // In the middle, as the window shows it.
+        function isRed(item) {
+            return Qt.colorEqual(grabImage(root).pixel(Finder.centerX(item, root),
+                                                       Finder.centerY(item, root)), "red")
+        }
+        function test_picture() {
+            open([])
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "pictureRequested" })
+            keyClick(Qt.Key_Return)
+            click("Choose a picture")
+            compare(spy.count, 1)
+            const controller = window.controller
+            const before = controller.newPicture
+            controller.choosePicture(window.fake.pictureFile(false))
+            verify(texts().includes("Wakaba can't open this picture. Choose another one."))
+            compare(controller.newPicture, before)
+            controller.choosePicture(window.fake.pictureFile())
+            verify(!texts().includes("Wakaba can't open this picture. Choose another one."))
+            // It is drawn, though it is in no file.
+            const picture = all((item) => item instanceof RoundedPicture)[0]
+            tryVerify(() => isRed(picture))
+
+            all((item) => item instanceof TextBox)[0].forceActiveFocus()
+            fillForm("school", "abc", "abc")
+            tryVerify(() => shows(Book))
+            verify(String(controller.picture).startsWith("file:"))
+            const listed = all((item) => item instanceof RoundedPicture)[0]
+            tryVerify(() => isRed(listed))
+        }
+
+        function test_choosing() {
+            open(["school", "personal", "general"])
+            // All are locked at the start, and the first one is shown.
+            compare(states(), ["school: Locked", "personal: Locked", "general: Locked"])
+            compare(window.selectedProfile, "school")
+            verify(texts().includes("Every profile is locked when Wakaba starts"))
+            unlock("wrong")
+            tryVerify(() => texts().some((text) => text.startsWith("Wrong password.")))
+            // Not said of another one, nor later of this one.
+            click("personal")
+            verify(!texts().some((text) => text.startsWith("Wrong password.")))
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            click("school")
+            verify(nothingOpen())
+            verify(!texts().some((text) => text.startsWith("Wrong password.")))
+            unlock("meow")
+            tryVerify(() => shows(Book))
+
+            click("Lock all")
+            tryCompare(window.controller, "lockProgress", 0)
+            tryVerify(() => states().every((state) => state.endsWith(": Locked")))
+            verify(nothingOpen())
+        }
+
+        // An unlock that is on its way doesn't outrun a lock.
+        function test_lockWhileUnlocking() {
+            open(["school"])
+            window.fake.delay = 50
+            unlock("meow")
+            verify(button("Checking..."))
+            click("Lock all")
+            tryVerify(() => states()[0] === "school: Locked")
+            wait(100)
+            compare(states(), ["school: Locked"])
+            verify(nothingOpen())
+            unlock("meow")
+            tryVerify(() => shows(Book))
+        }
+
+        function test_lockThatFails() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            window.fake.failsToLock = true
+            click("Lock")
+            // Nothing can be seen at once, but nobody says that it is locked.
+            verify(nothingOpen())
+            compare(states(), ["school: Locking..."])
+            const failure = "Wakaba could not lock this profile. Some of it may still be open."
+            tryVerify(() => texts().includes(failure))
+            compare(states(), ["school: Not locked yet"])
+            verify(texts().includes("Locking is not finished."))
+            verify(texts().includes("school: not locked yet"))
+            verify(!texts().some((text) => /Locked$|: locked$|^Unlock/.test(text)))
+            verify(!shows(PasswordInput))
+            click("Lock it again")
+            tryVerify(() => texts().includes(failure))
+            window.fake.failsToLock = false
+            click("Lock it again")
+            tryVerify(() => shows(PasswordInput))
+            compare(states(), ["school: Locked"])
+            verify(texts().includes("You locked it"))
+        }
+
+        function test_lockReasons() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            window.controller.setLockMinutes(30)
+            window.fake.lock("school", 2)
+            tryVerify(() => texts().includes("Locked after 30 minutes without use"))
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            window.fake.lock("school", 3)
+            tryVerify(() => texts().includes("Locked when the computer went to sleep"))
+        }
+
+        function test_settings() {
+            open(["school", "personal"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            click("Settings")
+            verify(shows(SettingsPage))
+            const notice = "Show a notice when a site tries to open another page."
+            verify(texts().includes("Pop-ups"))
+            click("2 hours")
+            click(notice)
+            click("Lock when the computer sleeps, the screen locks or someone switches users.")
+            const controller = window.controller
+            compare([controller.lockMinutes, controller.popupNotice, controller.lockWithComputer],
+                    [120, false, false])
+
+            // Another profile has its own.
+            click("personal")
+            verify(!shows(SettingsPage))
+            // While it is locked only the global ones can be seen.
+            click("Settings")
+            verify(texts().includes("Global settings") && !texts().includes("Profile settings"))
+            window.placeLeft()
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            compare([controller.lockMinutes, controller.popupNotice, controller.lockWithComputer],
+                    [15, true, true])
+            click("school")
+            compare(controller.lockMinutes, 120)
+
+            // What could not be stored is not shown as if it was.
+            window.fake.failsToStore = true
+            click("Settings")
+            click("1 minute")
+            compare(controller.lockMinutes, 120)
+            verify(button("2 hours").Accessible.checked)
+
+            // Locking leaves the settings.
+            window.fake.lock("school", 2)
+            tryVerify(() => texts().includes("Locked after 2 hours without use"))
+            verify(shows(LockPage) && !shows(SettingsPage))
+        }
+
+        // Only the notice about pages a site tries to open can be turned off.
+        function test_popupNotice() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            window.popupBlocked = true
+            verify(shows(PopupNotice))
+            window.controller.setPopupNotice(false)
+            verify(!shows(PopupNotice))
+            window.controller.setPopupNotice(true)
+            verify(shows(PopupNotice))
+        }
+
+        // Tab reaches everything on the first start, and nothing behind it.
+        function test_tabKey() {
+            open([])
+            const wanted = all((item) => item.activeFocusOnTab && item.enabled)
+            wanted[0].forceActiveFocus(Qt.TabFocusReason)
+            for (const item of wanted) {
+                verify(item.activeFocus, item.Accessible.name)
+                keyClick(Qt.Key_Tab)
+            }
+            verify(wanted[0].activeFocus)
+        }
+    }
+}

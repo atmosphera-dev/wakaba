@@ -20,6 +20,8 @@ FocusScope {
     property alias pictureProblem: createPage.pictureProblem
     property alias attempt: createPage.attempt
 
+    // The kid wants a profile, and the form for it.
+    signal started()
     signal pictureRequested()
     signal createRequested(string handle, PasswordHandover password)
     // The kid doesn't want a new profile after all.
@@ -39,7 +41,7 @@ FocusScope {
             visible: !view.creating
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onCreateRequested: view.creating = true
+            onCreateRequested: view.started()
             onGuestWindowRequested: view.guestWindowRequested()
             onNoProfileWindowRequested: view.noProfileWindowRequested()
         }
@@ -51,10 +53,7 @@ FocusScope {
             Layout.fillHeight: true
             onPictureRequested: view.pictureRequested()
             onCreateRequested: (handle, password) => view.createRequested(handle, password)
-            onCanceled: {
-                view.creating = false
-                view.canceled()
-            }
+            onCanceled: view.canceled()
         }
     }
 }

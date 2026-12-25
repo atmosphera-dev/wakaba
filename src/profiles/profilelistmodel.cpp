@@ -50,9 +50,10 @@ QVariant ProfileListModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> ProfileListModel::roleNames() const
 {
     return {
-            {ProfileIdRole, "profileId"}, {HandleRole, "handle"},         {PictureRole, "picture"},
-            {StateRole, "state"},         {LockReasonRole, "lockReason"},
-            {LockedRole, "locked"},       {LockProgressRole, "lockProgress"},
+            {ProfileIdRole, "profileId"},       {HandleRole, "handle"},
+            {PictureRole, "picture"},           {StateRole, "state"},
+            {LockReasonRole, "lockReason"},     {LockedRole, "locked"},
+            {LockProgressRole, "lockProgress"},
     };
 }
 

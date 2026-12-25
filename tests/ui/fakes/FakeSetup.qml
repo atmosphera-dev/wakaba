@@ -29,6 +29,8 @@ SetupView {
 
     picture: Qt.resolvedUrl("pictures/school.svg")
     handleProblem: problemOf(handle)
+    onStarted: creating = true
+    onCanceled: creating = false
     onPictureRequested: picture = Qt.resolvedUrl("pictures/general.svg")
     onCreateRequested: (handle, password) => {
         passwords.push(backend.take(password))
