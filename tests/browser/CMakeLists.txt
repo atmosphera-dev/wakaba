@@ -13,6 +13,7 @@ function(wakaba_add_browser_test module)
 endfunction()
 
 wakaba_add_browser_test(engine)
+wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)

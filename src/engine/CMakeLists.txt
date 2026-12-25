@@ -12,6 +12,7 @@ qt_add_qml_module(wakaba_engine
         contexts.cpp contexts.h contexts_p.h
         engine.cpp engine.h
         framesource.cpp framesource.h
+        inputmapping.cpp inputmapping.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
         pageclient.cpp pageclient.h

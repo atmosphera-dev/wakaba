@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "include/internal/cef_types_wrappers.h"
+
+#include <QCursor>
+#include <QEvent>
+#include <QPointF>
+#include <QString>
+
+#include <chrono>
+#include <optional>
+#include <vector>
+
+class QInputMethodEvent;
+class QKeyEvent;
+class QWheelEvent;
+
+// Translates Qt's input events for the engine, and the engine's cursors for Qt.
+namespace wakaba {
+
+uint32_t eventFlags(Qt::KeyboardModifiers modifiers, Qt::MouseButtons buttons);
+
+CefMouseEvent mouseEvent(const QPointF &position, Qt::KeyboardModifiers modifiers,
+                         Qt::MouseButtons buttons);
+
+// Pages only know three buttons.
+std::optional<cef_mouse_button_type_t> mouseButton(Qt::MouseButton button);
+
+struct WheelStep
+{
+    CefMouseEvent event;
+    QPoint delta;
+};
+// Nothing when the event only says that a touchpad gesture begins or ends.
+std::optional<WheelStep> wheelStep(const QWheelEvent &event);
+
+int windowsKeyCode(const QKeyEvent &event);
+
+struct KeyInput
+{
+    std::vector<CefKeyEvent> events;
+    // Text one key event can't carry, to be entered after the events.
+    QString text;
+};
+KeyInput keyInput(const QKeyEvent &event);
+
+struct Composition
+{
+    // Text to enter for good.
+    QString commit;
+    // Text still being composed.
+    QString preedit;
+    std::vector<CefCompositionUnderline> underlines;
+    CefRange selection;
+};
+Composition composition(const QInputMethodEvent &event);
+
+Qt::CursorShape cursorShape(cef_cursor_type_t type);
+QCursor cursor(cef_cursor_type_t type, const CefCursorInfo &custom);
+
+// Tells single, double and triple clicks apart.
+class ClickCounter
+{
+public:
+    ClickCounter(std::chrono::milliseconds interval, int distance);
+
+    // The number of the click that this press starts, from 1 to 3.
+    int press(Qt::MouseButton button, const QPointF &position, std::chrono::milliseconds time);
+    // The number of the click that is going on.
+    int current() const;
+
+private:
+    std::chrono::milliseconds m_interval;
+    int m_distance;
+    Qt::MouseButton m_button = Qt::NoButton;
+    QPointF m_position;
+    std::chrono::milliseconds m_time{};
+    int m_count = 0;
+};
+
+} // namespace wakaba

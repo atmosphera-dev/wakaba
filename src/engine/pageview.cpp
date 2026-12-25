@@ -5,12 +5,17 @@
 
 #include "contexts_p.h"
 #include "framesource.h"
+#include "inputmapping.h"
 #include "openpages.h"
 #include "pageclient.h"
 
+#include <QGuiApplication>
+#include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QStyleHints>
 
+#include <algorithm>
 #include <cmath>
 
 namespace wakaba {
@@ -19,6 +24,13 @@ namespace {
 
 constexpr int framesPerSecond = 60;
 constexpr cef_color_t white = 0xffffffff;
+
+ClickCounter clickCounter()
+{
+    const QStyleHints *hints = QGuiApplication::styleHints();
+    return ClickCounter(std::chrono::milliseconds(hints->mouseDoubleClickInterval()),
+                        hints->mouseDoubleClickDistance());
+}
 
 } // namespace
 
@@ -36,7 +48,12 @@ struct PageView::Private
     QUrl loadedAddress;
 
     CpuFrameSource frames;
+    ClickCounter clicks = clickCounter();
     QMetaObject::Connection windowVisibility;
+
+    bool takesText = false;
+    bool composing = false;
+    QRectF textCursor;
 
     QSize viewSize() const
     {
@@ -44,6 +61,12 @@ struct PageView::Private
     }
 
     qreal scale() const { return q->window() ? q->window()->effectiveDevicePixelRatio() : 1; }
+
+    // Null until the page is open, and while it can't take any input.
+    CefRefPtr<CefBrowserHost> host() const
+    {
+        return browser && !stopped ? browser->GetHost() : nullptr;
+    }
 
     void openWhenPossible();
     PageClient::Callbacks callbacks();
@@ -55,6 +78,11 @@ struct PageView::Private
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
+    void setTakesText(bool value);
+    void moveMouse(const QPointF &position, Qt::KeyboardModifiers modifiers,
+                   Qt::MouseButtons buttons, bool left = false);
+    void sendKey(const QKeyEvent &event);
+    void enterText(const QString &text);
 };
 
 void PageView::Private::openWhenPossible()
@@ -104,6 +132,12 @@ PageClient::Callbacks PageView::Private::callbacks()
         frames.hideMenu();
         q->update();
     };
+    result.cursorChanged = [this](const QCursor &cursor) { q->setCursor(cursor); };
+    result.textInputChanged = [this](bool wanted) { setTakesText(wanted); };
+    result.compositionMoved = [this](const QRect &area) {
+        textCursor = area;
+        q->updateInputMethod(Qt::ImCursorRectangle);
+    };
     result.processGone = [this] { setStopped(true); };
     result.closed = [this] {
         release();
@@ -118,6 +152,7 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
     browser = newBrowser;
     updateScale();
     updateHidden();
+    browser->GetHost()->SetFocus(q->hasActiveFocus());
     if (loadedAddress != address)
         load();
 }
@@ -149,6 +184,8 @@ void PageView::Private::release()
 void PageView::Private::clear()
 {
     frames.clear();
+    q->unsetCursor();
+    setTakesText(false);
     q->update();
 }
 
@@ -180,9 +217,46 @@ void PageView::Private::setStopped(bool value)
     emit q->stoppedChanged();
 }
 
+void PageView::Private::setTakesText(bool value)
+{
+    if (takesText == value)
+        return;
+    takesText = value;
+    composing = false;
+    q->setFlag(ItemAcceptsInputMethod, value);
+    q->updateInputMethod(Qt::ImEnabled);
+}
+
+void PageView::Private::moveMouse(const QPointF &position, Qt::KeyboardModifiers modifiers,
+                                  Qt::MouseButtons buttons, bool left)
+{
+    if (const auto page = host())
+        page->SendMouseMoveEvent(mouseEvent(position, modifiers, buttons), left);
+}
+
+void PageView::Private::sendKey(const QKeyEvent &event)
+{
+    const auto page = host();
+    if (!page)
+        return;
+    const KeyInput input = keyInput(event);
+    for (const CefKeyEvent &key : input.events)
+        page->SendKeyEvent(key);
+    if (!input.text.isEmpty())
+        enterText(input.text);
+}
+
+void PageView::Private::enterText(const QString &text)
+{
+    host()->ImeCommitText(text.toStdU16String(), CefRange::InvalidRange(), 0);
+    composing = false;
+}
+
 PageView::PageView(QQuickItem *parent) : QQuickItem(parent), d(std::make_unique<Private>(this))
 {
     setFlag(ItemHasContents);
+    setAcceptedMouseButtons(Qt::AllButtons);
+    setAcceptHoverEvents(true);
 }
 
 PageView::~PageView()
@@ -235,7 +309,20 @@ void PageView::reload()
     if (!d->browser)
         return;
     d->setStopped(false);
+    d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
+}
+
+QVariant PageView::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    switch (query) {
+    case Qt::ImEnabled:
+        return d->takesText;
+    case Qt::ImCursorRectangle:
+        return d->textCursor;
+    default:
+        return QQuickItem::inputMethodQuery(query);
+    }
 }
 
 void PageView::componentComplete()
@@ -284,6 +371,110 @@ void PageView::itemChange(ItemChange change, const ItemChangeData &data)
 QSGNode *PageView::updatePaintNode(QSGNode *node, UpdatePaintNodeData *)
 {
     return d->frames.updateNode(node, window(), boundingRect());
+}
+
+void PageView::mousePressEvent(QMouseEvent *event)
+{
+    forceActiveFocus(Qt::MouseFocusReason);
+    const auto button = mouseButton(event->button());
+    const auto page = d->host();
+    if (!button || !page) {
+        event->ignore();
+        return;
+    }
+    if (!d->composing)
+        d->textCursor = QRectF(event->position(), QSizeF(1, 1));
+    const int count = d->clicks.press(event->button(), event->position(),
+                                      std::chrono::milliseconds(event->timestamp()));
+    page->SendMouseClickEvent(mouseEvent(event->position(), event->modifiers(), event->buttons()),
+                              *button, false, count);
+}
+
+void PageView::mouseReleaseEvent(QMouseEvent *event)
+{
+    const auto button = mouseButton(event->button());
+    const auto page = d->host();
+    if (!button || !page)
+        return;
+    page->SendMouseClickEvent(mouseEvent(event->position(), event->modifiers(), event->buttons()),
+                              *button, true, d->clicks.current());
+}
+
+// Qt sends this after the second press, which was already counted.
+void PageView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    event->accept();
+}
+
+void PageView::mouseMoveEvent(QMouseEvent *event)
+{
+    d->moveMouse(event->position(), event->modifiers(), event->buttons());
+}
+
+void PageView::mouseUngrabEvent()
+{
+    if (const auto page = d->host())
+        page->SendCaptureLostEvent();
+}
+
+void PageView::hoverMoveEvent(QHoverEvent *event)
+{
+    d->moveMouse(event->position(), event->modifiers(), Qt::NoButton);
+}
+
+void PageView::hoverLeaveEvent(QHoverEvent *event)
+{
+    d->moveMouse(event->position(), event->modifiers(), Qt::NoButton, true);
+}
+
+void PageView::wheelEvent(QWheelEvent *event)
+{
+    const auto step = wheelStep(*event);
+    const auto page = d->host();
+    if (step && page)
+        page->SendMouseWheelEvent(step->event, step->delta.x(), step->delta.y());
+}
+
+void PageView::keyPressEvent(QKeyEvent *event)
+{
+    d->sendKey(*event);
+}
+
+void PageView::keyReleaseEvent(QKeyEvent *event)
+{
+    d->sendKey(*event);
+}
+
+void PageView::inputMethodEvent(QInputMethodEvent *event)
+{
+    const auto page = d->host();
+    if (!page)
+        return;
+    const Composition input = composition(*event);
+    if (!input.commit.isEmpty())
+        d->enterText(input.commit);
+    if (!input.preedit.isEmpty()) {
+        page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines,
+                                CefRange::InvalidRange(), input.selection);
+        d->composing = true;
+    } else if (d->composing) {
+        page->ImeCancelComposition();
+        d->composing = false;
+    }
+}
+
+void PageView::focusInEvent(QFocusEvent *event)
+{
+    QQuickItem::focusInEvent(event);
+    if (const auto page = d->host())
+        page->SetFocus(true);
+}
+
+void PageView::focusOutEvent(QFocusEvent *event)
+{
+    QQuickItem::focusOutEvent(event);
+    if (const auto page = d->host())
+        page->SetFocus(false);
 }
 
 } // namespace wakaba

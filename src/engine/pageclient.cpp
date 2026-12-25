@@ -3,6 +3,7 @@
 
 #include "pageclient.h"
 
+#include "inputmapping.h"
 #include "openpages.h"
 
 namespace wakaba {
@@ -48,6 +49,14 @@ bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefSt
 bool PageClient::OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString &,
                                   const CefString &, int)
 {
+    return true;
+}
+
+bool PageClient::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle, cef_cursor_type_t type,
+                                const CefCursorInfo &custom)
+{
+    if (!m_released)
+        m_callbacks.cursorChanged(cursor(type, custom));
     return true;
 }
 
@@ -138,6 +147,19 @@ void PageClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const Rec
         m_callbacks.menuPainted(pixels, QSize(width, height));
     else
         m_callbacks.pagePainted(pixels, QSize(width, height));
+}
+
+void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>, const CefRange &,
+                                              const RectList &characters)
+{
+    if (!m_released && !characters.empty())
+        m_callbacks.compositionMoved(toQRect(characters.back()));
+}
+
+void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode mode)
+{
+    if (!m_released)
+        m_callbacks.textInputChanged(mode != CEF_TEXT_INPUT_MODE_NONE);
 }
 
 // Links opened with Ctrl or the middle button, which would need a tab.

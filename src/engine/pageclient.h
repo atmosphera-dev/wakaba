@@ -5,6 +5,7 @@
 
 #include "include/cef_client.h"
 
+#include <QCursor>
 #include <QRect>
 #include <QSize>
 
@@ -37,6 +38,9 @@ public:
         std::function<void(const void *pixels, const QSize &size)> menuPainted;
         std::function<void(const QRect &area)> menuMoved;
         std::function<void()> menuHidden;
+        std::function<void(const QCursor &cursor)> cursorChanged;
+        std::function<void(bool wanted)> textInputChanged;
+        std::function<void(const QRect &area)> compositionMoved;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
@@ -69,6 +73,8 @@ public:
 
     bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level,
                           const CefString &message, const CefString &source, int line) override;
+    bool OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle handle,
+                        cef_cursor_type_t type, const CefCursorInfo &custom) override;
 
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString &url,
                      const CefString &method) override;
@@ -94,6 +100,9 @@ public:
     void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect &rect) override;
     void OnPaint(CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList &dirty,
                  const void *pixels, int width, int height) override;
+    void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser, const CefRange &range,
+                                      const RectList &characters) override;
+    void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser> browser, TextInputMode mode) override;
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString &url, cef_window_open_disposition_t disposition,

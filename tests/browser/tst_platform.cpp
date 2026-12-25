@@ -34,6 +34,46 @@ private slots:
     {
         QCOMPARE(platform::displayBackend(QProcessEnvironment()), "headless");
     }
+
+    void keyPlaces_data()
+    {
+        QTest::addColumn<quint32>("scanCode");
+        QTest::addColumn<int>("code");
+
+        QTest::newRow("1") << 10u << int('1');
+        QTest::newRow("0") << 19u << int('0');
+        QTest::newRow("Q") << 24u << int('Q');
+        QTest::newRow("A") << 38u << int('A');
+        QTest::newRow("M") << 58u << int('M');
+        QTest::newRow("semicolon") << 47u << 0xba;
+        QTest::newRow("slash") << 61u << 0xbf;
+        QTest::newRow("key next to left Shift") << 94u << 0xe2;
+    }
+
+    void keyPlaces()
+    {
+        QFETCH(quint32, scanCode);
+        const auto code = platform::windowsKeyCodeAt(scanCode);
+        QVERIFY(code);
+        QTEST(*code, "code");
+    }
+
+    void otherKeysHaveNoPlace()
+    {
+        for (const quint32 scanCode : {0u, 9u, 22u, 23u, 36u, 50u, 65u, 1000u})
+            QVERIFY(!platform::windowsKeyCodeAt(scanCode));
+    }
+
+    void keySides()
+    {
+        using platform::KeySide;
+        for (const quint32 scanCode : {37u, 50u, 64u, 133u})
+            QCOMPARE(platform::keySide(scanCode), KeySide::Left);
+        for (const quint32 scanCode : {62u, 105u, 108u, 134u})
+            QCOMPARE(platform::keySide(scanCode), KeySide::Right);
+        for (const quint32 scanCode : {0u, 38u})
+            QCOMPARE(platform::keySide(scanCode), KeySide::None);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPlatform)

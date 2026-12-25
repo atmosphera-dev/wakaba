@@ -5,6 +5,10 @@
 
 #include <glib.h>
 
+#include <algorithm>
+#include <array>
+#include <utility>
+
 namespace wakaba::platform {
 
 QByteArray displayBackend(const QProcessEnvironment &environment)
@@ -28,6 +32,41 @@ void handleEngineEvents()
 {
     // Limited, so that a flood of events can't hold up the window.
     for (int i = 0; i < 20 && g_main_context_iteration(nullptr, FALSE); ++i) { }
+}
+
+// Scan codes are XKB key codes, on X11 and on Wayland.
+std::optional<int> windowsKeyCodeAt(quint32 nativeScanCode)
+{
+    static constexpr auto keys = std::to_array<std::pair<quint32, int>>({
+            {10, '1'},  {11, '2'},  {12, '3'},  {13, '4'},  {14, '5'},  {15, '6'},  {16, '7'},
+            {17, '8'},  {18, '9'},  {19, '0'},  {20, 0xbd}, {21, 0xbb}, {24, 'Q'},  {25, 'W'},
+            {26, 'E'},  {27, 'R'},  {28, 'T'},  {29, 'Y'},  {30, 'U'},  {31, 'I'},  {32, 'O'},
+            {33, 'P'},  {34, 0xdb}, {35, 0xdd}, {38, 'A'},  {39, 'S'},  {40, 'D'},  {41, 'F'},
+            {42, 'G'},  {43, 'H'},  {44, 'J'},  {45, 'K'},  {46, 'L'},  {47, 0xba}, {48, 0xde},
+            {49, 0xc0}, {51, 0xdc}, {52, 'Z'},  {53, 'X'},  {54, 'C'},  {55, 'V'},  {56, 'B'},
+            {57, 'N'},  {58, 'M'},  {59, 0xbc}, {60, 0xbe}, {61, 0xbf}, {94, 0xe2},
+    });
+    const auto key = std::find_if(keys.begin(), keys.end(),
+                                  [=](const auto &entry) { return entry.first == nativeScanCode; });
+    return key == keys.end() ? std::nullopt : std::optional(key->second);
+}
+
+KeySide keySide(quint32 nativeScanCode)
+{
+    switch (nativeScanCode) {
+    case 37: // Control
+    case 50: // Shift
+    case 64: // Alt
+    case 133: // Super
+        return KeySide::Left;
+    case 62:
+    case 105:
+    case 108:
+    case 134:
+        return KeySide::Right;
+    default:
+        return KeySide::None;
+    }
 }
 
 } // namespace wakaba::platform
