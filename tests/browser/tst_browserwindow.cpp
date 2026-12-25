@@ -1,28 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "contexts.h"
-#include "engine.h"
-#include "pageserver.h"
-#include "platform.h"
+// Pages in a window with nothing else in it.
 
-#include <QDir>
+#include "browserfortests.h"
+
 #include <QEventLoop>
-#include <QGuiApplication>
 #include <QInputMethodEvent>
-#include <QQmlApplicationEngine>
 #include <QQmlComponent>
-#include <QQuickItem>
-#include <QQuickWindow>
-#include <QSignalSpy>
-#include <QTest>
-#include <QTimer>
-
-#include <signal.h>
 
 #include <ctime>
-#include <functional>
-#include <memory>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -36,57 +23,13 @@ const QColor red(0xc0, 0x10, 0x20);
 const QColor green(0x00, 0xa0, 0x00);
 const QColor blue(0x10, 0x40, 0xc0);
 
-// Browser windows as the program opens them, with a size of our choice.
-struct Browser
+struct BareBrowser : Browser
 {
-    Browser(Engine &engine, const QUrl &address, const QSize &size = {480, 360})
+    BareBrowser(Engine &engine, const QUrl &address)
+        : Browser(engine, address, {480, 360}, QUrl(u"qrc:/BareWindow.qml"_s))
     {
-        qml.setInitialProperties({
-                {u"context"_s, QVariant::fromValue(engine.createNoProfileContext())},
-                {u"address"_s, address},
-                {u"visible"_s, false},
-        });
-        qml.loadFromModule("Wakaba", "BrowserWindow");
-        if (qml.rootObjects().isEmpty())
-            qFatal("The window can't be loaded");
-        window = qobject_cast<QQuickWindow *>(qml.rootObjects().front());
-        resize(size);
-        window->show();
     }
-
-    // Compositors that arrange windows themselves only respect a fixed size.
-    void resize(const QSize &size) const
-    {
-        window->setMinimumSize(size);
-        window->setMaximumSize(size);
-        window->resize(size);
-    }
-
-    QQmlApplicationEngine qml;
-    QQuickWindow *window = nullptr;
 };
-
-// The color on screen, by device pixel.
-QColor devicePixel(const Browser &browser, int x, int y)
-{
-    const QImage picture = browser.window->grabWindow();
-    return picture.valid(x, y) ? picture.pixelColor(x, y) : QColor();
-}
-
-QColor pixel(const Browser &browser, double x, double y)
-{
-    const double scale = browser.window->effectiveDevicePixelRatio();
-    return devicePixel(browser, int(x * scale), int(y * scale));
-}
-
-void sendKey(const Browser &browser, int key, quint32 scanCode, const QString &text = {},
-             Qt::KeyboardModifiers modifiers = Qt::NoModifier)
-{
-    for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
-        QKeyEvent event(type, key, modifiers, scanCode, 0, 0, text);
-        QCoreApplication::sendEvent(browser.window, &event);
-    }
-}
 
 QQuickItem *findText(QQuickItem *item, const QString &text)
 {
@@ -97,20 +40,6 @@ QQuickItem *findText(QQuickItem *item, const QString &text)
             return found;
     }
     return nullptr;
-}
-
-QList<pid_t> pageProcesses()
-{
-    const QString program = QFile::symLinkTarget(u"/proc/self/exe"_s);
-    QList<pid_t> found;
-    for (const QString &name : QDir(u"/proc"_s).entryList(QDir::Dirs)) {
-        QFile commandLine(u"/proc/%1/cmdline"_s.arg(name));
-        if (name.toInt() > 0 && commandLine.open(QIODevice::ReadOnly)
-            && commandLine.readAll().contains("--type=renderer")
-            && QFile::symLinkTarget(u"/proc/%1/exe"_s.arg(name)) == program)
-            found << name.toInt();
-    }
-    return found;
 }
 
 } // namespace
@@ -129,7 +58,7 @@ private:
     // Opens input.html and waits until it can be used.
     std::unique_ptr<Browser> openInputPage()
     {
-        auto browser = std::make_unique<Browser>(m_engine, m_server.address(u"input.html"_s));
+        auto browser = std::make_unique<BareBrowser>(m_engine, m_server.address(u"input.html"_s));
         const bool ready = QTest::qWaitForWindowActive(browser->window)
                 && QTest::qWaitFor([&] { return m_server.said().contains(u"ready"_s); }, 15000)
                 && QTest::qWaitFor([&] { return pixel(*browser, 160, 40) == gray; }, 15000);
@@ -148,7 +77,7 @@ private slots:
 
     void emptyWindow()
     {
-        const Browser browser(m_engine, QUrl());
+        const BareBrowser browser(m_engine, QUrl());
         QVERIFY(QTest::qWaitForWindowExposed(browser.window));
         QCOMPARE(pixel(browser, 100, 100), white);
         QVERIFY(m_server.requests().isEmpty());
@@ -156,7 +85,7 @@ private slots:
 
     void picture()
     {
-        const Browser browser(m_engine, m_server.address(u"colors.html"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"colors.html"_s));
         const auto check = [&](const QSize &size) {
             const double scale = browser.window->effectiveDevicePixelRatio();
             const int left = qRound(40 * scale);
@@ -336,7 +265,7 @@ private slots:
 
     void nothingIsRemembered()
     {
-        const Browser browser(m_engine, m_server.address(u"cookies.html?first"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"cookies.html?first"_s));
         QTRY_COMPARE_WITH_TIMEOUT(m_server.said(), QStringList{u"first found [] []"_s}, 15000);
         browser.window->setProperty("address", m_server.address(u"cookies.html?second"_s));
         QTRY_COMPARE_WITH_TIMEOUT(m_server.said().last(), u"second found [] []"_s, 15000);
@@ -359,7 +288,7 @@ private slots:
     void animation()
     {
         QFETCH(bool, windowAnimates);
-        Browser browser(m_engine, m_server.address(u"animation.html"_s));
+        BareBrowser browser(m_engine, m_server.address(u"animation.html"_s));
         QVERIFY(QTest::qWaitForWindowExposed(browser.window));
         std::unique_ptr<QObject> decoration;
         if (windowAnimates) {
@@ -405,7 +334,7 @@ private slots:
     // starts a few seconds after the page was loaded.
     void stillPageLetsTheComputerRest()
     {
-        const Browser browser(m_engine, m_server.address(u"colors.html"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"colors.html"_s));
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 479, 359), blue, 15000);
         QTest::qWait(6000);
         const std::clock_t before = std::clock();
@@ -420,7 +349,7 @@ private slots:
 
     void stoppedPage()
     {
-        const Browser browser(m_engine, m_server.address(u"colors.html"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"colors.html"_s));
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 479, 359), blue, 15000);
         for (int round = 0; round < 2; ++round) {
             const QList<pid_t> processes = pageProcesses();
@@ -448,7 +377,7 @@ private slots:
     void download()
     {
         QSKIP("Alloy 0.1.0 crashes as soon as anything is downloaded, before it asks us");
-        const Browser browser(m_engine, m_server.address(u"refused.html"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"refused.html"_s));
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 100, 155), QColor(0xff, 0xff, 0x00), 15000);
         click(browser, {30, 70});
         QTRY_VERIFY(m_server.requests().contains(u"/download "_s));
@@ -459,7 +388,7 @@ private slots:
     // Things Wakaba doesn't have yet.
     void refused()
     {
-        const Browser browser(m_engine, m_server.address(u"refused.html"_s));
+        const BareBrowser browser(m_engine, m_server.address(u"refused.html"_s));
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"script popup null"_s), 15000);
         QTRY_VERIFY(m_server.said().contains(u"confirmed false"_s));
         // A page takes no clicks before it was seen.
@@ -488,18 +417,5 @@ private slots:
     }
 };
 
-int main(int argc, char **argv)
-{
-    if (const auto exitCode = Engine::runHelperProcess(argc, argv))
-        return *exitCode;
-    platform::prepareProcess();
-    QGuiApplication app(argc, argv);
-    QGuiApplication::setQuitOnLastWindowClosed(false);
-    Engine engine;
-    if (!engine.start(argc, argv))
-        return 1;
-    TestBrowserWindow test(engine);
-    return QTest::qExec(&test, argc, argv);
-}
-
+WAKABA_BROWSER_TEST_MAIN(TestBrowserWindow)
 #include "tst_browserwindow.moc"

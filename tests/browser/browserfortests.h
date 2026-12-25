@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "contexts.h"
+#include "engine.h"
+#include "pageserver.h"
+#include "platform.h"
+
+#include <QDir>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTest>
+#include <QTimer>
+
+#include <signal.h>
+
+#include <memory>
+
+// What the tests with real pages in real windows share.
+
+// A window with a page, with a size of our choice.
+struct Browser
+{
+    // Without a file, the window of the program.
+    Browser(wakaba::Engine &engine, const QUrl &address, const QSize &size, const QUrl &file = {})
+    {
+        qml.setInitialProperties({
+                {QStringLiteral("context"), QVariant::fromValue(engine.createNoProfileContext())},
+                {QStringLiteral("address"), address},
+                {QStringLiteral("visible"), false},
+        });
+        if (file.isEmpty())
+            qml.loadFromModule("Wakaba", "BrowserWindow");
+        else
+            qml.load(file);
+        if (qml.rootObjects().isEmpty())
+            qFatal("The window can't be loaded");
+        window = qobject_cast<QQuickWindow *>(qml.rootObjects().front());
+        resize(size);
+        window->show();
+    }
+
+    // Compositors that arrange windows themselves only respect a fixed size.
+    void resize(const QSize &size) const
+    {
+        window->setMinimumSize(size);
+        window->setMaximumSize(size);
+        window->resize(size);
+    }
+
+    QQmlApplicationEngine qml;
+    QQuickWindow *window = nullptr;
+};
+
+// The color on screen, by device pixel.
+inline QColor devicePixel(const Browser &browser, int x, int y)
+{
+    const QImage picture = browser.window->grabWindow();
+    return picture.valid(x, y) ? picture.pixelColor(x, y) : QColor();
+}
+
+inline QColor pixel(const Browser &browser, double x, double y)
+{
+    const double scale = browser.window->effectiveDevicePixelRatio();
+    return devicePixel(browser, int(x * scale), int(y * scale));
+}
+
+inline void sendKey(const Browser &browser, int key, quint32 scanCode, const QString &text = {},
+                    Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        QKeyEvent event(type, key, modifiers, scanCode, 0, 0, text);
+        QCoreApplication::sendEvent(browser.window, &event);
+    }
+}
+
+inline QList<pid_t> pageProcesses()
+{
+    const QString program = QFile::symLinkTarget(QStringLiteral("/proc/self/exe"));
+    QList<pid_t> found;
+    for (const QString &name : QDir(QStringLiteral("/proc")).entryList(QDir::Dirs)) {
+        QFile commandLine(QStringLiteral("/proc/%1/cmdline").arg(name));
+        if (name.toInt() > 0 && commandLine.open(QIODevice::ReadOnly)
+            && commandLine.readAll().contains("--type=renderer")
+            && QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(name)) == program)
+            found << name.toInt();
+    }
+    return found;
+}
+
+template <typename Test>
+int runBrowserTest(int argc, char **argv)
+{
+    if (const auto exitCode = wakaba::Engine::runHelperProcess(argc, argv))
+        return *exitCode;
+    wakaba::platform::prepareProcess();
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setQuitOnLastWindowClosed(false);
+    wakaba::Engine engine;
+    if (!engine.start(argc, argv))
+        return 1;
+    Test test(engine);
+    return QTest::qExec(&test, argc, argv);
+}
+
+#define WAKABA_BROWSER_TEST_MAIN(Test)           \
+    int main(int argc, char **argv)              \
+    {                                            \
+        return runBrowserTest<Test>(argc, argv); \
+    }

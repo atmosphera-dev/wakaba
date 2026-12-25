@@ -62,12 +62,19 @@ void PageServer::answer(QTcpSocket *socket)
         m_said << QUrl::fromPercentEncoding(target.query(QUrl::FullyEncoded).toLatin1());
     } else {
         m_requests << target.path() + u' ' + QString::fromLatin1(cookies);
-        QFile file(u":/pages"_s + target.path());
+        // The fonts of the look also serve the pages that show it.
+        const bool isFont = target.path().startsWith(u"/fonts/");
+        QFile file((isFont ? u":/qt/qml/Wakaba/Ui"_s : u":/pages"_s) + target.path());
         if (target.path() == u"/download") {
             headers += "Content-Disposition: attachment; filename=download.bin\r\n";
             body = "data";
         } else if (file.open(QIODevice::ReadOnly)) {
-            headers += "Content-Type: text/html\r\nSet-Cookie: fromserver=1; Path=/\r\n";
+            const QByteArray type = isFont            ? "font/ttf"
+                    : target.path().endsWith(u".css") ? "text/css"
+                                                      : "text/html";
+            headers += "Content-Type: " + type + "\r\nSet-Cookie: fromserver=1; Path=/\r\n";
+            if (target.path() == u"/strict.html")
+                headers += "Content-Security-Policy: default-src 'self'\r\n";
             body = file.readAll();
         } else {
             status = "404 Not Found";

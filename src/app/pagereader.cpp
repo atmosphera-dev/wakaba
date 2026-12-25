@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "pagereader.h"
+
+#include "protocoltransport.h"
+
+namespace wakaba {
+
+PageReader::PageReader(QObject *parent) : QObject(parent) { }
+
+PageReader::~PageReader() = default;
+
+PageView *PageReader::view() const
+{
+    return m_view;
+}
+
+void PageReader::setView(PageView *view)
+{
+    if (m_view == view)
+        return;
+    if (m_view)
+        m_view->disconnect(this);
+    close();
+    m_view = view;
+    if (view) {
+        connect(view, &PageView::opened, this, &PageReader::open);
+        connect(view, &PageView::closed, this, &PageReader::close);
+    }
+    emit viewChanged();
+}
+
+LivePage *PageReader::page() const
+{
+    return m_page.get();
+}
+
+void PageReader::open()
+{
+    close();
+    m_transport = m_view->transport();
+    m_page = std::make_unique<LivePage>(m_transport.get());
+    connect(m_view, &PageView::touched, m_page.get(), &LivePage::touchPage);
+    emit pageChanged();
+    m_page->start();
+}
+
+void PageReader::close()
+{
+    if (!m_page)
+        return;
+    // Everything in the window lets go of the page before it ends.
+    const std::unique_ptr<LivePage> ending = std::move(m_page);
+    emit pageChanged();
+}
+
+} // namespace wakaba

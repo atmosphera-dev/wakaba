@@ -1,0 +1,745 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The page and its source side by side, in the real window with real pages.
+
+#include "browserfortests.h"
+#include "sourcetext.h"
+
+#include "livepage.h"
+#include "pageview.h"
+#include "sourcemodel.h"
+#include "stylemodel.h"
+
+#include <functional>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+const QColor outlineGreen(0x12, 0x67, 0x46);
+
+class Book : public Browser
+{
+public:
+    Book(Engine &engine, const QUrl &address, const QSize &size = {1200, 700})
+        : Browser(engine, address, size)
+    {
+        page = window->property("view").value<PageView *>();
+        list = itemOfType("QQuickListView");
+        if (!page || !list)
+            qFatal("The window has no page or no source");
+    }
+
+    LivePage *live() const { return window->property("livePage").value<LivePage *>(); }
+    SourceModel *source() const
+    {
+        return live() ? qobject_cast<SourceModel *>(live()->sourceModel()) : nullptr;
+    }
+    StyleModel *styles() const { return qobject_cast<StyleModel *>(live()->stylesModel()); }
+    QString sourceTextNow() const { return source() ? sourceText(source()->rows()) : QString(); }
+
+    // The text of a row, without its indent.
+    QString rowText(int row) const { return sourceText({source()->rows().value(row)}).trimmed(); }
+    // The first row with this text in it, or -1.
+    int rowWith(const QString &text) const
+    {
+        for (int row = 0; row < source()->rowCount(); ++row) {
+            if (rowText(row).contains(text))
+                return row;
+        }
+        return -1;
+    }
+    int nodeWith(const QString &text) const
+    {
+        return source()->rows().value(rowWith(text)).element;
+    }
+    QString pointedText() const
+    {
+        const int row = source()->firstRow(live()->pointedNode());
+        return row < 0 ? QString() : rowText(row);
+    }
+
+    void openFold(const QString &text) const
+    {
+        source()->toggleFold(source()->rows().value(rowWith(text)).foldId);
+    }
+
+    QQuickItem *itemOfType(const char *type) const
+    {
+        return find(window->contentItem(), [&](QQuickItem *item) { return item->inherits(type); });
+    }
+    QQuickItem *itemWith(const char *property, const QVariant &value) const
+    {
+        return find(window->contentItem(), [&](QQuickItem *item) {
+            return item->isVisible() && item->property(property) == value;
+        });
+    }
+    // The item that shows this row of the source, if it is on screen.
+    QQuickItem *rowItem(int row) const
+    {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(item), row);
+        return item;
+    }
+
+    // Whether the CSS part is there and the source has made room for it.
+    bool hasRoomForStyles() const
+    {
+        const QQuickItem *number = itemWith("label", u"Drag font size"_s);
+        return number && list->mapToScene({0, list->height()}).y() <= number->mapToScene({}).y();
+    }
+
+    // Scrolls the source, if needed, until this row can be seen.
+    void showRow(int row) const
+    {
+        QMetaObject::invokeMethod(list, "positionViewAtIndex", row, 4 /* ListView.Contain */);
+    }
+    // A place on the text of a row.
+    QPoint rowPoint(int row) const { return rowItem(row)->mapToScene(QPointF(60, 10)).toPoint(); }
+
+    QPointF scenePoint(const QPointF &onPage) const { return page->mapToScene(onPage); }
+    // Points at the page until the condition holds. The desktop's own mouse may be over the
+    // window as well.
+    template <typename Condition>
+    bool pointAtPage(const QPointF &place, Condition condition) const
+    {
+        const QPoint point = scenePoint(place).toPoint();
+        return QTest::qWaitFor(
+                [&] {
+                    QTest::mouseMove(window, point);
+                    QTest::mouseMove(window, point + QPoint(1, 0));
+                    QTest::qWait(50);
+                    return condition();
+                },
+                10000);
+    }
+    template <typename Condition>
+    bool pointAtRow(int row, Condition condition) const
+    {
+        return QTest::qWaitFor(
+                [&] {
+                    showRow(row);
+                    const QPoint point = rowPoint(row);
+                    QTest::mouseMove(window, point);
+                    QTest::mouseMove(window, point + QPoint(1, 0));
+                    QTest::qWait(50);
+                    return condition();
+                },
+                10000);
+    }
+
+    // The box of everything with this color in the page, in its own coordinates.
+    QRectF boxOfColor(const QColor &color) const
+    {
+        const QImage picture = window->grabWindow();
+        const double scale = window->effectiveDevicePixelRatio();
+        const QRect area =
+                QRectF(page->mapToScene(QPointF()) * scale, page->size() * scale).toRect()
+                & picture.rect();
+        QRect box;
+        for (int y = area.top(); y <= area.bottom(); ++y) {
+            for (int x = area.left(); x <= area.right(); ++x) {
+                if (picture.pixelColor(x, y) == color)
+                    box |= QRect(x, y, 1, 1);
+            }
+        }
+        return {(QPointF(box.topLeft()) / scale) - page->mapToScene(QPointF()),
+                QSizeF(box.size()) / scale};
+    }
+
+    PageView *page = nullptr;
+    QQuickItem *list = nullptr;
+
+private:
+    template <typename Condition>
+    static QQuickItem *find(QQuickItem *item, Condition condition)
+    {
+        if (condition(item))
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = find(child, condition))
+                return found;
+        }
+        return nullptr;
+    }
+};
+
+bool isClose(const QRectF &a, const QRectF &b, double distance)
+{
+    return std::abs(a.left() - b.left()) <= distance && std::abs(a.top() - b.top()) <= distance
+            && std::abs(a.right() - b.right()) <= distance
+            && std::abs(a.bottom() - b.bottom()) <= distance;
+}
+
+} // namespace
+
+#define VERIFY_CLOSE(a, b, distance)  \
+    QVERIFY2(isClose(a, b, distance), \
+             qPrintable(QDebug::toString(a) + u" is not close to "_s + QDebug::toString(b)))
+
+class TestOpenBook : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TestOpenBook(Engine &engine) : m_engine(engine) { }
+
+private:
+    Engine &m_engine;
+    PageServer m_server;
+
+    // Opens a page and waits until it is shown and its source is there.
+    std::unique_ptr<Book> open(const QString &name, const QString &expectedSource)
+    {
+        auto book = std::make_unique<Book>(m_engine, m_server.address(name));
+        const bool ready =
+                QTest::qWaitForWindowActive(book->window)
+                && QTest::qWaitFor([&] { return book->sourceTextNow().contains(expectedSource); },
+                                   15000)
+                && QTest::qWaitFor(
+                        [&] {
+                            return book->live()->pointedNode() != 0 || !book->page->isLoading();
+                        },
+                        15000);
+        // A page takes no clicks before it was seen.
+        const auto shown = [&] {
+            const QImage picture = book->window->grabWindow();
+            const double scale = book->window->effectiveDevicePixelRatio();
+            const QPoint corner = (book->scenePoint({3, 3}) * scale).toPoint();
+            return picture.pixelColor(corner) != QColor(Qt::white) || name != u"volcano.html";
+        };
+        return ready && QTest::qWaitFor(shown, 15000) ? std::move(book) : nullptr;
+    }
+    std::unique_ptr<Book> openPointing()
+    {
+        auto book = open(u"pointing.html"_s, u"Heading"_s);
+        const bool shown =
+                book
+                && QTest::qWaitFor(
+                        [&] { return !book->boxOfColor(QColor(0xff, 0xd0, 0xd0)).isEmpty(); },
+                        15000);
+        return shown ? std::move(book) : nullptr;
+    }
+
+    // Presses the mouse on the number of the font size.
+    static QPoint pressFontSize(const Book &book)
+    {
+        if (!QTest::qWaitFor([&] { return book.hasRoomForStyles(); }))
+            return {};
+        QQuickItem *number = book.itemWith("label", u"Drag font size"_s);
+        const QPoint place = number->mapToScene(number->boundingRect().center()).toPoint();
+        QTest::mouseMove(book.window, place);
+        QTest::mousePress(book.window, Qt::LeftButton, {}, place);
+        return place;
+    }
+    static void drag(const Book &book, QPoint place, int distance)
+    {
+        for (int step = 1; step <= std::abs(distance); ++step)
+            QTest::mouseMove(book.window, place + QPoint(distance > 0 ? step : -step, 0));
+    }
+    static bool pointAtHeading(const Book &book)
+    {
+        return book.pointAtPage({100, 40}, [&] { return book.styles()->label() == u"h1"_s; });
+    }
+
+    // As a hand does it: without stopping, at 1000 pixels a second.
+    static void moveTo(const Book &book, QPointF from, QPointF to,
+                       const std::function<void()> &atEachStep = {})
+    {
+        const int steps = int(QLineF(from, to).length() / 8);
+        for (int step = 1; step <= steps; ++step) {
+            QTest::mouseMove(book.window, (from + (to - from) * step / steps).toPoint());
+            QTest::qWait(8);
+            if (atEachStep)
+                atEachStep();
+        }
+    }
+
+private slots:
+    void init() { m_server.clear(); }
+
+    void sourceOfAPage()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        const QString expected =
+                u"[+ Show comment]\n"
+                "[+ Show <head> page information]\n"
+                "<body>\n"
+                "  <article>\n"
+                "    <header>Fieldbook</header>\n"
+                "    <h1>How volcanoes form</h1>\n"
+                "    <p>Deep below our feet, rock can get hot enough to melt. What "
+                "happens when that melted rock finds a way to the surface?</p>\n"
+                "    [+ Show <svg> picture code]\n"
+                "    <h2>From magma to lava</h2>\n"
+                "    <p>Below ground, melted rock is called magma. When it flows "
+                "out of a volcano, we call it lava.</p>\n"
+                "  </article>\n"
+                "  [+ Show <script> program code]\n"
+                "</body>\n"_s;
+        QCOMPARE(book->sourceTextNow(), expected);
+
+        // The page's own script changes it.
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->scenePoint({300, 20}).toPoint());
+        QTest::keyClick(book->window, Qt::Key_N);
+        QTRY_VERIFY(book->sourceTextNow().contains(
+                u"</h1>\n    <p>\n      New: \n      <b>hot</b>\n    </p>\n"_s));
+        QTest::keyClick(book->window, Qt::Key_R);
+        QTRY_VERIFY(!book->sourceTextNow().contains(u"From magma to lava"_s));
+        QTest::keyClick(book->window, Qt::Key_T);
+        QTRY_VERIFY(book->sourceTextNow().contains(u"<h1>Changed</h1>"_s));
+    }
+
+    void pointing_data()
+    {
+        QTest::addColumn<QPointF>("place");
+        QTest::addColumn<QStringList>("folds");
+        QTest::addColumn<QString>("source");
+        QTest::addColumn<QRectF>("box");
+
+        const QStringList none;
+        QTest::newRow("heading") << QPointF(100, 40) << none << u"<h1 "_s
+                                 << QRectF(20, 20, 200, 40);
+        QTest::newRow("paragraph")
+                << QPointF(200, 110) << none << u"<p>"_s << QRectF(20, 80, 200, 40);
+        QTest::newRow("link in text") << QPointF(115, 90) << none << u"<a "_s << QRectF();
+        QTest::newRow("picture") << QPointF(120, 170) << none << u"[+ Show <svg> picture code]"_s
+                                 << QRectF(20, 140, 200, 60);
+        QTest::newRow("part of an opened picture")
+                << QPointF(120, 170) << QStringList{u"Show <svg>"_s} << u"<circle "_s
+                << QRectF(100, 150, 40, 40);
+        QTest::newRow("frame") << QPointF(80, 250) << none << u"<iframe "_s
+                               << QRectF(20, 220, 200, 80);
+        // The frame has a border of 3 and a padding of 5.
+        QTest::newRow("inside an opened frame")
+                << QPointF(80, 250) << QStringList{u"page inside <iframe>"_s} << u"<b>framed</b>"_s
+                << QRectF(38, 238, 100, 30);
+        QTest::newRow("in a shadow root")
+                << QPointF(100, 340) << none << u"<i style"_s << QRectF(20, 320, 200, 40);
+    }
+    void pointing()
+    {
+        QFETCH(QPointF, place);
+        QFETCH(QStringList, folds);
+        QFETCH(QString, source);
+        QFETCH(QRectF, box);
+        const auto book = openPointing();
+        QVERIFY(book);
+        QTRY_VERIFY(book->rowWith(u"page inside <iframe>"_s) >= 0);
+        for (const QString &fold : folds)
+            book->openFold(fold);
+
+        // From the page to the source.
+        QVERIFY2(book->pointAtPage(place, [&] { return book->pointedText().startsWith(source); }),
+                 qPrintable(book->pointedText()));
+        const int node = book->live()->pointedNode();
+        if (!box.isEmpty())
+            VERIFY_CLOSE(book->live()->pointedBox(), box, 0.5);
+        const QRectF pointed = book->live()->pointedBox();
+        // The row is lit, and the line goes from one to the other.
+        QTRY_VERIFY(book->itemWith("objectName", u"joiningLine"_s));
+        QTRY_VERIFY(book->rowItem(book->rowWith(source))->property("inMatch").toBool());
+
+        // Something else, and then from the source to the page.
+        QVERIFY(book->pointAtPage({400, 400}, [&] { return book->live()->pointedNode() != node; }));
+        QVERIFY(book->pointAtRow(book->rowWith(source), [&] {
+            return book->live()->pointedNode() == node && book->live()->pointedBox() == pointed;
+        }));
+    }
+
+    void outlineIsWhereTheElementIs()
+    {
+        const auto book = openPointing();
+        QVERIFY(book);
+        const QColor pink(0xff, 0xd0, 0xd0);
+        const auto check = [&](const char *what) {
+            QTRY_VERIFY2(isClose(book->live()->pointedBox(), book->boxOfColor(pink), 1), what);
+            // The outline is two pixels wide and goes around at a distance of seven.
+            const QRectF box = book->live()->pointedBox();
+            const QPointF onOutline(box.center().x(), box.bottom() + 8);
+            const double scale = book->window->effectiveDevicePixelRatio();
+            const QPoint place = (book->scenePoint(onOutline) * scale).toPoint();
+            QTRY_COMPARE(book->window->grabWindow().pixelColor(place), outlineGreen);
+        };
+        QVERIFY(pointAtHeading(*book));
+        check("at first");
+
+        QTest::wheelEvent(book->window, book->scenePoint({100, 45}), {}, {0, -10});
+        QTRY_COMPARE(book->live()->pointedBox().top(), 10);
+        check("scrolled");
+        book->page->setZoom(1.5);
+        QTRY_VERIFY(book->live()->pointedBox().width() > 290);
+        check("zoomed");
+
+        const double width = book->page->width();
+        QQuickItem *fold = book->itemWith("step", 16.0);
+        QVERIFY(fold);
+        const QPoint grip = fold->mapToScene(fold->boundingRect().center()).toPoint();
+        QTest::mousePress(book->window, Qt::LeftButton, {}, grip);
+        QTest::mouseMove(book->window, grip + QPoint(-60, 0));
+        QTest::mouseMove(book->window, grip + QPoint(-120, 0));
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, grip + QPoint(-120, 0));
+        QTRY_VERIFY(std::abs(book->page->width() - (width - 120)) <= 1);
+        check("after moving the fold");
+        book->resize({1000, 600});
+        QTRY_COMPARE(book->window->width(), 1000);
+        check("after resizing");
+    }
+
+    void elementOutOfView()
+    {
+        const auto book = openPointing();
+        QVERIFY(book);
+        QVERIFY(pointAtHeading(*book));
+        QTRY_VERIFY(book->itemWith("objectName", u"joiningLine"_s));
+        // Pointing in the source keeps the element when the page is scrolled then.
+        const int heading = book->rowWith(u"<h1 "_s);
+        QVERIFY(book->pointAtRow(heading,
+                                 [&] { return book->pointedText().startsWith(u"<h1 "_s); }));
+        QTest::wheelEvent(book->window, book->scenePoint({600, 400}), {0, -960});
+        QTRY_VERIFY(!book->itemWith("objectName", u"joiningLine"_s));
+    }
+
+    void draggingANumber_data()
+    {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("before");
+        QTest::addColumn<QString>("after");
+        QTest::addColumn<int>("from");
+
+        QTest::newRow("volcano") << u"volcano.html"_s << u"<h1>How volcanoes form</h1>"_s
+                                 << u"<h1 style=\"font-size: 76px;\">How volcanoes form</h1>"_s
+                                 << 48;
+        QTest::newRow("strict page") << u"strict.html"_s << u"<h1>Strict</h1>"_s
+                                     << u"<h1 style=\"font-size: 76px;\">Strict</h1>"_s << 48;
+        QTest::newRow("with a style of its own")
+                << u"pointing.html"_s
+                << u"<h1 style=\"COLOR:#203040 ;;  font-size : 30px\">Heading</h1>"_s << QString()
+                << 30;
+    }
+    void draggingANumber()
+    {
+        QFETCH(QString, page);
+        QFETCH(QString, before);
+        QFETCH(QString, after);
+        QFETCH(int, from);
+        const auto book = open(page, before);
+        QVERIFY(book);
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; })
+                || pointAtHeading(*book));
+        const auto size = [&](StyleModel::Role role) {
+            return book->styles()->data(book->styles()->index(0), role);
+        };
+        QTRY_COMPARE(size(StyleModel::NumberRole).toInt(), from);
+        const QImage picture = book->window->grabWindow();
+        const double height = book->live()->pointedBox().height();
+
+        const QPoint place = pressFontSize(*book);
+        QVERIFY(!place.isNull());
+        drag(*book, place, 76 - from);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(76 - from, 0));
+        QTRY_COMPARE(size(StyleModel::NumberRole).toInt(), 76);
+        QCOMPARE(size(StyleModel::PreviousRole).toString(), QString::number(from) + u"px"_s);
+        if (!after.isEmpty())
+            QTRY_VERIFY2(book->rowWith(after) >= 0, qPrintable(book->sourceTextNow()));
+        else
+            QTRY_VERIFY(book->pointedText().contains(u"76px"_s));
+        if (page != u"pointing.html")
+            QTRY_VERIFY(book->live()->pointedBox().height() > height + 20);
+        QTRY_VERIFY(book->window->grabWindow() != picture);
+
+        QQuickItem *undo = book->itemWith("text", u"Undo"_s);
+        QVERIFY(undo);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          undo->mapToScene(undo->boundingRect().center()).toPoint());
+        QTRY_VERIFY2(book->rowWith(before) >= 0, qPrintable(book->sourceTextNow()));
+        QTRY_COMPARE(size(StyleModel::NumberRole).toInt(), from);
+        QCOMPARE(size(StyleModel::PreviousRole).toString(), QString());
+        QTRY_COMPARE(book->live()->pointedBox().height(), height);
+    }
+
+    void wayFromTheElementToItsNumber()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        const auto pointAtTitle = [&] {
+            return book->pointAtPage({100, 110},
+                                     [&] { return book->styles()->label() == u"h1"_s; });
+        };
+        QVERIFY(pointAtTitle());
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const int heading = book->live()->pointedNode();
+        QQuickItem *number = book->itemWith("label", u"Drag font size"_s);
+        const QPointF start = book->scenePoint({101, 110});
+        const QPointF end = number->mapToScene(number->boundingRect().center());
+
+        // Across the paragraph, the picture and lines of the source.
+        QStringList crossed;
+        const auto noted = connect(book->live(), &LivePage::pointedNodeChanged, this,
+                                   [&] { crossed << book->pointedText(); });
+        moveTo(*book, start, end);
+        QTest::qWait(500);
+        disconnect(noted);
+        QCOMPARE(crossed.join(u' '), QString());
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QCOMPARE(book->styles()->label(), u"h1"_s);
+        const QPoint place = pressFontSize(*book);
+        drag(*book, place, 5);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(5, 0));
+        QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
+
+        // Stopping on the picture means the picture.
+        QVERIFY(pointAtTitle());
+        const QPointF picture = start + (end - start) * 0.45;
+        QVERIFY(book->page->mapFromScene(picture).x() < book->page->width());
+        moveTo(*book, start, picture);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QTRY_VERIFY(book->pointedText().contains(u"<svg>"_s));
+
+        // Turning away means whatever is there.
+        QVERIFY(pointAtTitle());
+        moveTo(*book, start, picture);
+        moveTo(*book, picture, picture - QPointF(150, 0));
+        QTRY_VERIFY(book->pointedText().contains(u"<svg>"_s));
+    }
+
+    void clickedLineIsKept()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        const int row = book->rowWith(u"<h2>"_s);
+        QVERIFY(book->pointAtRow(row, [&] { return book->hasRoomForStyles(); }));
+        QTRY_COMPARE(book->styles()->label(), u"h2"_s);
+        book->showRow(row);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
+        const int heading = book->live()->pointedNode();
+        // Slowly upwards, away from the CSS.
+        for (int index = row - 1; index > row - 4; --index) {
+            QTest::mouseMove(book->window, book->rowPoint(index));
+            QTest::qWait(300);
+            QCOMPARE(book->live()->pointedNode(), heading);
+        }
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+    }
+
+    void pageThatInsists()
+    {
+        const auto book = open(u"insisting.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QVERIFY(pointAtHeading(*book));
+        const QPoint place = pressFontSize(*book);
+        QVERIFY(!place.isNull());
+        drag(*book, place, 20);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(20, 0));
+        QTRY_VERIFY(book->itemWith("text", u"This page insists on its own value"_s));
+        QCOMPARE(book->styles()->data(book->styles()->index(0), StyleModel::NumberRole).toInt(),
+                 30);
+    }
+
+    void pageChangesWhileDragging()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const QPoint place = pressFontSize(*book);
+        QVERIFY(!place.isNull());
+        drag(*book, place, 10);
+        book->window->setProperty("address", m_server.address(u"strict.html"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+        QVERIFY(!book->sourceTextNow().contains(u"volcano"_s));
+        QCOMPARE(book->styles()->label(), QString());
+        QCOMPARE(book->styles()->rowCount(), 0);
+        QCOMPARE(book->live()->pointedNode(), 0);
+        QCOMPARE(book->live()->pointedBox(), QRectF());
+        // The button is still down, but there is nothing to drag any more.
+        drag(*book, place + QPoint(10, 0), 30);
+        QTest::qWait(500);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(40, 0));
+        QVERIFY(book->rowWith(u"<h1>Strict</h1>"_s) >= 0);
+        QVERIFY(!book->sourceTextNow().contains(u"style="_s));
+    }
+
+    void sourceFollowsThePage()
+    {
+        const auto book = open(u"long.html"_s, u"Part 40"_s);
+        QVERIFY(book);
+        QTRY_VERIFY(book->live()->isDark());
+        const auto offset = [&] { return book->list->property("contentY").toDouble(); };
+        // The number of the part whose rows are in the middle of the source.
+        const auto partInSource = [&] {
+            const double middle = offset() + book->list->height() / 2;
+            int row = -1;
+            QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, middle);
+            while (row >= 0 && !book->rowText(row).startsWith(u"<h2>Part "_s))
+                --row;
+            return row < 0 ? 0 : book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
+        };
+        const auto scrollPage = [&](int distance) {
+            QTest::wheelEvent(book->window, book->scenePoint({300, 200}), {}, {0, -distance});
+        };
+        // Moves the mouse there first: the side touched last leads.
+        QVERIFY(book->pointAtPage({300, 200}, [&] { return book->live()->pointedNode() != 0; }));
+
+        int last = 0;
+        for (int i = 0; i < 12; ++i) {
+            scrollPage(400);
+            QTest::qWait(300);
+            const int part = partInSource();
+            QVERIFY2(part >= last, qPrintable(u"from %1 back to %2"_s.arg(last).arg(part)));
+            last = part;
+        }
+        QVERIFY2(last > 5, qPrintable(QString::number(last)));
+
+        // Both stand still when nobody moves anything.
+        const auto pageOffset = [&] { return book->live()->pageScroll().y(); };
+        QTRY_COMPARE(pageOffset(), 12 * 400);
+        QTest::qWait(500);
+        const double pageAt = pageOffset();
+        const double sourceAt = offset();
+        QTest::qWait(1000);
+        QCOMPARE(pageOffset(), pageAt);
+        QCOMPARE(offset(), sourceAt);
+
+        // Scrolling the source leaves the page where it is.
+        const QPointF inSource = book->list->mapToScene({200, 200});
+        QTest::mouseMove(book->window, inSource.toPoint());
+        QTest::mouseMove(book->window, inSource.toPoint() + QPoint(1, 0));
+        for (int i = 0; i < 40 && partInSource() > last / 2; ++i) {
+            QTest::wheelEvent(book->window, inSource, {0, 1200});
+            QTest::qWait(300);
+        }
+        QVERIFY(offset() < sourceAt - 100);
+        QTest::qWait(1000);
+        QCOMPARE(pageOffset(), pageAt);
+
+        // A click scrolls the page to the element, and the source stays.
+        int row = -1;
+        QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, offset() + 200);
+        while (!book->rowText(row).startsWith(u"<h2>"_s))
+            ++row;
+        const int part = book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
+        QVERIFY2(part < last - 2, qPrintable(u"%1 of %2"_s.arg(part).arg(last)));
+        book->showRow(row);
+        const double before = offset();
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
+        QTRY_VERIFY(pageOffset() < pageAt - 100);
+        QTRY_COMPARE(book->live()->pointedNode(), book->source()->rows().at(row).element);
+        QTRY_VERIFY(QRectF(QPointF(), book->page->size()).contains(book->live()->pointedBox()));
+        QTest::qWait(500);
+        QCOMPARE(offset(), before);
+    }
+
+    void backForwardAndReload()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QTRY_VERIFY(!book->page->canGoBack());
+        const auto press = [&](const QString &label) {
+            QQuickItem *button = book->itemWith("label", label);
+            QVERIFY(button);
+            QVERIFY(button->isEnabled());
+            QTest::mouseClick(book->window, Qt::LeftButton, {},
+                              button->mapToScene(button->boundingRect().center()).toPoint());
+        };
+        QVERIFY(!book->itemWith("label", u"Back"_s)->isEnabled());
+        for (const char *off : {"Add tab", "Close source"})
+            QVERIFY2(!book->itemWith("label", QString::fromLatin1(off))->isEnabled(), off);
+
+        book->window->setProperty("address", m_server.address(u"strict.html"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+        QTRY_VERIFY(book->page->canGoBack());
+        press(u"Back"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        QTRY_COMPARE(book->page->title(), u"Volcanoes"_s);
+        QVERIFY(book->itemWith("text", m_server.address(u"volcano.html"_s).toString()));
+        QTRY_VERIFY(book->page->canGoForward());
+        press(u"Forward"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+
+        QVERIFY(pointAtHeading(*book));
+        QSignalSpy reset(book->source(), &SourceModel::modelReset);
+        press(u"Reload"_s);
+        QTRY_VERIFY(reset.count() >= 2);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+        QVERIFY(pointAtHeading(*book));
+    }
+
+    // A window that is closed in the middle of something takes everything with it.
+    void closing_data()
+    {
+        QTest::addColumn<QString>("moment");
+        for (const char *moment : {"loading", "reading", "pointing", "dragging", "scrolling"})
+            QTest::newRow(moment) << QString::fromLatin1(moment);
+    }
+    void closing()
+    {
+        QFETCH(QString, moment);
+        for (int round = 0; round < 3; ++round) {
+            std::unique_ptr<Book> book;
+            if (moment == u"loading") {
+                book = std::make_unique<Book>(m_engine, m_server.address(u"long.html"_s));
+                QVERIFY(QTest::qWaitForWindowExposed(book->window));
+                QTest::qWait(round * 100);
+            } else if (moment == u"reading") {
+                book = std::make_unique<Book>(m_engine, m_server.address(u"long.html"_s));
+                QTRY_VERIFY_WITH_TIMEOUT(book->source(), 15000);
+                QTRY_VERIFY_WITH_TIMEOUT(book->source()->rowCount() > 0, 15000);
+            } else {
+                book = open(u"volcano.html"_s, u"</body>"_s);
+                QVERIFY(book);
+            }
+            const QPoint title = book->scenePoint({100, 110}).toPoint();
+            if (moment == u"pointing") {
+                for (int step = 0; step < 5; ++step)
+                    QTest::mouseMove(book->window, title + QPoint(0, 20 * step));
+            } else if (moment == u"dragging") {
+                QVERIFY(book->pointAtPage({100, 110},
+                                          [&] { return book->styles()->label() == u"h1"_s; }));
+                const QPoint place = pressFontSize(*book);
+                QVERIFY(!place.isNull());
+                drag(*book, place, 10);
+            } else if (moment == u"scrolling") {
+                for (int step = 0; step < 5; ++step)
+                    QTest::wheelEvent(book->window, title, {}, {0, -40});
+            }
+            book.reset();
+            // Alloy keeps one empty process ready for the next page.
+            QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, 15000);
+        }
+        // The next window has nothing in common with the last one, not even that.
+        const QList<pid_t> left = pageProcesses();
+        QVERIFY(open(u"strict.html"_s, u"Strict"_s));
+        const QList<pid_t> now = pageProcesses();
+        QVERIFY(!now.isEmpty());
+        for (const pid_t process : left)
+            QVERIFY(!now.contains(process));
+    }
+
+    void stoppedPage()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+        for (const pid_t process : pageProcesses())
+            kill(process, SIGKILL);
+        QTRY_VERIFY(book->itemWith("text", u"This page stopped working"_s));
+        QTRY_COMPARE(book->source()->rowCount(), 0);
+        QCOMPARE(book->live()->pointedNode(), 0);
+        QCOMPARE(book->styles()->rowCount(), 0);
+
+        QQuickItem *button = book->itemWith("objectName", u"reloadStoppedPage"_s);
+        QVERIFY(button);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+    }
+};
+
+WAKABA_BROWSER_TEST_MAIN(TestOpenBook)
+#include "tst_openbook.moc"

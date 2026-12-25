@@ -21,29 +21,42 @@ wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(startaddress)
 
-# Pages in the real window. Needs a desktop session.
-qt_add_executable(tst_browserwindow
-    tst_browserwindow.cpp
+# Real pages in real windows. These need a desktop session.
+qt_add_library(wakaba_browserfortests STATIC
+    browserfortests.h
     pageserver.cpp pageserver.h
 )
-qt_add_resources(tst_browserwindow pages PREFIX / FILES
+target_include_directories(wakaba_browserfortests PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(wakaba_browserfortests
+    PUBLIC wakaba_app wakaba_appplugin Qt6::Network Qt6::Test
+)
+qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
+    BareWindow.qml
     pages/animation.html
     pages/colors.html
     pages/cookies.html
     pages/input.html
+    pages/insisting.html
+    pages/long.html
+    pages/pointing.html
     pages/refused.html
+    pages/strict.css
+    pages/strict.html
+    pages/volcano.html
 )
-target_link_libraries(tst_browserwindow
-    PRIVATE wakaba_app wakaba_appplugin Qt6::Network Qt6::Test
-)
-wakaba_use_alloy_runtime(tst_browserwindow)
-foreach(scale IN ITEMS 1 2)
-    add_test(NAME browserwindow_scale${scale} COMMAND tst_browserwindow)
-    set_tests_properties(browserwindow_scale${scale} PROPERTIES
-        ENVIRONMENT "QT_SCALE_FACTOR=${scale}"
-        RUN_SERIAL ON
-        TIMEOUT 300
-    )
+foreach(name IN ITEMS browserwindow openbook)
+    qt_add_executable(tst_${name} tst_${name}.cpp)
+    target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests)
+    wakaba_use_alloy_runtime(tst_${name})
+    foreach(scale IN ITEMS 1 2)
+        add_test(NAME ${name}_scale${scale} COMMAND tst_${name})
+        set_tests_properties(${name}_scale${scale} PROPERTIES
+            ENVIRONMENT "QT_SCALE_FACTOR=${scale}"
+            RUN_SERIAL ON
+            TIMEOUT 400
+        )
+    endforeach()
 endforeach()
 
 # The program itself. Closing its window needs a compositor that can be told to.

@@ -9,8 +9,9 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-It is at its very beginning: one window that shows one page and stores nothing.
-Its approved look only shows made-up pages so far. Linux only for now.
+It is at its very beginning: one window that shows one page beside its source and
+stores nothing. Pointing at something marks it on both sides, and its numbers can
+be dragged to see what changes. Linux only for now.
 
 ## Build and test
 
@@ -24,8 +25,8 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow` tests open windows and need a desktop session; `program`
-needs the niri desktop and is skipped elsewhere.
+The `browserwindow` and `openbook` tests open windows and need a desktop session;
+`program` needs the niri desktop and is skipped elsewhere.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

@@ -8,19 +8,20 @@ import Wakaba.Engine
 FocusScope {
     id: page
 
-    property alias context: view.context
-    property alias address: view.address
+    property alias context: pageView.context
+    property alias address: pageView.address
+    readonly property alias view: pageView
 
     PageView {
-        id: view
+        id: pageView
 
         anchors.fill: parent
-        focus: !view.stopped
+        focus: !pageView.stopped
     }
 
     Rectangle {
         anchors.fill: parent
-        visible: view.stopped
+        visible: pageView.stopped
         color: "white"
 
         Column {
@@ -37,6 +38,7 @@ FocusScope {
             Rectangle {
                 id: reloadButton
 
+                objectName: "reloadStoppedPage"
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: reloadText.implicitWidth + 32
                 height: reloadText.implicitHeight + 16
@@ -44,14 +46,14 @@ FocusScope {
                 color: reloadTap.pressed ? "#d0d0d0" : "#e8e8e8"
                 border.width: activeFocus ? 2 : 1
                 border.color: activeFocus ? "black" : "#808080"
-                focus: view.stopped
+                focus: pageView.stopped
 
                 Accessible.role: Accessible.Button
                 Accessible.name: reloadText.text
-                Accessible.onPressAction: view.reload()
-                Keys.onReturnPressed: view.reload()
-                Keys.onEnterPressed: view.reload()
-                Keys.onSpacePressed: view.reload()
+                Accessible.onPressAction: pageView.reload()
+                Keys.onReturnPressed: pageView.reload()
+                Keys.onEnterPressed: pageView.reload()
+                Keys.onSpacePressed: pageView.reload()
 
                 Text {
                     id: reloadText
@@ -65,7 +67,7 @@ FocusScope {
                 TapHandler {
                     id: reloadTap
 
-                    onTapped: view.reload()
+                    onTapped: pageView.reload()
                 }
             }
         }

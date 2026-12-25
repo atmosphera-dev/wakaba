@@ -7,14 +7,16 @@ qt_add_qml_module(wakaba_app
     URI Wakaba
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba"
     DEPENDENCIES QtQuick Wakaba.Engine Wakaba.Ui
-    SOURCES startaddress.cpp startaddress.h
+    SOURCES
+        pagereader.cpp pagereader.h
+        startaddress.cpp startaddress.h
     QML_FILES
         BrowserWindow.qml
         Page.qml
 )
 target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app
-    PUBLIC wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin
+    PUBLIC wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin wakaba_page
     PRIVATE wakaba_core
 )
 
