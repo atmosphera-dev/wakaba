@@ -293,10 +293,17 @@ FocusScope {
                     visible: !view.hasPage
                     color: Theme.emptyPage
                     title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest window")
-                         : view.withProfiles ? view.selectedProfile : qsTr("No-profile window")
-                    text: view.explanation
+                         : view.withProfiles ? qsTr("%1 is unlocked").arg(view.selectedProfile)
+                                             : qsTr("No-profile window")
+                    picture: view.withProfiles ? view.profilePicture : ""
+                    text: view.withProfiles
+                          ? qsTr("Wakaba remembers sites in this profile because you unlocked it.")
+                          : view.explanation
+                    moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
                     hint: view.kind === Theme.WindowKind.Guest
-                          ? qsTr("Each guest window starts fresh.") : ""
+                          ? qsTr("Each guest window starts fresh.")
+                          : view.withProfiles
+                            ? qsTr("To forget a site sooner, open Site records.") : ""
                 }
             }
         }

@@ -323,6 +323,17 @@ Item {
             compare(kind(), "HTML")
         }
 
+        function test_newTab() {
+            open(18)
+            const texts = Finder.all(window, (item) => item instanceof UiText)
+                                .map((item) => item.text)
+            for (const text of ["school is unlocked",
+                                "Wakaba remembers sites in this profile because you unlocked it.",
+                                "Kept on disk, encrypted, for this profile. Each site is forgotten a week after its last visit.",
+                                "To forget a site sooner, open Site records."])
+                verify(texts.includes(text), text)
+        }
+
         function test_strips() {
             open(17)
             const strip = part(DownloadStrip)
