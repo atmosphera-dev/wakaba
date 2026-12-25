@@ -21,6 +21,8 @@ Item {
     required property color swatch
     // The value before the change, empty when there was none.
     required property string previous
+    // The page took the change but keeps its own value.
+    property bool insists: false
 
     signal numberMoved(real number)
     signal undoRequested()
@@ -87,7 +89,8 @@ Item {
             UiText {
                 anchors.baseline: base.baseline
                 leftPadding: 16
-                text: qsTr("was %1").arg(row.previous)
+                text: row.insists ? qsTr("This page insists on its own value")
+                                  : qsTr("was %1").arg(row.previous)
                 font: Theme.changeFont
                 color: Theme.changed
             }

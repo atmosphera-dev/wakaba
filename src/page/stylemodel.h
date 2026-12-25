@@ -9,8 +9,10 @@
 #include <QAbstractListModel>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <optional>
 
@@ -40,6 +42,9 @@ public:
         ColorRole,
         // The value before the first change, empty when unchanged.
         PreviousRole,
+        // Whether the page keeps its own value although it took the change, for example
+        // because a rule of it says !important.
+        InsistsRole,
     };
     Q_ENUM(Role)
 
@@ -80,6 +85,7 @@ private:
     void onSettled(int element);
     void onDomEvent(const QString &method, const QJsonObject &params);
     void refresh();
+    void compareWithWishes(const QHash<QString, QString> &computed);
 
     PageInspector *m_inspector;
     StyleEditor m_editor;
@@ -89,6 +95,11 @@ private:
     int m_nodeId = 0;
     int m_element = 0;
     QStringList m_automatic;
+    // Changed properties that the page showed with another value at the last look, and
+    // those of them where that lasts. A value may just be on its way to the wished one.
+    QSet<QString> m_different;
+    QSet<QString> m_insisting;
+    QTimer m_nextLook;
 
     // Counts selections, to recognize answers about an earlier one.
     int m_selection = 0;

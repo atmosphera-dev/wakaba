@@ -7,7 +7,8 @@ import QtQuick
 import QtQuick.Templates as T
 
 // The styles of the pointed element, written as a CSS rule. The model has the
-// roles property, value, kind, number, unit, color and previous, the methods
+// roles property, value, kind, number, unit, color, previous and, where a page can
+// refuse, insists, the methods
 // setNumber(row, value) and undo(row), and the property label.
 Item {
     id: view
@@ -79,6 +80,7 @@ Item {
                     unit: model.unit
                     swatch: kind === "color" ? model.color : "transparent"
                     previous: model.previous
+                    insists: model.insists ?? false
                     x: 20
                     width: content.width - x
                     onNumberMoved: (number) => view.model.setNumber(index, number)

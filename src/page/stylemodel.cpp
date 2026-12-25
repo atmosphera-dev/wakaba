@@ -9,6 +9,7 @@
 #include <QJsonArray>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -17,6 +18,9 @@
 namespace wakaba {
 
 using namespace Qt::StringLiterals;
+
+// Longer than most pages take to move a value with a transition.
+constexpr std::chrono::milliseconds LookAgainAfter{600};
 
 struct StyleModel::Reading
 {
@@ -54,6 +58,9 @@ static QString kindName(StyleValue::Kind kind)
 StyleModel::StyleModel(PageInspector *inspector, QObject *parent)
     : QAbstractListModel(parent), m_inspector(inspector), m_editor(inspector->client())
 {
+    m_nextLook.setSingleShot(true);
+    m_nextLook.setInterval(LookAgainAfter);
+    connect(&m_nextLook, &QTimer::timeout, this, &StyleModel::refresh);
     connect(inspector, &PageInspector::nodeIdChanged, this, &StyleModel::select);
     connect(inspector, &PageInspector::stylesReadyChanged, this, &StyleModel::select);
     connect(inspector, &PageInspector::documentRead, &m_editor, &StyleEditor::renewNodeIds);
@@ -91,6 +98,8 @@ QVariant StyleModel::data(const QModelIndex &index, int role) const
         return row.value.color;
     case PreviousRole:
         return previousOf(row.property).value_or(StyleValue()).text;
+    case InsistsRole:
+        return m_insisting.contains(row.property);
     }
     return {};
 }
@@ -98,9 +107,9 @@ QVariant StyleModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> StyleModel::roleNames() const
 {
     return {
-            {PropertyRole, "property"}, {ValueRole, "value"}, {KindRole, "kind"},
-            {NumberRole, "number"},     {UnitRole, "unit"},   {ColorRole, "color"},
-            {PreviousRole, "previous"},
+            {PropertyRole, "property"}, {ValueRole, "value"},     {KindRole, "kind"},
+            {NumberRole, "number"},     {UnitRole, "unit"},       {ColorRole, "color"},
+            {PreviousRole, "previous"}, {InsistsRole, "insists"},
     };
 }
 
@@ -193,6 +202,10 @@ void StyleModel::show(const Reading &reading)
     for (const StyleChange &change : m_editor.changes(m_element))
         changed.append(change.property);
     m_rows = styleRows(*reading.computed, m_automatic, changed);
+    m_different.clear();
+    m_insisting.clear();
+    if (!changed.isEmpty())
+        m_nextLook.start();
     endResetModel();
 
     const QString label = reading.node->value("localName"_L1).toString();
@@ -278,10 +291,25 @@ void StyleModel::refresh()
                 if (value != m_rows.at(row).value)
                     setValue(row, value);
             }
+            compareWithWishes(*computed);
         }
         if (m_refreshAgain)
             refresh();
     });
+}
+
+void StyleModel::compareWithWishes(const QHash<QString, QString> &computed)
+{
+    QSet<QString> different;
+    for (const StyleChange &change : m_editor.changes(m_element)) {
+        if (styleValueOf(change.property, computed, m_automatic).text != change.value)
+            different.insert(change.property);
+    }
+    const QSet<QString> insisting = different & std::exchange(m_different, different);
+    if (insisting != different)
+        m_nextLook.start();
+    if (std::exchange(m_insisting, insisting) != insisting)
+        emit dataChanged(index(0), index(rowCount() - 1), {InsistsRole});
 }
 
 } // namespace wakaba

@@ -234,7 +234,7 @@ private slots:
                 {StyleModel::PropertyRole, "property"}, {StyleModel::ValueRole, "value"},
                 {StyleModel::KindRole, "kind"},         {StyleModel::NumberRole, "number"},
                 {StyleModel::UnitRole, "unit"},         {StyleModel::ColorRole, "color"},
-                {StyleModel::PreviousRole, "previous"},
+                {StyleModel::PreviousRole, "previous"}, {StyleModel::InsistsRole, "insists"},
         };
         QCOMPARE(m_model->roleNames(), expected);
     }
@@ -446,9 +446,25 @@ private slots:
         QCOMPARE(value(FontSize), u"48px"_s);
         // It is in the page's source, so it can be taken back.
         QCOMPARE(previous(FontSize), u"48px"_s);
+        // At first it may only be on its way to the new value.
+        const auto insists = [this] { return value(FontSize, StyleModel::InsistsRole).toBool(); };
+        QVERIFY(!insists());
+        QTRY_VERIFY(m_page->answerNext() || insists());
+        QTRY_VERIFY((m_page->answerAll(), insists()));
         m_model->undo(FontSize);
         m_page->answerAll();
         QCOMPARE(style(H1), std::nullopt);
+        QVERIFY(!insists());
+    }
+
+    void acceptedChangeDoesNotInsist()
+    {
+        pointAt(H1);
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        QTest::qWait(800);
+        m_page->answerAll();
+        QVERIFY(!value(FontSize, StyleModel::InsistsRole).toBool());
     }
 
     void pageChangesTheSameAttribute()
