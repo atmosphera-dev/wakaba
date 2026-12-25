@@ -10,6 +10,7 @@ function(wakaba_add_test module)
     add_test(NAME ${module} COMMAND tst_${module})
 endfunction()
 
+wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
 
 add_test(NAME fetch_deps
