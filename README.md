@@ -10,12 +10,12 @@ what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
 It is at its very beginning: one window that shows one page and stores nothing.
-Linux only for now.
+Its approved look only shows made-up pages so far. Linux only for now.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Core, Quick, Network and
-Test), GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and Svg),
+GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
@@ -28,7 +28,13 @@ The `browserwindow` tests open windows and need a desktop session; `program`
 needs the niri desktop and is skipped elsewhere.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
-logic and its tests are built. They need nothing but Qt's Core and Test.
+logic and the look are built, with their tests.
+
+To see the window with a made-up page:
+
+```sh
+build/tests/ui/wakaba_preview --frame 1
+```
 
 ## Dependencies
 
@@ -43,4 +49,6 @@ It prints the `ALLOY_SDK_DIR` value to use.
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under
+the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
+made them from DM Sans, Source Serif 4 and JetBrains Mono.

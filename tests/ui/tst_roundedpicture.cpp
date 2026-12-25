@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "roundedpicture.h"
+
+#include <QImage>
+#include <QPainter>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace wakaba;
+
+class TestRoundedPicture : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void loads();
+    void refusesOtherPlaces();
+    void roundsCorners();
+    void paintsNothingWithoutAPicture();
+
+private:
+    static QImage painted(const QUrl &source);
+
+    QTemporaryDir m_folder;
+    QUrl m_red;
+};
+
+void TestRoundedPicture::initTestCase()
+{
+    QVERIFY(m_folder.isValid());
+    QImage red(10, 10, QImage::Format_RGB32);
+    red.fill(Qt::red);
+    const QString path = m_folder.filePath(QStringLiteral("red.png"));
+    QVERIFY(red.save(path));
+    m_red = QUrl::fromLocalFile(path);
+}
+
+QImage TestRoundedPicture::painted(const QUrl &source)
+{
+    RoundedPicture picture;
+    picture.setSize({40, 40});
+    picture.setSource(source);
+    picture.setRadius(12);
+    QImage image(40, 40, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    picture.paint(&painter);
+    return image;
+}
+
+void TestRoundedPicture::loads()
+{
+    const QImage image = loadPicture(m_red, {20, 30});
+    QCOMPARE(image.size(), QSize(20, 30));
+    QCOMPARE(image.pixelColor(10, 10), QColor(Qt::red));
+}
+
+void TestRoundedPicture::refusesOtherPlaces()
+{
+    QVERIFY(loadPicture(QUrl(QStringLiteral("https://example.org/a.png")), {20, 20}).isNull());
+    QVERIFY(loadPicture(QUrl::fromLocalFile(m_folder.filePath(QStringLiteral("none.png"))),
+                        {20, 20})
+                    .isNull());
+    QVERIFY(loadPicture(m_red, {}).isNull());
+}
+
+void TestRoundedPicture::roundsCorners()
+{
+    const QImage image = painted(m_red);
+    for (const QPoint corner : {QPoint(0, 0), QPoint(39, 0), QPoint(0, 39), QPoint(39, 39)})
+        QCOMPARE(image.pixelColor(corner).alpha(), 0);
+    for (const QPoint inside : {QPoint(20, 20), QPoint(20, 0), QPoint(0, 20), QPoint(39, 20)})
+        QCOMPARE(image.pixelColor(inside), QColor(Qt::red));
+}
+
+void TestRoundedPicture::paintsNothingWithoutAPicture()
+{
+    QCOMPARE(painted({}).pixelColor(20, 20).alpha(), 0);
+}
+
+QTEST_MAIN(TestRoundedPicture)
+#include "tst_roundedpicture.moc"

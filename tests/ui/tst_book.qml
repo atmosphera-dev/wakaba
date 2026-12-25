@@ -1,0 +1,205 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Wakaba.Fakes
+import Wakaba.Ui
+
+import "Finder.js" as Finder
+
+Item {
+    id: root
+
+    width: 1294
+    height: 794
+
+    FakeSourceModel {
+        id: source
+    }
+    FakeStyleModel {
+        id: styles
+
+        page: source.page
+        nodeId: book.pointedNode
+    }
+    Book {
+        id: book
+
+        anchors.fill: parent
+        sourceModel: source
+        stylesModel: styles
+        hasPage: true
+    }
+
+    TestCase {
+        name: "Book"
+        when: windowShown
+
+        readonly property rect heading: Qt.rect(34, 89, 586.83, 50.39)
+
+        function only(type) {
+            const found = Finder.all(book, (item) => item instanceof type)
+            compare(found.length, 1)
+            return found[0]
+        }
+        function line() {
+            return Finder.all(book, (item) => item instanceof JoiningLine)[0]
+        }
+        // The line ends on the middle of the outline's right edge and of the
+        // highlight's left edge, as they are on screen.
+        function checkLine() {
+            const joining = line()
+            verify(joining)
+            const page = only(PagePane)
+            const outline = Finder.all(page, (item) => item.border?.width === 2)[0]
+            const from = Finder.placeIn(outline, book)
+            // A box wider than its side is cut off there.
+            fuzzyCompare(joining.start.x, Math.min(from.x + from.width, page.width) - 1, 0.01)
+            fuzzyCompare(joining.start.y, from.y + from.height / 2, 0.01)
+
+            const matching = Finder.all(book, (item) => item instanceof SourceRow && item.inMatch)
+            const first = Finder.placeIn(matching[0], book)
+            const last = Finder.placeIn(matching[matching.length - 1], book)
+            fuzzyCompare(joining.end.x, first.x + 18 + 1, 0.01)
+            fuzzyCompare(joining.end.y, (first.y + last.y + last.height) / 2, 0.51)
+        }
+
+        function init() {
+            root.width = 1294
+            book.ratio = 0.51
+            book.darkPage = false
+            source.page = ""
+            source.page = "volcanoes"
+            book.pointedNode = 3
+            book.pointedBox = heading
+            waitForPolish(root.Window.window)
+        }
+
+        function test_sides() {
+            compare(only(PagePane).width, 655)
+            compare(only(SourcePane).x, 665)
+            compare(only(SourcePane).width, 629)
+            // Labels of both sides are level.
+            const labels = Finder.all(book, (item) => item instanceof PaneLabel)
+            compare(labels.length, 2)
+            compare(labels[0].height, labels[1].height)
+            compare(Finder.placeIn(labels[0], book).y, Finder.placeIn(labels[1], book).y)
+        }
+
+        function test_lineEnds() {
+            checkLine()
+            book.pointedNode = 4
+            book.pointedBox = Qt.rect(34, 159.39, 586.83, 54)
+            waitForPolish(root.Window.window)
+            checkLine()
+        }
+
+        function test_lineFollowsThePage() {
+            const start = line().start.y
+            book.pointedBox = Qt.rect(34, 89, 586.83, 159.59)
+            verify(line().start.y > start + 50)
+            checkLine()
+            book.pointedBox = Qt.rect(34, 20, 200, 50)
+            checkLine()
+        }
+
+        function test_lineFollowsTheSource() {
+            book.pointedNode = 6
+            waitForPolish(root.Window.window)
+            const end = line().end.y
+            source.toggleFold(5)
+            tryVerify(() => line().end.y > end + 60)
+            waitForPolish(root.Window.window)
+            checkLine()
+        }
+
+        function test_lineNeedsBothEnds() {
+            verify(line())
+            book.pointedBox = Qt.rect(0, 0, 0, 0)
+            verify(!line())
+            book.pointedBox = Qt.rect(34, -200, 500, 50)
+            verify(!line())
+            book.pointedBox = heading
+            verify(line())
+            book.pointedNode = 999
+            verify(!line())
+        }
+
+        function test_lineOfABoxThatIsPartlyVisible() {
+            book.pointedBox = Qt.rect(34, -100, 500, 150)
+            // Between the top of the page, under its label, and the outline's bottom.
+            compare(line().start.y, 45 + (50 + 9) / 2)
+        }
+
+        function test_draggingTheFold() {
+            const spine = only(Spine)
+            mousePress(spine, 5, 300)
+            for (const x of [-20, -60, -45])
+                mouseMove(spine, x, 300)
+            mouseRelease(spine, 5, 300)
+            waitForPolish(root.Window.window)
+            verify(book.ratio < 0.5)
+            compare(only(PagePane).width + spine.width + only(SourcePane).width, book.width)
+            compare(only(PagePane).x + only(PagePane).width, spine.x)
+            checkLine()
+        }
+
+        function test_foldFollowsThePointer() {
+            const spine = only(Spine)
+            const start = spine.x
+            mousePress(spine, 5, 300)
+            mouseMove(root, start + 5 - 100, 300)
+            waitForPolish(root.Window.window)
+            compare(spine.x, start - 100)
+            mouseMove(root, start + 5 + 60, 300)
+            waitForPolish(root.Window.window)
+            compare(spine.x, start + 60)
+            mouseMove(root, 3, 300)
+            waitForPolish(root.Window.window)
+            compare(spine.x, Theme.paneMinimum)
+            mouseMove(root, start + 5, 300)
+            waitForPolish(root.Window.window)
+            compare(spine.x, start)
+            mouseRelease(root, start + 5, 300)
+        }
+
+        // Several moves can come before the fold has followed the first.
+        function test_fastMoves() {
+            const spine = only(Spine)
+            const start = spine.x
+            mousePress(spine, 5, 300)
+            for (const x of [-10, -20, -30, -40])
+                mouseMove(root, start + 5 + x, 300, -1)
+            mouseRelease(root, start + 5 - 40, 300)
+            tryCompare(spine, "x", start - 40)
+        }
+
+        function test_foldWithKeyboard() {
+            const spine = only(Spine)
+            const start = spine.x
+            spine.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Left)
+            tryCompare(spine, "x", start - 16)
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Right)
+            tryCompare(spine, "x", start + 16)
+            checkLine()
+        }
+
+        function test_resizingTheWindow() {
+            root.width = 900
+            waitForPolish(root.Window.window)
+            compare(only(PagePane).width, Math.round(890 * 0.51))
+            checkLine()
+        }
+
+        function test_darkPage() {
+            compare(line().startColor, Theme.outline)
+            book.darkPage = true
+            compare(line().startColor, Theme.outlineOnDark)
+            compare(line().rimColor, Theme.outlineOnDark)
+            compare(line().color, Theme.outline)
+        }
+    }
+}

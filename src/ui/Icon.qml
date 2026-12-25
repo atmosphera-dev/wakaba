@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Shapes
+
+// A line drawing, by name, centered in the item. An unknown name shows nothing.
+Item {
+    id: icon
+
+    required property string name
+    property color color: Theme.ink
+    property real size: Theme.icon
+
+    readonly property real grid: 24
+    readonly property var drawings: ({
+        add: "M12 5V19M5 12H19",
+        back: "M20 12H4M11 5L4 12L11 19",
+        book: "M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21",
+        close: "M6 6L18 18M6 18L18 6",
+        code: "M7 6L1 12L7 18M17 6L23 12L17 18M14 3L10 21",
+        disk: "M3 3H16L21 8V21H3ZM8 3V9H15V3M8 21V14H16V21",
+        down: "M6 9L12 15L18 9",
+        eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12",
+        forward: "M4 12H20M13 5L20 12L13 19",
+        globe: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3Q3 12 12 21Q21 12 12 3",
+        guest: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
+        loading: "M12 3A9 9 0 1 1 3 12",
+        lock: "M4 10H20V22H4ZM7 10V7A5 5 0 0 1 17 7V10M12 14V18",
+        moon: "M14 3A9 9 0 1 0 21 15Q11 16 14 3Z",
+        mountain: "M2 20L9 7H15L22 20ZM8 11L12 14L16 11",
+        noProfile: "M3 3L21 21M3 9V20H14M8 4H16L21 9V15M10 4V8H15V4",
+        popup: "M9 8H3V21H16V15M9 3H21V13H9Z",
+        records: "M3 5H21V20H3ZM3 10H21M8 15H12",
+        reload: "M20 10A8.3 8.3 0 1 0 20 15M20 4V10H14",
+        settings: "M3 7H8M12 7H21M3 17H12M16 17H21M12 7A2 2 0 1 1 8 7A2 2 0 1 1 12 7"
+                  + "M16 17A2 2 0 1 1 12 17A2 2 0 1 1 16 17",
+        unlock: "M2 11H15V22H2ZM11 11V7A5 5 0 0 1 21 7V9M8 15V18",
+        up: "M6 15L12 9L18 15"
+    })
+
+    implicitWidth: size
+    implicitHeight: size
+    Accessible.ignored: true
+
+    Shape {
+        anchors.centerIn: parent
+        anchors.alignWhenCentered: false
+        width: icon.grid
+        height: icon.grid
+        scale: icon.size / icon.grid
+        preferredRendererType: Shape.CurveRenderer
+
+        ShapePath {
+            strokeColor: icon.color
+            strokeWidth: 1.9
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+
+            PathSvg { path: icon.drawings[icon.name] ?? "" }
+        }
+    }
+}

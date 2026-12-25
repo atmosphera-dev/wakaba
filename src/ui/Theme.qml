@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+pragma Singleton
+
+import QtQuick
+
+// Every color, size and font of the look. Sizes are in logical pixels.
+QtObject {
+    id: theme
+
+    // The kinds of window, in the order of wakaba::WindowKind.
+    enum WindowKind {
+        Profiles,
+        Guest,
+        NoProfile
+    }
+
+    // Colors that say which kind of window this is.
+    function baseColor(kind: int): color {
+        return kind === Theme.WindowKind.Guest ? "#fff0dc"
+             : kind === Theme.WindowKind.NoProfile ? "#e4edf9" : "#f4f4ec"
+    }
+    function deepColor(kind: int): color {
+        return kind === Theme.WindowKind.Guest ? "#743912"
+             : kind === Theme.WindowKind.NoProfile ? "#1e4279" : "#11553f"
+    }
+
+    // Window
+    readonly property color ink: "#152f2b"
+    readonly property color dimInk: "#69757b"
+    readonly property color line: "#c9d3c9"
+    readonly property color onDeep: "white"
+    readonly property color activeTab: "white"
+    readonly property color activeTabInk: "#144b3c"
+    readonly property color activeTabShadow: "#17372f"
+    readonly property real activeTabShadowOpacity: 0.15
+    readonly property color addressRow: "white"
+    readonly property color addressField: "#f3f6f3"
+    readonly property color addressFieldBorder: "#b3c3bb"
+    readonly property color addressHint: "#475750"
+    readonly property color passwordField: "white"
+    readonly property color info: "#cedff9"
+    readonly property color notice: "#fff2cd"
+    readonly property color focus: "#215bdf"
+    readonly property color focusGap: "white"
+
+    // Book
+    readonly property color pageLabel: "#ffeb99"
+    readonly property color sourceLabel: "#adedd0"
+    readonly property color labelInk: "#19372b"
+    readonly property color spinePage: "#ffda40"
+    readonly property color spineSource: "#34a86e"
+    readonly property color spineGrip: "#1a503b"
+    readonly property color emptyPage: "white"
+    readonly property color outline: "#126746"
+    readonly property color outlineOnDark: "#ffdc49"
+
+    // Source
+    readonly property color source: "#f4fbf5"
+    readonly property color sourceInk: "#203832"
+    readonly property color tag: "#086453"
+    readonly property color attribute: "#964306"
+    readonly property color match: "#c0f3d1"
+    readonly property color matchInk: "#143829"
+    readonly property color matchTag: "#08543d"
+    readonly property color matchAttribute: "#893500"
+    readonly property color fold: "#e0ece8"
+    readonly property color foldInk: "#204f43"
+    readonly property color stylesLine: "#97b2a6"
+    readonly property color stylesHeading: "#436056"
+    readonly property color changed: "#893500"
+    readonly property color undo: "#10553c"
+    readonly property color swatchBorder: "#384f47"
+    readonly property color scrollHandle: "#8aa59a"
+
+    // Sizes
+    readonly property int control: 36
+    readonly property int controlRadius: 8
+    readonly property int controlPadding: 8
+    readonly property int controlGap: 7
+    readonly property int controlLine: 18
+    readonly property real controlLeading: 0.5
+    readonly property int icon: 20
+    readonly property int profileColumn: 146
+    readonly property int profilePicture: 42
+    readonly property int profilePictureRadius: 12
+    readonly property int tab: 184
+    // Leaves room for about six letters of the title.
+    readonly property int tabNarrow: 150
+    readonly property int tabRadius: 9
+    readonly property int tabIcon: 17
+    readonly property int tabCloseIcon: 16
+    readonly property int addressHeight: 38
+    readonly property int form: 395
+    readonly property int formControl: 48
+    readonly property int paneLabel: 45
+    readonly property int panePadding: 18
+    readonly property int paneMinimum: 220
+    readonly property int spine: 10
+    readonly property int outlineGap: 7
+    readonly property int outlineWidth: 2
+    readonly property int joinWidth: 3
+    readonly property int joinRim: 5
+    readonly property real joinDot: 4.5
+    readonly property int matchRadius: 8
+    readonly property int sourceIndent: 18
+    readonly property real codeLine: 27.71
+    // Room above the letters of a line.
+    readonly property real codeLeading: 2.3
+    readonly property int foldLine: 21
+    readonly property int emptyTitleLine: 49
+    readonly property real emptyTextLine: 28.5
+    readonly property real emptyTextLeading: 1.3
+    readonly property int swatch: 13
+
+    // Fonts. The files list exactly the weights used here.
+    readonly property FontLoader sansFile: FontLoader { source: "fonts/WakabaSans.ttf" }
+    readonly property FontLoader serifFile: FontLoader { source: "fonts/WakabaSerif.ttf" }
+    readonly property FontLoader monoFile: FontLoader { source: "fonts/WakabaMono.ttf" }
+
+    function sans(size: real, weight: int, spacing: real): font {
+        return Qt.font({ family: theme.sansFile.name, pixelSize: size, weight: weight,
+                         letterSpacing: spacing })
+    }
+    function serif(size: real, weight: int, spacing: real): font {
+        return Qt.font({ family: theme.serifFile.name, pixelSize: size, weight: weight,
+                         letterSpacing: spacing })
+    }
+    // Full hinting makes every letter a whole number of pixels wide.
+    function mono(size: real, weight: int): font {
+        return Qt.font({ family: theme.monoFile.name, pixelSize: size, weight: weight,
+                         hintingPreference: Font.PreferFullHinting })
+    }
+
+    readonly property font bodyFont: sans(16, 400, 0)
+    readonly property font brandFont: sans(21, 700, -0.8)
+    readonly property font controlFont: sans(14, 650, 0)
+    readonly property font columnHeadingFont: sans(13, 700, 0)
+    readonly property font profileFont: sans(16, 650, 0)
+    readonly property font profileStateFont: sans(13, 550, 0)
+    readonly property font addressFont: sans(15, 400, 0)
+    readonly property font fieldLabelFont: sans(16, 700, 0)
+    readonly property font noticeFont: sans(15, 650, 0)
+    readonly property font paneFont: sans(17, 800, 0)
+    readonly property font paneKindFont: sans(13, 700, 1)
+    readonly property font changeFont: sans(14, 600, 0)
+    readonly property font emptyTitleFont: serif(36, 730, -1)
+    readonly property font emptyTextFont: sans(19, 400, 0)
+    readonly property font codeFont: mono(17, 520)
+    readonly property font codeTagFont: mono(17, 700)
+    readonly property font foldFont: mono(16, 600)
+}

@@ -1,0 +1,126 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+
+import "SourceMarkup.js" as SourceMarkup
+
+// One line of the source. A line that is only a fold is a button.
+Item {
+    id: row
+
+    required property int index
+    required property int nodeId
+    required property int indent
+    required property var spans
+    required property int foldId
+    required property bool changed
+
+    // The rows of the element that is pointed at.
+    required property MatchedRows matched
+    // Whether the keyboard is on this line.
+    property bool current: false
+
+    signal pointed(int nodeId)
+    signal foldToggled(int foldId)
+
+    // A row that is being removed has no index.
+    readonly property bool startsMatch: index >= 0 && index === matched.first
+    readonly property bool endsMatch: index >= 0 && index === matched.last
+    readonly property bool inMatch: index >= 0 && matched.first >= 0
+                                    && index >= matched.first && index <= matched.last
+    readonly property bool foldOnly: SourceMarkup.isFoldOnly(spans)
+
+    // Lines are not whole pixels high, but their edges are drawn on whole ones.
+    readonly property real topEdge: Math.round(y) - y
+    readonly property real bottomEdge: Math.round(y + height) - y
+
+    implicitHeight: foldOnly ? fold.implicitHeight + 14 : code.lineCount * Theme.codeLine + 4
+
+    Accessible.role: Accessible.ListItem
+    Accessible.name: SourceMarkup.plainText(spans)
+    Accessible.description: changed ? qsTr("Changed") : ""
+
+    HoverHandler {
+        onHoveredChanged: if (hovered)
+            row.pointed(row.nodeId)
+    }
+
+    // Every row draws its part of the highlight: one box that reaches past the
+    // row where the element goes on, cut off at the row's edges.
+    Item {
+        id: highlight
+
+        // Text at the very left still gets some room inside the box.
+        x: Theme.panePadding - (row.matched.indent === 0 ? 10 : 0)
+        y: row.topEdge
+        width: row.width - Theme.panePadding - x
+        height: row.bottomEdge - row.topEdge
+        visible: row.inMatch
+        clip: true
+
+        Rectangle {
+            anchors {
+                fill: parent
+                topMargin: row.startsMatch ? 0 : -2 * radius
+                bottomMargin: row.endsMatch ? 0 : -2 * radius
+            }
+            radius: Theme.matchRadius
+            color: Theme.match
+            border.width: 2
+            border.color: Theme.outline
+        }
+    }
+
+    CodeText {
+        id: code
+
+        anchors {
+            left: parent.left
+            leftMargin: Theme.panePadding + row.indent * Theme.sourceIndent
+            right: parent.right
+            // Inside the border of the highlight, whether it shows or not, so that
+            // pointing at a line never breaks it differently.
+            rightMargin: Theme.panePadding + 4
+            top: parent.top
+            topMargin: 2
+        }
+        visible: !row.foldOnly
+        text: row.foldOnly ? "" : SourceMarkup.lineMarkup(row.spans, {
+            tag: row.inMatch ? Theme.matchTag : Theme.tag,
+            attribute: row.inMatch ? Theme.matchAttribute : Theme.attribute
+        })
+        textFormat: Text.StyledText
+        color: row.inMatch ? Theme.matchInk : Theme.sourceInk
+        linkColor: Theme.foldInk
+        wrapMode: Text.Wrap
+        Accessible.ignored: true
+        onLinkActivated: row.foldToggled(row.foldId)
+    }
+
+    FlatButton {
+        id: fold
+
+        anchors {
+            left: code.left
+            verticalCenter: parent.verticalCenter
+        }
+        visible: row.foldOnly
+        text: row.foldOnly ? SourceMarkup.plainText(row.spans) : ""
+        font: Theme.foldFont
+        lineHeight: Theme.foldLine
+        ink: Theme.foldInk
+        fill: Theme.fold
+        horizontalPadding: 12
+        // The list of lines has the focus and says which line is current.
+        focusPolicy: Qt.NoFocus
+        activeFocusOnTab: false
+        onClicked: row.foldToggled(row.foldId)
+    }
+
+    FocusRing {
+        anchors.fill: row.foldOnly ? fold : highlight
+        around: row.foldOnly ? Theme.controlRadius : Theme.matchRadius
+        visible: row.current
+    }
+}

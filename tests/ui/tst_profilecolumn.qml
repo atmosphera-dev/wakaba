@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Wakaba.Ui
+
+import "Finder.js" as Finder
+
+Item {
+    id: root
+
+    width: 146
+    height: 560
+
+    ListModel {
+        id: profiles
+    }
+    ProfileColumn {
+        id: column
+
+        anchors.fill: parent
+        profiles: profiles
+        selected: "one"
+    }
+    SignalSpy {
+        id: chosen
+
+        target: column
+        signalName: "profileChosen"
+    }
+
+    TestCase {
+        name: "ProfileColumn"
+        when: windowShown
+
+        readonly property var handles: ["one", "two", "three", "four", "five", "six", "seven"]
+
+        function button(handle) {
+            return Finder.all(column, (item) => item instanceof ProfileButton)
+                         .find((item) => item.handle === handle)
+        }
+        function area() {
+            return Finder.all(column, (item) => item instanceof ScrollArea)[0]
+        }
+        function inView(thing) {
+            const place = Finder.placeIn(thing, area())
+            return place.y >= -0.51 && place.y + place.height <= area().height + 0.51
+        }
+        function fill(count) {
+            profiles.clear()
+            for (const handle of handles.slice(0, count))
+                profiles.append({ handle: handle, locked: false, picture: "" })
+            waitForPolish(root.Window.window)
+        }
+
+        function init() {
+            root.height = 560
+            column.selected = "one"
+            fill(3)
+            area().scrollTo(0)
+            chosen.clear()
+        }
+
+        function test_highWindow() {
+            root.height = 900
+            waitForPolish(root.Window.window)
+            compare(area().height, area().contentLength)
+            for (const handle of handles.slice(0, 3))
+                verify(inView(button(handle)))
+        }
+
+        function test_scrollBarSaysThereIsMore() {
+            const bar = () => Finder.all(column, (item) => item instanceof ThinScrollBar)[0]
+            verify(bar())
+            const card = Finder.placeIn(button("one"), column)
+            verify(Finder.placeIn(bar(), column).x >= card.x + card.width)
+            root.height = 900
+            waitForPolish(root.Window.window)
+            verify(!bar())
+        }
+
+        function test_mouse_data() {
+            return [{ tag: "three", count: 3, height: 560 }, { tag: "seven", count: 7, height: 560 },
+                    { tag: "seven, very low", count: 7, height: 480 }]
+        }
+        function test_mouse(data) {
+            root.height = data.height
+            fill(data.count)
+            const last = button(handles[data.count - 1])
+            verify(!inView(last))
+            tryVerify(() => {
+                mouseWheel(area(), 60, 30, 0, -120)
+                return Math.abs(area().offset + area().height - area().contentLength) < 1
+            })
+            verify(inView(last))
+            // The first press after scrolling may only stop it.
+            tryVerify(() => {
+                mouseClick(area(), 60, area().height - 20)
+                return chosen.count > 0
+            })
+            compare(chosen.signalArguments[0][0], last.handle)
+        }
+
+        function test_keyboard() {
+            fill(7)
+            button("one").forceActiveFocus(Qt.TabFocusReason)
+            for (const handle of handles) {
+                verify(button(handle).activeFocus, handle)
+                verify(inView(button(handle)), handle)
+                keyClick(Qt.Key_Return)
+                compare(chosen.signalArguments.pop()[0], handle)
+                keyClick(Qt.Key_Tab)
+            }
+            keyClick(Qt.Key_Backtab)
+            for (const handle of handles.slice().reverse()) {
+                verify(button(handle).activeFocus, handle)
+                verify(inView(button(handle)), handle)
+                keyClick(Qt.Key_Backtab)
+            }
+        }
+
+        function test_selectedIsInView() {
+            fill(7)
+            column.selected = "six"
+            tryVerify(() => inView(button("six")))
+        }
+
+        // Nothing under the profiles is pushed out.
+        function test_restOfTheColumn() {
+            fill(7)
+            const last = Finder.all(column, (item) => item instanceof FlatButton
+                                                      && item.text === "New no-profile window")[0]
+            const place = Finder.placeIn(last, column)
+            verify(place.y + place.height <= column.height)
+        }
+    }
+}

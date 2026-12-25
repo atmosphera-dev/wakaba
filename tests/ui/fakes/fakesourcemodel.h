@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QAbstractListModel>
+#include <QHash>
+#include <QList>
+#include <QVariantList>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+namespace wakaba {
+
+// Source lines of a fake page, with the roles and methods of the real model.
+class FakeSourceModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
+
+public:
+    enum Role {
+        NodeIdRole = Qt::UserRole + 1,
+        IndentRole,
+        SpansRole,
+        FoldIdRole,
+        FoldedRole,
+        ChangedRole,
+    };
+
+    using QAbstractListModel::QAbstractListModel;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QString page() const { return m_page; }
+    void setPage(const QString &page);
+
+    Q_INVOKABLE void toggleFold(int foldId);
+    Q_INVOKABLE int firstRow(int nodeId) const;
+    Q_INVOKABLE int lastRow(int nodeId) const;
+
+    // Shows an inline style on an element; an empty one takes it away.
+    Q_INVOKABLE void setInlineStyle(int nodeId, const QString &style);
+    // Adds lines of text under the header, for tests that need a long page.
+    Q_INVOKABLE void addLines(int count);
+    // Adds one line with these spans at the end.
+    Q_INVOKABLE void addLine(int nodeId, int foldId, const QVariantList &spans);
+
+signals:
+    void pageChanged();
+
+private:
+    struct Line
+    {
+        int nodeId = 0;
+        int indent = 0;
+        QVariantList spans;
+        int foldId = 0;
+        bool folded = false;
+        bool changed = false;
+    };
+
+    int rowOfFold(int foldId) const;
+
+    QString m_page;
+    QList<Line> m_lines;
+};
+
+} // namespace wakaba
