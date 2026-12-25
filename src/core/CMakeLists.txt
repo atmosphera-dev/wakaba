@@ -8,6 +8,7 @@ add_library(wakaba_core STATIC
     jsonfile.cpp jsonfile.h
     popuppolicy.cpp popuppolicy.h
     tablistmodel.cpp tablistmodel.h
+    windowlayout.cpp windowlayout.h
 )
 
 target_include_directories(wakaba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -16,6 +16,7 @@ wakaba_add_test(globalsettings)
 wakaba_add_test(jsonfile)
 wakaba_add_test(popuppolicy)
 wakaba_add_test(tablistmodel)
+wakaba_add_test(windowlayout)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
