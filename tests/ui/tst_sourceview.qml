@@ -1,0 +1,187 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Wakaba.Fakes
+import Wakaba.Ui
+
+import "Finder.js" as Finder
+
+Item {
+    id: root
+
+    width: 620
+    height: 500
+
+    FakeSourceModel {
+        id: source
+    }
+    SourceView {
+        id: view
+
+        width: parent.width
+        height: parent.height
+        model: source
+    }
+    SignalSpy {
+        id: pointed
+
+        target: view
+        signalName: "pointed"
+    }
+
+    TestCase {
+        name: "SourceView"
+        when: windowShown
+
+        function rows() {
+            return Finder.all(view, (item) => item instanceof SourceRow)
+                         .sort((a, b) => a.index - b.index)
+        }
+        function row(index) {
+            const found = rows().find((item) => item.index === index)
+            verify(found, "row " + index)
+            return found
+        }
+        function foldButton(index) {
+            return Finder.all(row(index), (item) => item instanceof FlatButton)[0]
+        }
+
+        function init() {
+            view.pointedNode = 0
+            source.page = ""
+            source.page = "volcanoes"
+            view.height = Qt.binding(() => root.height)
+            waitForPolish(root.Window.window)
+            mouseMove(root, 5, root.height - 2)
+            pointed.clear()
+        }
+
+        function test_lines() {
+            compare(rows().length, 8)
+            compare(row(2).Accessible.name, "<h1>How volcanoes form</h1>")
+            compare(row(4).Accessible.name, "+ Show <svg> picture code")
+            // Indented lines start further to the right.
+            const code = (index) => Finder.all(row(index), (item) => item instanceof CodeText)[0]
+            compare(code(1).x - code(0).x, 18)
+        }
+
+        function test_foldWithMouse() {
+            mouseClick(foldButton(4))
+            compare(source.rowCount(), 11)
+            tryVerify(() => rows().length === 11)
+            compare(foldButton(4).text, "- Hide <svg> picture code")
+            mouseClick(foldButton(4))
+            compare(source.rowCount(), 8)
+        }
+
+        function test_foldInsideALine() {
+            source.addLine(50, 51, [{ kind: "tag", text: "<div" }, { kind: "fold", text: " ..." },
+                                    { kind: "tag", text: ">" }])
+            tryVerify(() => rows().length === 9)
+            const toggled = createTemporaryObject(spy, root, { target: row(8),
+                                                              signalName: "foldToggled" })
+            // The fold follows four letters of ten pixels.
+            mouseClick(row(8), 18 + 18 + 65, row(8).height / 2)
+            compare(toggled.count, 1)
+            compare(toggled.signalArguments[0][0], 51)
+        }
+
+        function test_keyboard() {
+            view.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Home)
+            compare(pointed.signalArguments.pop()[0], 1)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            compare(pointed.signalArguments.pop()[0], 3)
+            verify(row(2).current)
+            keyClick(Qt.Key_Up)
+            compare(pointed.signalArguments.pop()[0], 2)
+            for (const key of [Qt.Key_Return, Qt.Key_Space]) {
+                keyClick(Qt.Key_Home)
+                for (let i = 0; i < 4; ++i)
+                    keyClick(Qt.Key_Down)
+                keyClick(key)
+                compare(source.rowCount(), 11)
+                keyClick(key)
+                compare(source.rowCount(), 8)
+            }
+            keyClick(Qt.Key_End)
+            verify(row(7).current)
+        }
+
+        function test_pointingWithTheMouse() {
+            mouseMove(row(3), 200, 20)
+            tryCompare(pointed, "count", 1)
+            compare(pointed.signalArguments[0][0], 4)
+        }
+
+        function test_pointingChangesNoLineBreak() {
+            const heights = rows().map((item) => item.height)
+            for (const node of [1, 2, 3, 4, 5, 6, 7]) {
+                view.pointedNode = node
+                waitForPolish(root.Window.window)
+                compare(rows().map((item) => item.height), heights)
+            }
+        }
+
+        function test_matchBox() {
+            compare(view.matchBox.width, 0)
+            view.pointedNode = 3
+            const place = Finder.placeIn(row(2), view)
+            fuzzyCompare(view.matchBox.y, place.y, 0.51)
+            fuzzyCompare(view.matchBox.height, place.height, 0.51)
+            compare(view.matchBox.x, 18)
+            compare(view.matchBox.width, view.width - 36)
+        }
+
+        function test_matchBoxFollowsNewLines() {
+            view.pointedNode = 6
+            const before = view.matchBox.y
+            source.toggleFold(5)
+            tryVerify(() => view.matchBox.y > before + 60)
+            fuzzyCompare(view.matchBox.y, Finder.placeIn(row(8), view).y, 0.51)
+            source.toggleFold(5)
+            tryVerify(() => view.matchBox.y === before)
+        }
+
+        function test_longPage() {
+            source.addLines(20000)
+            // Only the lines near the visible ones exist.
+            tryVerify(() => rows().length < 60)
+            // The article starts above and ends far below.
+            view.pointedNode = 1
+            tryCompare(view.matchBox, "height", view.height - 14)
+
+            view.pointedNode = 10100
+            tryCompare(view.matchBox, "height", 0)
+            view.revealMatch()
+            tryVerify(() => view.matchBox.height > 0)
+            const found = rows().find((item) => item.nodeId === 10100)
+            fuzzyCompare(view.matchBox.y, Finder.placeIn(found, view).y, 0.51)
+
+            // All of the article is around now, but neither of its ends.
+            view.pointedNode = 1
+            tryCompare(view.matchBox, "height", view.height)
+            // The heading is far below, the header far above.
+            view.pointedNode = 3
+            compare(view.matchBox.height, 0)
+            view.pointedNode = 2
+            compare(view.matchBox.height, 0)
+        }
+
+        function test_partlyVisible() {
+            view.height = 80
+            view.pointedNode = 3
+            tryVerify(() => view.matchBox.height > 0 && view.matchBox.height < 10)
+            compare(view.matchBox.y + view.matchBox.height, 80)
+        }
+    }
+
+    Component {
+        id: spy
+
+        SignalSpy {}
+    }
+}

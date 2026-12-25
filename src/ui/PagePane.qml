@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+
+import "Geometry.js" as Geometry
+
+// The left side of the book: whatever shows the page, with an outline around the
+// element that is pointed at.
+Item {
+    id: pane
+
+    // The page goes here and fills the space under the label.
+    default property alias page: area.data
+    // The element's box in the coordinates of the page. Empty when there is none.
+    property rect pointedBox
+    // A dark page gets a light outline.
+    property bool darkPage: false
+
+    readonly property color outlineColor: darkPage ? Theme.outlineOnDark : Theme.outline
+    // The visible part of the outline in this item's coordinates.
+    readonly property rect outlineBox: {
+        const part = Geometry.visiblePart(Qt.rect(outline.x, outline.y,
+                                                  outline.width, outline.height),
+                                          area.width, area.height)
+        return part.width > 0 ? Qt.rect(area.x + part.x, area.y + part.y, part.width, part.height)
+                              : part
+    }
+
+    PaneLabel {
+        id: label
+
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        color: Theme.pageLabel
+        glyph: "book"
+        title: qsTr("Page")
+    }
+    Item {
+        id: area
+
+        anchors { left: parent.left; right: parent.right; top: label.bottom; bottom: parent.bottom }
+        clip: true
+    }
+    Item {
+        anchors.fill: area
+        clip: true
+
+        Rectangle {
+            id: outline
+
+            readonly property rect place: Geometry.outlineAround(
+                                              pane.pointedBox,
+                                              Theme.outlineGap + Theme.outlineWidth)
+
+            x: place.x
+            y: place.y
+            width: place.width
+            height: place.height
+            visible: width > 0
+            color: "transparent"
+            border.width: Theme.outlineWidth
+            border.color: pane.outlineColor
+        }
+    }
+}

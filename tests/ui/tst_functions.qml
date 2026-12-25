@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+
+import "qrc:/qt/qml/Wakaba/Ui/Geometry.js" as Geometry
+import "qrc:/qt/qml/Wakaba/Ui/Numbers.js" as Numbers
+import "qrc:/qt/qml/Wakaba/Ui/SourceMarkup.js" as SourceMarkup
+
+TestCase {
+    name: "Functions"
+
+    function test_outlineAround() {
+        compare(Geometry.outlineAround(Qt.rect(34, 89, 586.83, 50.39), 9),
+                Qt.rect(25, 80, 605, 68))
+        compare(Geometry.outlineAround(Qt.rect(10, 10, 0, 5), 9), Qt.rect(0, 0, 0, 0))
+    }
+
+    function test_visiblePart_data() {
+        return [
+            { tag: "inside", box: Qt.rect(10, 20, 30, 40), part: Qt.rect(10, 20, 30, 40) },
+            { tag: "over all edges", box: Qt.rect(-5, -5, 500, 500), part: Qt.rect(0, 0, 100, 80) },
+            { tag: "below", box: Qt.rect(10, 80, 30, 40), part: Qt.rect(0, 0, 0, 0) },
+            { tag: "above", box: Qt.rect(10, -40, 30, 40), part: Qt.rect(0, 0, 0, 0) },
+            { tag: "beside", box: Qt.rect(100, 0, 30, 40), part: Qt.rect(0, 0, 0, 0) }
+        ]
+    }
+    function test_visiblePart(data) {
+        compare(Geometry.visiblePart(data.box, 100, 80), data.part)
+    }
+
+    function test_pageWidth_data() {
+        return [
+            { tag: "ratio", available: 1284, ratio: 0.51, width: 655 },
+            { tag: "page at its minimum", available: 1000, ratio: 0.01, width: 220 },
+            { tag: "source at its minimum", available: 1000, ratio: 0.99, width: 780 },
+            { tag: "no room for both", available: 300, ratio: 0.9, width: 150 }
+        ]
+    }
+    function test_pageWidth(data) {
+        compare(Geometry.pageWidth(data.available, data.ratio, 220), data.width)
+    }
+
+    function test_escaped_data() {
+        return [
+            { tag: "markup", text: "<b a=\"1\">&amp;", markup: "&lt;b a=&quot;1&quot;&gt;&amp;amp;" },
+            { tag: "spaces", text: "a  b   c", markup: "a&nbsp; b&nbsp;&nbsp; c" },
+            { tag: "tab", text: "\ta", markup: "&nbsp;&nbsp;&nbsp; a" },
+            { tag: "lines", text: "a\nb\r\nc", markup: "a<br>b<br>c" }
+        ]
+    }
+    function test_escaped(data) {
+        compare(SourceMarkup.escaped(data.text), data.markup)
+    }
+
+    function test_spanMarkup() {
+        const colors = { tag: "#111111", attribute: "#222222" }
+        compare(SourceMarkup.spanMarkup({ kind: "tag", text: "<p>" }, colors),
+                "<b><font color=\"#111111\">&lt;p&gt;</font></b>")
+        compare(SourceMarkup.spanMarkup({ kind: "attribute", text: " a" }, colors),
+                "<b><font color=\"#222222\"> a</font></b>")
+        compare(SourceMarkup.spanMarkup({ kind: "text", text: "a<b" }, colors), "a&lt;b")
+        compare(SourceMarkup.spanMarkup({ kind: "fold", text: "..." }, colors),
+                "<a href=\"fold\">...</a>")
+    }
+
+    function test_lines() {
+        const spans = [{ kind: "tag", text: "<p>" }, { kind: "text", text: "a" }]
+        compare(SourceMarkup.lineMarkup(spans, { tag: "#111111" }),
+                "<b><font color=\"#111111\">&lt;p&gt;</font></b>a")
+        compare(SourceMarkup.plainText(spans), "<p>a")
+        verify(!SourceMarkup.isFoldOnly(spans))
+        verify(!SourceMarkup.isFoldOnly([]))
+        verify(!SourceMarkup.isFoldOnly([{ kind: "fold", text: "a" }, { kind: "tag", text: ">" }]))
+        verify(SourceMarkup.isFoldOnly([{ kind: "fold", text: "a" }]))
+    }
+
+    function test_numbers() {
+        compare(Numbers.minimumFor("font-size"), 1)
+        compare(Numbers.minimumFor("padding"), 0)
+        compare(Numbers.minimumFor("margin"), -Infinity)
+        compare(Numbers.dragged(48, 27.6, 1), 76)
+        compare(Numbers.dragged(48, -100, 1), 1)
+        compare(Numbers.dragged(16.5, 1, 1), 18)
+        compare(Numbers.written(48), "48")
+        compare(Numbers.written(13.3333), "13.33")
+    }
+}

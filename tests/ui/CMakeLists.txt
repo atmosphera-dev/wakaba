@@ -5,6 +5,27 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickTest)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
+# Fake data for the look, in place of a real page and its models.
+qt_add_library(wakaba_fakes STATIC)
+qt_add_qml_module(wakaba_fakes
+    URI Wakaba.Fakes
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Fakes"
+    IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
+    DEPENDENCIES QtQuick Wakaba.Ui
+    SOURCES
+        fakes/fakepages.cpp fakes/fakepages.h
+        fakes/fakesourcemodel.cpp fakes/fakesourcemodel.h
+        fakes/fakestylemodel.cpp fakes/fakestylemodel.h
+    QML_FILES
+        fakes/FakePage.qml
+    RESOURCES
+        fakes/pictures/night-sky.png
+        fakes/pictures/volcanoes-76.png
+        fakes/pictures/volcanoes.png
+)
+target_include_directories(wakaba_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
+target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shellplugin)
+
 # These draw in memory, so they need neither a screen nor a graphics card.
 function(wakaba_add_ui_test name)
     add_test(NAME ui_${name} COMMAND ${ARGN})
@@ -15,9 +36,9 @@ endfunction()
 
 qt_add_executable(tst_ui tst_ui.cpp)
 target_link_libraries(tst_ui PRIVATE
-    Qt6::QuickTest wakaba_shellplugin
+    Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
 )
-foreach(name controls)
+foreach(name controls functions matchedrows sourceview stylesview book)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 

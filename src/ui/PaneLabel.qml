@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Layouts
+
+// The heading of one side of the book, with room for buttons at its end.
+Rectangle {
+    id: label
+
+    property alias glyph: icon.name
+    property alias title: title.text
+    // A short second word, for example the language.
+    property alias kind: kind.text
+    default property alias actions: actions.data
+
+    implicitHeight: Theme.paneLabel
+
+    RowLayout {
+        anchors { fill: parent; leftMargin: Theme.panePadding; rightMargin: Theme.panePadding }
+        spacing: Theme.controlGap
+
+        Icon {
+            id: icon
+
+            name: ""
+            color: Theme.labelInk
+        }
+        UiText {
+            id: title
+
+            font: Theme.paneFont
+            color: Theme.labelInk
+            // Capitals sit in the middle of the bar when the line is a bit lower.
+            Layout.topMargin: 1
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+        UiText {
+            id: kind
+
+            visible: text !== ""
+            font: Theme.paneKindFont
+            color: Theme.labelInk
+            Layout.leftMargin: 6
+        }
+        Item {
+            Layout.fillWidth: true
+        }
+        RowLayout {
+            id: actions
+        }
+    }
+}

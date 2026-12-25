@@ -13,14 +13,30 @@ qt_add_qml_module(wakaba_shell
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
     DEPENDENCIES QtQuick
     SOURCES
+        matchedrows.cpp matchedrows.h
         roundedpicture.cpp roundedpicture.h
     QML_FILES
+        Book.qml
         Brand.qml
         BrandMark.qml
         CodeText.qml
+        EmptyPane.qml
         FlatButton.qml
         FocusRing.qml
+        Geometry.js
         Icon.qml
+        JoiningLine.qml
+        NumberScrubber.qml
+        Numbers.js
+        PagePane.qml
+        PaneLabel.qml
+        SourceMarkup.js
+        SourcePane.qml
+        SourceRow.qml
+        SourceView.qml
+        Spine.qml
+        StyleRow.qml
+        StylesView.qml
         Theme.qml
         ThinScrollBar.qml
         Tip.qml
