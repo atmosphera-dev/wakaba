@@ -25,6 +25,7 @@ endfunction()
 
 wakaba_add_page_test(domtree)
 wakaba_add_page_test(sourcelines)
+wakaba_add_page_test(sourcemodel)
 wakaba_add_page_test(sourcetidy)
 
 add_test(NAME fetch_deps
