@@ -3,6 +3,7 @@
 
 add_library(wakaba_page STATIC
     domtree.cpp domtree.h
+    sourcelines.cpp sourcelines.h
     sourcetidy.cpp sourcetidy.h
 )
 
