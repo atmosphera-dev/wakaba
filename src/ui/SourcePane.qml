@@ -13,6 +13,9 @@ Rectangle {
     property var stylesModel: null
     property alias pointedNode: lines.pointedNode
     property bool hasPage: false
+    // Whether it is one of Wakaba's own pages.
+    property bool ownPage: false
+    readonly property alias mixing: styles.mixing
 
     signal pointed(int nodeId)
     signal closeRequested()
@@ -61,9 +64,14 @@ Rectangle {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => pane.pointed(nodeId)
+            onPointed: (nodeId) => {
+                if (!pane.mixing)
+                    pane.pointed(nodeId)
+            }
         }
         StylesView {
+            id: styles
+
             visible: pane.stylesModel !== null && pane.stylesModel.label !== ""
             model: pane.stylesModel
             Layout.fillWidth: true

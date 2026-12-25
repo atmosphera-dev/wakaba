@@ -4,6 +4,7 @@
 import QtQuick
 import QtTest
 
+import "qrc:/qt/qml/Wakaba/Ui/Colors.js" as Colors
 import "qrc:/qt/qml/Wakaba/Ui/Geometry.js" as Geometry
 import "qrc:/qt/qml/Wakaba/Ui/Numbers.js" as Numbers
 import "qrc:/qt/qml/Wakaba/Ui/SourceMarkup.js" as SourceMarkup
@@ -71,6 +72,19 @@ TestCase {
     }
     function test_scrolledToShow(data) {
         compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
+    }
+
+    function test_colors() {
+        const color = Qt.color("#80ac3653")
+        compare([0, 1, 2].map((channel) => Colors.channelOf(color, channel)), [172, 54, 83])
+        // Every value comes back, and the rest stays.
+        for (const value of [0, 1, 83, 127, 128, 254, 255]) {
+            const changed = Colors.withChannel(color, 1, value)
+            compare([0, 1, 2].map((channel) => Colors.channelOf(changed, channel)),
+                    [172, value, 83])
+            compare(changed.a, color.a)
+        }
+        compare([0, 9, 172, 255].map(Colors.hexPair), ["00", "09", "AC", "FF"])
     }
 
     function test_escaped_data() {

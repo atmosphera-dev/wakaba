@@ -19,6 +19,9 @@ Item {
     property alias stylesModel: sourcePane.stylesModel
     property alias pointedNode: sourcePane.pointedNode
     property alias hasPage: sourcePane.hasPage
+    property alias ownPage: sourcePane.ownPage
+    // While a color is being mixed, keep pointing at the same element.
+    readonly property alias mixing: sourcePane.mixing
     // The page's share of the width. Changes when the fold is moved.
     property real ratio: 0.51
 

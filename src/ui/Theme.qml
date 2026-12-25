@@ -72,6 +72,10 @@ QtObject {
     readonly property color changed: "#893500"
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
+    readonly property color mixer: "white"
+    readonly property color trackBorder: "#657970"
+    readonly property color sliderHandle: "white"
+    readonly property color sliderHandleBorder: "#17372f"
     readonly property color scrollHandle: "#8aa59a"
 
     // Sizes
@@ -149,5 +153,7 @@ QtObject {
     readonly property font emptyTextFont: sans(19, 400, 0)
     readonly property font codeFont: mono(17, 520)
     readonly property font codeTagFont: mono(17, 700)
+    readonly property font glimpseFont: mono(15, 520)
+    readonly property font mixerNumberFont: mono(15, 600)
     readonly property font foldFont: mono(16, 600)
 }

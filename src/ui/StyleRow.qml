@@ -22,7 +22,12 @@ Item {
     // The value before the change, empty when there was none.
     required property string previous
 
+    // The swatch, which a mixer can belong to.
+    readonly property alias swatchButton: swatchButton
+
     signal numberMoved(real number)
+    // The swatch was pressed; the reason is Qt.TabFocusReason with the keyboard.
+    signal mixRequested(int reason)
     signal undoRequested()
 
     readonly property bool changed: previous !== ""
@@ -58,20 +63,54 @@ Item {
                 width: Theme.swatch + 5
                 height: line.height
 
-                Rectangle {
+                T.AbstractButton {
+                    id: swatchButton
+
+                    // Larger than what is seen, for pointing.
+                    readonly property int reach: 6
+
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.swatch
-                    height: Theme.swatch
-                    radius: 2
-                    color: row.swatch
-                    border.width: 1
-                    border.color: Theme.swatchBorder
+                    x: -reach
+                    width: Theme.swatch + 2 * reach
+                    height: Theme.swatch + 2 * reach
+                    focusPolicy: Qt.StrongFocus
+                    activeFocusOnTab: true
+                    z: visualFocus ? 1 : 0
+                    Accessible.name: qsTr("Mix %1").arg(row.spokenName)
+                    Accessible.description: row.value
+                    Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
+                    onClicked: row.mixRequested(visualFocus ? Qt.TabFocusReason
+                                                            : Qt.OtherFocusReason)
+
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Theme.swatch
+                            height: Theme.swatch
+                            radius: 2
+                            color: row.swatch
+                            border.width: 1
+                            border.color: Theme.swatchBorder
+
+                            FocusRing {
+                                around: 2
+                                visible: swatchButton.visualFocus
+                            }
+                        }
+                    }
                 }
             }
             CodeText {
-                width: Math.min(implicitWidth, Math.max(0, row.width - x))
-                text: (row.kind === "number" ? row.unit : row.value) + ";"
+                width: Math.min(implicitWidth, Math.max(0, row.width - x - end.width))
+                text: row.kind === "number" ? row.unit : row.value
+                color: row.kind === "color" && row.changed ? Theme.changed : Theme.sourceInk
                 elide: Text.ElideRight
+            }
+            CodeText {
+                id: end
+
+                text: ";"
             }
         }
 

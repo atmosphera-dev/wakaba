@@ -24,6 +24,9 @@ qt_add_qml_module(wakaba_shell
         Brand.qml
         BrandMark.qml
         CodeText.qml
+        ColorMixer.qml
+        ColorSlider.qml
+        Colors.js
         EmptyPane.qml
         FlatButton.qml
         FocusRing.qml

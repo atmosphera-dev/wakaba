@@ -57,7 +57,7 @@ Item {
 
         function test_controls_data() {
             const book = ["Fold between page and source", "Close source", "Source",
-                          "Drag font size"]
+                          "Drag font size", "Mix color"]
             return [
                 { tag: "profiles", frame: 1, controls: [
                     "Add profile", "school", "personal", "general", "Lock all",

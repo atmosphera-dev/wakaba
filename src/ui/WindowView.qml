@@ -40,6 +40,7 @@ FocusScope {
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
+    readonly property alias mixing: book.mixing
     property alias bookRatio: book.ratio
 
     // Whether the line that explains the kind of window is shown.
