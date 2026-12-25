@@ -13,12 +13,27 @@ endfunction()
 wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
 wakaba_add_test(globalsettings)
+wakaba_add_test(idtext)
 wakaba_add_test(jsonfile)
 wakaba_add_test(popuppolicy)
 wakaba_add_test(tablistmodel)
 wakaba_add_test(windowlayout)
 wakaba_add_test(localpage)
 target_link_libraries(tst_localpage PRIVATE wakaba_local)
+
+function(wakaba_add_profiles_test module)
+    wakaba_add_test(${module})
+    target_link_libraries(tst_${module} PRIVATE wakaba_profiles)
+endfunction()
+
+wakaba_add_profiles_test(autolock)
+wakaba_add_profiles_test(password)
+wakaba_add_profiles_test(profilehandle)
+wakaba_add_profiles_test(profilelistmodel)
+wakaba_add_profiles_test(profilepicture)
+wakaba_add_profiles_test(profileregistry)
+wakaba_add_profiles_test(profilesession)
+wakaba_add_profiles_test(profilesessions)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
