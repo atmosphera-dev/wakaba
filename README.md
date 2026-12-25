@@ -21,6 +21,18 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+## Dependencies
+
+`pins.json` lists the prebuilt dependencies and their checksums. Fetching them
+needs Python 3.12+ and the `zstd` command:
+
+```sh
+tools/fetch_deps.py
+```
+
+It prints the `ALLOY_SDK_DIR` value to use. The core and its tests don't need
+the SDK.
+
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE).

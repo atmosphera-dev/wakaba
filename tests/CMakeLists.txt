@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
+find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
 
 function(wakaba_add_test module)
     add_executable(tst_${module} tst_${module}.cpp)
@@ -10,3 +11,7 @@ function(wakaba_add_test module)
 endfunction()
 
 wakaba_add_test(browsingmode)
+
+add_test(NAME fetch_deps
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
+)
