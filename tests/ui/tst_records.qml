@@ -298,8 +298,8 @@ Item {
             page.height = 454
             const heading = all((item) => item instanceof LeafHeading)[0]
             tryVerify(() => Finder.placeIn(heading, page).y === 79)
-            wait(50)
-            compare(Finder.placeIn(heading, page).y, 79)
+            waitForPolish(root.Window.window)
+            tryVerify(() => Finder.placeIn(heading, page).y === 79)
             control("fieldbook.example").forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Down)
             const place = Finder.placeIn(root.Window.activeFocusItem, page)
@@ -324,8 +324,8 @@ Item {
             }
             tryVerify(inSight)
             // And stay there when everything has its place.
-            wait(50)
-            verify(inSight())
+            waitForPolish(root.Window.window)
+            tryVerify(inSight)
             page.height = 260
             tryVerify(inSight)
         }

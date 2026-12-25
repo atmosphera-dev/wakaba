@@ -26,13 +26,19 @@ qt_add_qml_module(wakaba_shell
         BrandMark.qml
         ChoiceList.qml
         CodeText.qml
+        ColorMixer.qml
+        Colors.js
+        ColorSlider.qml
         CreateProfilePage.qml
+        DownloadStrip.qml
         Durations.js
         EmptyPane.qml
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml
         FocusRing.qml
+        FoldedSource.qml
+        FolderChoice.qml
         ForgetQuestion.qml
         Geometry.js
         Icon.qml
@@ -47,8 +53,8 @@ qt_add_qml_module(wakaba_shell
         LeafText.qml
         LockBar.qml
         LockPage.qml
-        NumberScrubber.qml
         Numbers.js
+        NumberScrubber.qml
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
@@ -58,12 +64,12 @@ qt_add_qml_module(wakaba_shell
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
-        RecordSource.qml
         Records.js
+        RecordSource.qml
         ScrollArea.qml
         SettingLink.qml
-        SettingSwitch.qml
         SettingsPage.qml
+        SettingSwitch.qml
         SetupBar.qml
         SetupView.qml
         SiteDetails.qml

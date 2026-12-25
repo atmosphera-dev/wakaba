@@ -20,6 +20,8 @@ RowLayout {
     property bool showLock: false
     property bool showRecords: false
     property bool showSettings: false
+    // Without their texts.
+    property bool compact: false
 
     signal lockRequested()
     signal recordsRequested()
@@ -38,14 +40,18 @@ RowLayout {
     FlatButton {
         visible: buttons.showLock
         glyph: "lock"
-        text: qsTr("Lock")
+        text: buttons.compact ? "" : label
+        label: qsTr("Lock")
+        tip: buttons.compact ? label : ""
         onClicked: buttons.lockRequested()
     }
     PlaceButton {
         visible: buttons.showRecords
         current: buttons.place === PlaceButtons.Place.Records
         glyph: "records"
-        text: qsTr("Site records")
+        text: buttons.compact ? "" : label
+        label: qsTr("Site records")
+        tip: buttons.compact ? label : ""
         onClicked: buttons.recordsRequested()
     }
     PlaceButton {

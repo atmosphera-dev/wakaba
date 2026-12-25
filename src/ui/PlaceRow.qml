@@ -15,6 +15,7 @@ Rectangle {
     property alias showLock: buttons.showLock
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
+    property alias compact: buttons.compact
 
     signal backRequested()
     signal lockRequested()
@@ -36,6 +37,8 @@ Rectangle {
         FlatButton {
             id: back
 
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
             glyph: "back"
             onClicked: row.backRequested()
         }

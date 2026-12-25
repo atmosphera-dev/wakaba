@@ -14,6 +14,8 @@ Rectangle {
     property alias showLock: buttons.showLock
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
+    // Buttons without their texts.
+    property alias compact: buttons.compact
 
     signal backRequested()
     signal forwardRequested()

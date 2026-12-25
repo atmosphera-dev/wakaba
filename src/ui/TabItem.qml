@@ -11,12 +11,16 @@ Item {
     property string title
     property string glyph: "globe"
     property bool active: false
+    // With less room around the icon and the title.
+    property bool compact: false
 
     signal chosen()
     signal closeRequested()
 
     readonly property color ink: active ? Theme.activeTabInk : Theme.ink
 
+    // As wide as needed for the whole title.
+    readonly property real naturalWidth: Math.ceil(choose.implicitWidth + close.implicitWidth)
     // Whether the keyboard is on one of its buttons.
     readonly property bool keyboardInside: choose.visualFocus || close.visualFocus
 
@@ -47,7 +51,9 @@ Item {
         id: choose
 
         anchors.left: parent.left
-        width: Math.min(implicitWidth, close.x - Theme.controlGap)
+        width: Math.min(implicitWidth, close.x - (tab.compact ? 0 : 4))
+        horizontalPadding: tab.compact ? 4 : Theme.controlPadding
+        gap: tab.compact ? 4 : Theme.controlGap
         glyph: tab.glyph
         glyphSize: Theme.tabIcon
         text: tab.title

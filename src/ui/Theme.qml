@@ -41,6 +41,10 @@ QtObject {
     readonly property color addressHint: "#475750"
     readonly property color passwordField: "white"
     readonly property color info: "#cedff9"
+    readonly property color field: "white"
+    readonly property color fieldBorder: "#94a79d"
+    readonly property color progressTrack: "#e5e5e5"
+    readonly property color progressBorder: "#adadad"
     readonly property color notice: "#fff2cd"
     readonly property color danger: "#8a311d"
     readonly property color focus: "#215bdf"
@@ -71,6 +75,7 @@ QtObject {
     readonly property color tag: "#086453"
     readonly property color attribute: "#964306"
     readonly property color match: "#c0f3d1"
+    readonly property color glimpse: "#154e40"
     readonly property color matchInk: "#143829"
     readonly property color matchTag: "#08543d"
     readonly property color matchAttribute: "#893500"
@@ -81,6 +86,10 @@ QtObject {
     readonly property color changed: "#893500"
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
+    readonly property color mixer: "white"
+    readonly property color trackBorder: "#657970"
+    readonly property color sliderHandle: "white"
+    readonly property color sliderHandleBorder: "#17372f"
     readonly property color scrollHandle: "#8aa59a"
 
     // Sizes
@@ -91,7 +100,13 @@ QtObject {
     readonly property int controlLine: 18
     readonly property real controlLeading: 0.5
     readonly property int icon: 20
+    // Below the first width the profile column gets slim, below the second one only
+    // one side of the book is shown.
+    readonly property int slimWindow: 1100
+    readonly property int narrowWindow: 960
     readonly property int profileColumn: 146
+    readonly property int profileColumnSlim: 68
+    readonly property int profileSlim: 54
     readonly property int profilePicture: 42
     readonly property int profilePictureRadius: 12
     readonly property int tab: 184
@@ -162,6 +177,7 @@ QtObject {
     readonly property font profileStateFont: sans(13, 550, 0)
     readonly property font addressFont: sans(15, 400, 0)
     readonly property font fieldLabelFont: sans(16, 700, 0)
+    readonly property font fieldFont: sans(15, 550, 0)
     readonly property font noticeFont: sans(15, 650, 0)
     readonly property font problemFont: sans(15, 600, 0)
     readonly property font paneFont: sans(17, 800, 0)
@@ -181,5 +197,7 @@ QtObject {
     readonly property font emptyTextFont: sans(19, 400, 0)
     readonly property font codeFont: mono(17, 520)
     readonly property font codeTagFont: mono(17, 700)
+    readonly property font glimpseFont: mono(15, 520)
+    readonly property font mixerNumberFont: mono(15, 600)
     readonly property font foldFont: mono(16, 600)
 }

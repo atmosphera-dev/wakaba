@@ -8,11 +8,28 @@ import QtQuick.Templates as T
 
 // The styles of the pointed element, written as a CSS rule. The model has the
 // roles property, value, kind, number, unit, color and previous, the methods
-// setNumber(row, value) and undo(row), and the property label.
+// setNumber(row, value), setColor(row, color) and undo(row), and the property label.
 Item {
     id: view
 
     property var model: null
+    // While a color is being mixed the element should stay the same.
+    readonly property bool mixing: mixer.opened
+
+    // The row whose color is being mixed.
+    property StyleRow mixedRow: null
+    property int mixedIndex: -1
+
+    function mix(row: StyleRow, index: int, reason: int) {
+        mixer.openReason = reason
+        mixedIndex = index
+        mixedRow = mixedRow === row ? null : row
+    }
+
+    onMixedRowChanged: mixedRow ? mixer.open() : mixer.close()
+    // The mixer is above the window and would stay.
+    onVisibleChanged: if (!visible)
+        mixedRow = null
 
     implicitHeight: content.implicitHeight + 30
 
@@ -83,6 +100,7 @@ Item {
                     width: content.width - x
                     onNumberMoved: (number) => view.model.setNumber(index, number)
                     onUndoRequested: view.model.undo(index)
+                    onMixRequested: (reason) => view.mix(style, index, reason)
                 }
             }
             CodeText {
@@ -90,5 +108,25 @@ Item {
                 text: "}"
             }
         }
+    }
+
+    // Stands on the line above the rule, so that both can be seen.
+    ColorMixer {
+        id: mixer
+
+        readonly property point corner: {
+            // Where the view is in the swatch changes with these.
+            const moves = [scroller.contentY, view.width, view.height]
+            return moves && parent ? parent.mapFromItem(view, 23, -9) : Qt.point(0, 0)
+        }
+
+        parent: view.mixedRow?.swatchButton ?? view
+        x: corner.x
+        y: corner.y - height
+        width: Math.min(376, view.width - 28)
+        color: view.mixedRow?.swatch ?? "black"
+        onMoved: (color) => view.model.setColor(view.mixedIndex, color)
+        onFinished: view.mixedRow?.swatchButton.forceActiveFocus(openReason)
+        onClosed: view.mixedRow = null
     }
 }

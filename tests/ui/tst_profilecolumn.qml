@@ -19,7 +19,8 @@ Item {
     ProfileColumn {
         id: column
 
-        anchors.fill: parent
+        width: implicitWidth
+        height: parent.height
         profiles: profiles
         selected: "one"
     }
@@ -56,6 +57,7 @@ Item {
 
         function init() {
             root.height = 560
+            column.slim = false
             column.selected = "one"
             fill(3)
             area().scrollTo(0)
@@ -124,6 +126,25 @@ Item {
             fill(7)
             column.selected = "six"
             tryVerify(() => inView(button("six")))
+        }
+
+        // Pictures and locks only, but every profile still says who it is.
+        function test_slim() {
+            column.slim = true
+            fill(7)
+            profiles.setProperty(1, "locked", true)
+            compare(column.width, 68)
+            const two = button("two")
+            compare([two.width, two.height], [54, 75])
+            compare(Finder.all(two, (item) => item instanceof UiText).length, 0)
+            compare(Finder.all(two, (item) => item instanceof Icon)[0].name, "lock")
+            compare(two.Accessible.name, "two")
+            compare(two.Accessible.description, "Locked")
+            button("one").forceActiveFocus(Qt.TabFocusReason)
+            for (const handle of handles) {
+                verify(button(handle).activeFocus && inView(button(handle)), handle)
+                keyClick(Qt.Key_Tab)
+            }
         }
 
         // Nothing under the profiles is pushed out.

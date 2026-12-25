@@ -19,12 +19,30 @@ Item {
     property alias stylesModel: sourcePane.stylesModel
     property alias pointedNode: sourcePane.pointedNode
     property alias hasPage: sourcePane.hasPage
+    property alias ownPage: sourcePane.ownPage
+    // While a color is being mixed, keep pointing at the same element.
+    readonly property alias mixing: sourcePane.mixing
     // The page's share of the width. Changes when the fold is moved.
     property real ratio: 0.51
+    // Which sides are shown. Without the source a strip shows where it is.
+    property bool showPage: true
+    property bool showSource: true
+    // The code that looks out of the strip; see FoldedSource.
+    property alias glimpse: folded.glimpse
 
     signal pointed(int nodeId)
-    signal closeSourceRequested()
+    // The reason is Qt.TabFocusReason when the keyboard did it.
+    signal closeSourceRequested(int reason)
+    signal openSourceRequested(int reason)
 
+    // Puts the keyboard on the button that closes the source, or the one that opens
+    // it, whichever is there.
+    function focusSourceButton(reason: int) {
+        if (showSource)
+            sourcePane.focusClose(reason)
+        else
+            folded.forceActiveFocus(reason)
+    }
     function revealMatch() {
         sourcePane.revealMatch()
     }
@@ -43,12 +61,16 @@ Item {
         PagePane {
             id: pagePane
 
+            visible: book.showPage
+            pointing: book.showSource
             Layout.preferredWidth: book.pageWidth
+            Layout.fillWidth: !book.showSource
             Layout.fillHeight: true
         }
         Spine {
             id: spine
 
+            visible: book.showPage && book.showSource
             Layout.fillHeight: true
             onDragged: (x) => book.setPageWidth(x)
             onNudged: (distance) => book.setPageWidth(book.pageWidth + distance)
@@ -56,11 +78,21 @@ Item {
         SourcePane {
             id: sourcePane
 
+            visible: book.showSource
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId) => book.pointed(nodeId)
-            onCloseRequested: book.closeSourceRequested()
+            onCloseRequested: (reason) => book.closeSourceRequested(reason)
         }
+    }
+
+    FoldedSource {
+        id: folded
+
+        anchors.right: parent.right
+        visible: !book.showSource
+        width: Math.min(implicitWidth, book.width * 0.6)
+        onClicked: book.openSourceRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
     }
 
     JoiningLine {
@@ -71,7 +103,7 @@ Item {
 
         objectName: "joiningLine"
         anchors.fill: parent
-        visible: from.width > 0 && to.width > 0
+        visible: spine.visible && from.width > 0 && to.width > 0
         // Both ends sit in the middle of a two pixel border.
         start: Qt.point(pagePane.x + from.x + from.width - 1,
                         pagePane.y + from.y + from.height / 2)

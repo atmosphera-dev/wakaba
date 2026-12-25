@@ -19,3 +19,18 @@ function dragged(start, distance, minimum) {
 function written(number) {
     return String(Math.round(number * 100) / 100)
 }
+
+// A file size for people, in steps of a thousand: 640 bytes, 2 MB, 1.4 GB.
+function sizeText(bytes) {
+    if (bytes < 1000)
+        return bytes + " bytes"
+    const units = ["kB", "MB", "GB", "TB"]
+    let amount = bytes
+    let unit = -1
+    // Not 1000 kB but 1 MB, so what is rounded up counts too.
+    while (unit < units.length - 1 && Math.round(amount) >= 1000) {
+        amount /= 1000
+        ++unit
+    }
+    return (amount < 10 ? Math.round(amount * 10) / 10 : Math.round(amount)) + " " + units[unit]
+}

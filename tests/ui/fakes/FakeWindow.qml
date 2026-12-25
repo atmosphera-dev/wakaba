@@ -5,14 +5,19 @@ import QtQuick
 import Wakaba.Ui
 
 // The window view with fake data, set up like one of the frames of the approved
-// look, 1 to 6. The profile personal is locked; its password is "meow".
+// look: 1 to 6 for round 3, 11 to 18 for round 5. The profile personal is locked;
+// its password is "meow".
 WindowView {
     id: window
 
     property int frame: 1
     property bool personalLocked: true
 
-    readonly property string pageName: frame === 6 ? "" : frame === 5 ? "night-sky" : "volcanoes"
+    readonly property bool round5: frame > 10
+    readonly property bool withoutProfile: frame === 5 || frame === 6
+    readonly property string pageName: ({ 5: "night-sky", 6: "", 14: "not-an-address",
+                                          15: "no-such-place", 16: "stopped",
+                                          18: "" })[frame] ?? "volcanoes"
     readonly property FakeSourceModel source: FakeSourceModel {
         page: window.pageName
     }
@@ -21,12 +26,25 @@ WindowView {
         nodeId: window.pointedNode
         onInlineStyleChanged: (nodeId, style) => {
             window.source.setInlineStyle(nodeId, style)
-            if (nodeId === 3)
+            if (nodeId === 3) {
                 fakePage.headingSize = data(index(0, 0), Qt.UserRole + 4)
+                fakePage.headingColor = data(index(1, 0), Qt.UserRole + 6)
+            }
         }
     }
-    readonly property var glyphs: frame < 5 ? ["mountain", "globe", "book", "globe"]
-                                : frame === 5 ? ["moon", "globe"] : ["book"]
+    readonly property var glyphs: frame === 5 ? ["moon", "globe"] : frame === 6 ? ["book"]
+                                : [pageName === "volcanoes" ? "mountain" : "book",
+                                   "globe", "book", "globe"]
+
+    // The first visible item of a type.
+    function find(type: var, within: Item): Item {
+        for (const child of within.children) {
+            const found = !child.visible ? null : child instanceof type ? child : find(type, child)
+            if (found)
+                return found
+        }
+        return null
+    }
 
     // One of the screens of the fourth round in place of the page: records, forget,
     // forget-all, settings, global or global-example.
@@ -66,11 +84,19 @@ WindowView {
             focusMode(Qt.TabFocusReason)
         else if (frame === 6)
             focusAddress(Qt.TabFocusReason)
+        else if (frame === 11) {
+            styles.setColor(1, "#ac3653")
+            const rows = find(StylesView, window) as StylesView
+            const color = [...find(StyleRow, rows).parent.children].find(
+                              (row) => (row as StyleRow)?.name === "color")
+            rows.mix(color as StyleRow, 1, Qt.OtherFocusReason)
+        } else if (frame === 14 || frame === 15 || frame === 18)
+            focusAddress(Qt.TabFocusReason)
     }
 
     onPersonalLockedChanged: profileList.setProperty(1, "locked", personalLocked)
 
-    kind: frame < 5 ? Theme.WindowKind.Profiles
+    kind: !withoutProfile ? Theme.WindowKind.Profiles
         : frame === 5 ? Theme.WindowKind.NoProfile : Theme.WindowKind.Guest
     profiles: ListModel {
         id: profileList
@@ -89,18 +115,22 @@ WindowView {
     profileLocked: selectedProfile === "personal" && personalLocked
     profilePicture: Qt.resolvedUrl("pictures/" + selectedProfile + ".svg")
     lockReason: "Locked after 15 minutes without use"
-    tabs: frame < 5 ? volcanoTabs : frame === 5 ? moonTabs : newTab
+    tabs: !withoutProfile ? volcanoTabs : frame === 5 ? moonTabs : newTab
     activeTab: 1
     tabGlyphOf: (tabId) => glyphs[tabId - 1] ?? "globe"
-    address: frame < 5 ? "https://fieldbook.example/earth/volcanoes"
-           : frame === 5 ? "https://skyclub.example/night-sky" : ""
+    address: ({ 5: "https://skyclub.example/night-sky", 6: "", 14: "how do volcanoes work",
+                15: "volcanos.exampel", 18: "" })[frame]
+             ?? "https://fieldbook.example/earth/volcanoes"
     canGoBack: frame !== 6
     canGoForward: false
     explained: frame === 5
     popupBlocked: frame === 5
     hasPage: pageName !== ""
     darkPage: fakePage.dark
-    pointedNode: frame === 3 ? 4 : frame === 6 ? 0 : 3
+    ownPage: ["not-an-address", "no-such-place", "stopped"].includes(pageName)
+    sourceClosed: frame === 12
+    glimpse: "<h1>How volcanoes form</h1>"
+    pointedNode: ({ 3: 4, 6: 0, 14: 5, 18: 0 })[frame] ?? 3
     pointedBox: fakePage.boxOf(pointedNode)
     sourceModel: source
     stylesModel: styles
@@ -141,6 +171,39 @@ WindowView {
         }
     }
 
+    strips: DownloadStrip {
+        id: strip
+
+        visible: window.frame === 17
+        fileName: "volcano.pdf"
+        folders: ["~/Downloads", "~/Documents", "~/Desktop"]
+        size: 2000000
+        width: parent?.width ?? 0
+        onSaveRequested: (fileName, folder) => {
+            path = folders[folder] + "/" + fileName
+            progress = 0
+            phase = DownloadStrip.Phase.Saving
+        }
+        onOtherFolderRequested: {
+            folders = [...folders, "~/Pictures"]
+            folder = folders.length - 1
+        }
+        onCancelRequested: visible = false
+        onDismissed: visible = false
+
+        // A download that takes a few seconds.
+        Timer {
+            interval: 180
+            repeat: true
+            running: strip.saving
+            onTriggered: {
+                strip.progress += 0.05
+                if (strip.progress >= 1)
+                    strip.phase = DownloadStrip.Phase.Saved
+            }
+        }
+    }
+
     FakePage {
         id: fakePage
 
@@ -151,6 +214,11 @@ WindowView {
 
     ListModel {
         id: volcanoTabs
+
+        Component.onCompleted: setProperty(0, "title", ({ 14: "Not an address",
+                                                         15: "No such place", 16: "Page stopped",
+                                                         18: "New tab" })[window.frame]
+                                                      ?? "Volcanoes")
 
         ListElement { tabId: 1; title: "Volcanoes"; loading: false }
         ListElement { tabId: 2; title: "World atlas"; loading: false }

@@ -9,7 +9,7 @@ import QtQuick
 Window {
     id: preview
 
-    // A frame of the third round of the approved look.
+    // A frame of the third or fifth round of the approved look; see FakeWindow.
     property int frame: 1
     // Or a screen of the fourth one: first-start, create, or one of FakeWindow.
     property string screen
@@ -24,9 +24,17 @@ Window {
     title: "Wakaba"
 
     Loader {
+        id: view
+
         anchors.fill: parent
         focus: true
         sourceComponent: preview.setup ? setupComponent : windowComponent
+    }
+    // Only what is on the screen can be opened.
+    Timer {
+        interval: 100
+        running: true
+        onTriggered: view.item.settle()
     }
     Component {
         id: windowComponent
@@ -35,7 +43,6 @@ Window {
             frame: preview.frame
             screen: preview.screen
             focus: true
-            Component.onCompleted: settle()
         }
     }
     Component {
@@ -44,8 +51,6 @@ Window {
         FakeSetup {
             creating: preview.screen === "create"
             focus: true
-            // After the form has emptied itself.
-            Component.onCompleted: Qt.callLater(settle)
         }
     }
 }
