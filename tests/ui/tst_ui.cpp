@@ -1,0 +1,6 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <QtQuickTest>
+
+QUICK_TEST_MAIN(ui)

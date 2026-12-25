@@ -12,8 +12,19 @@ qt_add_qml_module(wakaba_shell
     URI Wakaba.Ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
     DEPENDENCIES QtQuick
+    SOURCES
+        roundedpicture.cpp roundedpicture.h
     QML_FILES
+        Brand.qml
+        BrandMark.qml
+        CodeText.qml
+        FlatButton.qml
+        FocusRing.qml
+        Icon.qml
         Theme.qml
+        ThinScrollBar.qml
+        Tip.qml
+        UiText.qml
     RESOURCES
         fonts/WakabaMono.ttf
         fonts/WakabaSans.ttf
