@@ -8,6 +8,22 @@ project(wakaba LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(ALLOY_SDK_DIR "" CACHE PATH "The extracted Alloy SDK, as printed by tools/fetch_deps.py")
+if(ALLOY_SDK_DIR)
+    option(WAKABA_BUILD_BROWSER "Build the browser and not only the core logic" ON)
+else()
+    option(WAKABA_BUILD_BROWSER "Build the browser and not only the core logic" OFF)
+endif()
+
+# Comes before our own compiler settings, which are not meant for it.
+if(WAKABA_BUILD_BROWSER)
+    if(NOT EXISTS "${ALLOY_SDK_DIR}/VERSION.json")
+        message(FATAL_ERROR "The browser needs ALLOY_SDK_DIR to be the extracted Alloy SDK")
+    endif()
+    add_subdirectory("${ALLOY_SDK_DIR}" alloy-sdk EXCLUDE_FROM_ALL SYSTEM)
+endif()
+
 set(CMAKE_AUTOMOC ON)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
@@ -19,6 +35,12 @@ include(CTest)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/core)
+
+if(WAKABA_BUILD_BROWSER)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Gui)
+    include(cmake/AlloyRuntime.cmake)
+    add_subdirectory(src/engine)
+endif()
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

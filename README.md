@@ -9,17 +9,20 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-This repository currently holds the core logic only; there is no window yet.
+It is at its very beginning; there is no window yet. Linux only for now.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler and Qt 6 (Core and Test).
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Core, Gui and Test), GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
+logic and its tests are built. They need nothing but Qt's Core and Test.
 
 ## Dependencies
 
@@ -30,8 +33,7 @@ needs Python 3.12+ and the `zstd` command:
 tools/fetch_deps.py
 ```
 
-It prints the `ALLOY_SDK_DIR` value to use. The core and its tests don't need
-the SDK.
+It prints the `ALLOY_SDK_DIR` value to use.
 
 ## License
 

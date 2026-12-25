@@ -1,0 +1,129 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "engine.h"
+
+#include "messagepump.h"
+#include "platform.h"
+
+#include "include/cef_api_hash.h"
+#include "include/cef_app.h"
+
+#include <cstdio>
+#include <functional>
+
+namespace wakaba {
+
+namespace {
+
+bool libraryFits()
+{
+    const char *hash = cef_api_hash(CEF_API_VERSION, 0);
+    return hash && qstrcmp(hash, CEF_API_HASH_PLATFORM) == 0;
+}
+
+class App : public CefApp, public CefBrowserProcessHandler
+{
+public:
+    App(MessagePump *pump, std::function<void()> initialized)
+        : m_pump(pump), m_initialized(std::move(initialized))
+    {
+    }
+
+    CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+
+    void OnBeforeCommandLineProcessing(const CefString &processType,
+                                       CefRefPtr<CefCommandLine> commandLine) override
+    {
+        // Helper processes get theirs from the browser process.
+        if (!processType.empty())
+            return;
+        commandLine->AppendSwitchWithValue(
+                "ozone-platform",
+                platform::displayBackend(QProcessEnvironment::systemEnvironment()).toStdString());
+        commandLine->AppendSwitch("disable-gpu");
+        commandLine->AppendSwitch("disable-gpu-compositing");
+        // Replaces Chromium's downloader for AI models with one that does
+        // nothing. The real one asks for the free disk space without a pause
+        // when there is no user data directory, which takes a whole processor.
+        commandLine->AppendSwitch("optimization-guide-manifest-override");
+    }
+
+    void OnContextInitialized() override { m_initialized(); }
+
+    void OnScheduleMessagePumpWork(int64_t delayMs) override
+    {
+        m_pump->scheduleWork(std::chrono::milliseconds(delayMs));
+    }
+
+private:
+    MessagePump *m_pump;
+    std::function<void()> m_initialized;
+
+    IMPLEMENT_REFCOUNTING(App);
+};
+
+CefSettings engineSettings()
+{
+    CefSettings settings;
+    settings.windowless_rendering_enabled = true;
+    settings.external_message_pump = true;
+    // Switches given to Wakaba never reach Alloy: some would turn off the
+    // sandbox or open a debugging port.
+    settings.command_line_args_disabled = true;
+    // No log, in any build. Without this one is written next to the program.
+    settings.log_severity = LOGSEVERITY_DISABLE;
+    // cache_path stays empty, which keeps the whole process off the disk.
+    return settings;
+}
+
+} // namespace
+
+struct Engine::Private
+{
+    MessagePump pump{[] {
+        CefDoMessageLoopWork();
+        platform::handleEngineEvents();
+    }};
+    CefRefPtr<App> app;
+    bool running = false;
+};
+
+std::optional<int> Engine::runHelperProcess(int argc, char **argv)
+{
+    if (!libraryFits()) {
+        std::fputs("Wakaba can't start: the Alloy library next to it is not the version it was "
+                   "built for.\n",
+                   stderr);
+        return 1;
+    }
+    const int exitCode = CefExecuteProcess(CefMainArgs(argc, argv), nullptr, nullptr);
+    return exitCode < 0 ? std::nullopt : std::optional(exitCode);
+}
+
+Engine::Engine(QObject *parent) : QObject(parent), d(std::make_unique<Private>())
+{
+    d->app = new App(&d->pump, [this] { emit initialized(); });
+}
+
+Engine::~Engine()
+{
+    stop();
+}
+
+bool Engine::start(int argc, char **argv)
+{
+    d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
+    return d->running;
+}
+
+void Engine::stop()
+{
+    if (!d->running)
+        return;
+    d->running = false;
+
+    CefShutdown();
+}
+
+} // namespace wakaba
