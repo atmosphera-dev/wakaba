@@ -1,0 +1,354 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profileregistry.h"
+
+#include "idtext.h"
+#include "profilehandle.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QSaveFile>
+#include <QSet>
+
+#include <algorithm>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace wakaba {
+
+struct ProfileRegistry::Entry
+{
+    QUuid id;
+    QString handle;
+    // The null id for none. Every picture gets an id of its own, so a new picture
+    // never has the path of an old one.
+    QUuid picture;
+};
+
+namespace {
+
+constexpr int formatVersion = 1;
+constexpr int idLength = 36;
+
+// Links are not followed: what they point to isn't ours.
+bool isRealDirectory(const QString &path)
+{
+    const QFileInfo info(path);
+    return info.isDir() && !info.isSymLink();
+}
+
+// Returns whether there is nothing at path any more.
+bool deleteWhatIsAt(const QString &path)
+{
+    if (isRealDirectory(path))
+        return QDir(path).removeRecursively();
+    const QFileInfo info(path);
+    return (!info.exists() && !info.isSymLink()) || QFile::remove(path);
+}
+
+bool writePicture(const QString &path, const ProfilePicture &picture)
+{
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(picture.png());
+    return file.commit();
+}
+
+// The paths in directory that start with an id and are not in known. Everything
+// else in there was not made by us.
+QList<QString> unknownIn(const QDir &directory, const QSet<QString> &known)
+{
+    QList<QString> paths;
+    const QStringList names = directory.entryList(
+            QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &name : names) {
+        if (idFromText(name.left(idLength)) && !known.contains(name))
+            paths.append(directory.filePath(name));
+    }
+    return paths;
+}
+
+QString nameOfPicture(const QUuid &picture)
+{
+    return idToText(picture) + ".png"_L1;
+}
+
+} // namespace
+
+std::optional<QList<ProfileRegistry::Entry>>
+ProfileRegistry::entriesFromJson(const QJsonObject &json)
+{
+    const QJsonValue array = json.value("profiles"_L1);
+    if (json.value("version"_L1) != QJsonValue(formatVersion) || !array.isArray())
+        return std::nullopt;
+
+    QList<Entry> entries;
+    for (const QJsonValue item : array.toArray()) {
+        const std::optional<QUuid> id = idFromText(item["id"_L1].toString());
+        const QString handle = item["handle"_L1].toString();
+        if (!id || indexOf(entries, *id) >= 0 || cleanHandle(handle) != handle
+            || hasHandle(entries, handle)) {
+            return std::nullopt;
+        }
+        Entry entry{*id, handle, {}};
+        const QJsonValue picture = item["picture"_L1];
+        if (!picture.isUndefined()) {
+            const std::optional<QUuid> pictureId = idFromText(picture.toString());
+            if (!pictureId)
+                return std::nullopt;
+            entry.picture = *pictureId;
+        }
+        entries.append(entry);
+    }
+    return entries;
+}
+
+QJsonObject ProfileRegistry::entriesToJson(const QList<Entry> &entries)
+{
+    QJsonArray array;
+    for (const Entry &entry : entries) {
+        QJsonObject item{{"id"_L1, idToText(entry.id)}, {"handle"_L1, entry.handle}};
+        if (!entry.picture.isNull())
+            item.insert("picture"_L1, idToText(entry.picture));
+        array.append(item);
+    }
+    return {{"version"_L1, formatVersion}, {"profiles"_L1, array}};
+}
+
+qsizetype ProfileRegistry::indexOf(const QList<Entry> &entries, const QUuid &id)
+{
+    const auto found = std::find_if(entries.begin(), entries.end(),
+                                    [&](const Entry &entry) { return entry.id == id; });
+    return found == entries.end() ? -1 : found - entries.begin();
+}
+
+bool ProfileRegistry::hasHandle(const QList<Entry> &entries, const QString &handle,
+                                const QUuid &except)
+{
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry &entry) {
+        return entry.id != except && isSameHandle(entry.handle, handle);
+    });
+}
+
+ProfileRegistry::ProfileRegistry(QString directory, QObject *parent)
+    : QObject(parent),
+      m_directory(std::move(directory)),
+      m_file(m_directory + "/profiles.json"_L1,
+             [](const QJsonObject &json) { return entriesFromJson(json).has_value(); }),
+      m_leftovers(findLeftovers())
+{
+}
+
+bool ProfileRegistry::reset()
+{
+    if (m_file.reset(entriesToJson({})) != JsonWriteResult::Written)
+        return false;
+    m_leftovers = findLeftovers();
+    return true;
+}
+
+QList<Profile> ProfileRegistry::profiles() const
+{
+    QList<Profile> profiles;
+    for (const Entry &entry : entries()) {
+        const QString picture = pathOfPicture(entry.picture);
+        profiles.append({entry.id, entry.handle, QFileInfo(picture).isFile() ? picture : QString(),
+                         folderOf(entry.id)});
+    }
+    return profiles;
+}
+
+std::optional<Profile> ProfileRegistry::profile(const QUuid &id) const
+{
+    for (const Profile &profile : profiles()) {
+        if (profile.id == id)
+            return profile;
+    }
+    return std::nullopt;
+}
+
+QString ProfileRegistry::folderOf(const QUuid &id) const
+{
+    return m_directory + "/profiles/"_L1 + idToText(id);
+}
+
+RegistryResult ProfileRegistry::checkHandle(const QString &handle) const
+{
+    const std::optional<QString> clean = cleanHandle(handle);
+    if (!clean)
+        return RegistryResult::InvalidHandle;
+    return hasHandle(entries(), *clean) ? RegistryResult::HandleTaken : RegistryResult::Done;
+}
+
+std::optional<QUuid> ProfileRegistry::prepareNew() const
+{
+    // Without a list to put it in, there is no use in creating one.
+    if (!m_file.isUsable())
+        return std::nullopt;
+    const QUuid id = QUuid::createUuid();
+    return QDir().mkpath(QFileInfo(folderOf(id)).path()) ? std::optional(id) : std::nullopt;
+}
+
+RegistryResult ProfileRegistry::add(const QUuid &id, const QString &handle,
+                                    const std::optional<ProfilePicture> &picture)
+{
+    const std::optional<QString> clean = cleanHandle(handle);
+    if (!clean)
+        return RegistryResult::InvalidHandle;
+    if (id.isNull() || !isRealDirectory(folderOf(id)))
+        return RegistryResult::NoFolder;
+
+    const auto edit = [&](QList<Entry> &entries, const QUuid &pictureId) {
+        if (indexOf(entries, id) >= 0)
+            return RegistryResult::AlreadyListed;
+        if (hasHandle(entries, *clean))
+            return RegistryResult::HandleTaken;
+        entries.append({id, *clean, pictureId});
+        return RegistryResult::Done;
+    };
+    return change(edit, picture);
+}
+
+RegistryResult ProfileRegistry::setHandle(const QUuid &id, const QString &handle)
+{
+    const std::optional<QString> clean = cleanHandle(handle);
+    if (!clean)
+        return RegistryResult::InvalidHandle;
+
+    return change([&](QList<Entry> &entries, const QUuid &) {
+        const qsizetype index = indexOf(entries, id);
+        if (index < 0)
+            return RegistryResult::UnknownProfile;
+        if (hasHandle(entries, *clean, id))
+            return RegistryResult::HandleTaken;
+        entries[index].handle = *clean;
+        return RegistryResult::Done;
+    });
+}
+
+RegistryResult ProfileRegistry::setPicture(const QUuid &id,
+                                           const std::optional<ProfilePicture> &picture)
+{
+    QUuid before;
+    const auto edit = [&](QList<Entry> &entries, const QUuid &pictureId) {
+        const qsizetype index = indexOf(entries, id);
+        if (index < 0)
+            return RegistryResult::UnknownProfile;
+        before = std::exchange(entries[index].picture, pictureId);
+        return RegistryResult::Done;
+    };
+    const RegistryResult result = change(edit, picture);
+    // If this fails, the old picture is found at the next start.
+    if (result == RegistryResult::Done && !before.isNull())
+        deleteWhatIsAt(pathOfPicture(before));
+    return result;
+}
+
+RegistryResult ProfileRegistry::remove(const QUuid &id)
+{
+    QUuid picture;
+    const RegistryResult result = change([&](QList<Entry> &entries, const QUuid &) {
+        const qsizetype index = indexOf(entries, id);
+        if (index < 0)
+            return RegistryResult::UnknownProfile;
+        picture = entries.takeAt(index).picture;
+        return RegistryResult::Done;
+    });
+    if (result != RegistryResult::Done)
+        return result;
+
+    const bool pictureGone = picture.isNull() || deleteWhatIsAt(pathOfPicture(picture));
+    const bool folderGone = deleteWhatIsAt(folderOf(id));
+    return pictureGone && folderGone ? RegistryResult::Done : RegistryResult::FilesLeft;
+}
+
+bool ProfileRegistry::removeLeftover(const QString &path)
+{
+    if (!m_leftovers.contains(path) || !findLeftovers().contains(path) || !deleteWhatIsAt(path))
+        return false;
+    m_leftovers.removeOne(path);
+    return true;
+}
+
+QList<ProfileRegistry::Entry> ProfileRegistry::entries() const
+{
+    return entriesFromJson(m_file.content()).value_or(QList<Entry>());
+}
+
+RegistryResult ProfileRegistry::change(const Edit &edit,
+                                       const std::optional<ProfilePicture> &picture)
+{
+    const QUuid pictureId = picture ? QUuid::createUuid() : QUuid();
+    // Try it first, so that nothing is written for a change that can't be made.
+    if (m_file.isUsable()) {
+        QList<Entry> tried = entries();
+        if (const RegistryResult result = edit(tried, pictureId); result != RegistryResult::Done)
+            return result;
+    }
+
+    if (picture && !writePicture(pathOfPicture(pictureId), *picture))
+        return RegistryResult::WriteFailed;
+    const QList<Profile> before = profiles();
+    const RegistryResult result = writeChange(edit, pictureId);
+    if (picture && result != RegistryResult::Done)
+        deleteWhatIsAt(pathOfPicture(pictureId));
+
+    // A folder that was left can be the one of an added profile now.
+    const QList<QString> stillLeft = findLeftovers();
+    m_leftovers.removeIf([&](const QString &path) { return !stillLeft.contains(path); });
+    if (profiles() != before)
+        emit changed();
+    return result;
+}
+
+RegistryResult ProfileRegistry::writeChange(const Edit &edit, const QUuid &picture)
+{
+    RegistryResult result = RegistryResult::Done;
+    const JsonWriteResult written = m_file.update([&](QJsonObject &content) {
+        // This is what is in the file now, which can differ from what was tried.
+        QList<Entry> current = entriesFromJson(content).value_or(QList<Entry>());
+        QList<Entry> edited = current;
+        result = edit(edited, picture);
+        content = entriesToJson(result == RegistryResult::Done ? edited : current);
+    });
+    switch (written) {
+    case JsonWriteResult::Written:
+        return result;
+    case JsonWriteResult::Refused:
+        return RegistryResult::FileNotUsable;
+    case JsonWriteResult::Failed:
+        break;
+    }
+    return RegistryResult::WriteFailed;
+}
+
+QString ProfileRegistry::pathOfPicture(const QUuid &picture) const
+{
+    return picture.isNull() ? QString() : m_directory + "/pictures/"_L1 + nameOfPicture(picture);
+}
+
+QList<QString> ProfileRegistry::findLeftovers() const
+{
+    // Without the list, nobody can say what is left over.
+    if (!m_file.isUsable())
+        return {};
+    QSet<QString> folders;
+    QSet<QString> pictures;
+    for (const Entry &entry : entries()) {
+        folders.insert(idToText(entry.id));
+        if (!entry.picture.isNull())
+            pictures.insert(nameOfPicture(entry.picture));
+    }
+    return unknownIn(QDir(m_directory + "/profiles"_L1), folders)
+            + unknownIn(QDir(m_directory + "/pictures"_L1), pictures);
+}
+
+} // namespace wakaba

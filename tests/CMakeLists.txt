@@ -25,6 +25,9 @@ function(wakaba_add_profiles_test module)
 endfunction()
 
 wakaba_add_profiles_test(autolock)
+wakaba_add_profiles_test(profilehandle)
+wakaba_add_profiles_test(profilepicture)
+wakaba_add_profiles_test(profileregistry)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py

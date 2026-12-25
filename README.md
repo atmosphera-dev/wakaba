@@ -13,7 +13,7 @@ This repository currently holds the core logic only; there is no window yet.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler and Qt 6 (Core and Test).
+Needs CMake 3.25+, Ninja, a C++20 compiler and Qt 6 (Core, Gui and Test).
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
