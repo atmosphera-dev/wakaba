@@ -23,7 +23,10 @@ function(wakaba_add_page_test module)
     target_link_libraries(tst_${module} PRIVATE wakaba_page)
 endfunction()
 
+wakaba_add_page_test(csscolor)
+wakaba_add_page_test(inlinestyle)
 wakaba_add_page_test(protocolclient)
+wakaba_add_page_test(stylerows)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py

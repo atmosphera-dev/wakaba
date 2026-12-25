@@ -1,0 +1,171 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "inlinestyle.h"
+
+#include <QList>
+#include <QRegularExpression>
+
+#include <algorithm>
+
+namespace wakaba {
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+// One piece between semicolons; the positions point into the text.
+struct Declaration
+{
+    // Lower case. Empty for a mistake.
+    QString name;
+    qsizetype start = 0;
+    qsizetype end = 0; // where its semicolon is, or the end of the text
+    qsizetype valueStart = 0;
+    qsizetype valueEnd = 0;
+    bool important = false;
+    // Only spaces and comments.
+    bool blank = false;
+};
+
+// Returns the position after the string or comment that starts here, or the same position.
+qsizetype skipQuoted(QStringView text, qsizetype at)
+{
+    if (text.sliced(at).startsWith("/*"_L1)) {
+        const qsizetype end = text.indexOf("*/"_L1, at + 2);
+        return end < 0 ? text.size() : end + 2;
+    }
+    const QChar quote = text[at];
+    if (quote != u'"' && quote != u'\'')
+        return at;
+    for (++at; at < text.size() && text[at] != quote; ++at) {
+        if (text[at] == u'\\')
+            ++at;
+    }
+    return std::min(at + 1, text.size());
+}
+
+Declaration readDeclaration(QStringView text, qsizetype start, qsizetype end)
+{
+    static const QRegularExpression parts(
+            u"^(?:\\s|/\\*.*?\\*/)*([-\\w]+)(?:\\s|/\\*.*?\\*/)*:\\s*(.*?)\\s*$"_s,
+            QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression important(u"!\\s*important$"_s,
+                                              QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression blank(u"^(?:\\s|/\\*.*?\\*/)*$"_s,
+                                          QRegularExpression::DotMatchesEverythingOption);
+    Declaration declaration;
+    declaration.start = start;
+    declaration.end = end;
+    const QStringView piece = text.sliced(start, end - start);
+    declaration.blank = blank.matchView(piece).hasMatch();
+    const auto match = parts.matchView(piece);
+    if (match.hasMatch()) {
+        declaration.name = match.captured(1).toLower();
+        declaration.valueStart = start + match.capturedStart(2);
+        declaration.valueEnd = start + match.capturedEnd(2);
+        declaration.important = important.matchView(match.capturedView(2)).hasMatch();
+    }
+    return declaration;
+}
+
+QList<Declaration> readDeclarations(QStringView text)
+{
+    QList<Declaration> declarations;
+    qsizetype start = 0;
+    int depth = 0;
+    qsizetype at = 0;
+    while (at < text.size()) {
+        if (const qsizetype after = skipQuoted(text, at); after != at) {
+            at = after;
+            continue;
+        }
+        const QChar c = text[at];
+        if (c == u'\\') {
+            ++at;
+        } else if (c == u'(' || c == u'[' || c == u'{') {
+            ++depth;
+        } else if (c == u')' || c == u']' || c == u'}') {
+            depth = std::max(0, depth - 1);
+        } else if (c == u';' && depth == 0) {
+            declarations.append(readDeclaration(text, start, at));
+            start = at + 1;
+        }
+        ++at;
+    }
+    if (start < text.size())
+        declarations.append(readDeclaration(text, start, text.size()));
+    return declarations;
+}
+
+// Whether a declaration with another name can change what property sets.
+bool touches(const QString &other, const QString &property)
+{
+    if (other == "all"_L1)
+        return true;
+    if (property == "border-radius"_L1)
+        return other.startsWith("border-"_L1) && other.endsWith("-radius"_L1);
+    if (property == "width"_L1)
+        return other == "inline-size"_L1;
+    // padding-left for padding, and font for font-size.
+    return other.startsWith(property + u'-') || property.startsWith(other + u'-');
+}
+
+} // namespace
+
+QString withStyle(const QString &text, const QString &property, const QString &value)
+{
+    const QList<Declaration> declarations = readDeclarations(text);
+    const Declaration *last = nullptr;
+    bool overridden = false;
+    bool important = false;
+    for (const Declaration &declaration : declarations) {
+        if (declaration.name == property) {
+            last = &declaration;
+            overridden = false;
+        } else if (!declaration.name.isEmpty() && touches(declaration.name, property)) {
+            overridden = true;
+        } else {
+            continue;
+        }
+        important |= declaration.important;
+    }
+
+    const QString written = important ? value + " !important"_L1 : value;
+    QString result = text;
+    if (last && !overridden) {
+        return result.replace(last->valueStart, last->valueEnd - last->valueStart, written);
+    }
+
+    while (!result.isEmpty() && result.back().isSpace())
+        result.chop(1);
+    if (!result.isEmpty()) {
+        if (!result.endsWith(u';') && !declarations.last().blank)
+            result += u';';
+        result += u' ';
+    }
+    return result + property + ": "_L1 + written + u';';
+}
+
+QString withStyleFrom(const QString &original, const QString &text, const QString &property)
+{
+    const auto lastOf = [&property](const QList<Declaration> &declarations) {
+        const auto it = std::find_if(declarations.crbegin(), declarations.crend(),
+                                     [&](const Declaration &d) { return d.name == property; });
+        return it == declarations.crend() ? Declaration() : *it;
+    };
+    const Declaration ours = lastOf(readDeclarations(text));
+    if (ours.name.isEmpty())
+        return text;
+
+    QString result = text;
+    const Declaration before = lastOf(readDeclarations(original));
+    if (!before.name.isEmpty()) {
+        return result.replace(ours.valueStart, ours.valueEnd - ours.valueStart,
+                              original.mid(before.valueStart, before.valueEnd - before.valueStart));
+    }
+    result.remove(ours.start, ours.end + 1 - ours.start);
+    return result.trimmed();
+}
+
+} // namespace wakaba
