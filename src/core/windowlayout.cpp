@@ -3,6 +3,8 @@
 
 #include "windowlayout.h"
 
+#include "idtext.h"
+
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QSet>
@@ -44,18 +46,6 @@ std::optional<WindowKind> kindFromName(const QString &name)
     const auto found = std::find_if(std::begin(kindNames), std::end(kindNames),
                                     [&](const KindName &entry) { return entry.name == name; });
     return found == std::end(kindNames) ? std::nullopt : std::optional(found->kind);
-}
-
-QString idToText(const QUuid &id)
-{
-    return id.toString(QUuid::WithoutBraces);
-}
-
-std::optional<QUuid> idFromJson(const QJsonValue &json)
-{
-    const QUuid id = QUuid::fromString(json.toString());
-    // Reading ids is lenient, so compare to refuse other spellings.
-    return !id.isNull() && idToText(id) == json.toString() ? std::optional(id) : std::nullopt;
 }
 
 std::optional<int> intFromJson(const QJsonValue &json)
@@ -118,7 +108,7 @@ std::optional<QList<QUuid>> profilesFromJson(const QJsonValue &json)
         return std::nullopt;
     QList<QUuid> profiles;
     for (const QJsonValue item : json.toArray()) {
-        const std::optional<QUuid> id = idFromJson(item);
+        const std::optional<QUuid> id = idFromText(item.toString());
         if (!id)
             return std::nullopt;
         profiles.append(*id);
@@ -142,7 +132,7 @@ std::optional<WindowState> windowFromJson(const QJsonValue &json)
         window.profiles = *profiles;
         const QJsonValue selected = json["selectedProfile"_L1];
         if (!selected.isUndefined()) {
-            const std::optional<QUuid> id = idFromJson(selected);
+            const std::optional<QUuid> id = idFromText(selected.toString());
             if (!id)
                 return std::nullopt;
             window.selectedProfile = *id;
