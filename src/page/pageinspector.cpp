@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QJsonArray>
 
+#include <memory>
 #include <utility>
 
 namespace wakaba {
@@ -62,15 +63,51 @@ void PageInspector::start()
 
 void PageInspector::pointAt(int nodeId)
 {
-    privateObject(nodeId, this, [this](const QString &objectId) {
-        if (objectId.isEmpty())
-            return;
-        m_client.send(u"Runtime.callFunctionOn"_s,
-                      {{u"objectId"_s, objectId},
-                       {u"functionDeclaration"_s, u"function() { wakaba.watch(this); }"_s},
-                       {u"silent"_s, true}});
-        release(objectId);
-    });
+    callInPage(nodeId, u"function() { wakaba.watch(this); }"_s);
+}
+
+void PageInspector::scrollTo(int nodeId)
+{
+    m_client.send(u"DOM.scrollIntoViewIfNeeded"_s, {{u"nodeId"_s, nodeId}});
+}
+
+void PageInspector::setEntered(int nodeId, bool entered)
+{
+    callInPage(nodeId, u"function(entered) { wakaba.setEntered(this, entered); }"_s,
+               {QJsonObject{{u"value"_s, entered}}});
+}
+
+void PageInspector::middleOfView(const QObject *context,
+                                 std::function<void(int nodeId, double partAbove)> callback)
+{
+    m_client.request(
+            u"Runtime.evaluate"_s,
+            {{u"expression"_s, u"wakaba.middle()"_s},
+             {u"contextId"_s, m_world},
+             {u"silent"_s, true}},
+            context, [this, context, callback = std::move(callback)](const ProtocolReply &reply) {
+                const QString objectId = reply.result["result"_L1]["objectId"_L1].toString();
+                if (objectId.isEmpty()) {
+                    callback(0, 0);
+                    return;
+                }
+                const auto part = std::make_shared<double>(0);
+                m_client.request(u"Runtime.callFunctionOn"_s,
+                                 {{u"objectId"_s, objectId},
+                                  {u"functionDeclaration"_s,
+                                   u"function() { return wakaba.partAboveMiddle(this); }"_s},
+                                  {u"returnByValue"_s, true},
+                                  {u"silent"_s, true}},
+                                 context, [part](const ProtocolReply &reply) {
+                                     *part = reply.result["result"_L1]["value"_L1].toDouble();
+                                 });
+                // Answers come in the order of the requests.
+                m_client.request(u"DOM.requestNode"_s, {{u"objectId"_s, objectId}}, context,
+                                 [part, callback](const ProtocolReply &reply) {
+                                     callback(reply.result.value("nodeId"_L1).toInt(), *part);
+                                 });
+                release(objectId);
+            });
 }
 
 void PageInspector::nodeAt(QPointF view, const QObject *context,
@@ -196,6 +233,8 @@ void PageInspector::onReport(const PageReport &report)
         || report.pageSize != before.pageSize) {
         emit viewChanged();
     }
+    if (report.background != before.background)
+        emit backgroundChanged();
     if (report.element != before.element)
         identifyPointedElement();
 }
@@ -216,6 +255,11 @@ void PageInspector::expireIds()
     m_client.dropPageRequests();
     m_documentRead = false;
     setNodeId(0);
+    // The page stays, but everything around it starts again.
+    if (m_world != 0) {
+        m_client.send(u"Runtime.evaluate"_s,
+                      {{u"expression"_s, u"wakaba.leaveAll()"_s}, {u"contextId"_s, m_world}});
+    }
     emit idsExpired();
 }
 
@@ -355,6 +399,21 @@ void PageInspector::updateBox()
         return;
     m_box = box;
     emit boxChanged();
+}
+
+// Calls a function of the private world with the node as this.
+void PageInspector::callInPage(int nodeId, const QString &function, const QJsonArray &arguments)
+{
+    privateObject(nodeId, this, [=, this](const QString &objectId) {
+        if (objectId.isEmpty())
+            return;
+        m_client.send(u"Runtime.callFunctionOn"_s,
+                      {{u"objectId"_s, objectId},
+                       {u"functionDeclaration"_s, function},
+                       {u"arguments"_s, arguments},
+                       {u"silent"_s, true}});
+        release(objectId);
+    });
 }
 
 // The node as an object of the private world, where the page can't have changed anything.

@@ -31,6 +31,8 @@ std::optional<PageReport> parsePageReport(const QString &json)
             .viewSize = {view[0].toDouble(), view[1].toDouble()},
             .pageSize = {page[0].toDouble(), page[1].toDouble()},
             .pixelRatio = pixelRatio,
+            .byMouse = report.value("byMouse"_L1).toBool(),
+            .background = report.value("background"_L1).toString(),
     };
 }
 

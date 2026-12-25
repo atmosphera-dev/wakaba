@@ -13,6 +13,14 @@ class TestCssColor : public QObject
     Q_OBJECT
 
 private slots:
+    void dark()
+    {
+        QVERIFY(isDark({17, 38, 72}));
+        QVERIFY(isDark({0, 0, 0}));
+        QVERIFY(!isDark({255, 252, 245}));
+        QVERIFY(!isDark({160, 160, 160}));
+    }
+
     void computed_data()
     {
         QTest::addColumn<QString>("text");

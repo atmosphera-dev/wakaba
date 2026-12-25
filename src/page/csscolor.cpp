@@ -112,4 +112,17 @@ std::optional<CssColor> parseQtHex(QStringView text)
     };
 }
 
+bool isDark(const CssColor &color)
+{
+    // The relative luminance of https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+    const auto linear = [](int channel) {
+        const double part = channel / 255.0;
+        return part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
+    };
+    const double luminance =
+            0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue);
+    // Here black and white stand out equally.
+    return luminance < 0.179;
+}
+
 } // namespace wakaba

@@ -102,6 +102,35 @@ private slots:
         QVERIFY(m_inspector->stylesReady());
     }
 
+    void whatTheScriptTellsBesides()
+    {
+        m_page->answerAll();
+        QSignalSpy background(m_inspector.get(), &PageInspector::backgroundChanged);
+        binding(u"wakabaReport"_s,
+                u"{\"element\":1,\"byMouse\":true,\"box\":[0,0,1,1],\"scroll\":[0,0],"
+                "\"view\":[8,6],\"page\":[8,6],\"pixelRatio\":1,\"background\":\"rgb(1, 2, 3)\"}"_s);
+        QCOMPARE(background.count(), 1);
+        QCOMPARE(m_inspector->background(), u"rgb(1, 2, 3)"_s);
+        QVERIFY(m_inspector->isPointedByMouse());
+        report(2);
+        QVERIFY(!m_inspector->isPointedByMouse());
+    }
+
+    void nothingInTheMiddle()
+    {
+        m_page->answerAll();
+        int answers = 0;
+        m_page->scripts[u"Runtime.evaluate"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer();
+        };
+        m_inspector->middleOfView(this, [&](int nodeId, double) {
+            ++answers;
+            QCOMPARE(nodeId, 0);
+        });
+        m_page->answerAll();
+        QCOMPARE(answers, 1);
+    }
+
     void missingParts()
     {
         QSignalSpy failed(m_inspector.get(), &PageInspector::setupFailed);

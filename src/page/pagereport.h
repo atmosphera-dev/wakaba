@@ -24,6 +24,11 @@ struct PageReport
     QSizeF pageSize;
     // Device pixels per CSS pixel: page zoom times screen scale.
     double pixelRatio = 1;
+    // Whether the element was found by moving the mouse. Otherwise the page moved, or it was
+    // pointed at from outside.
+    bool byMouse = false;
+    // The color the page is painted on, as a computed color.
+    QString background = {};
 };
 
 std::optional<PageReport> parsePageReport(const QString &json);

@@ -7,6 +7,7 @@
 #include "protocolclient.h"
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -57,10 +58,27 @@ public:
     QSizeF viewSize() const { return m_report.viewSize; }
     QSizeF pageSize() const { return m_report.pageSize; }
     double zoom() const { return m_zoom; }
+    // Whether the pointed element was found by moving the mouse over the page, and not
+    // because the page moved or because of pointAt().
+    bool isPointedByMouse() const { return m_report.byMouse; }
+    // The color the page is painted on, as a computed color. Empty before the first report.
+    QString background() const { return m_report.background; }
 
     // Points at a node as if the mouse did, until the mouse moves over the page again.
     // For text this is the element around it.
     Q_INVOKABLE void pointAt(int nodeId);
+
+    // Scrolls the page until the node can be seen.
+    void scrollTo(int nodeId);
+
+    // Whether the mouse finds the elements inside this <svg> or <iframe>. At first it finds
+    // only the whole of it.
+    void setEntered(int nodeId, bool entered);
+
+    // The element nearest to the middle of the view, and how much of it, from 0 to 1, is
+    // above the middle. 0 when there is none.
+    void middleOfView(const QObject *context,
+                      std::function<void(int nodeId, double partAbove)> callback);
 
     // The answers are empty when there is none. Callbacks end with their context.
     void nodeAt(QPointF view, const QObject *context, std::function<void(int nodeId)> callback);
@@ -101,6 +119,7 @@ signals:
     void nodeIdChanged();
     void boxChanged();
     void viewChanged();
+    void backgroundChanged();
     void stylesReadyChanged();
     // A part of the protocol is missing in this engine.
     void setupFailed(const QString &method);
@@ -121,6 +140,7 @@ private:
     void identifyPointedElement();
     void setNodeId(int nodeId);
     void updateBox();
+    void callInPage(int nodeId, const QString &function, const QJsonArray &arguments = {});
     void privateObject(int nodeId, const QObject *context, ObjectCallback callback);
     void release(const QString &objectId);
 

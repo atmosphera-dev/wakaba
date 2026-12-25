@@ -32,4 +32,7 @@ QString cssHex(const CssColor &color);
 QString qtHex(const CssColor &color);
 std::optional<CssColor> parseQtHex(QStringView text);
 
+// Whether light things stand out on this color better than dark ones.
+bool isDark(const CssColor &color);
+
 } // namespace wakaba
