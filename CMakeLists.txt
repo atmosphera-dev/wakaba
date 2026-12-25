@@ -35,6 +35,7 @@ include(CTest)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/core)
+add_subdirectory(src/page)
 
 if(WAKABA_BUILD_BROWSER)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Qml Quick)
