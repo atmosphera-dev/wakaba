@@ -32,12 +32,12 @@ ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
     if (password.isEmpty())
         return CreateResult::NoPassword;
     switch (m_registry.checkHandle(handle)) {
-    case RegistryResult::InvalidHandle:
-        return CreateResult::InvalidHandle;
-    case RegistryResult::HandleTaken:
+    case HandleProblem::None:
+        break;
+    case HandleProblem::Taken:
         return CreateResult::HandleTaken;
     default:
-        break;
+        return CreateResult::InvalidHandle;
     }
     const std::optional<QUuid> id = m_registry.prepareNew();
     if (!id)
@@ -90,6 +90,9 @@ ProfileSession *ProfileSessions::makeSession(const QUuid &id)
     auto *session = new ProfileSession(m_registry.folderOf(id), m_backend, this);
     m_sessions.insert(id, session);
     connect(session, &ProfileSession::stateChanged, this, [this, id] { onSessionChanged(id); });
+    connect(session, &ProfileSession::lockProgressChanged, this,
+            [this, id] { emit sessionChanged(id); });
+    connect(session, &ProfileSession::unlockRefused, this, [this, id] { emit unlockRefused(id); });
     return session;
 }
 

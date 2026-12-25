@@ -10,6 +10,8 @@ Rectangle {
 
     property string handle
     property string reason
+    // Whether it is really locked, and not just about to be.
+    property bool done: true
     property color fill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal settingsRequested()
@@ -35,8 +37,8 @@ Rectangle {
         // Looks like the button that says the mode of an open profile, but there is
         // nothing to open here.
         FlatButton {
-            glyph: "lock"
-            text: qsTr("%1: locked").arg(bar.handle)
+            glyph: bar.done ? "lock" : "unlock"
+            text: (bar.done ? qsTr("%1: locked") : qsTr("%1: not locked yet")).arg(bar.handle)
             tip: bar.reason
             ink: Theme.onDeep
             fill: bar.fill

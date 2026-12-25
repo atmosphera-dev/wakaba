@@ -103,6 +103,7 @@ WindowView {
 
         function add(handle: string, locked: bool) {
             append({ handle: handle, locked: locked,
+                     lockProgress: ProfileButton.LockProgress.Done,
                      picture: String(Qt.resolvedUrl("pictures/" + handle + ".svg")) })
         }
         Component.onCompleted: {

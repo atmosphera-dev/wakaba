@@ -9,9 +9,18 @@ import QtQuick.Templates as T
 T.Button {
     id: button
 
+    // How locking goes, in the order of wakaba::ProfileSession::LockProgress.
+    enum LockProgress {
+        Done,
+        Working,
+        Failed
+    }
+
     required property string handle
     required property url picture
     required property bool locked
+    // Until locking is done it is not said to be locked.
+    required property int lockProgress
     property bool selected: false
     // Only the picture and the lock; the handle is told on hover.
     property bool slim: false
@@ -71,7 +80,8 @@ T.Button {
             Layout.alignment: Qt.AlignHCenter
 
             Icon {
-                name: button.locked ? "lock" : "unlock"
+                name: button.locked && button.lockProgress === ProfileButton.LockProgress.Done
+                      ? "lock" : "unlock"
                 size: button.slim ? 18 : 19
                 color: button.ink
             }
@@ -79,7 +89,9 @@ T.Button {
                 id: stateName
 
                 visible: !button.slim
-                text: button.locked ? qsTr("Locked") : qsTr("Unlocked")
+                text: button.lockProgress === ProfileButton.LockProgress.Working ? qsTr("Locking...")
+                    : button.lockProgress === ProfileButton.LockProgress.Failed ? qsTr("Not locked yet")
+                    : button.locked ? qsTr("Locked") : qsTr("Unlocked")
                 font: Theme.profileStateFont
                 color: button.ink
             }

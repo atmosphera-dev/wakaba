@@ -31,6 +31,12 @@ Item {
     FakeBackend {
         id: backend
     }
+    SignalSpy {
+        id: locks
+
+        target: page
+        signalName: "lockRequested"
+    }
 
     TestCase {
         id: requests
@@ -55,6 +61,8 @@ Item {
         function init() {
             page.handle = "personal"
             page.attempt = LockPage.Attempt.Idle
+            page.lockProgress = ProfileButton.LockProgress.Done
+            locks.clear()
             page.visible = false
             page.visible = true
             waitForPolish(root.Window.window)
@@ -112,6 +120,36 @@ Item {
             type("abcd")
             keyClick(Qt.Key_Return)
             compare(passwords[1], "abcd")
+        }
+
+        // While something may still be open it doesn't say that it is locked.
+        function test_lockingIsNotFinished() {
+            const texts = () => Finder.all(page, (item) => item instanceof UiText)
+                                      .map((item) => item.text)
+            type("abc")
+            page.lockProgress = ProfileButton.LockProgress.Working
+            verify(!field())
+            verify(texts().includes("Locking is not finished."))
+            verify(!texts().some((text) => /^Locked|^Unlock/.test(text)))
+            mouseClick(named("Locking..."))
+            compare(locks.count, 0)
+
+            page.lockProgress = ProfileButton.LockProgress.Failed
+            verify(texts().includes("Wakaba could not lock this profile. Some of it may still be open."))
+            verify(!texts().some((text) => /^Locked|^Unlock/.test(text)))
+            const again = named("Lock it again")
+            verify(again.activeFocus)
+            keyClick(Qt.Key_Return)
+            waitForPolish(root.Window.window)
+            mouseClick(again)
+            compare(locks.count, 2)
+
+            page.lockProgress = ProfileButton.LockProgress.Done
+            verify(texts().includes("Locked after 15 minutes without use"))
+            verify(field().activeFocus)
+            // What was typed before is gone.
+            keyClick(Qt.Key_Return)
+            compare(passwords.length, 0)
         }
 
         function test_eye() {

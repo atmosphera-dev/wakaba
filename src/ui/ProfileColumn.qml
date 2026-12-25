@@ -7,7 +7,7 @@ import QtQuick
 import QtQuick.Layouts
 
 // The column with the brand and the password profiles. The model has the roles
-// handle, picture and locked.
+// handle, picture, locked and lockProgress.
 Rectangle {
     id: column
 

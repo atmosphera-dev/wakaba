@@ -51,7 +51,7 @@ Item {
         function fill(count) {
             profiles.clear()
             for (const handle of handles.slice(0, count))
-                profiles.append({ handle: handle, locked: false, picture: "" })
+                profiles.append({ handle: handle, locked: false, lockProgress: 0, picture: "" })
             waitForPolish(root.Window.window)
         }
 
@@ -145,6 +145,22 @@ Item {
                 verify(button(handle).activeFocus && inView(button(handle)), handle)
                 keyClick(Qt.Key_Tab)
             }
+        }
+
+        // "Locked" is only said when it is true.
+        function test_lockProgress_data() {
+            const progress = ProfileButton.LockProgress
+            return [{ tag: "done", progress: progress.Done, text: "Locked", icon: "lock" },
+                    { tag: "working", progress: progress.Working, text: "Locking...", icon: "unlock" },
+                    { tag: "failed", progress: progress.Failed, text: "Not locked yet", icon: "unlock" }]
+        }
+        function test_lockProgress(data) {
+            fill(2)
+            profiles.setProperty(1, "locked", true)
+            profiles.setProperty(1, "lockProgress", data.progress)
+            const two = button("two")
+            compare(two.Accessible.description, data.text)
+            compare(Finder.all(two, (item) => item instanceof Icon)[0].name, data.icon)
         }
 
         // Nothing under the profiles is pushed out.

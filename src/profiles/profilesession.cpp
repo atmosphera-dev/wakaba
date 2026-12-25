@@ -14,6 +14,13 @@ ProfileSession::ProfileSession(QString folder, ProfileBackend &backend, QObject 
 {
 }
 
+ProfileSession::LockProgress ProfileSession::lockProgress() const
+{
+    if (m_state != State::Locking)
+        return LockProgress::Done;
+    return m_waitingForLock ? LockProgress::Working : LockProgress::Failed;
+}
+
 bool ProfileSession::create(Password password, std::function<void(bool ok)> created)
 {
     return open(&ProfileBackend::create, std::move(password), std::move(created));
@@ -34,7 +41,9 @@ bool ProfileSession::lock(LockReason reason)
     if (!isRetry)
         m_lockReason = reason;
     m_backend.lock(m_folder, expectAnswer(&ProfileSession::finishLocking));
-    if (!isRetry)
+    if (isRetry)
+        emit lockProgressChanged();
+    else
         emit stateChanged();
     return true;
 }
@@ -79,6 +88,7 @@ void ProfileSession::finishLocking(bool ok)
 {
     m_waitingForLock = false;
     if (!ok) {
+        emit lockProgressChanged();
         emit lockFailed();
         return;
     }

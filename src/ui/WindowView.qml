@@ -24,6 +24,7 @@ FocusScope {
     property alias profilePicture: lockPage.picture
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
+    property alias lockProgress: lockPage.lockProgress
 
     // See TabStrip.
     property alias tabs: tabStrip.tabs
@@ -168,7 +169,8 @@ FocusScope {
 
             LockBar {
                 handle: view.selectedProfile
-                reason: view.lockReason
+                reason: lockPage.done ? view.lockReason : ""
+                done: lockPage.done
                 fill: view.deep
                 Layout.fillWidth: true
                 onSettingsRequested: view.settingsRequested()
@@ -181,6 +183,7 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onUnlockRequested: (password) => view.unlockRequested(password)
+                onLockRequested: view.lockRequested()
             }
         }
 

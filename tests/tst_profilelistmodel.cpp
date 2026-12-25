@@ -20,6 +20,7 @@ using namespace Qt::StringLiterals;
 
 using State = ProfileSession::State;
 using Reason = ProfileSession::LockReason;
+using LockProgress = ProfileSession::LockProgress;
 
 class TestProfileListModel : public QObject
 {
@@ -74,6 +75,8 @@ private slots:
                 {ProfileListModel::PictureRole, "picture"},
                 {ProfileListModel::StateRole, "state"},
                 {ProfileListModel::LockReasonRole, "lockReason"},
+                {ProfileListModel::LockedRole, "locked"},
+                {ProfileListModel::LockProgressRole, "lockProgress"},
         };
         QCOMPARE(setup.model.roleNames(), expected);
         QCOMPARE(setup.model.rowCount(), 0);
@@ -110,27 +113,45 @@ private slots:
         const auto reason = [&] {
             return setup.value(1, ProfileListModel::LockReasonRole).value<Reason>();
         };
-        const std::pair both{
-                1, QList<int>({ProfileListModel::StateRole, ProfileListModel::LockReasonRole})};
-        const std::pair stateOnly{1, QList<int>({ProfileListModel::StateRole})};
+        const auto locked = [&] { return setup.value(1, ProfileListModel::LockedRole).toBool(); };
+        const auto progress = [&] {
+            return LockProgress(setup.value(1, ProfileListModel::LockProgressRole).toInt());
+        };
+        using Model = ProfileListModel;
+        const auto changed = [&](const QList<int> &roles) {
+            QCOMPARE(setup.lastChange(), std::pair(1, roles));
+        };
         setup.dataChanged.clear();
+        QVERIFY(!locked());
 
         setup.sessions.session(home)->lock(Reason::Idle);
         QCOMPARE(state(), State::Locking);
         QCOMPARE(reason(), Reason::Idle);
-        QCOMPARE(setup.lastChange(), both);
+        // Nothing of it is shown any more, but it doesn't say that it is locked.
+        QVERIFY(locked());
+        QCOMPARE(progress(), LockProgress::Working);
+        changed({Model::StateRole, Model::LockReasonRole, Model::LockedRole,
+                 Model::LockProgressRole});
+        setup.backend.answer(false);
+        QCOMPARE(progress(), LockProgress::Failed);
+        QVERIFY(locked());
+        changed({Model::LockProgressRole});
+        setup.sessions.session(home)->lock(Reason::Kid);
+        QCOMPARE(progress(), LockProgress::Working);
+        changed({Model::LockProgressRole});
         setup.backend.answer(true);
         QCOMPARE(state(), State::Locked);
+        QCOMPARE(progress(), LockProgress::Done);
         QCOMPARE(reason(), Reason::Idle);
-        QCOMPARE(setup.lastChange(), stateOnly);
         setup.sessions.session(home)->unlock(rightPassword());
         QCOMPARE(state(), State::Unlocking);
-        QCOMPARE(setup.lastChange(), stateOnly);
+        QVERIFY(locked());
+        changed({Model::StateRole});
         setup.backend.answer(true);
         QCOMPARE(state(), State::Unlocked);
         QCOMPARE(reason(), Reason::None);
-        QCOMPARE(setup.lastChange(), both);
-        QCOMPARE(setup.dataChanged.count(), 4);
+        QVERIFY(!locked());
+        changed({Model::StateRole, Model::LockReasonRole, Model::LockedRole});
     }
 
     void followsHandleAndPicture()

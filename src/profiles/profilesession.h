@@ -43,12 +43,24 @@ public:
     };
     Q_ENUM(LockReason)
 
+    // How locking goes.
+    enum class LockProgress {
+        // It is locked, or nobody asked for it.
+        Done,
+        Working,
+        // The backend could not do it. It can be tried again.
+        Failed,
+    };
+    Q_ENUM(LockProgress)
+
     // The backend must outlive this object.
     ProfileSession(QString folder, ProfileBackend &backend, QObject *parent = nullptr);
 
     State state() const { return m_state; }
     // Why it was locked the last time; kept until it is unlocked again.
     LockReason lockReason() const { return m_lockReason; }
+
+    LockProgress lockProgress() const;
 
     // These need a locked profile and a password that is not empty, and return
     // false otherwise. The password is gone in any case.
@@ -68,6 +80,8 @@ signals:
     // The profile stayed locked.
     void unlockRefused();
     void lockFailed();
+    // Locking failed, or is tried again. Everything else comes with stateChanged().
+    void lockProgressChanged();
 
 private:
     // The only way for a password to the backend, for creating and for unlocking.
