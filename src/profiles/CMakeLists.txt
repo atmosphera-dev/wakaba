@@ -8,10 +8,16 @@ qt_add_library(wakaba_profiles STATIC
     password.cpp password.h
     profilebackend.h
     profilehandle.cpp profilehandle.h
+    profilelistmodel.cpp profilelistmodel.h
     profilepicture.cpp profilepicture.h
     profileregistry.cpp profileregistry.h
     profilesession.cpp profilesession.h
     profilesessions.cpp profilesessions.h
+)
+
+qt_add_resources(wakaba_profiles wakaba_profiles
+    PREFIX /wakaba/profiles
+    FILES default.png
 )
 
 target_include_directories(wakaba_profiles PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
