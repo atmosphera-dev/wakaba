@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QTcpSocket>
 
+using namespace Qt::StringLiterals;
+
 PageServer::PageServer()
 {
     if (!listen(QHostAddress::LocalHost))
@@ -60,7 +62,7 @@ void PageServer::answer(QTcpSocket *socket)
         m_said << QUrl::fromPercentEncoding(target.query(QUrl::FullyEncoded).toLatin1());
     } else {
         m_requests << target.path() + u' ' + QString::fromLatin1(cookies);
-        QFile file(u":/pages" + target.path());
+        QFile file(u":/pages"_s + target.path());
         if (target.path() == u"/download") {
             headers += "Content-Disposition: attachment; filename=download.bin\r\n";
             body = "data";
