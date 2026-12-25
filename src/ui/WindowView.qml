@@ -42,6 +42,13 @@ FocusScope {
     property alias stylesModel: book.stylesModel
     property alias bookRatio: book.ratio
 
+    // The site records or the settings, shown in place of the address and the book: which
+    // of them, the item for it, and where the way back leads. Of a locked profile only
+    // the settings can be shown.
+    property int place: PlaceButtons.Place.None
+    property alias placeItem: placeSlot.data
+    property alias backLabel: placeRow.backLabel
+
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
     // Whether the site tried to open another page.
@@ -64,6 +71,8 @@ FocusScope {
     signal lockRequested()
     signal recordsRequested()
     signal settingsRequested()
+    // Back from the site records or the settings.
+    signal placeLeft()
     signal popupOpenRequested()
     signal popupDismissed()
     signal pointed(int nodeId)
@@ -81,6 +90,8 @@ FocusScope {
 
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     readonly property bool locked: withProfiles && profileLocked
+    readonly property bool placeShown: place === PlaceButtons.Place.Settings
+                                       || place === PlaceButtons.Place.Records && !locked
     readonly property color deep: Theme.deepColor(kind)
     readonly property string modeName: withProfiles
                                        ? qsTr("%1: encrypted on disk").arg(selectedProfile)
@@ -118,7 +129,7 @@ FocusScope {
         }
 
         ColumnLayout {
-            visible: view.locked
+            visible: view.locked && !view.placeShown
             spacing: 0
 
             LockBar {
@@ -140,12 +151,13 @@ FocusScope {
         }
 
         ColumnLayout {
-            visible: !view.locked
+            visible: !view.locked || view.placeShown
             spacing: 0
 
             Rectangle {
                 id: rail
 
+                visible: !view.locked
                 color: Theme.baseColor(view.kind)
                 Layout.fillWidth: true
                 Layout.preferredHeight: railContent.implicitHeight + 13
@@ -199,6 +211,7 @@ FocusScope {
             AddressRow {
                 id: addressRow
 
+                visible: !view.placeShown
                 showLock: view.withProfiles
                 showRecords: view.kind !== Theme.WindowKind.NoProfile
                 showSettings: view.kind !== Theme.WindowKind.NoProfile
@@ -212,23 +225,48 @@ FocusScope {
                 onSettingsRequested: view.settingsRequested()
             }
 
+            PlaceRow {
+                id: placeRow
+
+                visible: view.placeShown
+                backLabel: qsTr("Back")
+                place: view.place
+                showLock: view.withProfiles && !view.locked
+                showRecords: view.kind !== Theme.WindowKind.NoProfile && !view.locked
+                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                Layout.fillWidth: true
+                onBackRequested: view.placeLeft()
+                onLockRequested: view.lockRequested()
+                onRecordsRequested: view.recordsRequested()
+                onSettingsRequested: view.settingsRequested()
+            }
+
             InfoBar {
-                visible: view.explained
+                visible: view.explained && !view.locked
                 text: view.explanation
                 Layout.fillWidth: true
             }
 
             PopupNotice {
-                visible: view.popupBlocked
+                visible: view.popupBlocked && !view.placeShown
                 actionFill: view.deep
                 Layout.fillWidth: true
                 onOpenRequested: view.popupOpenRequested()
                 onDismissed: view.popupDismissed()
             }
 
+            Item {
+                id: placeSlot
+
+                visible: view.placeShown
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+
             Book {
                 id: book
 
+                visible: !view.placeShown
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onPointed: (nodeId) => view.pointed(nodeId)

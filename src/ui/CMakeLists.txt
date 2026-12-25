@@ -52,6 +52,8 @@ qt_add_qml_module(wakaba_shell
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
+        PlaceButtons.qml
+        PlaceRow.qml
         PopupNotice.qml
         ProblemText.qml
         ProfileButton.qml

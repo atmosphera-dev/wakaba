@@ -28,9 +28,39 @@ WindowView {
     readonly property var glyphs: frame < 5 ? ["mountain", "globe", "book", "globe"]
                                 : frame === 5 ? ["moon", "globe"] : ["book"]
 
+    // One of the screens of the fourth round in place of the page: records, forget,
+    // forget-all, settings, global or global-example.
+    property string screen
+    readonly property FakeRecords recordsPage: FakeRecords {
+        anchors.fill: parent
+        visible: window.place === PlaceButtons.Place.Records
+        closeLabel: window.backLabel
+        onCloseRequested: window.placeLeft()
+    }
+    readonly property FakeSettings settingsPage: FakeSettings {
+        anchors.fill: parent
+        visible: window.place === PlaceButtons.Place.Settings
+        handle: window.profileLocked ? "" : "school"
+        closeLabel: window.backLabel
+        onCloseRequested: window.placeLeft()
+    }
+
     // Puts the keyboard focus and the values where the frame has them.
     function settle() {
-        if (frame === 2)
+        if (["records", "forget", "forget-all"].includes(screen)) {
+            place = PlaceButtons.Place.Records
+            recordsPage.choose("wikipedia.org")
+            if (screen === "forget")
+                recordsPage.ask("wikipedia.org")
+            else if (screen === "forget-all")
+                recordsPage.askAll()
+        } else if (screen !== "") {
+            place = PlaceButtons.Place.Settings
+            if (screen !== "settings")
+                settingsPage.scope = SettingsPage.Scope.Global
+            if (screen === "global-example")
+                settingsPage.groups = settingsPage.example
+        } else if (frame === 2)
             styles.setNumber(0, 76)
         else if (frame === 5)
             focusMode(Qt.TabFocusReason)
@@ -75,6 +105,11 @@ WindowView {
     sourceModel: source
     stylesModel: styles
 
+    placeItem: [recordsPage, settingsPage]
+    backLabel: profileLocked ? "Back to " + selectedProfile : "Back to Volcanoes"
+    onRecordsRequested: place = PlaceButtons.Place.Records
+    onSettingsRequested: place = PlaceButtons.Place.Settings
+    onPlaceLeft: place = PlaceButtons.Place.None
     onProfileChosen: (handle) => {
         selectedProfile = handle
         unlockAttempt = LockPage.Attempt.Idle

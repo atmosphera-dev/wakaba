@@ -11,7 +11,7 @@ Window {
 
     // A frame of the third round of the approved look.
     property int frame: 1
-    // Or a screen of the fourth one: first-start or create.
+    // Or a screen of the fourth one: first-start, create, or one of FakeWindow.
     property string screen
 
     readonly property bool setup: ["first-start", "create"].includes(screen)
@@ -33,6 +33,7 @@ Window {
 
         FakeWindow {
             frame: preview.frame
+            screen: preview.screen
             focus: true
             Component.onCompleted: settle()
         }

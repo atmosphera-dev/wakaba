@@ -23,10 +23,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To see the window with a made-up page:
+To see the window with a made-up page, or one of Wakaba's own screens:
 
 ```sh
 build/tests/ui/wakaba_preview --frame 1
+build/tests/ui/wakaba_preview --screen records
 ```
 
 ## Dependencies
