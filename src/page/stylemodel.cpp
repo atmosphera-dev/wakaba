@@ -56,9 +56,11 @@ StyleModel::StyleModel(PageInspector *inspector, QObject *parent)
 {
     connect(inspector, &PageInspector::nodeIdChanged, this, &StyleModel::select);
     connect(inspector, &PageInspector::stylesReadyChanged, this, &StyleModel::select);
+    connect(inspector, &PageInspector::documentRead, &m_editor, &StyleEditor::renewNodeIds);
     connect(inspector, &PageInspector::idsExpired, &m_editor, &StyleEditor::expireNodeIds);
     connect(inspector, &PageInspector::pageLeft, &m_editor, &StyleEditor::clear);
     connect(inspector, &PageInspector::domEvent, this, &StyleModel::onDomEvent);
+    connect(&m_editor, &StyleEditor::nodeChanged, this, &StyleModel::elementChanged);
     connect(&m_editor, &StyleEditor::settled, this, &StyleModel::onSettled);
     select();
 }

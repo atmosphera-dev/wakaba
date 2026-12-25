@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "fakepage.h"
+#include "scriptedpage.h"
 #include "inlinestyle.h"
 #include "pageinspector.h"
 #include "stylemodel.h"
@@ -19,7 +19,7 @@ using namespace Qt::StringLiterals;
 
 // Elements with a style attribute that works the way it does in the browser:
 // tst_realpage shows that the browser does the same.
-class StyledPage : public FakePage
+class StyledPage : public ScriptedPage
 {
 public:
     struct Element
@@ -75,6 +75,15 @@ public:
                      return Answer{{{u"inlineStyle"_s, inlineStyle(numberOf(params))}}};
                  }},
                 {u"CSS.setStyleTexts"_s, [this](const QJsonObject &params) { return set(params); }},
+                {u"DOM.pushNodesByBackendIdsToFrontend"_s,
+                 [this](const QJsonObject &params) {
+                     QJsonArray nodeIds;
+                     for (const QJsonValue &id : params.value("backendNodeIds"_L1).toArray()) {
+                         const int number = id.toInt() - 1000;
+                         nodeIds.append(elements.contains(number) ? firstNodeId + number : 0);
+                     }
+                     return Answer{{{u"nodeIds"_s, nodeIds}}};
+                 }},
                 {u"DOM.removeAttribute"_s,
                  [this](const QJsonObject &params) {
                      elements[numberOf(params)].style.reset();
@@ -264,7 +273,7 @@ private slots:
         m_model = std::make_unique<StyleModel>(m_inspector.get());
         m_inspector->start();
         // Everything is answered except CSS.enable, which waits for style sheets.
-        FakePage::Request slow;
+        ScriptedPage::Request slow;
         for (qsizetype i = 0; i < m_page->waiting.size(); ++i) {
             if (m_page->waiting[i].method == "CSS.enable"_L1)
                 slow = m_page->waiting.takeAt(i);
@@ -322,7 +331,7 @@ private slots:
             m_model->setNumber(FontSize, 50 + step);
             m_model->setColor(Color, step % 2 ? u"#ff0000"_s : u"#00ff00"_s);
             qsizetype changes = 0;
-            for (const FakePage::Request &request : std::as_const(m_page->waiting))
+            for (const ScriptedPage::Request &request : std::as_const(m_page->waiting))
                 changes += request.method == "CSS.setStyleTexts"_L1;
             QVERIFY(changes <= 1);
             if (step % 3 == 0)
@@ -509,6 +518,61 @@ private slots:
         QCOMPARE(style(H1), u"font-size: 75px;"_s);
         QCOMPARE(value(FontSize), u"75px"_s);
         QCOMPARE(previous(FontSize), u"48px"_s);
+    }
+
+    void newIdsWhileLookingElsewhere()
+    {
+        pointAt(H1);
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        QSignalSpy changed(m_model.get(), &StyleModel::elementChanged);
+        m_model->setNumber(FontSize, 75);
+        m_page->point(P);
+        m_page->waiting.clear();
+        m_page->firstNodeId = 500;
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"font-size: 75px;"_s);
+        QCOMPARE(m_model->label(), u"p"_s);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed[0], QVariantList({500 + H1, true}));
+
+        // An element that is gone is not told, and hurts nobody.
+        m_page->elements.remove(H1);
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        QCOMPARE(changed.count(), 1);
+    }
+
+    void tellsWhichElementsAreChanged()
+    {
+        QSignalSpy changed(m_model.get(), &StyleModel::elementChanged);
+        const QVariantList first{100 + H1, true};
+        const QVariantList last{100 + H1, false};
+        pointAt(H1);
+        QCOMPARE(changed.count(), 0);
+        for (int px = 50; px < 60; ++px) {
+            m_model->setNumber(FontSize, px);
+            m_page->answerAll();
+        }
+        m_model->setColor(Color, u"#ff0000"_s);
+        m_page->answerAll();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed[0], first);
+        m_model->undo(FontSize);
+        m_page->answerAll();
+        pointAt(P);
+        pointAt(H1);
+        QCOMPARE(changed.count(), 1);
+        m_model->undo(Color);
+        m_page->answerAll();
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(changed[1], last);
+        // A change that never worked is none.
+        m_page->refusal = u"no"_s;
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        QCOMPARE(changed.count(), 2);
     }
 
     void newPageForgetsChanges()

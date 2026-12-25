@@ -8,9 +8,11 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QSizeF>
 #include <QString>
 #include <QStringList>
@@ -69,6 +71,16 @@ public:
     void automaticProperties(int nodeId, const QStringList &properties, const QObject *context,
                              std::function<void(const std::optional<QStringList> &)> callback);
 
+    // For a tree of the page that notices a gap. Asking twice for the same thing while the
+    // first answer is on its way does nothing.
+
+    // Reads the document again; all node ids become void. A new page is read without asking.
+    Q_INVOKABLE void requestDocument();
+    // They arrive as DOM.setChildNodes, a few levels at a time.
+    Q_INVOKABLE void requestChildren(int nodeId);
+    // Each answer comes with attributesRead().
+    Q_INVOKABLE void requestAttributes(const QList<int> &nodeIds);
+
     // Styles can be read and changed only from then on.
     bool stylesReady() const { return m_stylesReady; }
 
@@ -79,6 +91,8 @@ signals:
     void documentRead(const QJsonObject &document);
     // Every DOM event, unchanged. Children missing in an event arrive as DOM.setChildNodes.
     void domEvent(const QString &method, const QJsonObject &params);
+    // The result of DOM.getAttributes.
+    void attributesRead(int nodeId, const QJsonObject &attributes);
     // The same page, but its node ids are void. documentRead() follows.
     void idsExpired();
     // The page is gone. The next one reports itself with documentRead().
@@ -103,7 +117,7 @@ private:
     void readDocument();
     void readDocumentInSteps();
     void readZoom();
-    void requestChildren(int nodeId);
+    void readAttributes(int nodeId);
     void identifyPointedElement();
     void setNodeId(int nodeId);
     void updateBox();
@@ -118,6 +132,10 @@ private:
     // The private world of the current page, 0 until it reported.
     int m_world = 0;
     bool m_documentRead = false;
+    bool m_documentUnderWay = false;
+    QSet<int> m_childrenUnderWay;
+    // Whether to ask again when the answer arrives, because it may be out of date.
+    QHash<int, bool> m_attributesUnderWay;
     bool m_stylesReady = false;
 };
 

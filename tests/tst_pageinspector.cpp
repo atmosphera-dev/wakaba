@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "fakepage.h"
+#include "scriptedpage.h"
 #include "pageinspector.h"
 
 #include <QJsonArray>
@@ -18,7 +18,7 @@ class TestPageInspector : public QObject
     Q_OBJECT
 
 private:
-    std::unique_ptr<FakePage> m_page;
+    std::unique_ptr<ScriptedPage> m_page;
     std::unique_ptr<PageInspector> m_inspector;
 
     // What the private script says. Element n has node id 100 + n.
@@ -46,22 +46,23 @@ private:
 private slots:
     void init()
     {
-        m_page = std::make_unique<FakePage>();
+        m_page = std::make_unique<ScriptedPage>();
         m_page->scripts = {
                 {u"DOM.getDocument"_s,
                  [](const QJsonObject &) {
-                     return FakePage::Answer{{{u"root"_s, QJsonObject{{u"nodeId"_s, 1}}}}};
+                     return ScriptedPage::Answer{{{u"root"_s, QJsonObject{{u"nodeId"_s, 1}}}}};
                  }},
                 {u"Runtime.evaluate"_s,
                  [](const QJsonObject &params) {
                      const QString number =
                              params.value("expression"_L1).toString().section(u'(', 1).chopped(1);
-                     return FakePage::Answer{{{u"result"_s, QJsonObject{{u"objectId"_s, number}}}}};
+                     return ScriptedPage::Answer{
+                             {{u"result"_s, QJsonObject{{u"objectId"_s, number}}}}};
                  }},
                 {u"DOM.requestNode"_s,
                  [](const QJsonObject &params) {
                      const int element = params.value("objectId"_L1).toString().toInt();
-                     return FakePage::Answer{{{u"nodeId"_s, 100 + element}}};
+                     return ScriptedPage::Answer{{{u"nodeId"_s, 100 + element}}};
                  }},
         };
         m_inspector = std::make_unique<PageInspector>(m_page.get());
@@ -91,6 +92,9 @@ private slots:
         QCOMPARE(m_page->sentParams(u"DOM.getDocument"_s).constFirst(),
                  QJsonObject({{u"depth"_s, -1}, {u"pierce"_s, true}}));
 
+        QCOMPARE(m_page->sentParams(u"DOM.enable"_s).constFirst(),
+                 QJsonObject({{u"includeWhitespace"_s, u"all"_s}}));
+
         QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
         QVERIFY(!m_inspector->stylesReady());
         m_page->answerAll();
@@ -102,7 +106,7 @@ private slots:
     {
         QSignalSpy failed(m_inspector.get(), &PageInspector::setupFailed);
         m_page->scripts[u"CSS.enable"_s] = [](const QJsonObject &) {
-            return FakePage::Answer{.refusal = u"'CSS.enable' wasn't found"_s};
+            return ScriptedPage::Answer{.refusal = u"'CSS.enable' wasn't found"_s};
         };
         m_page->answerAll();
         QCOMPARE(failed.count(), 1);
@@ -196,9 +200,9 @@ private slots:
     void onlyTheNewestDocumentCounts()
     {
         QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
-        const QList<FakePage::Request> old = std::exchange(m_page->waiting, {});
+        const QList<ScriptedPage::Request> old = std::exchange(m_page->waiting, {});
         m_page->event(u"DOM.documentUpdated"_s);
-        for (const FakePage::Request &request : old)
+        for (const ScriptedPage::Request &request : old)
             m_page->answer(request.id, {{{u"root"_s, QJsonObject{{u"nodeId"_s, 666}}}}});
         QCOMPARE(read.count(), 0);
         m_page->answerAll();
@@ -244,13 +248,77 @@ private slots:
         QCOMPARE(m_page->sent.last().params.value("nodeId"_L1), 5);
     }
 
+    void askingForTheDocument()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.getDocument"_s).size(); };
+        m_inspector->requestDocument();
+        QCOMPARE(asked(), 1);
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        QSignalSpy expired(m_inspector.get(), &PageInspector::idsExpired);
+        m_page->answerAll();
+        m_inspector->requestDocument();
+        QCOMPARE(expired.count(), 1);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 2);
+        // Someone who asks because of a new page gets the one answer that is coming anyway.
+        connect(m_inspector.get(), &PageInspector::domEvent, m_inspector.get(),
+                &PageInspector::requestDocument);
+        m_page->event(u"DOM.documentUpdated"_s);
+        QCOMPARE(asked(), 3);
+        m_page->answerAll();
+        QCOMPARE(read.count(), 3);
+    }
+
+    void askingForChildren()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.requestChildNodes"_s).size(); };
+        m_page->answerAll();
+        // Whoever keeps the tree sees the same gap.
+        connect(m_inspector.get(), &PageInspector::domEvent, m_inspector.get(),
+                [this] { m_inspector->requestChildren(5); });
+        m_page->event(u"DOM.childNodeInserted"_s,
+                      {{u"node"_s, QJsonObject{{u"nodeId"_s, 5}, {u"childNodeCount"_s, 2}}}});
+        QCOMPARE(asked(), 1);
+        m_page->answerAll();
+        m_inspector->requestChildren(5);
+        QCOMPARE(asked(), 2);
+    }
+
+    void askingForAttributes()
+    {
+        const auto asked = [this] { return m_page->sentParams(u"DOM.getAttributes"_s).size(); };
+        m_page->answerAll();
+        const QJsonObject result{{u"attributes"_s, QJsonArray{u"style"_s, u"color: red"_s}}};
+        m_page->scripts[u"DOM.getAttributes"_s] = [&](const QJsonObject &) {
+            return ScriptedPage::Answer{result};
+        };
+        QSignalSpy read(m_inspector.get(), &PageInspector::attributesRead);
+        m_inspector->requestAttributes({5, 6});
+        // Changed again, many times: once more is enough, but not less.
+        for (int i = 0; i < 10; ++i)
+            m_inspector->requestAttributes({5});
+        QCOMPARE(asked(), 2);
+        m_page->answerAll();
+        QCOMPARE(asked(), 3);
+        QCOMPARE(read.count(), 3);
+        QCOMPARE(read[0], QVariantList({5, result}));
+        QCOMPARE(read[1], QVariantList({6, result}));
+        // An answer that never came because of a new page doesn't block the next question.
+        m_inspector->requestAttributes({5});
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        m_inspector->requestAttributes({5});
+        m_page->answerAll();
+        QCOMPARE(read.count(), 4);
+    }
+
     void pageTooDeepForOneMessage()
     {
         m_page->scripts[u"DOM.getDocument"_s] = [](const QJsonObject &params) {
             if (params.value("depth"_L1) == -1)
-                return FakePage::Answer{.refusal = u"CBOR: stack limit exceeded"_s};
+                return ScriptedPage::Answer{.refusal = u"CBOR: stack limit exceeded"_s};
             const QJsonObject cut{{u"nodeId"_s, 2}, {u"childNodeCount"_s, 1}};
-            return FakePage::Answer{
+            return ScriptedPage::Answer{
                     {{u"root"_s, QJsonObject{{u"nodeId"_s, 1}, {u"children"_s, QJsonArray{cut}}}}}};
         };
         QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
@@ -265,11 +333,11 @@ private slots:
         m_page->answerAll();
         double zoom = 1;
         m_page->scripts[u"Page.getLayoutMetrics"_s] = [&zoom](const QJsonObject &) {
-            return FakePage::Answer{{{u"cssVisualViewport"_s, QJsonObject{{u"zoom"_s, zoom}}}}};
+            return ScriptedPage::Answer{{{u"cssVisualViewport"_s, QJsonObject{{u"zoom"_s, zoom}}}}};
         };
         m_page->scripts[u"DOM.getBoxModel"_s] = [](const QJsonObject &) {
             const QJsonArray quad{120, 150, 160, 150, 160, 200, 120, 200};
-            return FakePage::Answer{{{u"model"_s, QJsonObject{{u"border"_s, quad}}}}};
+            return ScriptedPage::Answer{{{u"model"_s, QJsonObject{{u"border"_s, quad}}}}};
         };
         const QRectF box(120, 150, 40, 50);
         report(1, box, {120, 1000});

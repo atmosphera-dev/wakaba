@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "fakepage.h"
+#include "scriptedpage.h"
 #include "protocolclient.h"
 
 #include <QSignalSpy>
@@ -19,7 +19,7 @@ class TestProtocolClient : public QObject
 private:
     using Outcome = ProtocolReply::Outcome;
 
-    FakePage m_page;
+    ScriptedPage m_page;
     QList<ProtocolReply> m_replies;
 
     ProtocolClient::Callback remember()

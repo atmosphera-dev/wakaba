@@ -62,6 +62,9 @@ public:
 
 signals:
     void labelChanged();
+    // An element got its first change, or its last one was undone. After the document was
+    // read again, the changed elements are told again with their new node ids.
+    void elementChanged(int nodeId, bool changed);
 
 private:
     // What has to be known about an element before it can be shown.

@@ -29,11 +29,27 @@ void StyleEditor::setNode(int element, int nodeId, bool hasStyleAttribute)
     });
 
     Element &known = m_elements[element];
-    if (known.nodeId != nodeId)
-        known.current.reset();
-    known.nodeId = nodeId;
+    adoptNodeId(known, nodeId);
     known.hasStyleAttribute = hasStyleAttribute;
+    report(element);
     sendNext();
+}
+
+void StyleEditor::adoptNodeId(Element &element, int nodeId)
+{
+    if (element.nodeId == nodeId)
+        return;
+    element.nodeId = nodeId;
+    element.reported = false;
+    element.current.reset();
+}
+
+void StyleEditor::report(int element)
+{
+    Element &known = m_elements[element];
+    const bool isChanged = !known.accepted.isEmpty();
+    if (known.nodeId != 0 && std::exchange(known.reported, isChanged) != isChanged)
+        emit nodeChanged(known.nodeId, isChanged);
 }
 
 void StyleEditor::change(int element, const StyleChange &change)
@@ -75,10 +91,35 @@ bool StyleEditor::isSettled(int element) const
 
 void StyleEditor::expireNodeIds()
 {
-    for (Element &element : m_elements) {
-        element.nodeId = 0;
-        element.current.reset();
+    for (Element &element : m_elements)
+        adoptNodeId(element, 0);
+}
+
+void StyleEditor::renewNodeIds()
+{
+    QList<int> elements;
+    QJsonArray backendIds;
+    for (auto it = m_elements.cbegin(); it != m_elements.cend(); ++it) {
+        if (!it->wanted.isEmpty() || !it->accepted.isEmpty()) {
+            elements.append(it.key());
+            backendIds.append(it.key());
+        }
     }
+    if (elements.isEmpty())
+        return;
+    m_client->request(u"DOM.pushNodesByBackendIdsToFrontend"_s, {{u"backendNodeIds"_s, backendIds}},
+                      this, [this, elements](const ProtocolReply &reply) {
+                          // In the order asked, 0 for a node that is gone.
+                          const QJsonArray nodeIds = reply.result.value("nodeIds"_L1).toArray();
+                          for (qsizetype i = 0; i < elements.size() && i < nodeIds.size(); ++i) {
+                              const auto it = m_elements.find(elements[i]);
+                              if (it == m_elements.end() || nodeIds[i].toInt() == 0)
+                                  continue;
+                              adoptNodeId(*it, nodeIds[i].toInt());
+                              report(elements[i]);
+                          }
+                          sendNext();
+                      });
 }
 
 void StyleEditor::clear()
@@ -253,6 +294,7 @@ void StyleEditor::refuse(int element)
 void StyleEditor::finish(int element)
 {
     m_underWay.reset();
+    report(element);
     if (isSettled(element))
         emit settled(element);
     sendNext();

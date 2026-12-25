@@ -41,7 +41,8 @@ PageInspector::PageInspector(ProtocolTransport *transport, QObject *parent)
 
 void PageInspector::start()
 {
-    setUp(u"DOM.enable"_s);
+    // Line breaks between elements count too: a <pre> is wrong without them.
+    setUp(u"DOM.enable"_s, {{u"includeWhitespace"_s, u"all"_s}});
     // The answer waits for the page's style sheets, so nothing else waits for it.
     setUp(u"CSS.enable"_s, {}, [this] {
         m_stylesReady = true;
@@ -218,8 +219,18 @@ void PageInspector::expireIds()
     emit idsExpired();
 }
 
+void PageInspector::requestDocument()
+{
+    if (m_documentRead)
+        expireIds();
+    readDocument();
+}
+
 void PageInspector::readDocument()
 {
+    if (m_documentUnderWay)
+        return;
+    m_documentUnderWay = true;
     readZoom();
     m_client.request(u"DOM.getDocument"_s, {{u"depth"_s, -1}, {u"pierce"_s, true}}, this,
                      [this](const ProtocolReply &reply) {
@@ -227,6 +238,7 @@ void PageInspector::readDocument()
                              readDocumentInSteps();
                              return;
                          }
+                         m_documentUnderWay = false;
                          if (!reply.ok())
                              return;
                          m_documentRead = true;
@@ -239,6 +251,7 @@ void PageInspector::readDocumentInSteps()
 {
     m_client.request(u"DOM.getDocument"_s, {{u"depth"_s, StepDepth}, {u"pierce"_s, true}}, this,
                      [this](const ProtocolReply &reply) {
+                         m_documentUnderWay = false;
                          if (!reply.ok())
                              return;
                          m_documentRead = true;
@@ -264,8 +277,37 @@ void PageInspector::readZoom()
 
 void PageInspector::requestChildren(int nodeId)
 {
-    m_client.send(u"DOM.requestChildNodes"_s,
-                  {{u"nodeId"_s, nodeId}, {u"depth"_s, StepDepth}, {u"pierce"_s, true}});
+    if (m_childrenUnderWay.contains(nodeId))
+        return;
+    m_childrenUnderWay.insert(nodeId);
+    // Not all levels at once: see StepDepth. The next step follows from the event.
+    m_client.request(u"DOM.requestChildNodes"_s,
+                     {{u"nodeId"_s, nodeId}, {u"depth"_s, StepDepth}, {u"pierce"_s, true}}, this,
+                     [this, nodeId](const ProtocolReply &) { m_childrenUnderWay.remove(nodeId); });
+}
+
+void PageInspector::requestAttributes(const QList<int> &nodeIds)
+{
+    for (const int nodeId : nodeIds) {
+        if (const auto it = m_attributesUnderWay.find(nodeId); it != m_attributesUnderWay.end())
+            *it = true;
+        else
+            readAttributes(nodeId);
+    }
+}
+
+void PageInspector::readAttributes(int nodeId)
+{
+    m_attributesUnderWay.insert(nodeId, false);
+    m_client.request(u"DOM.getAttributes"_s, {{u"nodeId"_s, nodeId}}, this,
+                     [this, nodeId](const ProtocolReply &reply) {
+                         const bool again = m_attributesUnderWay.take(nodeId);
+                         if (!reply.ok())
+                             return;
+                         if (again)
+                             readAttributes(nodeId);
+                         emit attributesRead(nodeId, reply.result);
+                     });
 }
 
 void PageInspector::identifyPointedElement()

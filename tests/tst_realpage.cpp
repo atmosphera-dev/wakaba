@@ -656,6 +656,76 @@ private slots:
         const QRectF box = realBox(u"em"_s);
         m_browser->moveMouse(box.x() + 2, box.y() + 2);
         QTRY_COMPARE(m_styles->label(), u"em"_s);
+
+        // Scripts can build deeper pages than HTML can: this one before the first reading,
+        // and once more in the open page.
+        const QString build = u"(name => { let inner = document.body; for (let i = 0; i < 900; ++i)"
+                              " inner = inner.appendChild(document.createElement(name)); })"_s;
+        show(u"<body><script>%1('section')</script>"_s.arg(build));
+        QTRY_COMPARE(count(u"SECTION"_s), 900);
+        m_browser->run(build + u"('article')"_s);
+        QTRY_COMPARE(count(u"ARTICLE"_s), 900);
+    }
+
+    void lineBreaksArrive()
+    {
+        startCode();
+        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
+        show(u"<body><pre><b>one</b>\n<b>two</b></pre>\n<p>x</p></body>"_s);
+        QTRY_VERIFY(!read.isEmpty()
+                    && read.last()
+                               .first()
+                               .toJsonObject()["root"_L1]["documentURL"_L1]
+                               .toString()
+                               .endsWith("page.html"_L1));
+        const QJsonValue body = read.last().first().toJsonObject()["root"_L1]["children"_L1][0]
+                                                                  ["children"_L1][1]["children"_L1];
+        QCOMPARE(body[0]["children"_L1][1]["nodeValue"_L1], u"\n"_s);
+        QCOMPARE(body[1]["nodeValue"_L1], u"\n"_s);
+    }
+
+    void attributesOnRequest()
+    {
+        startCode();
+        show(Volcano);
+        m_browser->moveMouse(60, 60);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        QSignalSpy attributes(m_inspector.get(), &PageInspector::attributesRead);
+        connect(m_inspector.get(), &PageInspector::domEvent, this,
+                [this](const QString &method, const QJsonObject &params) {
+                    if (method == "DOM.inlineStyleInvalidated"_L1)
+                        m_inspector->requestAttributes({params["nodeIds"_L1][0].toInt()});
+                });
+        m_browser->run(u"document.querySelector('h1').style.color = 'blue'"_s);
+        QTRY_COMPARE(attributes.count(), 1);
+        QCOMPARE(attributes[0][0].toInt(), m_inspector->nodeId());
+        QCOMPARE(attributes[0][1].toJsonObject(),
+                 QJsonObject({{u"attributes"_s, QJsonArray{u"style"_s, u"color: blue;"_s}}}));
+    }
+
+    // A change made while the page is still loading; the ids are new when it has loaded.
+    void changeSurvivesNewIds()
+    {
+        startCode();
+        show(Volcano);
+        m_browser->moveMouse(60, 60);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        QSignalSpy changed(m_styles.get(), &StyleModel::elementChanged);
+        m_styles->setNumber(0, 60);
+        QTRY_COMPARE(changed.count(), 1);
+        const int before = m_inspector->nodeId();
+        QCOMPARE(changed[0], QVariantList({before, true}));
+        m_browser->moveMouse(60, 220);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+        m_inspector->requestDocument();
+        QTRY_COMPARE(changed.count(), 2);
+        QVERIFY(changed[1][0].toInt() != before);
+        m_browser->moveMouse(60, 60);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        QCOMPARE(changed[1], QVariantList({m_inspector->nodeId(), true}));
+        m_styles->undo(0);
+        QTRY_COMPARE(changed.count(), 3);
+        QCOMPARE(changed[2], QVariantList({m_inspector->nodeId(), false}));
     }
 
     void colorsLikeTheBrowser_data()

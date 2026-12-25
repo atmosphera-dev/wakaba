@@ -52,6 +52,8 @@ public:
     QList<StyleChange> changes(int element) const { return m_elements.value(element).wanted; }
     bool isSettled(int element) const;
 
+    // Asks for the present node ids of the changed elements, after expireNodeIds().
+    void renewNodeIds();
     void expireNodeIds();
     // For a new page.
     void clear();
@@ -61,6 +63,9 @@ public:
 signals:
     // Everything wished for the element was answered.
     void settled(int element);
+    // The page got the first change to this element, or the last one was undone. Told again
+    // for each changed element when it gets a new node id.
+    void nodeChanged(int nodeId, bool changed);
 
 private:
     // The style attribute as the page has it now.
@@ -84,6 +89,8 @@ private:
         QList<StyleChange> accepted;
         // The text of the accepted changes.
         QString written;
+        // What nodeChanged() said last about the present node id.
+        bool reported = false;
         // Missing when it has to be read (again).
         std::optional<InlineText> current;
     };
@@ -100,6 +107,8 @@ private:
     static std::optional<InlineText> readInlineText(const QJsonObject &style);
     static QString textWith(const Element &element, const QList<StyleChange> &changes);
 
+    static void adoptNodeId(Element &element, int nodeId);
+    void report(int element);
     void wishChanged(int element);
     void sendNext();
     void readText(int element);

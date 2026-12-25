@@ -16,7 +16,7 @@
 #include <optional>
 
 // A page that does nothing by itself: requests wait until the test lets them be answered.
-class FakePage : public wakaba::ProtocolTransport
+class ScriptedPage : public wakaba::ProtocolTransport
 {
 public:
     struct Request
