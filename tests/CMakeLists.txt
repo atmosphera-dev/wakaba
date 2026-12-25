@@ -13,6 +13,7 @@ endfunction()
 wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
 wakaba_add_test(popuppolicy)
+wakaba_add_test(tablistmodel)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
