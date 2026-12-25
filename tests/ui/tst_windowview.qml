@@ -108,6 +108,21 @@ Item {
             compare(root.Window.activeFocusItem, reached[0])
         }
 
+        function test_controlsThatAreOff() {
+            open(5)
+            window.canAddTabs = false
+            window.canCloseTabs = false
+            window.canCloseSource = false
+            window.canReload = false
+            for (const name of ["Add tab", "Close Night sky", "Close source", "Reload"])
+                verify(!named(name).enabled, name)
+            window.addressEditable = false
+            const field = named("Address")
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            compare(field.text, window.address)
+        }
+
         function test_signals_data() {
             return [
                 { tag: "Add profile", name: "addProfileRequested" },

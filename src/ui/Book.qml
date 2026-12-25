@@ -19,14 +19,44 @@ Item {
     property alias stylesModel: sourcePane.stylesModel
     property alias pointedNode: sourcePane.pointedNode
     property alias hasPage: sourcePane.hasPage
+    property alias canCloseSource: sourcePane.canClose
     // The page's share of the width. Changes when the fold is moved.
     property real ratio: 0.51
 
+    // The mouse or the keyboard is on the source of this element.
     signal pointed(int nodeId)
+    // The source of this element was clicked.
+    signal sourceChosen(int nodeId)
+    // The source was used in any way.
+    signal sourceTouched()
     signal closeSourceRequested()
+
+    // The mouse moves over the page. The source tells about itself.
+    function movePointer(scenePosition: point) {
+        aim.moveTo(book.mapFromItem(null, scenePosition))
+    }
+
+    // Whether the mouse is only passing by, on its way to the CSS part. Then the
+    // pointed element stays, as a submenu stays open.
+    readonly property bool held: aim.aiming
+
+    PointerAim {
+        id: aim
+
+        target: {
+            const box = sourcePane.stylesBox
+            return box.width > 0 ? Qt.rect(sourcePane.x + box.x, sourcePane.y + box.y,
+                                           box.width, box.height)
+                                 : Qt.rect(0, 0, 0, 0)
+        }
+    }
 
     function revealMatch() {
         sourcePane.revealMatch()
+    }
+    // Shows this part, from 0 to 1, of an element's source in the middle.
+    function followSource(nodeId: int, part: real) {
+        sourcePane.follow(nodeId, part)
     }
 
     readonly property real available: width - spine.implicitWidth
@@ -59,6 +89,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId) => book.pointed(nodeId)
+            onChosen: (nodeId) => book.sourceChosen(nodeId)
+            onTouched: book.sourceTouched()
+            onMoving: (scenePosition) => book.movePointer(scenePosition)
+            held: book.held
             onCloseRequested: book.closeSourceRequested()
         }
     }

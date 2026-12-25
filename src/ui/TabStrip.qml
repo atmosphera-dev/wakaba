@@ -15,6 +15,8 @@ Item {
 
     property alias tabs: repeater.model
     property int activeTab: 0
+    property alias canAdd: add.enabled
+    property bool canClose: true
     // Gives the icon of a tab that is not loading.
     property var glyphOf: (tabId) => "globe"
 
@@ -68,6 +70,7 @@ Item {
                     width: strip.tabWidth
                     glyph: loading ? "loading" : strip.glyphOf(tabId)
                     active: tabId === strip.activeTab
+                    canClose: strip.canClose
                     onChosen: strip.tabChosen(tabId)
                     onCloseRequested: strip.tabCloseRequested(tabId)
                     onIndexChanged: Qt.callLater(strip.showActive)

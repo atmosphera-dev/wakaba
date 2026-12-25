@@ -73,6 +73,19 @@ TestCase {
         compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
     }
 
+    function test_rowAt() {
+        compare(Geometry.rowAt(5, 5, 0.25), { row: 5, part: 0.25 })
+        compare(Geometry.rowAt(10, 13, 0.5), { row: 12, part: 0 })
+        compare(Geometry.rowAt(10, 13, 1), { row: 13, part: 1 })
+    }
+
+    function test_centered() {
+        compare(Geometry.centered(500, 200, 0, 1000), 400)
+        compare(Geometry.centered(50, 200, 0, 1000), 0)
+        compare(Geometry.centered(980, 200, 0, 1000), 800)
+        compare(Geometry.centered(80, 200, -14, 100), -14)
+    }
+
     function test_escaped_data() {
         return [
             { tag: "markup", text: "<b a=\"1\">&amp;", markup: "&lt;b a=&quot;1&quot;&gt;&amp;amp;" },

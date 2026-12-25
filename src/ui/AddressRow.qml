@@ -11,6 +11,8 @@ Rectangle {
     property alias address: field.address
     property alias canGoBack: back.enabled
     property alias canGoForward: forward.enabled
+    property alias canReload: reload.enabled
+    property alias addressEditable: field.editable
     property bool showLock: false
     property bool showRecords: false
     property bool showSettings: false
@@ -57,6 +59,8 @@ Rectangle {
             onClicked: row.forwardRequested()
         }
         FlatButton {
+            id: reload
+
             glyph: "reload"
             label: qsTr("Reload")
             onClicked: row.reloadRequested()

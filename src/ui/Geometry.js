@@ -45,6 +45,20 @@ function scrolledToShow(offset, shown, start, length) {
     return Math.max(offset, start + length - shown)
 }
 
+// The row that is this part, from 0 to 1, of the way through the rows from first to
+// last, and which part of that row it is.
+function rowAt(first, last, part) {
+    const place = first + part * (last - first + 1)
+    const row = Math.min(last, Math.floor(place))
+    return { row: row, part: place - row }
+}
+
+// Where to scroll so that a place is in the middle of the shown length, without
+// going past the start or the end.
+function centered(place, shown, start, end) {
+    return Math.max(start, Math.min(end - shown, place - shown / 2))
+}
+
 // How wide the page side is, so that neither side gets narrower than minimum.
 function pageWidth(available, ratio, minimum) {
     if (available <= 2 * minimum)

@@ -21,7 +21,9 @@ Item {
     // Whether the keyboard is on this line.
     property bool current: false
 
-    signal pointed(int nodeId)
+    signal pointed(int nodeId, point scenePosition)
+    // Clicked, and not on a fold.
+    signal chosen(int nodeId)
     signal foldToggled(int foldId)
 
     // A row that is being removed has no index.
@@ -43,7 +45,15 @@ Item {
 
     HoverHandler {
         onHoveredChanged: if (hovered)
-            row.pointed(row.nodeId)
+            row.pointed(row.nodeId, point.scenePosition)
+    }
+    TapHandler {
+        enabled: !row.foldOnly
+        onTapped: (point) => {
+            const place = row.mapToItem(code, point.position)
+            if (code.linkAt(place.x, place.y) === "")
+                row.chosen(row.nodeId)
+        }
     }
 
     // Every row draws its part of the highlight: one box that reaches past the

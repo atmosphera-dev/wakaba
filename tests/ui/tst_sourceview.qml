@@ -31,6 +31,19 @@ Item {
         signalName: "pointed"
     }
 
+    SignalSpy {
+        id: chosen
+
+        target: view
+        signalName: "chosen"
+    }
+    SignalSpy {
+        id: touched
+
+        target: view
+        signalName: "touched"
+    }
+
     TestCase {
         name: "SourceView"
         when: windowShown
@@ -50,12 +63,15 @@ Item {
 
         function init() {
             view.pointedNode = 0
+            view.release()
             source.page = ""
             source.page = "volcanoes"
             view.height = Qt.binding(() => root.height)
             waitForPolish(root.Window.window)
             mouseMove(root, 5, root.height - 2)
             pointed.clear()
+            chosen.clear()
+            touched.clear()
         }
 
         function test_lines() {
@@ -65,6 +81,95 @@ Item {
             // Indented lines start further to the right.
             const code = (index) => Finder.all(row(index), (item) => item instanceof CodeText)[0]
             compare(code(1).x - code(0).x, 18)
+        }
+
+        function test_choosing() {
+            mouseClick(row(2), 60, 10)
+            compare(chosen.count, 1)
+            compare(chosen.signalArguments[0][0], row(2).nodeId)
+            // A fold opens instead.
+            mouseClick(foldButton(4))
+            compare(chosen.count, 1)
+
+            row(2).ListView.view.forceActiveFocus()
+            keyClick(Qt.Key_Home)
+            keyClick(Qt.Key_Return)
+            compare(chosen.count, 2)
+            compare(chosen.signalArguments[1][0], row(0).nodeId)
+        }
+
+        // Straight from elsewhere onto a line, which hears of it before the view does.
+        function test_comingIn() {
+            view.height = 200
+            waitForPolish(root.Window.window)
+            mouseMove(root, 60, 400)
+            pointed.clear()
+            const node = row(2).nodeId
+            mouseMove(row(2), 60, 10)
+            verify(pointed.count > 0)
+            compare(pointed.signalArguments[0][0], node)
+        }
+
+        function test_heldAndKept() {
+            view.held = true
+            mouseMove(row(2), 60, 10)
+            compare(pointed.count, 0)
+            // Released, the line under the mouse counts at once.
+            const node = row(2).nodeId
+            view.held = false
+            compare(pointed.count, 1)
+            compare(pointed.signalArguments[0][0], node)
+
+            mouseClick(row(2), 60, 10)
+            pointed.clear()
+            mouseMove(row(3), 60, 10)
+            compare(pointed.count, 0)
+            view.release()
+            mouseMove(row(5), 60, 10)
+            compare(pointed.count, 1)
+        }
+
+        // The CSS part opens below and takes room away.
+        function test_lessRoom() {
+            const list = row(0).ListView.view
+            const node = row(5).nodeId
+            view.pointedNode = node
+            const line = row(5)
+            mouseMove(line, 60, 10)
+            pointed.clear()
+            view.height = line.y - list.contentY + 5
+            tryVerify(() => view.matchBox.height > 0)
+            verify(line.y >= list.contentY)
+            verify(line.y + line.height <= list.contentY + view.height)
+            wait(50)
+            compare(pointed.count, 0)
+
+            // What was out of view before is not brought back.
+            view.height = Qt.binding(() => root.height)
+            view.height = 60
+            list.positionViewAtBeginning()
+            const offset = list.contentY
+            view.height = 50
+            compare(list.contentY, offset)
+        }
+
+        // The lines move under a mouse that stands still: that is not pointing.
+        function test_follow() {
+            view.height = 120
+            waitForPolish(root.Window.window)
+            mouseMove(view, 100, 60)
+            pointed.clear()
+            touched.clear()
+            const list = row(0).ListView.view
+            const last = source.rowCount() - 1
+            view.follow(source.data(source.index(last - 1, 0), Qt.UserRole + 1), 0.5)
+            verify(list.contentY > 0)
+            wait(50)
+            compare(pointed.count, 0)
+            compare(touched.count, 0)
+            mouseMove(view, 101, 61)
+            verify(touched.count > 0)
+            verify(pointed.count > 0)
         }
 
         function test_foldWithMouse() {

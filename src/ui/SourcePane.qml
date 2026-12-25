@@ -13,8 +13,23 @@ Rectangle {
     property var stylesModel: null
     property alias pointedNode: lines.pointedNode
     property bool hasPage: false
+    property alias canClose: close.enabled
 
     signal pointed(int nodeId)
+    signal chosen(int nodeId)
+    signal touched()
+    signal moving(point scenePosition)
+
+    property alias held: lines.held
+    // Where the CSS part is in this item's coordinates. Empty while there is none.
+    readonly property rect stylesBox: styles.visible && hasPage
+        ? Qt.rect(content.x + styles.x, content.y + styles.y, styles.width, styles.height)
+        : Qt.rect(0, 0, 0, 0)
+
+    HoverHandler {
+        onHoveredChanged: if (!hovered)
+            lines.release()
+    }
     signal closeRequested()
 
     // The visible part of the highlighted lines in this item's coordinates.
@@ -29,6 +44,9 @@ Rectangle {
     function revealMatch() {
         lines.revealMatch()
     }
+    function follow(nodeId: int, part: real) {
+        lines.follow(nodeId, part)
+    }
 
     color: Theme.source
 
@@ -42,6 +60,8 @@ Rectangle {
         kind: "HTML"
 
         FlatButton {
+            id: close
+
             glyph: "close"
             label: qsTr("Close source")
             ink: Theme.labelInk
@@ -62,8 +82,13 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId) => pane.pointed(nodeId)
+            onChosen: (nodeId) => pane.chosen(nodeId)
+            onTouched: pane.touched()
+            onMoving: (scenePosition) => pane.moving(scenePosition)
         }
         StylesView {
+            id: styles
+
             visible: pane.stylesModel !== null && pane.stylesModel.label !== ""
             model: pane.stylesModel
             Layout.fillWidth: true

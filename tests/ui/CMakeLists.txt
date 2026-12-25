@@ -51,7 +51,7 @@ foreach(name controls functions matchedrows sourceview stylesview book lockpage 
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
-foreach(name fonts passwordinput roundedpicture secrettext)
+foreach(name fonts passwordinput pointeraim roundedpicture secrettext)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)
     wakaba_add_ui_test(${name} tst_${name})

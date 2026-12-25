@@ -4,12 +4,13 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// Shows the address of the page and takes a new one. Escape brings the page's
-// address back.
+// Shows the address of the page and takes a new one, unless it only shows it. Escape
+// brings the page's address back.
 T.TextField {
     id: field
 
     property string address
+    property bool editable: true
 
     signal entered(string text)
 
@@ -24,6 +25,7 @@ T.TextField {
     verticalAlignment: TextInput.AlignVCenter
     renderType: TextInput.NativeRendering
     selectByMouse: true
+    readOnly: !editable
     activeFocusOnTab: true
     text: address
     z: activeFocus ? 1 : 0

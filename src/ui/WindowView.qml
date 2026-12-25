@@ -27,10 +27,14 @@ FocusScope {
     property alias tabs: tabStrip.tabs
     property alias activeTab: tabStrip.activeTab
     property alias tabGlyphOf: tabStrip.glyphOf
+    property alias canAddTabs: tabStrip.canAdd
+    property alias canCloseTabs: tabStrip.canClose
 
     property alias address: addressRow.address
     property alias canGoBack: addressRow.canGoBack
     property alias canGoForward: addressRow.canGoForward
+    property alias canReload: addressRow.canReload
+    property alias addressEditable: addressRow.addressEditable
 
     // The page goes here; see Book.
     default property alias page: pageSlot.data
@@ -41,6 +45,8 @@ FocusScope {
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
     property alias bookRatio: book.ratio
+    property alias canCloseSource: book.canCloseSource
+    readonly property alias held: book.held
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
@@ -67,6 +73,8 @@ FocusScope {
     signal popupOpenRequested()
     signal popupDismissed()
     signal pointed(int nodeId)
+    signal sourceChosen(int nodeId)
+    signal sourceTouched()
     signal closeSourceRequested()
 
     function focusAddress(reason: int) {
@@ -77,6 +85,12 @@ FocusScope {
     }
     function revealMatch() {
         book.revealMatch()
+    }
+    function movePointer(scenePosition: point) {
+        book.movePointer(scenePosition)
+    }
+    function followSource(nodeId: int, part: real) {
+        book.followSource(nodeId, part)
     }
 
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
@@ -232,6 +246,8 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onPointed: (nodeId) => view.pointed(nodeId)
+                onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
+                onSourceTouched: view.sourceTouched()
                 onCloseSourceRequested: view.closeSourceRequested()
 
                 Item {

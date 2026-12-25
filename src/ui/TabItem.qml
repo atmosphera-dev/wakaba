@@ -11,6 +11,7 @@ Item {
     property string title
     property string glyph: "globe"
     property bool active: false
+    property alias canClose: close.enabled
 
     signal chosen()
     signal closeRequested()

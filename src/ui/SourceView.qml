@@ -13,7 +13,7 @@ import "Geometry.js" as Geometry
 // toggleFold(foldId), firstRow(nodeId) and lastRow(nodeId).
 //
 // With the keyboard: Up, Down, Home and End move from line to line and point at
-// it, Enter and Space open or close a fold.
+// it, Enter and Space open or close a fold, or choose a line without one.
 FocusScope {
     id: view
 
@@ -22,6 +22,13 @@ FocusScope {
     property alias pointedNode: matchedRows.nodeId
 
     signal pointed(int nodeId)
+    // The element of this line was clicked.
+    signal chosen(int nodeId)
+    // Whoever looks at the source moved the mouse over it, scrolled it or used a key.
+    signal touched()
+    // The mouse is about to point at something else. Sent before anything else, so that
+    // held can change in time.
+    signal moving(point scenePosition)
 
     // The visible part of the highlight in this item's coordinates. Empty when it
     // can't be seen.
@@ -51,6 +58,87 @@ FocusScope {
             list.positionViewAtIndex(matchedRows.first, ListView.Contain)
     }
 
+    // Puts an element in the middle, or the place in it that is this part of its
+    // lines, from 0 to 1. The mouse doesn't point at what passes under it then.
+    function follow(nodeId: int, part: real) {
+        const first = model?.firstRow(nodeId) ?? -1
+        if (first < 0)
+            return
+        const last = model.lastRow(nodeId)
+        const place = Geometry.rowAt(first, last, part)
+        led = true
+        list.positionViewAtIndex(place.row, ListView.Center)
+        const item = list.itemAtIndex(place.row)
+        if (item)
+            list.contentY = Geometry.centered(item.y + place.part * item.height, list.height,
+                                              list.originY - list.topMargin,
+                                              list.originY + list.contentHeight
+                                              + list.bottomMargin)
+    }
+
+    // While the mouse only passes over the lines on its way somewhere else, it points at
+    // nothing here.
+    property bool held: false
+    // A line was clicked: its element stays until release().
+    property bool kept: false
+
+    function release() {
+        kept = false
+    }
+
+    // Whether the lines last moved by themselves, and not because of the user.
+    property bool led: false
+    // The element under the mouse, or 0.
+    property int hoveredNode: 0
+
+    function hover(nodeId: int, scenePosition: point) {
+        moving(scenePosition)
+        hoveredNode = nodeId
+        pointAtHovered()
+    }
+    function pointAtHovered() {
+        if (!led && !held && !kept && mouse.hovered && hoveredNode !== 0)
+            pointed(hoveredNode)
+    }
+    function touch() {
+        touched()
+        if (!led)
+            return
+        led = false
+        pointAtHovered()
+    }
+    function choose(nodeId: int) {
+        kept = true
+        chosen(nodeId)
+    }
+
+    onHeldChanged: pointAtHovered()
+
+    HoverHandler {
+        id: mouse
+
+        property point last: Qt.point(-1, -1)
+
+        // The line under a mouse that comes in may hear of it first.
+        onHoveredChanged: view.pointAtHovered()
+        // Also told when the lines move under a mouse that stands still.
+        onPointChanged: {
+            const now = point.scenePosition
+            if (!hovered || (now.x === last.x && now.y === last.y))
+                return
+            last = now
+            view.moving(now)
+            view.touch()
+        }
+    }
+    WheelHandler {
+        // Only listens; the list scrolls by itself.
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        target: null
+        blocking: false
+        onWheel: view.touch()
+    }
+
     MatchedRows {
         id: matchedRows
 
@@ -63,13 +151,33 @@ FocusScope {
         function goTo(row: int) {
             currentIndex = Math.max(0, Math.min(count - 1, row))
             const item = currentItem as SourceRow
+            view.touch()
             if (item)
                 view.pointed(item.nodeId)
         }
-        function toggleCurrentFold() {
+        function useCurrent() {
             const item = currentItem as SourceRow
+            view.touch()
             if (item && item.foldId !== 0)
                 model.toggleFold(item.foldId)
+            else if (item)
+                view.chosen(item.nodeId)
+        }
+
+        // When the CSS part takes room away, the pointed element must not end up behind it.
+        // The mouse doesn't point at what moves under it then.
+        property real room: 0
+
+        onHeightChanged: {
+            const before = room
+            room = height
+            const start = view.firstRow
+            if (height >= before || !start || start.y < contentY
+                || start.y + start.height <= contentY + height
+                || start.y >= contentY + before)
+                return
+            view.led = true
+            view.revealMatch()
         }
 
         anchors.fill: parent
@@ -87,9 +195,9 @@ FocusScope {
 
         Keys.onUpPressed: goTo(currentIndex - 1)
         Keys.onDownPressed: goTo(currentIndex + 1)
-        Keys.onReturnPressed: toggleCurrentFold()
-        Keys.onEnterPressed: toggleCurrentFold()
-        Keys.onSpacePressed: toggleCurrentFold()
+        Keys.onReturnPressed: useCurrent()
+        Keys.onEnterPressed: useCurrent()
+        Keys.onSpacePressed: useCurrent()
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Home)
                 goTo(0)
@@ -106,7 +214,8 @@ FocusScope {
             width: ListView.view.width
             matched: matchedRows
             current: ListView.isCurrentItem && ListView.view.activeFocus
-            onPointed: (nodeId) => view.pointed(nodeId)
+            onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
+            onChosen: (nodeId) => view.choose(nodeId)
             onFoldToggled: (foldId) => list.model.toggleFold(foldId)
             onStartsMatchChanged: {
                 if (startsMatch)
@@ -125,6 +234,9 @@ FocusScope {
                 --view.rowsInMatch
         }
 
-        T.ScrollBar.vertical: ThinScrollBar {}
+        T.ScrollBar.vertical: ThinScrollBar {
+            onPressedChanged: if (pressed)
+                view.touch()
+        }
     }
 }

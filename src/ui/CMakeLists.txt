@@ -15,6 +15,7 @@ qt_add_qml_module(wakaba_ui
     SOURCES
         matchedrows.cpp matchedrows.h
         passwordinput.cpp passwordinput.h
+        pointeraim.cpp pointeraim.h
         roundedpicture.cpp roundedpicture.h
         secrettext.cpp secrettext.h
     QML_FILES
