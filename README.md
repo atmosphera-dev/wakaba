@@ -9,7 +9,8 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-This repository currently holds the core logic only; there is no window yet.
+This repository currently holds the core logic, and the look of the window with
+made-up pages. It can't open real pages yet.
 
 ## Build and test
 
@@ -20,6 +21,12 @@ Svg).
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
+```
+
+To see the window with a made-up page:
+
+```sh
+build/tests/ui/wakaba_preview --frame 1
 ```
 
 ## Dependencies

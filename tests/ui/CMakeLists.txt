@@ -18,13 +18,21 @@ qt_add_qml_module(wakaba_fakes
         fakes/fakestylemodel.cpp fakes/fakestylemodel.h
     QML_FILES
         fakes/FakePage.qml
+        fakes/FakeWindow.qml
+        fakes/Preview.qml
     RESOURCES
+        fakes/pictures/general.svg
         fakes/pictures/night-sky.png
+        fakes/pictures/personal.svg
+        fakes/pictures/school.svg
         fakes/pictures/volcanoes-76.png
         fakes/pictures/volcanoes.png
 )
 target_include_directories(wakaba_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
 target_link_libraries(wakaba_fakes PUBLIC Qt6::Quick wakaba_shellplugin)
+
+qt_add_executable(wakaba_preview preview.cpp)
+target_link_libraries(wakaba_preview PRIVATE Qt6::Quick wakaba_fakes wakaba_fakesplugin)
 
 # These draw in memory, so they need neither a screen nor a graphics card.
 function(wakaba_add_ui_test name)
@@ -38,7 +46,7 @@ qt_add_executable(tst_ui tst_ui.cpp)
 target_link_libraries(tst_ui PRIVATE
     Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
 )
-foreach(name controls functions matchedrows sourceview stylesview book)
+foreach(name controls functions matchedrows sourceview stylesview book windowview)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 

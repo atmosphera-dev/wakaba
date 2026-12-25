@@ -16,6 +16,8 @@ qt_add_qml_module(wakaba_shell
         matchedrows.cpp matchedrows.h
         roundedpicture.cpp roundedpicture.h
     QML_FILES
+        AddressField.qml
+        AddressRow.qml
         Book.qml
         Brand.qml
         BrandMark.qml
@@ -25,11 +27,15 @@ qt_add_qml_module(wakaba_shell
         FocusRing.qml
         Geometry.js
         Icon.qml
+        InfoBar.qml
         JoiningLine.qml
         NumberScrubber.qml
         Numbers.js
         PagePane.qml
         PaneLabel.qml
+        PopupNotice.qml
+        ProfileButton.qml
+        ProfileColumn.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
@@ -37,10 +43,13 @@ qt_add_qml_module(wakaba_shell
         Spine.qml
         StyleRow.qml
         StylesView.qml
+        TabItem.qml
+        TabStrip.qml
         Theme.qml
         ThinScrollBar.qml
         Tip.qml
         UiText.qml
+        WindowView.qml
     RESOURCES
         fonts/WakabaMono.ttf
         fonts/WakabaSans.ttf

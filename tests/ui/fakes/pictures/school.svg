@@ -1,0 +1,13 @@
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#78d9f1"/>
+  <circle cx="47" cy="17" r="12" fill="#fff0a3"/>
+  <path fill="#5881ad" d="M-4 50L19 11L33 31L42 22L69 54Z"/>
+  <path fill="white" d="M9 28L19 11L29 26L21 23L17 29L15 24Z"/>
+  <path fill="#287858" d="M0 32Q20 36 41 54L0 64Z"/>
+  <path fill="#a5cf44" d="M0 56Q41 39 64 38V64H0Z"/>
+  <path fill="#fff3bc" d="M44 43Q20 51 43 54L53 64H29Q9 52 44 43Z"/>
+</svg>
