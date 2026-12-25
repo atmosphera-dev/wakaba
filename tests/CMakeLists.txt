@@ -42,7 +42,9 @@ add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
 )
 
-add_subdirectory(ui)
+if(WAKABA_BUILD_UI)
+    add_subdirectory(ui)
+endif()
 if(WAKABA_BUILD_BROWSER)
     add_subdirectory(browser)
 endif()

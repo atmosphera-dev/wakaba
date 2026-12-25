@@ -16,6 +16,11 @@ else()
     option(WAKABA_BUILD_BROWSER "Build the browser and not only the core logic" OFF)
 endif()
 
+option(WAKABA_BUILD_UI "Build the look of the window and not only the core logic" ON)
+if(WAKABA_BUILD_BROWSER AND NOT WAKABA_BUILD_UI)
+    message(FATAL_ERROR "The browser needs WAKABA_BUILD_UI")
+endif()
+
 # Comes before our own compiler settings, which are not meant for it.
 if(WAKABA_BUILD_BROWSER)
     if(NOT EXISTS "${ALLOY_SDK_DIR}/VERSION.json")
@@ -36,7 +41,9 @@ find_package(Qt6 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/core)
 add_subdirectory(src/page)
-add_subdirectory(src/ui)
+if(WAKABA_BUILD_UI)
+    add_subdirectory(src/ui)
+endif()
 
 if(WAKABA_BUILD_BROWSER)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Qml Quick)

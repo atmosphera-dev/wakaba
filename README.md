@@ -28,7 +28,8 @@ The `browserwindow` tests open windows and need a desktop session; `program`
 needs the niri desktop and is skipped elsewhere.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
-logic and the look are built, with their tests.
+logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
+well, only the core logic is, which needs nothing but Qt's Core and Test.
 
 To see the window with a made-up page:
 
