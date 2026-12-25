@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "domtree.h"
+#include "pageinspector.h"
+#include "sourcemodel.h"
+#include "stylemodel.h"
+
+#include <QAbstractItemModel>
+#include <QList>
+#include <QObject>
+#include <QPointF>
+#include <QRectF>
+
+namespace wakaba {
+
+class ProtocolTransport;
+
+// Everything the book shows about one page view: the source, the element that is
+// pointed at with its styles, and how the two sides follow each other.
+//
+// The side the user touched last leads. The source follows the page when the
+// page is scrolled or pointed at; the page follows the source only on a click.
+class LivePage : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QAbstractItemModel *sourceModel READ sourceModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *stylesModel READ stylesModel CONSTANT)
+    // The element that is pointed at on either side, or 0.
+    Q_PROPERTY(int pointedNode READ pointedNode NOTIFY pointedNodeChanged)
+    // Its box in the page view. Empty when it can't be seen.
+    Q_PROPERTY(QRectF pointedBox READ pointedBox NOTIFY pointedBoxChanged)
+    // Whether the page is painted on something dark.
+    Q_PROPERTY(bool dark READ isDark NOTIFY darkChanged)
+
+public:
+    // The transport must outlive this object.
+    explicit LivePage(ProtocolTransport *transport, QObject *parent = nullptr);
+
+    // Call once, when the transport works.
+    void start();
+
+    QAbstractItemModel *sourceModel() { return &m_source; }
+    QAbstractItemModel *stylesModel() { return &m_styles; }
+    int pointedNode() const { return m_pointed; }
+    QRectF pointedBox() const { return m_inspector.box(); }
+    bool isDark() const { return m_dark; }
+    // How far the page is scrolled, in CSS pixels.
+    QPointF pageScroll() const { return m_inspector.scroll(); }
+
+    // The user moved the mouse, clicked, scrolled or typed on one side.
+    Q_INVOKABLE void touchPage();
+    Q_INVOKABLE void touchSource();
+    // The mouse or the keyboard is on a line of this element in the source.
+    Q_INVOKABLE void pointFromSource(int nodeId);
+    // The user wants to see this element of the source on the page.
+    Q_INVOKABLE void showOnPage(int nodeId);
+
+signals:
+    void pointedNodeChanged();
+    void pointedBoxChanged();
+    void darkChanged();
+    // The source should show where the pointed element starts.
+    void revealWanted();
+    // The source should have this element in its middle. part is how much of the
+    // element, from 0 to 1, is above the middle.
+    void followWanted(int nodeId, double part);
+
+private:
+    enum class Side { Page, Source };
+
+    void connectTree();
+    void connectPointing();
+    void leavePage();
+    void onNodeIdChanged();
+    void onViewChanged();
+    void setPointed(int nodeId);
+    void updateDark();
+    void follow();
+
+    PageInspector m_inspector;
+    DomTree m_tree;
+    SourceModel m_source;
+    StyleModel m_styles;
+
+    Side m_lead = Side::Page;
+    int m_pointed = 0;
+    // Elements pointed at in the source that the page has not confirmed yet.
+    QList<int> m_unconfirmed;
+    QPointF m_scroll;
+    bool m_dark = false;
+    bool m_followUnderWay = false;
+    bool m_followAgain = false;
+};
+
+} // namespace wakaba

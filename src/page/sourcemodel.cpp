@@ -160,6 +160,7 @@ void SourceModel::toggleFold(int foldId)
         if (foldsAtFirst(*node)) {
             set(foldId);
             updateWhole(id);
+            emit contentsShown(node->link == DomNode::FrameDocument ? node->parent : id, open);
         }
         break;
     case FoldKind::Attributes:

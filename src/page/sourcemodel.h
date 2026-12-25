@@ -51,6 +51,11 @@ public:
     // Marks an element as changed by the kid, or no longer changed.
     Q_INVOKABLE void setChanged(int nodeId, bool changed);
 
+signals:
+    // The kid opened or closed the code of this element, for example of a picture.
+    void contentsShown(int elementId, bool shown);
+
+public:
     const QList<SourceRow> &rows() const { return m_rows; }
     const SourceState &state() const { return m_state; }
 

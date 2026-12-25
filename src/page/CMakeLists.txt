@@ -7,6 +7,7 @@ add_library(wakaba_page STATIC
     domnodes.cpp domnodes.h
     domtree.cpp domtree.h
     inlinestyle.cpp inlinestyle.h
+    livepage.cpp livepage.h
     pageinspector.cpp pageinspector.h
     pagereport.cpp pagereport.h
     protocolclient.cpp protocolclient.h
@@ -23,3 +24,5 @@ qt_add_resources(wakaba_page pagewatcher PREFIX /wakaba/page FILES pagewatcher.j
 
 target_include_directories(wakaba_page PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_page PUBLIC Qt6::Core)
+# So that the window can use these classes in QML.
+qt_extract_metatypes(wakaba_page)
