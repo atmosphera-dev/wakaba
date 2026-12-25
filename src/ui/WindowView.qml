@@ -16,6 +16,13 @@ FocusScope {
     property alias profiles: profileColumn.profiles
     property alias selectedProfile: profileColumn.selected
 
+    // Whether the selected profile is locked. Then its page to unlock it is shown
+    // in place of everything else beside the column; see LockPage.
+    property bool profileLocked: false
+    property alias profilePicture: lockPage.picture
+    property alias lockReason: lockPage.reason
+    property alias unlockAttempt: lockPage.attempt
+
     // See TabStrip.
     property alias tabs: tabStrip.tabs
     property alias activeTab: tabStrip.activeTab
@@ -41,6 +48,7 @@ FocusScope {
     property bool popupBlocked: false
 
     signal profileChosen(string handle)
+    signal unlockRequested(string password)
     signal addProfileRequested()
     signal lockAllRequested()
     signal guestWindowRequested()
@@ -72,6 +80,7 @@ FocusScope {
     }
 
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
+    readonly property bool locked: withProfiles && profileLocked
     readonly property color deep: Theme.deepColor(kind)
     readonly property string modeName: withProfiles
                                        ? qsTr("%1: encrypted on disk").arg(selectedProfile)
@@ -109,6 +118,29 @@ FocusScope {
         }
 
         ColumnLayout {
+            visible: view.locked
+            spacing: 0
+
+            LockBar {
+                handle: view.selectedProfile
+                reason: view.lockReason
+                fill: view.deep
+                Layout.fillWidth: true
+                onSettingsRequested: view.settingsRequested()
+            }
+            LockPage {
+                id: lockPage
+
+                handle: view.selectedProfile
+                actionFill: view.deep
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onUnlockRequested: (password) => view.unlockRequested(password)
+            }
+        }
+
+        ColumnLayout {
+            visible: !view.locked
             spacing: 0
 
             Rectangle {

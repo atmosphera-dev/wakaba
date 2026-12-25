@@ -1,0 +1,111 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "secrettext.h"
+
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+class TestSecretText : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void typesAndRemoves();
+    void movesAndSelects();
+    void leavesOutControlCharacters();
+    void countsLettersAndNotCharacters();
+    void givesItselfAway();
+    void wipes();
+};
+
+void TestSecretText::typesAndRemoves()
+{
+    SecretText text;
+    text.insert(u"abd"_s);
+    text.movePrevious(false);
+    text.insert(u"c"_s);
+    QCOMPARE(text.display(true), u"abcd"_s);
+    QCOMPARE(text.cursor(), 3);
+    text.removeBefore();
+    text.removeAfter();
+    QCOMPARE(text.display(true), u"ab"_s);
+    text.removeAfter();
+    QCOMPARE(text.display(true), u"ab"_s);
+    text.moveToStart(false);
+    text.removeBefore();
+    QCOMPARE(text.display(true), u"ab"_s);
+}
+
+void TestSecretText::movesAndSelects()
+{
+    SecretText text;
+    text.insert(u"abcd"_s);
+    text.movePrevious(true);
+    text.movePrevious(true);
+    QCOMPARE(text.selectionStart(), 2);
+    QCOMPARE(text.selectionEnd(), 4);
+    // Moving on leaves the selection at its edge.
+    text.movePrevious(false);
+    QCOMPARE(text.cursor(), 2);
+    QCOMPARE(text.selectionEnd(), 2);
+    text.moveToEnd(true);
+    text.insert(u"x"_s);
+    QCOMPARE(text.display(true), u"abx"_s);
+    text.selectAll();
+    text.moveNext(false);
+    QCOMPARE(text.cursor(), 3);
+    text.selectAll();
+    text.removeBefore();
+    QVERIFY(text.isEmpty());
+    text.moveTo(99, false);
+    QCOMPARE(text.cursor(), 0);
+}
+
+void TestSecretText::leavesOutControlCharacters()
+{
+    SecretText text;
+    text.insert(u"a b\n\tc\r\n"_s);
+    QCOMPARE(text.display(true), u"a bc"_s);
+}
+
+void TestSecretText::countsLettersAndNotCharacters()
+{
+    SecretText text;
+    // A cat face (two QChars), and an e with an accent of its own.
+    text.insert(u"a\U0001F431e\u0301"_s);
+    QCOMPARE(text.display(false), QString(3, QChar(0x2022)));
+    QCOMPARE(text.toDisplay(5, false), 3);
+    QCOMPARE(text.fromDisplay(2, false), 3);
+    QCOMPARE(text.fromDisplay(9, false), 5);
+    text.removeBefore();
+    text.removeBefore();
+    QCOMPARE(text.display(true), u"a"_s);
+}
+
+void TestSecretText::givesItselfAway()
+{
+    SecretText text;
+    text.insert(u"abc"_s);
+    QCOMPARE(text.take(), u"abc"_s);
+    QVERIFY(text.isEmpty());
+    QCOMPARE(text.cursor(), 0);
+    QCOMPARE(text.take(), QString());
+}
+
+void TestSecretText::wipes()
+{
+    SecretText text;
+    text.insert(u"abc"_s);
+    text.selectAll();
+    text.wipe();
+    QVERIFY(text.isEmpty());
+    QCOMPARE(text.selectionEnd(), 0);
+    text.insert(u"d"_s);
+    QCOMPARE(text.display(true), u"d"_s);
+}
+
+QTEST_APPLESS_MAIN(TestSecretText)
+#include "tst_secrettext.moc"

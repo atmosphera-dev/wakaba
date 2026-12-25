@@ -14,7 +14,9 @@ qt_add_qml_module(wakaba_shell
     DEPENDENCIES QtQuick
     SOURCES
         matchedrows.cpp matchedrows.h
+        passwordinput.cpp passwordinput.h
         roundedpicture.cpp roundedpicture.h
+        secrettext.cpp secrettext.h
     QML_FILES
         AddressField.qml
         AddressRow.qml
@@ -29,6 +31,8 @@ qt_add_qml_module(wakaba_shell
         Icon.qml
         InfoBar.qml
         JoiningLine.qml
+        LockBar.qml
+        LockPage.qml
         NumberScrubber.qml
         Numbers.js
         PagePane.qml

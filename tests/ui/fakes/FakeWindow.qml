@@ -5,11 +5,12 @@ import QtQuick
 import Wakaba.Ui
 
 // The window view with fake data, set up like one of the frames of the approved
-// look: 1, 2, 3, 5 or 6.
+// look, 1 to 6. The profile personal is locked; its password is "meow".
 WindowView {
     id: window
 
     property int frame: 1
+    property bool personalLocked: true
 
     readonly property string pageName: frame === 6 ? "" : frame === 5 ? "night-sky" : "volcanoes"
     readonly property FakeSourceModel source: FakeSourceModel {
@@ -37,6 +38,8 @@ WindowView {
             focusAddress(Qt.TabFocusReason)
     }
 
+    onPersonalLockedChanged: profileList.setProperty(1, "locked", personalLocked)
+
     kind: frame < 5 ? Theme.WindowKind.Profiles
         : frame === 5 ? Theme.WindowKind.NoProfile : Theme.WindowKind.Guest
     profiles: ListModel {
@@ -48,11 +51,14 @@ WindowView {
         }
         Component.onCompleted: {
             add("school", false)
-            add("personal", true)
+            add("personal", window.personalLocked)
             add("general", false)
         }
     }
-    selectedProfile: "school"
+    selectedProfile: frame === 4 ? "personal" : "school"
+    profileLocked: selectedProfile === "personal" && personalLocked
+    profilePicture: Qt.resolvedUrl("pictures/" + selectedProfile + ".svg")
+    lockReason: "Locked after 15 minutes without use"
     tabs: frame < 5 ? volcanoTabs : frame === 5 ? moonTabs : newTab
     activeTab: 1
     tabGlyphOf: (tabId) => glyphs[tabId - 1] ?? "globe"
@@ -69,9 +75,32 @@ WindowView {
     sourceModel: source
     stylesModel: styles
 
+    onProfileChosen: (handle) => {
+        selectedProfile = handle
+        unlockAttempt = LockPage.Attempt.Idle
+    }
+    onUnlockRequested: (password) => {
+        unlockAttempt = LockPage.Attempt.Checking
+        answer.right = password === "meow"
+        answer.start()
+    }
     onExplanationToggled: explained = !explained
     onPopupDismissed: popupBlocked = false
     onPointed: (nodeId) => pointedNode = nodeId
+
+    // Checking a password takes a while.
+    Timer {
+        id: answer
+
+        property bool right: false
+
+        interval: 600
+        onTriggered: {
+            window.unlockAttempt = right ? LockPage.Attempt.Idle : LockPage.Attempt.Refused
+            if (right)
+                window.personalLocked = false
+        }
+    }
 
     FakePage {
         id: fakePage

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Shows the look with fake data, or saves a picture of it:
-//   wakaba_preview [--frame 1|2|3|5|6] [--size 900x560] [--capture file.png]
+//   wakaba_preview [--frame 1..6] [--size 900x560] [--capture file.png]
 
 #include <QCommandLineParser>
 #include <QGuiApplication>

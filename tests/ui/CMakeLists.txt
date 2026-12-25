@@ -46,12 +46,12 @@ qt_add_executable(tst_ui tst_ui.cpp)
 target_link_libraries(tst_ui PRIVATE
     Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
 )
-foreach(name controls functions matchedrows sourceview stylesview book tabstrip
+foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn windowview)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
-foreach(name fonts roundedpicture)
+foreach(name fonts passwordinput roundedpicture secrettext)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_shell wakaba_shellplugin)
     wakaba_add_ui_test(${name} tst_${name})

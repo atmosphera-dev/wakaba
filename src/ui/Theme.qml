@@ -39,6 +39,7 @@ QtObject {
     readonly property color addressField: "#f3f6f3"
     readonly property color addressFieldBorder: "#b3c3bb"
     readonly property color addressHint: "#475750"
+    readonly property color passwordField: "white"
     readonly property color info: "#cedff9"
     readonly property color notice: "#fff2cd"
     readonly property color focus: "#215bdf"
@@ -91,6 +92,8 @@ QtObject {
     readonly property int tabIcon: 17
     readonly property int tabCloseIcon: 16
     readonly property int addressHeight: 38
+    readonly property int form: 395
+    readonly property int formControl: 48
     readonly property int paneLabel: 45
     readonly property int panePadding: 18
     readonly property int paneMinimum: 220
@@ -137,6 +140,7 @@ QtObject {
     readonly property font profileFont: sans(16, 650, 0)
     readonly property font profileStateFont: sans(13, 550, 0)
     readonly property font addressFont: sans(15, 400, 0)
+    readonly property font fieldLabelFont: sans(16, 700, 0)
     readonly property font noticeFont: sans(15, 650, 0)
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)

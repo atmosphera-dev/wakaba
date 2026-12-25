@@ -40,15 +40,19 @@ Item {
             window.settle()
             waitForPolish(root.Window.window)
         }
+        // A password field has no name, only a description.
+        function nameOf(item) {
+            return item.Accessible.name || item.Accessible.description
+        }
         function named(name) {
-            const found = Finder.all(window, (item) => item.Accessible.name === name
+            const found = Finder.all(window, (item) => nameOf(item) === name
                                                        && item.activeFocusOnTab)
             compare(found.length, 1, name)
             return found[0]
         }
         function names() {
             return Finder.all(window, (item) => item.activeFocusOnTab)
-                         .map((item) => item.Accessible.name)
+                         .map(nameOf)
         }
 
         function test_controls_data() {
@@ -81,7 +85,8 @@ Item {
 
         // Tab reaches every control that is on, and comes back to the first.
         function test_tabKey_data() {
-            return [{ tag: "profiles", frame: 2 }, { tag: "no profile", frame: 5 },
+            return [{ tag: "profiles", frame: 2 }, { tag: "locked", frame: 4 },
+                    { tag: "no profile", frame: 5 },
                     { tag: "guest", frame: 6 }]
         }
         function test_tabKey(data) {
@@ -90,7 +95,7 @@ Item {
             wanted[0].forceActiveFocus(Qt.TabFocusReason)
             const reached = []
             for (let i = 0; i < wanted.length; ++i) {
-                verify(root.Window.activeFocusItem.Accessible.name !== "")
+                verify(nameOf(root.Window.activeFocusItem) !== "")
                 // In the source the focus is on a line.
                 const item = wanted.find((item) => item.activeFocus)
                 verify(item)
@@ -98,8 +103,8 @@ Item {
                 keyClick(Qt.Key_Tab)
             }
             for (const item of wanted)
-                verify(reached.includes(item), item.Accessible.name + " in "
-                       + reached.map((item) => item.Accessible.name).join())
+                verify(reached.includes(item),
+                       nameOf(item) + " in " + reached.map(nameOf).join())
             compare(root.Window.activeFocusItem, reached[0])
         }
 
@@ -135,6 +140,59 @@ Item {
             compare(spy.count, 3)
             if (data.argument !== undefined)
                 compare(spy.signalArguments[0][0], data.argument)
+        }
+
+        // A locked profile shows nothing but the way to unlock it.
+        function test_lockedProfile() {
+            open(4)
+            compare(names().sort(), [
+                "Add profile", "school", "personal", "general", "Lock all", "New guest window",
+                "New no-profile window", "Settings", "Password for personal", "Show password",
+                "Unlock personal"].sort())
+            verify(named("Password for personal").activeFocus)
+            compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
+                                                 || item instanceof AddressRow).length, 0)
+            const texts = Finder.all(window, (item) => item instanceof UiText)
+                                .map((item) => item.text)
+            verify(texts.includes("personal: locked"))
+            compare(texts.filter((text) => text.includes("olcano")), [])
+        }
+
+        function test_choosingAndUnlocking() {
+            open(1)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "unlockRequested" })
+            const page = () => Finder.all(window, (item) => item instanceof LockPage)[0]
+            const book = () => Finder.all(window, (item) => item instanceof Book)[0]
+            verify(book() && !page())
+            mouseClick(named("personal"))
+            verify(page() && !book())
+            mouseClick(named("general"))
+            verify(book() && !page())
+
+            named("personal").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            verify(page())
+            // The keyboard is ready to type the password.
+            keyClick("x")
+            keyClick(Qt.Key_Return)
+            compare(spy.signalArguments[0][0], "x")
+            verify(page().checking)
+            tryVerify(() => page().refused)
+            for (const letter of "meow")
+                keyClick(letter)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => book() && !page())
+            compare(spy.signalArguments[1][0], "meow")
+            verify(named("personal: encrypted on disk"))
+        }
+
+        function test_lockedSettings() {
+            open(4)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "settingsRequested" })
+            mouseClick(named("Settings"))
+            compare(spy.count, 1)
         }
 
         function test_offControl() {
@@ -228,7 +286,7 @@ Item {
         }
 
         function test_noText_isCutOff() {
-            for (const frame of [1, 2, 3, 5, 6]) {
+            for (const frame of [1, 2, 3, 4, 5, 6]) {
                 open(frame)
                 for (const item of Finder.all(window, (item) => item instanceof UiText)) {
                     verify(!item.truncated, item.text)
