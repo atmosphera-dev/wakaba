@@ -8,13 +8,17 @@ import QtQuick.Templates as T
 T.ScrollBar {
     id: bar
 
-    implicitWidth: 10
-    padding: 2
+    // Across, with the room around the handle.
+    property int thickness: 10
+
+    implicitWidth: thickness
+    implicitHeight: thickness
+    padding: Math.floor(thickness / 5)
     minimumSize: 0.05
     visible: size < 1
 
     contentItem: Rectangle {
-        radius: width / 2
+        radius: Math.min(width, height) / 2
         color: Theme.scrollHandle
         opacity: bar.pressed || bar.hovered ? 1 : 0.6
     }

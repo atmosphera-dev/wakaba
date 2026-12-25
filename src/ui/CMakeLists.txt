@@ -36,6 +36,7 @@ qt_add_qml_module(wakaba_shell
         PopupNotice.qml
         ProfileButton.qml
         ProfileColumn.qml
+        ScrollArea.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml

@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtTest
+import Wakaba.Ui
+
+import "Finder.js" as Finder
+
+Item {
+    id: root
+
+    width: 1000
+    height: 60
+
+    ListModel {
+        id: tabs
+    }
+    TabStrip {
+        id: strip
+
+        x: 10
+        y: 10
+        width: 420
+        tabs: tabs
+    }
+    SignalSpy {
+        id: chosen
+
+        target: strip
+        signalName: "tabChosen"
+    }
+    SignalSpy {
+        id: added
+
+        target: strip
+        signalName: "newTabRequested"
+    }
+    TextMetrics {
+        id: metrics
+
+        font: Theme.controlFont
+        elide: Text.ElideRight
+    }
+
+    TestCase {
+        name: "TabStrip"
+        when: windowShown
+
+        readonly property var titles: ["Volcanoes", "World atlas", "Rock types", "Loading",
+                                       "Night sky", "Moon phases", "Minerals", "Mammals"]
+
+        function item(tabId) {
+            return Finder.all(strip, (item) => item instanceof TabItem)
+                         .find((item) => item.tabId === tabId)
+        }
+        function button(name) {
+            return Finder.all(strip, (item) => item instanceof FlatButton
+                                               && item.Accessible.name === name)[0]
+        }
+        function area() {
+            return Finder.all(strip, (item) => item instanceof ScrollArea)[0]
+        }
+        function inView(thing) {
+            const place = Finder.placeIn(thing, area())
+            return place.x >= -0.01 && place.x + place.width <= area().width + 0.01
+        }
+        function fill(count) {
+            tabs.clear()
+            for (let i = 0; i < count; ++i)
+                tabs.append({ tabId: i + 1, title: titles[i], loading: false })
+        }
+
+        function init() {
+            strip.width = 420
+            strip.activeTab = 1
+            fill(8)
+            tryVerify(() => area().offset === 0)
+            waitForPolish(root.Window.window)
+            chosen.clear()
+            added.clear()
+        }
+
+        function test_roomForAll() {
+            strip.width = 900
+            fill(4)
+            waitForPolish(root.Window.window)
+            compare(item(1).width, 184)
+            compare(button("Add tab").x, 4 * 188)
+        }
+
+        function test_titlesStayReadable() {
+            for (let i = 0; i < titles.length; ++i) {
+                const text = Finder.all(item(i + 1), (child) => child instanceof UiText)[0]
+                metrics.text = titles[i]
+                metrics.elideWidth = text.width
+                const letters = metrics.elidedText.replace("\u2026", "").length
+                verify(letters >= 5, metrics.elidedText)
+            }
+        }
+
+        function test_activeTabIsInView() {
+            verify(inView(item(1)))
+            verify(!inView(item(6)))
+            strip.activeTab = 6
+            tryVerify(() => inView(item(6)))
+            strip.activeTab = 1
+            tryVerify(() => inView(item(1)))
+            // As soon as it is added, and when the strip gets narrower.
+            tabs.append({ tabId: 9, title: "New tab", loading: false })
+            strip.activeTab = 9
+            tryVerify(() => inView(item(9)))
+            strip.width = 300
+            tryVerify(() => inView(item(9)))
+            tabs.move(8, 0, 1)
+            tryVerify(() => inView(item(9)))
+        }
+
+        // The scroll bar is there only when needed, and beside the tabs.
+        function test_scrollBar() {
+            const bars = () => Finder.all(strip, (item) => item instanceof ThinScrollBar)
+            compare(bars().length, 1)
+            verify(Finder.placeIn(bars()[0], strip).y >= strip.height)
+            fill(2)
+            waitForPolish(root.Window.window)
+            compare(bars().length, 0)
+        }
+
+        function test_closingTabs() {
+            strip.activeTab = 8
+            tryVerify(() => inView(item(8)))
+            tabs.remove(0, 6)
+            // No empty room is left behind.
+            tryVerify(() => area().offset === 0)
+            waitForPolish(root.Window.window)
+            verify(inView(item(7)) && inView(item(8)))
+        }
+
+        function test_addStaysReachable() {
+            for (const count of [0, 1, 4, 8]) {
+                fill(count)
+                waitForPolish(root.Window.window)
+                const add = button("Add tab")
+                verify(add.x >= 0 && add.x + add.width <= strip.width, count)
+                mouseClick(add)
+            }
+            compare(added.count, 4)
+        }
+
+        function test_wheel() {
+            mouseWheel(strip, 100, 18, 0, -120)
+            tryVerify(() => area().offset > 0)
+            for (let i = 0; i < 20; ++i)
+                mouseWheel(strip, 100, 18, 0, -120)
+            tryVerify(() => inView(item(8)))
+            mouseClick(button("Mammals"))
+            compare(chosen.signalArguments[0][0], 8)
+            for (let i = 0; i < 20; ++i)
+                mouseWheel(strip, 100, 18, 0, 120)
+            tryVerify(() => area().offset === 0)
+        }
+
+        function test_dragging() {
+            mouseDrag(strip, 300, 18, -200, 0, Qt.LeftButton, Qt.NoModifier, 50)
+            tryVerify(() => area().offset > 50)
+            compare(chosen.count, 0)
+        }
+
+        function test_keyboard() {
+            button("Volcanoes").forceActiveFocus(Qt.TabFocusReason)
+            for (let i = 0; i < titles.length; ++i) {
+                verify(button(titles[i]).activeFocus, titles[i])
+                verify(inView(item(i + 1)), titles[i])
+                keyClick(Qt.Key_Tab)
+                verify(button("Close " + titles[i]).activeFocus)
+                keyClick(Qt.Key_Tab)
+            }
+            verify(button("Add tab").activeFocus)
+            keyClick(Qt.Key_Backtab)
+            verify(button("Close Mammals").activeFocus)
+        }
+
+        // Pressing a tab that is cut off chooses it.
+        function test_cutOffTab() {
+            const third = item(3)
+            verify(!inView(third))
+            mouseClick(strip, area().width - 40, 18)
+            compare(chosen.count, 1)
+            compare(chosen.signalArguments[0][0], 3)
+        }
+    }
+}

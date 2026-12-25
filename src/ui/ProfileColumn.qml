@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Templates as T
 
 // The column with the brand and the password profiles. The model has the roles
 // handle, picture and locked.
@@ -60,28 +59,38 @@ Rectangle {
             }
         }
 
-        ListView {
-            id: list
+        ScrollArea {
+            id: area
 
-            spacing: 7
-            boundsBehavior: Flickable.StopAtBounds
-            clip: contentHeight > height
+            vertical: true
+            contentLength: rows.implicitHeight
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: contentHeight
-            Layout.maximumHeight: contentHeight
+            Layout.minimumHeight: Math.min(contentLength, 60)
+            Layout.preferredHeight: contentLength
+            Layout.maximumHeight: contentLength
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Password profiles")
-            T.ScrollBar.vertical: ThinScrollBar {}
 
-            delegate: ProfileButton {
-                width: ListView.view.width
-                selected: handle === column.selected
-                onClicked: column.profileChosen(handle)
-                onActiveFocusChanged: if (activeFocus)
-                    ListView.view.positionViewAtIndex(index, ListView.Contain)
+            Column {
+                id: rows
 
-                required property int index
+                width: parent.width
+                spacing: 7
+
+                Repeater {
+                    id: list
+
+                    ProfileButton {
+                        width: rows.width
+                        selected: handle === column.selected
+                        onClicked: column.profileChosen(handle)
+                        onVisualFocusChanged: if (visualFocus)
+                            area.show(y, height)
+                        onSelectedChanged: if (selected)
+                            Qt.callLater(() => area.show(y, height))
+                    }
+                }
             }
         }
 

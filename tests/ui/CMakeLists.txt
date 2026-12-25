@@ -46,7 +46,8 @@ qt_add_executable(tst_ui tst_ui.cpp)
 target_link_libraries(tst_ui PRIVATE
     Qt6::QuickTest wakaba_shellplugin wakaba_fakes wakaba_fakesplugin
 )
-foreach(name controls functions matchedrows sourceview stylesview book windowview)
+foreach(name controls functions matchedrows sourceview stylesview book tabstrip
+        profilecolumn windowview)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 

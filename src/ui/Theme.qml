@@ -85,7 +85,8 @@ QtObject {
     readonly property int profilePicture: 42
     readonly property int profilePictureRadius: 12
     readonly property int tab: 184
-    readonly property int tabNarrow: 76
+    // Leaves room for about six letters of the title.
+    readonly property int tabNarrow: 150
     readonly property int tabRadius: 9
     readonly property int tabIcon: 17
     readonly property int tabCloseIcon: 16

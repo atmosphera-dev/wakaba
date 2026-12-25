@@ -42,6 +42,37 @@ TestCase {
         compare(Geometry.pageWidth(data.available, data.ratio, 220), data.width)
     }
 
+    function test_tabWidth_data() {
+        return [
+            { tag: "none", available: 500, count: 0, width: 184 },
+            { tag: "plenty of room", available: 2000, count: 4, width: 184 },
+            { tag: "shared", available: 652, count: 4, width: 160 },
+            { tag: "too many", available: 400, count: 9, width: 144 }
+        ]
+    }
+    function test_tabWidth(data) {
+        compare(Geometry.tabWidth(data.available, data.count, 4, 144, 184), data.width)
+    }
+
+    function test_rowLength() {
+        compare(Geometry.rowLength(0, 100, 4), 0)
+        compare(Geometry.rowLength(1, 100, 4), 100)
+        compare(Geometry.rowLength(3, 100, 4), 308)
+    }
+
+    function test_scrolledToShow_data() {
+        return [
+            { tag: "already shown", offset: 50, start: 60, length: 20, to: 50 },
+            { tag: "before", offset: 50, start: 10, length: 20, to: 10 },
+            { tag: "after", offset: 50, start: 200, length: 20, to: 120 },
+            { tag: "partly after", offset: 50, start: 140, length: 20, to: 60 },
+            { tag: "too long", offset: 50, start: 70, length: 300, to: 70 }
+        ]
+    }
+    function test_scrolledToShow(data) {
+        compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
+    }
+
     function test_escaped_data() {
         return [
             { tag: "markup", text: "<b a=\"1\">&amp;", markup: "&lt;b a=&quot;1&quot;&gt;&amp;amp;" },

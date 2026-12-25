@@ -3,7 +3,6 @@
 
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Layouts
 
 // One tab: a button with its title, and one that closes it.
 Item {
@@ -17,6 +16,9 @@ Item {
     signal closeRequested()
 
     readonly property color ink: active ? Theme.activeTabInk : Theme.ink
+
+    // Whether the keyboard is on one of its buttons.
+    readonly property bool keyboardInside: choose.visualFocus || close.visualFocus
 
     implicitWidth: Theme.tab
     implicitHeight: Theme.control
@@ -41,33 +43,27 @@ Item {
         color: Theme.activeTab
     }
 
-    RowLayout {
-        anchors.fill: parent
-        spacing: Theme.controlGap
+    FlatButton {
+        id: choose
 
-        FlatButton {
-            id: choose
+        anchors.left: parent.left
+        width: Math.min(implicitWidth, close.x - Theme.controlGap)
+        glyph: tab.glyph
+        glyphSize: Theme.tabIcon
+        text: tab.title
+        ink: tab.ink
+        Accessible.role: Accessible.PageTab
+        Accessible.selected: tab.active
+        onClicked: tab.chosen()
+    }
+    FlatButton {
+        id: close
 
-            glyph: tab.glyph
-            glyphSize: Theme.tabIcon
-            text: tab.title
-            ink: tab.ink
-            Accessible.role: Accessible.PageTab
-            Accessible.selected: tab.active
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.maximumWidth: implicitWidth
-            onClicked: tab.chosen()
-        }
-        Item {
-            Layout.fillWidth: true
-        }
-        FlatButton {
-            glyph: "close"
-            glyphSize: Theme.tabCloseIcon
-            label: qsTr("Close %1").arg(tab.title)
-            ink: tab.ink
-            onClicked: tab.closeRequested()
-        }
+        anchors.right: parent.right
+        glyph: "close"
+        glyphSize: Theme.tabCloseIcon
+        label: qsTr("Close %1").arg(tab.title)
+        ink: tab.ink
+        onClicked: tab.closeRequested()
     }
 }
