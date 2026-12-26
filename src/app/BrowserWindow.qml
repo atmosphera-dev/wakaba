@@ -12,6 +12,8 @@ Window {
 
     required property BrowsingContext context
     property url address
+    // What is said above the page, for example about downloads; see WindowView.
+    property alias strips: windowView.strips
 
     readonly property PageView view: page.view
     readonly property LivePage livePage: reader.page

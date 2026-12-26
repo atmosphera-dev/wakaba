@@ -730,6 +730,35 @@ private slots:
         QTRY_VERIFY(book->page->isVisible() && book->list->isVisible());
     }
 
+    // The page moves down for a strip, and pointing at it moves along.
+    void strips()
+    {
+        const auto book = open(u"pointing.html"_s, u"Heading"_s);
+        QVERIFY(book);
+        const double top = book->scenePoint({}).y();
+        const double height = book->page->height();
+        QQmlComponent component(&book->qml);
+        component.setData("import QtQuick\nimport Wakaba.Ui\n"
+                          "DownloadStrip { width: parent?.width ?? 0; fileName: 'volcano.pdf' }",
+                          {});
+        const std::unique_ptr<QObject> strip(component.create());
+        QVERIFY2(strip, qPrintable(component.errorString()));
+        QQmlListReference(book->window, "strips").append(strip.get());
+
+        QTRY_COMPARE(book->scenePoint({}).y(), top + 57);
+        QCOMPARE(book->page->height(), height - 57);
+        QCOMPARE(strip->property("width").toDouble(), book->window->width());
+        QVERIFY(pointAtHeading(*book));
+        QTRY_VERIFY(!book->boxOfColor(outlineGreen).isEmpty());
+        const QRectF outline = book->boxOfColor(outlineGreen);
+        QVERIFY(outline.contains(book->live()->pointedBox()));
+        QTRY_VERIFY(book->joiningLine());
+
+        strip->setProperty("visible", false);
+        QTRY_COMPARE(book->scenePoint({}).y(), top);
+        QCOMPARE(book->page->height(), height);
+    }
+
     void clickedLineIsKept()
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
