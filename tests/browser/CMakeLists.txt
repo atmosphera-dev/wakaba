@@ -14,6 +14,7 @@ function(wakaba_add_browser_test module)
     set_tests_properties(${module} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(engine)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
