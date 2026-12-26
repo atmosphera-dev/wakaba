@@ -256,6 +256,9 @@ FocusScope {
         highlightMoveDuration: 0
         // The source jumps along with the page. New rows each time would take too long.
         reuseItems: true
+        // Qt prepares rows outside the view in pauses between pictures. When another page is
+        // shown during one, the window sometimes goes on drawing without end.
+        cacheBuffer: 0
 
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Source")
