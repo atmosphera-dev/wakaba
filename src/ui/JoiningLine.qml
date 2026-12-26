@@ -18,7 +18,20 @@ Shape {
     property color rimColor: "transparent"
     property color startColor: color
 
-    readonly property real middle: (start.x + end.x) / 2
+    // Where it is drawn. That follows once everything around has its place: before Qt 6.12,
+    // a shape that changes twice before a frame stays where it was after the first change.
+    property point drawnStart
+    property point drawnEnd
+
+    function settle() {
+        drawnStart = start
+        drawnEnd = end
+    }
+
+    onStartChanged: Qt.callLater(settle)
+    onEndChanged: Qt.callLater(settle)
+
+    readonly property real middle: (drawnStart.x + drawnEnd.x) / 2
 
     preferredRendererType: Shape.CurveRenderer
     Accessible.ignored: true
@@ -27,16 +40,16 @@ Shape {
         id: curve
 
         fillColor: "transparent"
-        startX: line.start.x
-        startY: line.start.y
+        startX: line.drawnStart.x
+        startY: line.drawnStart.y
 
         PathCubic {
-            x: line.end.x
-            y: line.end.y
+            x: line.drawnEnd.x
+            y: line.drawnEnd.y
             control1X: line.middle
-            control1Y: line.start.y
+            control1Y: line.drawnStart.y
             control2X: line.middle
-            control2Y: line.end.y
+            control2Y: line.drawnEnd.y
         }
     }
     component Dot: ShapePath {
@@ -65,11 +78,11 @@ Shape {
         strokeWidth: Theme.joinWidth
     }
     Dot {
-        center: line.start
+        center: line.drawnStart
         fillColor: line.startColor
     }
     Dot {
-        center: line.end
+        center: line.drawnEnd
         fillColor: line.color
     }
 }
