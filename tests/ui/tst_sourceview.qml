@@ -49,13 +49,23 @@ Item {
         when: windowShown
 
         function rows() {
-            return Finder.all(view, (item) => item instanceof SourceRow)
+            return Finder.all(view, (item) => item instanceof SourceRow && item.inUse)
                          .sort((a, b) => a.index - b.index)
         }
         function row(index) {
             const found = rows().find((item) => item.index === index)
             verify(found, "row " + index)
             return found
+        }
+        function list() {
+            return Finder.all(view, (item) => item instanceof Flickable)[0]
+        }
+        function lines() {
+            return Finder.all(view, (item) => item instanceof RowView)[0]
+        }
+        // Where a line is in the view, whether it can be seen or not.
+        function placeOf(index) {
+            return lines().rowTop(index) - list().contentY
         }
         function foldButton(index) {
             return Finder.all(row(index), (item) => item instanceof FlatButton)[0]
@@ -91,7 +101,7 @@ Item {
             mouseClick(foldButton(4))
             compare(chosen.count, 1)
 
-            row(2).ListView.view.forceActiveFocus()
+            view.forceActiveFocus()
             keyClick(Qt.Key_Home)
             keyClick(Qt.Key_Return)
             compare(chosen.count, 2)
@@ -153,16 +163,15 @@ Item {
         }
 
         function test_lessRoom() {
-            const list = row(0).ListView.view
             const node = row(5).nodeId
             view.pointedNode = node
             const line = row(5)
             mouseMove(line, 60, 10)
             pointed.clear()
-            view.height = line.y - list.contentY + 5
+            view.height = placeOf(5) + 5
             tryVerify(() => view.matchBox.height > 0)
-            verify(line.y >= list.contentY)
-            verify(line.y + line.height <= list.contentY + view.height)
+            verify(placeOf(5) >= -0.5)
+            verify(placeOf(5) + line.height <= view.height + 0.5)
             verify(view.matchBox.y + view.matchBox.height <= view.height)
             wait(50)
             compare(pointed.count, 0)
@@ -170,10 +179,10 @@ Item {
             // What was out of view before is not brought back.
             view.height = Qt.binding(() => root.height)
             view.height = 60
-            list.positionViewAtBeginning()
-            const offset = list.contentY
+            list().scrollTo(-Infinity)
+            const offset = list().contentY
             view.height = 50
-            compare(list.contentY, offset)
+            compare(list().contentY, offset)
         }
 
         // The same for an element that goes on far below.
@@ -183,8 +192,7 @@ Item {
             const start = source.firstRow(77)
             view.pointedNode = 77
             tryVerify(() => view.matchBox.height > 100)
-            const list = row(0).ListView.view
-            view.height = row(start).y - list.contentY + 10
+            view.height = placeOf(start) + 10
             verify(view.matchBox.height > 0)
             compare(view.matchBox.y + view.matchBox.height, view.height)
         }
@@ -193,15 +201,14 @@ Item {
             source.addLines(200)
             for (let i = 0; i < 60; ++i)
                 source.addLine(77, 0, [{ kind: "text", text: "Line " + i }])
-            const list = row(0).ListView.view
-            const top = () => view.firstRow.y - list.contentY
+            const top = () => placeOf(source.firstRow(view.pointedNode))
             view.pointedNode = 77
             view.revealMatch()
             fuzzyCompare(top(), view.height / 4, 1)
             fuzzyCompare(view.matchBox.height, view.height * 3 / 4, 2)
-            const offset = list.contentY
+            const offset = list().contentY
             view.revealMatch()
-            compare(list.contentY, offset)
+            compare(list().contentY, offset)
 
             // The CSS part takes room away; the mouse is not here.
             view.height = 280
@@ -219,17 +226,14 @@ Item {
         // Rows are used again for other lines: nothing of the old line may stay.
         function test_rowsAreReused() {
             source.addLines(2000)
-            const list = row(0).ListView.view
             const all = new Set()
             for (const node of [150, 1500, 150, 900, 1800, 151, 1]) {
                 view.pointedNode = node
                 view.follow(node, 0)
                 tryVerify(() => view.matchBox.height > 0, 5000, "node " + node)
                 waitForPolish(root.Window.window)
-                const lit = rows().filter((item) => item.inUse && item.inMatch)
-                compare(view.rowsInMatch, lit.length)
-                compare(view.firstRow?.nodeId, node)
-                for (const item of rows().filter((item) => item.inUse)) {
+                verify(rows().some((item) => item.startsMatch && item.nodeId === node))
+                for (const item of rows()) {
                     compare(item.Accessible.name,
                             source.data(source.index(item.index, 0), Qt.UserRole + 3)
                                   .map((span) => span.text).join(""))
@@ -246,10 +250,9 @@ Item {
             mouseMove(view, 100, 60)
             pointed.clear()
             touched.clear()
-            const list = row(0).ListView.view
             const last = source.rowCount() - 1
             view.follow(source.data(source.index(last - 1, 0), Qt.UserRole + 1), 0.5)
-            verify(list.contentY > 0)
+            verify(list().contentY > 0)
             wait(50)
             compare(pointed.count, 0)
             compare(touched.count, 0)
@@ -349,6 +352,7 @@ Item {
             tryCompare(view.matchBox, "height", 0)
             view.revealMatch()
             tryVerify(() => view.matchBox.height > 0)
+            waitForPolish(root.Window.window)
             const found = rows().find((item) => item.nodeId === 10100)
             fuzzyCompare(view.matchBox.y, Finder.placeIn(found, view).y, 0.51)
 
@@ -360,6 +364,178 @@ Item {
             compare(view.matchBox.height, 0)
             view.pointedNode = 2
             compare(view.matchBox.height, 0)
+        }
+
+        // Every line is as high as it was said to be before there was an item for it.
+        function compareHeights() {
+            const all = lines()
+            compare(all.corrections, 0)
+            for (const item of rows()) {
+                compare(item.implicitHeight, all.rowHeight(item.index), "row " + item.index)
+                fuzzyCompare(item.y, all.rowTop(item.index), 0.001)
+            }
+        }
+        function test_heightsAreExact_data() {
+            return [620, 480, 333, 190, 70].map((width) => ({ tag: width, width: width }))
+        }
+        function test_heightsAreExact(data) {
+            const word = "abcdefghijklmnopqrstuvwxyz-0123456789 "
+            for (let i = 0; i < 300; ++i) {
+                const text = word.repeat(1 + i % 9).slice(i % 31)
+                source.addLine(300 + i, i % 7 === 0 ? 9000 + i : 0,
+                               i % 11 === 0 ? [{ kind: "fold", text: "+ Show" }]
+                                            : [{ kind: "tag", text: "<p" },
+                                               { kind: "attribute", text: " id=\"" + i + "\"" },
+                                               { kind: "tag", text: ">" },
+                                               { kind: "text", text: (i % 5 ? "" : "  \t") + text }])
+            }
+            view.width = data.width
+            let seen = 0
+            for (let row = 0; row < source.rowCount(); row = rows().pop().index + 1) {
+                list().scrollTo(lines().rowTop(row))
+                lines().settle()
+                compareHeights()
+                seen += rows().length
+            }
+            verify(seen >= source.rowCount())
+            // The last line ends where the view does.
+            list().scrollTo(Infinity)
+            lines().settle()
+            const end = lines().rowTop(source.rowCount()) - list().contentY
+            fuzzyCompare(end, view.height - 16, 1)
+            view.width = Qt.binding(() => root.width)
+        }
+
+        // What the user looks at stays in its place, whatever comes or goes above it.
+        function test_changesAboveMoveNothing() {
+            source.addLines(400)
+            view.height = 300
+            list().scrollTo(lines().rowTop(200) - 40)
+            lines().settle()
+            const watched = source.data(source.index(203, 0), Qt.UserRole + 1)
+            const place = () => placeOf(source.firstRow(watched))
+            const before = place()
+            const offset = list().contentY
+            const wait = () => waitForPolish(root.Window.window)
+
+            source.addLines(30)
+            compare(place(), before)
+            wait()
+            compare(place(), before)
+            source.toggleFold(5)
+            wait()
+            compare(place(), before)
+            source.setInlineStyle(3, "font-size: 40px; color: rebeccapurple; margin: 0 auto 3px")
+            wait()
+            compare(place(), before)
+            source.toggleFold(5)
+            source.setInlineStyle(3, "")
+            wait()
+            compare(place(), before)
+            // Nothing had to scroll for that, so nothing that scrolls was interrupted.
+            compare(list().contentY, offset)
+            compareHeights()
+
+            // The first line is still at the top when one goes there.
+            list().scrollTo(-Infinity)
+            lines().settle()
+            fuzzyCompare(placeOf(0), 14, 1)
+            compare(row(0).Accessible.name, "<article>")
+        }
+
+        // The line that is pointed at holds its place, not the first one that can be seen.
+        function test_pointedLineStays() {
+            source.addLines(100)
+            view.pointedNode = 150
+            list().scrollTo(lines().rowTop(source.firstRow(150)) - 200)
+            lines().settle()
+            const before = view.matchBox.y
+            // Another width breaks lines above it differently.
+            for (let i = 0; i < 9; ++i)
+                source.addLine(500 + i, 0, [{ kind: "text", text: "long ".repeat(40) }])
+            view.width = 200
+            waitForPolish(root.Window.window)
+            fuzzyCompare(view.matchBox.y, before, 0.51)
+            view.width = Qt.binding(() => root.width)
+            waitForPolish(root.Window.window)
+            fuzzyCompare(view.matchBox.y, before, 0.51)
+        }
+
+        // At the very top the first line stays, also when it is a new one.
+        function test_topStaysTop() {
+            fuzzyCompare(placeOf(0), 14, 0.001)
+            source.addLines(20)
+            waitForPolish(root.Window.window)
+            fuzzyCompare(placeOf(0), 14, 0.001)
+        }
+
+        // A mouse that stands still points at nothing, whatever scrolls the lines under it.
+        function test_scrollingPointsAtNothing() {
+            source.addLines(400)
+            waitForPolish(root.Window.window)
+            mouseMove(view, 100, 200)
+            const ways = [
+                () => { mouseWheel(view, 100, 200, 0, -120); mouseWheel(view, 100, 200, 0, -120) },
+                () => mouseWheel(view, 100, 200, 0, -15),
+                () => view.follow(300, 0.5),
+                () => list().scrollTo(list().contentY + 500),
+                () => source.toggleFold(5)
+            ]
+            for (const way of ways) {
+                pointed.clear()
+                const offset = list().contentY
+                way()
+                wait(250)
+                compare(pointed.count, 0)
+                if (way !== ways[4])
+                    verify(list().contentY !== offset)
+            }
+            // The mouse itself points again, and at the line it is on now.
+            mouseMove(view, 101, 200)
+            compare(pointed.count, 1)
+            const line = lines().rowAt(list().contentY + 200)
+            compare(pointed.signalArguments[0][0], lines().value(line, "nodeId"))
+        }
+
+        // A mouse that moves while the lines still do has to move once more afterwards.
+        function test_nothingIsMeantWhileLinesMove() {
+            source.addLines(400)
+            waitForPolish(root.Window.window)
+            mouseMove(view, 100, 200)
+            pointed.clear()
+            mouseWheel(view, 100, 200, 0, -120)
+            verify(view.scrolled)
+            mouseMove(view, 100, 240)
+            compare(pointed.count, 0)
+            tryVerify(() => !view.scrolled)
+            compare(pointed.count, 0)
+            mouseMove(view, 100, 241)
+            compare(pointed.count, 1)
+        }
+
+        // The keyboard's line goes with its text when others come.
+        function test_keyboardKeepsItsLine() {
+            view.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_End)
+            keyClick(Qt.Key_Up)
+            const node = pointed.signalArguments.pop()[0]
+            source.addLines(50)
+            keyClick(Qt.Key_Return)
+            compare(chosen.signalArguments.pop()[0], node)
+        }
+
+        // Screen readers get the lines in the order they are read.
+        function test_orderForScreenReaders() {
+            source.addLines(600)
+            for (const place of [0, 300, 700, 650, 9000, 8900, 9300, 0]) {
+                list().scrollTo(place)
+                lines().settle()
+                const order = Array.from(lines().children)
+                                   .filter((item) => item instanceof SourceRow && item.inUse)
+                                   .map((item) => item.index)
+                compare(order, order.slice().sort((a, b) => a - b))
+                compare(list().Accessible.role, Accessible.List)
+            }
         }
 
         function test_partlyVisible() {

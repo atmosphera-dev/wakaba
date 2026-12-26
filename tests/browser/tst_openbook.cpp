@@ -8,6 +8,7 @@
 
 #include "livepage.h"
 #include "pageview.h"
+#include "rowview.h"
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
@@ -39,8 +40,9 @@ public:
         : Browser(engine, address, size)
     {
         page = window->property("view").value<PageView *>();
-        list = itemOfType("QQuickListView");
-        if (!page || !list)
+        list = itemNamed(u"sourceLines"_s);
+        rows = list ? list->findChild<RowView *>() : nullptr;
+        if (!page || !rows)
             qFatal("The window has no page or no source");
     }
 
@@ -78,9 +80,11 @@ public:
         source()->toggleFold(source()->rows().value(rowWith(text)).foldId);
     }
 
-    QQuickItem *itemOfType(const char *type) const
+    // Whether it can be seen or not.
+    QQuickItem *itemNamed(const QString &name) const
     {
-        return find(window->contentItem(), [&](QQuickItem *item) { return item->inherits(type); });
+        return find(window->contentItem(),
+                    [&](QQuickItem *item) { return item->objectName() == name; });
     }
     QQuickItem *itemWith(const char *property, const QVariant &value) const
     {
@@ -99,12 +103,7 @@ public:
     // The strip that is left of the source while it is folded away.
     QQuickItem *foldedSource() const { return itemWith("objectName", u"foldedSource"_s); }
     // The item that shows this row of the source, if it is on screen.
-    QQuickItem *rowItem(int row) const
-    {
-        QQuickItem *item = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(item), row);
-        return item;
-    }
+    QQuickItem *rowItem(int row) const { return rows->itemAt(row); }
 
     // Whether the CSS part is there and the source has made room for it.
     bool hasRoomForStyles() const
@@ -128,10 +127,7 @@ public:
     }
 
     // Scrolls the source, if needed, until this row can be seen.
-    void showRow(int row) const
-    {
-        QMetaObject::invokeMethod(list, "positionViewAtIndex", row, 4 /* ListView.Contain */);
-    }
+    void showRow(int row) const { QMetaObject::invokeMethod(list, "show", row); }
     // A place on the text of a row.
     QPoint rowPoint(int row) const { return rowItem(row)->mapToScene(QPointF(60, 10)).toPoint(); }
 
@@ -190,6 +186,7 @@ public:
 
     PageView *page = nullptr;
     QQuickItem *list = nullptr;
+    RowView *rows = nullptr;
 
 private:
     template <typename Condition>
@@ -931,8 +928,7 @@ private slots:
         // The number of the part whose rows are in the middle of the source.
         const auto partInSource = [&] {
             const double middle = offset() + book->list->height() / 2;
-            int row = -1;
-            QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, middle);
+            int row = book->rows->rowAt(middle);
             while (row >= 0 && !book->rowText(row).startsWith(u"<h2>Part "_s))
                 --row;
             return row < 0 ? 0 : book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
@@ -979,8 +975,7 @@ private slots:
         QCOMPARE(pageOffset(), pageAt);
 
         // A click scrolls the page to the element, and the source stays.
-        int row = -1;
-        QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, offset() + 200);
+        int row = book->rows->rowAt(offset() + 200);
         while (!book->rowText(row).startsWith(u"<h2>"_s))
             ++row;
         const int part = book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();

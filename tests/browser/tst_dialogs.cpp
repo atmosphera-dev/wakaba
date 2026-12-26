@@ -5,6 +5,7 @@
 
 #include "windowfortests.h"
 
+#include "rowview.h"
 #include "stylemodel.h"
 
 #include <QClipboard>
@@ -574,15 +575,16 @@ private slots:
         const auto window = open(u"dialogs.html"_s, size);
         QVERIFY(window);
         QQuickItem *list = findItem(window->window->contentItem(), [](QQuickItem *item) {
-            return item->inherits("QQuickListView");
+            return item->objectName() == u"sourceLines"_s;
         });
         if (list) {
             window->click(window->itemWith("label", u"Close source"_s));
             QTRY_VERIFY(!list->isVisible());
         }
         const auto lines = [&] {
-            return findItem(window->window->contentItem(),
-                            [](QQuickItem *item) { return item->inherits("QQuickListView"); });
+            return findItem(window->window->contentItem(), [](QQuickItem *item) {
+                return item->objectName() == u"sourceLines"_s;
+            });
         };
         QVERIFY(!lines());
 
@@ -594,8 +596,7 @@ private slots:
         // Its line can be seen, and stays so when the CSS has come.
         const int row = window->source()->firstRow(window->live()->pointedNode());
         const auto isInView = [&] {
-            QQuickItem *line = nullptr;
-            QMetaObject::invokeMethod(lines(), "itemAtIndex", qReturnArg(line), row);
+            const QQuickItem *line = lines()->findChild<RowView *>()->itemAt(row);
             if (!line)
                 return false;
             const double top = line->y() - lines()->property("contentY").toDouble();

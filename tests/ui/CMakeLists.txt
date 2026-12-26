@@ -80,3 +80,8 @@ endforeach()
 qt_add_executable(tst_passwordpath tst_passwordpath.cpp)
 target_link_libraries(tst_passwordpath PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
 wakaba_add_ui_test(passwordpath tst_passwordpath)
+
+# The source under a touchpad.
+qt_add_executable(tst_touchpad tst_touchpad.cpp)
+target_link_libraries(tst_touchpad PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
+wakaba_add_ui_test(touchpad tst_touchpad)

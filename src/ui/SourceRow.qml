@@ -16,6 +16,8 @@ Item {
     required property int foldId
     required property bool changed
 
+    // Its sizes. The lines are laid out before there are rows, so both have to agree.
+    required property SourceMeasure sizes
     // The rows of the element that is pointed at.
     required property MatchedRows matched
     // A row that is kept for later shows nothing and belongs to nothing.
@@ -40,7 +42,8 @@ Item {
     readonly property real topEdge: Math.round(y) - y
     readonly property real bottomEdge: Math.round(y + height) - y
 
-    implicitHeight: foldOnly ? fold.implicitHeight + 14 : code.lineCount * Theme.codeLine + 4
+    implicitHeight: foldOnly ? sizes.foldHeight
+                             : code.lineCount * sizes.lineHeight + sizes.padding
 
     Accessible.role: Accessible.ListItem
     Accessible.name: SourceMarkup.plainText(spans)
@@ -90,13 +93,11 @@ Item {
 
         anchors {
             left: parent.left
-            leftMargin: Theme.panePadding + row.indent * Theme.sourceIndent
+            leftMargin: row.sizes.start + row.indent * row.sizes.indent
             right: parent.right
-            // Inside the border of the highlight, whether it shows or not, so that
-            // pointing at a line never breaks it differently.
-            rightMargin: Theme.panePadding + 4
+            rightMargin: row.sizes.end
             top: parent.top
-            topMargin: 2
+            topMargin: row.sizes.padding / 2
         }
         visible: !row.foldOnly
         text: row.foldOnly ? "" : SourceMarkup.lineMarkup(row.spans, {
