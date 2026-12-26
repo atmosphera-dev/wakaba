@@ -246,6 +246,11 @@ private:
         return shown ? std::move(book) : nullptr;
     }
 
+    static QPoint centerOf(const QQuickItem *item)
+    {
+        return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
     // Presses the mouse on the number of the font size.
     static QPoint pressFontSize(const Book &book)
     {
@@ -676,6 +681,59 @@ private slots:
         }
         QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
         QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+    }
+
+    void mixingAColor()
+    {
+        const auto book = openPointing();
+        QVERIFY(book);
+        QVERIFY(pointAtHeading(*book));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const int heading = book->live()->pointedNode();
+        const QPoint paragraph = book->scenePoint({100, 100}).toPoint();
+        // On the heading, beside its text.
+        const QPointF plain = book->scenePoint({210, 50});
+        QCOMPARE(pixel(*book, plain.x(), plain.y()), QColor(0xff, 0xd0, 0xd0));
+
+        QQuickItem *row = book->itemWith("name", u"background-color"_s);
+        QVERIFY(row);
+        // Whatever moves under the mouse is not what the kid points at.
+        QTest::qWait(300);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(row->property("swatchButton").value<QQuickItem *>()));
+        QQuickItem *red = nullptr;
+        QTRY_VERIFY(red = book->itemWith("name", u"Red"_s));
+        const auto shown = [&] { return row->property("swatch").value<QColor>(); };
+        const auto onPage = [&] { return pixel(*book, plain.x(), plain.y()); };
+
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(red));
+        QTRY_VERIFY(shown().red() > 80 && shown().red() < 180);
+        QCOMPARE(shown().green(), 0xd0);
+        QTRY_COMPARE(onPage(), shown());
+        QTRY_VERIFY(
+                book->pointedText().contains(u"background-color: "_s + shown().name().toUpper()));
+
+        // On the way to the page and back, the element stays.
+        for (int step = 0; step < 10; ++step) {
+            QTest::mouseMove(book->window, paragraph + QPoint(step, 0));
+            QTest::qWait(30);
+        }
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QTest::mouseMove(book->window, book->rowPoint(book->rowWith(u"<p>"_s)));
+        QTest::qWait(300);
+        QCOMPARE(book->live()->pointedNode(), heading);
+
+        QTest::keyClick(book->window, Qt::Key_Escape);
+        QTRY_VERIFY(!book->itemWith("name", u"Red"_s));
+        QVERIFY(book->pointAtPage({100, 100}, [&] { return book->styles()->label() == u"p"_s; }));
+        // The color stays, and can be taken back.
+        QCOMPARE(onPage().green(), 0xd0);
+        QVERIFY(onPage().red() < 180);
+        QVERIFY(pointAtHeading(*book));
+        QQuickItem *undo = nullptr;
+        QTRY_VERIFY(undo = book->itemWith("text", u"Undo"_s));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(undo));
+        QTRY_COMPARE(onPage(), QColor(0xff, 0xd0, 0xd0));
     }
 
     void pageThatInsists()

@@ -82,7 +82,8 @@ Window {
     Binding {
         target: page.view
         property: "mouseHeld"
-        value: windowView.held
+        // While a color is mixed, the element stays the same.
+        value: windowView.held || windowView.mixing
     }
     Connections {
         target: page.view
