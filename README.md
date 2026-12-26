@@ -18,8 +18,8 @@ for now.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and Svg),
-GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base and Declarative,
+and Svg for the tests), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
@@ -53,6 +53,12 @@ build/tests/ui/wakaba_preview --write-pages .
 ```
 
 ## Dependencies
+
+`packages/debian-13.txt` lists what the built program needs to run on Debian 13:
+
+```sh
+sudo apt-get install $(grep -v '^#' packages/debian-13.txt)
+```
 
 `pins.json` lists the prebuilt dependencies and their checksums. Fetching them
 needs Python 3.12+ and the `zstd` command:

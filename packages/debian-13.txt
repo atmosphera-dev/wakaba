@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# What Wakaba needs to run on Debian 13, one package a line. What these need themselves
+# is not listed.
+
+# The window
+libqt6core6t64
+libqt6gui6
+libqt6qml6
+libqt6quick6
+qml6-module-qtqml
+qml6-module-qtquick
+qml6-module-qtquick-effects
+qml6-module-qtquick-layouts
+qml6-module-qtquick-shapes
+qml6-module-qtquick-templates
+# Without it, Wakaba only runs where there is an X server.
+qt6-wayland
+
+# Copying and pasting between pages and other programs
+libglib2.0-0t64
+libxcb-res0
+libxcb-xfixes0
+libxcb1
+
+# Alloy
+libasound2t64
+libatk-bridge2.0-0t64
+libatk1.0-0t64
+libatspi2.0-0t64
+libcairo2
+libcups2t64
+libdbus-1-3
+libexpat1
+libgbm1
+libnspr4
+libnss3
+libpango-1.0-0
+libudev1
+libx11-6
+libxcomposite1
+libxdamage1
+libxext6
+libxfixes3
+libxkbcommon0
+libxrandr2
+# Pages without fonts of their own need at least one.
+fonts-dejavu-core
+
+# The compiler's own
+libc6
+libgcc-s1
+libstdc++6
