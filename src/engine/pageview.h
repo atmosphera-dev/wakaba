@@ -109,6 +109,10 @@ public:
     Q_INVOKABLE void askToClose();
     Q_INVOKABLE void stay();
 
+    // The user chose something else than what is under the mouse. The page hears of the mouse
+    // again when that moves, and not of where it already was; see mouseHeld.
+    void forgetMovement();
+
     // DevTools messages to and from the page; works between opened() and closed().
     // It may be kept longer than the item, and then leads nowhere.
     std::shared_ptr<ProtocolTransport> transport() const;

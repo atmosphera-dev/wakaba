@@ -64,8 +64,9 @@ public:
     // The color the page is painted on, as a computed color. Empty before the first report.
     QString background() const { return m_report.background; }
 
-    // Points at a node as if the mouse did, until the mouse moves over the page again.
-    // For text this is the element around it.
+    // Points at a node, because it was chosen right now, until the mouse moves over the page
+    // again. What the mouse did before doesn't count any more, however late the page tells
+    // about it. For text this is the element around it.
     Q_INVOKABLE void pointAt(int nodeId);
 
     // Scrolls the page until the node can be seen.
@@ -80,7 +81,8 @@ public:
     void middleOfView(const QObject *context,
                       std::function<void(int nodeId, double partAbove)> callback);
 
-    // The element the mouse would find at this place in the view, 0 when there is none.
+    // The element the mouse would find at this place in the view, 0 when there is none. For
+    // the place where a menu was asked for it is the one that was there at that moment.
     void elementAt(QPointF view, const QObject *context, std::function<void(int nodeId)> callback);
 
     // The answers are empty when there is none. Callbacks end with their context.
@@ -130,13 +132,16 @@ signals:
     void setupFailed(const QString &method);
 
 private:
-    using ObjectCallback = std::function<void(const QString &objectId)>;
+    // Without an object the outcome tells why: Refused when the page has no such node any more.
+    using ObjectCallback =
+            std::function<void(const QString &objectId, ProtocolReply::Outcome outcome)>;
 
     struct Call
     {
         int nodeId = 0;
         QString function;
         QJsonArray arguments;
+        std::function<void()> nodeGone;
     };
 
     void setUp(const QString &method, const QJsonObject &params = {},
@@ -148,11 +153,16 @@ private:
     void readDocument();
     void readDocumentInSteps();
     void readZoom();
+    void readClock();
+    std::optional<double> pageTime() const;
     void readAttributes(int nodeId);
     void identifyPointedElement();
     void setNodeId(int nodeId);
     void updateBox();
-    void callInPage(int nodeId, const QString &function, const QJsonArray &arguments = {});
+    void tellChoice(int nodeId);
+    void giveUpChoice();
+    void callInPage(int nodeId, const QString &function, const QJsonArray &arguments = {},
+                    const std::function<void()> &nodeGone = {});
     void privateObject(int nodeId, const QObject *context, ObjectCallback callback);
     void release(const QString &objectId);
 
@@ -160,7 +170,19 @@ private:
     PageReport m_report;
     double m_zoom = 1;
     int m_nodeId = 0;
+    // The element of the report that m_nodeId belongs to.
+    int m_identified = 0;
     QRectF m_box;
+    // When the page's clock was at zero, in milliseconds of our own.
+    std::optional<double> m_clockStart;
+    // When something was chosen last, on the page's clock. Reports of what was pointed at
+    // before are out of date.
+    std::optional<double> m_chosenAt;
+    // Whether the last report is still about the old element, because the page hasn't
+    // answered to the choice yet.
+    bool m_choiceUnderWay = false;
+    // What the page said last, even if it was out of date.
+    PageReport m_lastReport;
     // The private world of the current page, 0 until it reported.
     int m_world = 0;
     // What the page was asked before that, in order.

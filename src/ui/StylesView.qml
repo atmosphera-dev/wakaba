@@ -9,7 +9,8 @@ import QtQuick.Templates as T
 // The styles of the pointed element, written as a CSS rule. The model has the
 // roles property, value, kind, number, unit, color, previous and, where a page can
 // refuse, insists, the methods setNumber(row, value), setColor(row, color) and
-// undo(row), and the property label.
+// undo(row), choose() for the moment when the kid starts to work with the element, and
+// the property label.
 Item {
     id: view
 
@@ -22,6 +23,7 @@ Item {
     property int mixedIndex: -1
 
     function mix(row: StyleRow, index: int, reason: int) {
+        model.choose()
         mixer.openReason = reason
         mixedIndex = index
         mixedRow = mixedRow === row ? null : row
@@ -130,5 +132,16 @@ Item {
         onMoved: (color) => view.model.setColor(view.mixedIndex, color)
         onFinished: view.mixedRow?.swatchButton.forceActiveFocus(openReason)
         onClosed: view.mixedRow = null
+    }
+    // Whatever is pressed here is meant for the element whose styles are seen. Only listens,
+    // and lies above the rest because it would hear of nothing below.
+    Item {
+        anchors.fill: parent
+
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active)
+                view.model?.choose()
+        }
     }
 }

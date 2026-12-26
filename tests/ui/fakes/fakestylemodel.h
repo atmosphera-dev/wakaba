@@ -44,11 +44,13 @@ public:
     void setNodeId(int nodeId);
     QString label() const { return m_label; }
 
+    Q_INVOKABLE void choose() { emit chosen(); }
     Q_INVOKABLE void setNumber(int row, double value);
     Q_INVOKABLE void setColor(int row, const QColor &color);
     Q_INVOKABLE void undo(int row);
 
 signals:
+    void chosen();
     void pageChanged();
     void nodeIdChanged();
     void labelChanged();
