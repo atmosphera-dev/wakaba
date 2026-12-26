@@ -120,6 +120,9 @@ std::optional<int> Engine::runHelperProcess(int argc, char **argv)
 Engine::Engine(QObject *parent) : QObject(parent), d(std::make_unique<Private>())
 {
     d->app = new App(&d->pump, [this] {
+        // Otherwise these events would wait for the pump's timer.
+        for (const int source : platform::engineEventSources())
+            d->pump.watch(source);
         d->initialized = true;
         emit initialized();
     });
@@ -157,6 +160,7 @@ void Engine::stop()
     qDeleteAll(findChildren<BrowsingContext *>(Qt::FindDirectChildrenOnly));
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
+    d->pump.stopWatching();
     CefShutdown();
 }
 

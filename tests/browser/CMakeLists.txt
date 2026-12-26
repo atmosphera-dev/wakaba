@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(PkgConfig REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Network)
+pkg_check_modules(TESTGLIB REQUIRED IMPORTED_TARGET glib-2.0)
 
 # Tests of single parts of the browser. They show no window.
 function(wakaba_add_browser_test module)
@@ -16,6 +18,7 @@ endfunction()
 
 wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(engine)
+target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(platform)

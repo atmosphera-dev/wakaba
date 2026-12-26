@@ -39,6 +39,33 @@ void handleEngineEvents()
     for (int i = 0; i < 20 && g_main_context_iteration(nullptr, FALSE); ++i) { }
 }
 
+std::vector<int> engineEventSources()
+{
+    GMainContext *context = g_main_context_default();
+    if (!g_main_context_acquire(context))
+        return {};
+    // GLib only knows them between these two steps of a round.
+    gint priority = 0;
+    g_main_context_prepare(context, &priority);
+    std::vector<GPollFD> entries;
+    gint count = 0;
+    do {
+        entries.resize(size_t(count));
+        gint timeout = 0;
+        // Of every priority, not only of what could run now.
+        count = g_main_context_query(context, G_MAXINT, &timeout, entries.data(),
+                                     gint(entries.size()));
+    } while (count > gint(entries.size()));
+    g_main_context_release(context);
+
+    std::vector<int> result;
+    for (const GPollFD &entry : entries) {
+        if (entry.events & G_IO_IN)
+            result.push_back(entry.fd);
+    }
+    return result;
+}
+
 // Scan codes are XKB key codes, on X11 and on Wayland.
 std::optional<int> windowsKeyCodeAt(quint32 nativeScanCode)
 {

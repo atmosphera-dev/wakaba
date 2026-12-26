@@ -336,6 +336,9 @@ private slots:
             if ((i % 2 == 1) == pageLast) {
                 QCOMPARE(pressButton(100), u"button copied"_s);
                 last = "Вулкан " + QByteArray::number(++count);
+                // Only then it is made, like that of the other program when it
+                // returns. Of two at the same moment either may be the last.
+                QCOMPARE(textOf(wayland, last), last);
             } else {
                 last = "Гейзер " + QByteArray::number(i);
                 QVERIFY(wayland.copy(plainText(wayland), last));
