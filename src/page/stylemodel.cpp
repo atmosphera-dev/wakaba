@@ -67,6 +67,7 @@ StyleModel::StyleModel(PageInspector *inspector, QObject *parent)
     connect(inspector, &PageInspector::idsExpired, &m_editor, &StyleEditor::expireNodeIds);
     connect(inspector, &PageInspector::pageLeft, &m_editor, &StyleEditor::clear);
     connect(inspector, &PageInspector::domEvent, this, &StyleModel::onDomEvent);
+    connect(inspector, &PageInspector::boxChanged, this, &StyleModel::onBoxChanged);
     connect(&m_editor, &StyleEditor::nodeChanged, this, &StyleModel::elementChanged);
     connect(&m_editor, &StyleEditor::settled, this, &StyleModel::onSettled);
     select();
@@ -271,6 +272,15 @@ void StyleModel::onDomEvent(const QString &method, const QJsonObject &params)
 
 // Shows what the page really uses. While a change is on its way the wished value stays,
 // and the end of the change leads here again.
+// A window that is resized or a picture that arrives changes sizes without touching the
+// element.
+void StyleModel::onBoxChanged()
+{
+    const QSizeF size = m_inspector->box().size();
+    if (std::exchange(m_boxSize, size) != size)
+        refresh();
+}
+
 void StyleModel::refresh()
 {
     if (m_nodeId == 0 || !m_editor.isSettled(m_element))

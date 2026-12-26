@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QList>
 #include <QSet>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -84,6 +85,7 @@ private:
     void setValue(int row, const StyleValue &value);
     void onSettled(int element);
     void onDomEvent(const QString &method, const QJsonObject &params);
+    void onBoxChanged();
     void refresh();
     void compareWithWishes(const QHash<QString, QString> &computed);
 
@@ -100,6 +102,9 @@ private:
     QSet<QString> m_different;
     QSet<QString> m_insisting;
     QTimer m_nextLook;
+
+    // The size of the element on the page at the last look.
+    QSizeF m_boxSize;
 
     // Counts selections, to recognize answers about an earlier one.
     int m_selection = 0;

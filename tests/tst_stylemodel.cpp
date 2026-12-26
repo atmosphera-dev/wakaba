@@ -93,14 +93,14 @@ public:
         };
     }
 
-    void point(int element)
+    void point(int element, int width = 9)
     {
         event(u"Runtime.bindingCalled"_s,
               {{u"name"_s, u"wakabaReport"_s},
                {u"executionContextId"_s, 9},
                {u"payload"_s,
-                u"{\"element\":%1,\"box\":[0,0,9,9],\"scroll\":[0,0],\"view\":[8,6],"
-                "\"page\":[8,6],\"pixelRatio\":1}"_s.arg(element)}});
+                u"{\"element\":%1,\"box\":[0,0,%2,9],\"scroll\":[0,0],\"view\":[8,6],"
+                "\"page\":[8,6],\"pixelRatio\":1}"_s.arg(element).arg(width)}});
     }
 
     // As the page's own script does it.
@@ -264,6 +264,20 @@ private slots:
         m_page->point(0);
         QCOMPARE(m_model->label(), QString());
         QCOMPARE(m_model->rowCount(), 0);
+    }
+
+    // For example because the window was resized.
+    void newSizeOnThePage()
+    {
+        pointAt(H1);
+        m_page->elements[H1].computed.insert(u"width"_s, u"200px"_s);
+        m_page->elements[H1].computed.insert(u"font-size"_s, u"30px"_s);
+        m_page->point(H1);
+        m_page->answerAll();
+        QCOMPARE(value(FontSize), u"48px"_s);
+        m_page->point(H1, 20);
+        m_page->answerAll();
+        QCOMPARE(value(FontSize), u"30px"_s);
     }
 
     void stylesThatAreNotReadyYet()
