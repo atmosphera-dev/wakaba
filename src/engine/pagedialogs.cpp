@@ -138,6 +138,13 @@ void PageDialogs::leave(bool closing)
     dismiss();
 }
 
+void PageDialogs::stay()
+{
+    m_leaving = false;
+    m_closing = false;
+    m_startsOver = false;
+}
+
 void PageDialogs::followLink()
 {
     m_startsOver = true;
@@ -174,11 +181,8 @@ void PageDialogs::finish(bool accepted, const QString &text)
     const Question question = *std::exchange(m_question, std::nullopt);
     const bool isAboutLeaving = question.kind == Kind::Leave || question.kind == Kind::Reload
             || question.kind == Kind::Close;
-    if (isAboutLeaving && !accepted) {
-        m_leaving = false;
-        m_closing = false;
-        m_startsOver = false;
-    }
+    if (isAboutLeaving && !accepted)
+        stay();
     emit changed();
     // Last: the page goes on, and may ask the next question at once.
     question.answer(accepted, text);

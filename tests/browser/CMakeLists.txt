@@ -86,12 +86,14 @@ foreach(name IN ITEMS browserwindow dialogs openbook)
 endforeach()
 
 # Downloads look the same at every scale.
-qt_add_executable(tst_downloads tst_downloads.cpp)
-target_include_directories(tst_downloads PRIVATE ${PROJECT_SOURCE_DIR}/tests)
-target_link_libraries(tst_downloads PRIVATE wakaba_browserfortests Alloy::wrapper)
-wakaba_use_alloy_runtime(tst_downloads)
-add_test(NAME downloads COMMAND tst_downloads)
-set_tests_properties(downloads PROPERTIES RUN_SERIAL ON TIMEOUT 1500)
+foreach(name IN ITEMS downloads windowdownloads)
+    qt_add_executable(tst_${name} tst_${name}.cpp fileserver.h)
+    target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests Alloy::wrapper)
+    wakaba_use_alloy_runtime(tst_${name})
+    add_test(NAME ${name} COMMAND tst_${name})
+    set_tests_properties(${name} PROPERTIES RUN_SERIAL ON TIMEOUT 1500)
+endforeach()
 
 # Where there is no graphics card, Qt draws by itself.
 foreach(name IN ITEMS browserwindow dialogs openbook)

@@ -187,6 +187,21 @@ private slots:
         QVERIFY(ask(dialogs));
     }
 
+    // The page had nothing against it, but something else did.
+    void stayingAfterAll()
+    {
+        PageDialogs dialogs;
+        QSignalSpy stayed(&dialogs, &PageDialogs::stayed);
+        dialogs.leave(true);
+        QVERIFY(!ask(dialogs));
+        dialogs.stay();
+        QVERIFY(ask(dialogs));
+        dialogs.accept();
+        dialogs.askToLeave(false, [](bool, const QString &) { });
+        QCOMPARE(dialogs.kind(), Kind::Leave);
+        QCOMPARE(stayed.size(), 0);
+    }
+
     void leaving_data()
     {
         QTest::addColumn<bool>("closing");

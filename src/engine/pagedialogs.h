@@ -97,6 +97,8 @@ public:
     // The kid wants to go somewhere else, reload or close the page. Whatever the page
     // asks from now on doesn't hold that up.
     void leave(bool closing = false);
+    // The kid stays after all, although the page had nothing against leaving it.
+    void stay();
     // The kid followed a link to another site.
     void followLink();
     // A new page is there.

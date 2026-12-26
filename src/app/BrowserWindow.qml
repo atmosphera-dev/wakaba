@@ -11,8 +11,9 @@ Window {
 
     required property BrowsingContext context
     property url address
-    // What is said above the page, for example about downloads; see WindowView.
+    // What is said above the page, like the downloads; see WindowView.
     property alias strips: windowView.strips
+    property DownloadList downloads: DownloadList {}
 
     readonly property PageView view: page.view
     readonly property LivePage livePage: reader.page
@@ -46,12 +47,19 @@ Window {
     visible: true
     title: page.view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(page.view.title)
 
-    // The page may ask before it goes. The window follows it; see onClosed below.
     onClosing: (close) => {
-        closing = page.view.requestClose()
-        close.accepted = !closing
+        close.accepted = closer.agreed
+        if (!closer.agreed)
+            closer.ask()
     }
-    property bool closing: false
+    WindowClosing {
+        id: closer
+
+        view: page.view
+        downloads: window.downloads
+        actionFill: windowView.deep
+        onCloseWanted: window.close()
+    }
 
     PageReader {
         id: reader
@@ -78,6 +86,10 @@ Window {
         activeTab: 1
         canAddTabs: false
         canCloseTabs: false
+        strips: DownloadStrips {
+            downloads: window.downloads
+            actionFill: windowView.deep
+        }
         onTabTitleChanged: tabs.setProperty(0, "title", tabTitle)
 
         address: notAnAddress ? window.typed
@@ -114,6 +126,7 @@ Window {
             focus: true
             context: window.context
             address: window.address
+            view.downloads: window.downloads
             actionFill: windowView.deep
             onUsed: window.goingToSource = false
         }
@@ -183,10 +196,6 @@ Window {
             windowView.movePointer(scenePosition)
             if (window.goingToSource)
                 rest.restart()
-        }
-        function onClosed() {
-            if (window.closing)
-                window.close()
         }
         function onLoadingChanged() {
             tabs.setProperty(0, "loading", page.view.loading)

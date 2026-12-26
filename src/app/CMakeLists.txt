@@ -13,8 +13,10 @@ qt_add_qml_module(wakaba_app
         startaddress.cpp startaddress.h
     QML_FILES
         BrowserWindow.qml
+        DownloadStrips.qml
         FileChooser.qml
         Page.qml
+        WindowClosing.qml
 )
 target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app

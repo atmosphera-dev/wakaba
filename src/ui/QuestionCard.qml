@@ -5,12 +5,12 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-// A question a page asks, on a card over the page. Lies over the page's half only: the
-// rest of the window can still be used.
+// A question on a card. One that a page asks lies over the page's half only: the rest of
+// the window can still be used.
 FocusScope {
     id: question
 
-    // In the order of wakaba::PageDialogs::Kind.
+    // In the order of wakaba::PageDialogs::Kind. The last one is not asked by a page.
     enum Kind {
         None,
         Message,
@@ -18,7 +18,8 @@ FocusScope {
         Entry,
         Leave,
         Reload,
-        Close
+        Close,
+        EndSaving
     }
 
     property int kind: QuestionCard.Kind.None
@@ -159,6 +160,7 @@ FocusScope {
                         case QuestionCard.Kind.Leave: return qsTr("Leave this page?")
                         case QuestionCard.Kind.Reload: return qsTr("Reload this page?")
                         case QuestionCard.Kind.Close: return qsTr("Close this page?")
+                        case QuestionCard.Kind.EndSaving: return qsTr("Close this window?")
                         case QuestionCard.Kind.Message: return qsTr("%1 says").arg(name.elidedText)
                         default: return qsTr("%1 asks").arg(name.elidedText)
                         }
@@ -199,7 +201,7 @@ FocusScope {
                     id: words
 
                     width: scroller.width - scroller.barRoom
-                    text: question.aboutLeaving
+                    text: question.aboutLeaving && question.kind !== QuestionCard.Kind.EndSaving
                           ? qsTr("What you typed or changed on this page may be lost.")
                           : question.message
                     wrapMode: Text.Wrap
@@ -263,7 +265,8 @@ FocusScope {
                         switch (question.kind) {
                         case QuestionCard.Kind.Leave: return qsTr("Leave")
                         case QuestionCard.Kind.Reload: return qsTr("Reload")
-                        case QuestionCard.Kind.Close: return qsTr("Close")
+                        case QuestionCard.Kind.Close:
+                        case QuestionCard.Kind.EndSaving: return qsTr("Close")
                         default: return qsTr("OK")
                         }
                     }

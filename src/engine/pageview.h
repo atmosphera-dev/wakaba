@@ -104,6 +104,10 @@ public:
     // Closes the page, which may ask the user first. True when it is still open: then
     // closed() follows, unless the user stays; see PageDialogs::stayed().
     Q_INVOKABLE bool requestClose();
+    // Asks the page like requestClose(), but closes nothing. mayClose() follows, unless the
+    // user stays. Whoever keeps the page open then has to call stay().
+    Q_INVOKABLE void askToClose();
+    Q_INVOKABLE void stay();
 
     // DevTools messages to and from the page; works between opened() and closed().
     // It may be kept longer than the item, and then leads nowhere.
@@ -124,6 +128,7 @@ signals:
     void loadingChanged();
     void opened();
     void closed();
+    void mayClose();
     // The user moved the mouse over the page, clicked, scrolled or pressed a key in it.
     void touched();
     // The mouse is about to move over the page. Sent before the page knows.

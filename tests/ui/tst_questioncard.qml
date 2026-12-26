@@ -74,6 +74,8 @@ Item {
                 { tag: "reload", kind: kinds.Reload, heading: "Reload this page?",
                   buttons: ["Stay here", "Reload"] },
                 { tag: "close", kind: kinds.Close, heading: "Close this page?",
+                  buttons: ["Stay here", "Close"] },
+                { tag: "end saving", kind: kinds.EndSaving, heading: "Close this window?",
                   buttons: ["Stay here", "Close"] }
             ]
         }
@@ -83,7 +85,7 @@ Item {
             compare(shown.map((item) => item.text), data.buttons)
             verify(named(data.heading))
             compare(!!field(), data.kind === QuestionCard.Kind.Entry)
-            const expected = question.aboutLeaving
+            const expected = question.aboutLeaving && data.kind !== QuestionCard.Kind.EndSaving
                 ? "What you typed or changed on this page may be lost."
                 : "Lava is melted rock."
             verify(named(expected))
