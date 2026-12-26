@@ -94,8 +94,16 @@ private slots:
             const int top = qRound(30 * scale);
             const int right = qRound(140 * scale) - 1;
             const int bottom = qRound(80 * scale) - 1;
-            QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, size.width() - 1, size.height() - 1), blue,
-                                      15000);
+            // The desktop may give a window that was just shown its first size again.
+            const auto hasSize = [&] {
+                if (browser.window->size() == size)
+                    return true;
+                browser.resize(size);
+                return false;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(
+                    hasSize() && pixel(browser, size.width() - 1, size.height() - 1) == blue,
+                    15000);
             QCOMPARE(devicePixel(browser, left, top), red);
             QCOMPARE(devicePixel(browser, right, bottom), red);
             QCOMPARE(devicePixel(browser, left - 1, top), white);
