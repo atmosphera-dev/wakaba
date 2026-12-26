@@ -70,6 +70,11 @@ FocusScope {
     property alias cover: coverSlot.data
     property bool covered: false
 
+    // What the menu offers, besides what is always possible. Tabs and settings are in it
+    // where they are in the window, too.
+    property bool canOpenGuestWindow: true
+    property bool canOpenNoProfileWindow: true
+
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
     // Strips above the book, for example DownloadStrip, one under the other. They
@@ -97,6 +102,8 @@ FocusScope {
     signal lockRequested()
     signal recordsRequested()
     signal settingsRequested()
+    signal aboutRequested(bool byKeyboard)
+    signal quitRequested()
     // Back from the site records or the settings.
     signal placeLeft()
     signal popupOpenRequested()
@@ -110,6 +117,14 @@ FocusScope {
     }
     function focusMode(reason: int) {
         modeButton.forceActiveFocus(reason)
+    }
+    // Opens the menu for the keyboard, or closes it.
+    function toggleMenu() {
+        if (!covered)
+            appMenu.toggle(locked && !placeShown ? lockBar.menuButton : menuButton, true)
+    }
+    function closeMenu() {
+        appMenu.close()
     }
     function closeSource(reason: int) {
         if (narrow)
@@ -177,6 +192,30 @@ FocusScope {
     // A window that gets narrow again starts with the page.
     onNarrowChanged: turned = false
 
+    AppMenu {
+        id: appMenu
+
+        canOpenTab: view.canAddTabs && !view.locked
+        canOpenGuestWindow: view.canOpenGuestWindow
+        canOpenNoProfileWindow: view.canOpenNoProfileWindow
+        hasSource: view.canCloseSource && !view.locked && !view.placeShown
+        sourceShown: view.sides.source
+        hasSettings: view.kind !== Theme.WindowKind.NoProfile
+        onNewTabRequested: view.newTabRequested()
+        onGuestWindowRequested: view.guestWindowRequested()
+        onNoProfileWindowRequested: view.noProfileWindowRequested()
+        onSourceToggled: {
+            const reason = byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason
+            if (sourceShown)
+                view.closeSource(reason)
+            else
+                view.openSource(reason)
+        }
+        onSettingsRequested: view.settingsRequested()
+        onAboutRequested: view.aboutRequested(byKeyboard)
+        onQuitRequested: view.quitRequested()
+    }
+
     Item {
         id: coverSlot
 
@@ -207,6 +246,9 @@ FocusScope {
             spacing: 0
 
             LockBar {
+                id: lockBar
+
+                menu: appMenu
                 handle: view.selectedProfile
                 reason: lockPage.done ? view.lockReason : ""
                 done: lockPage.done
@@ -250,7 +292,8 @@ FocusScope {
                     anchors {
                         fill: parent
                         leftMargin: view.narrow ? 8 : 14
-                        rightMargin: view.narrow ? 8 : 20
+                        // Like the row below, whose last button is under the menu's.
+                        rightMargin: 14
                         topMargin: 6
                         bottomMargin: 7
                     }
@@ -282,6 +325,11 @@ FocusScope {
                         horizontalPadding: view.narrow ? 7 : 13
                         Layout.leftMargin: view.narrow ? 0 : 6
                         onClicked: view.explanationToggled()
+                    }
+                    MenuButton {
+                        id: menuButton
+
+                        menu: appMenu
                     }
                 }
             }

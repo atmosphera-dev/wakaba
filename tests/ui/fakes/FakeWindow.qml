@@ -151,11 +151,20 @@ WindowView {
         answer.start()
     }
     onExplanationToggled: explained = !explained
+    onAboutRequested: (byKeyboard) => about.show(byKeyboard)
     onPopupDismissed: popupBlocked = false
     onPointed: (nodeId) => pointedNode = nodeId
 
     FakeBackend {
         id: backend
+    }
+
+    AboutCard {
+        id: about
+
+        facts: [{ name: "Version", value: "Not released yet" }, { name: "Commit", value: "9ec46c4" }]
+        licenses: [{ name: "Wakaba", license: "GPL-3.0-or-later" }]
+        licenseTextOf: () => "A long text. ".repeat(900)
     }
 
     // Checking a password takes a while.

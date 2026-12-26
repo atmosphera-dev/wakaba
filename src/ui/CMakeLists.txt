@@ -20,8 +20,10 @@ qt_add_qml_module(wakaba_ui
         roundedpicture.cpp roundedpicture.h
         secrettext.cpp secrettext.h
     QML_FILES
+        AboutCard.qml
         AddressField.qml
         AddressRow.qml
+        AppMenu.qml
         Book.qml
         Brand.qml
         BrandMark.qml
@@ -38,6 +40,7 @@ qt_add_qml_module(wakaba_ui
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml
+        FocusKeeper.qml
         FocusRing.qml
         FoldedSource.qml
         FolderChoice.qml
@@ -55,6 +58,7 @@ qt_add_qml_module(wakaba_ui
         LeafText.qml
         LockBar.qml
         LockPage.qml
+        MenuButton.qml
         MenuEntry.qml
         MenuLine.qml
         Numbers.js
