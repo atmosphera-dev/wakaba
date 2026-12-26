@@ -189,6 +189,40 @@ private slots:
         QCOMPARE(m_inspector->nodeId(), 101);
     }
 
+    // The source is often there before the page reports for the first time.
+    void askedBeforeTheFirstReport()
+    {
+        m_page->scripts.insert(u"DOM.resolveNode"_s, [](const QJsonObject &params) {
+            const QString id = QString::number(params.value("nodeId"_L1).toInt());
+            return ScriptedPage::Answer{{{u"object"_s, QJsonObject{{u"objectId"_s, id}}}}};
+        });
+        const auto called = [&] {
+            QStringList nodes;
+            for (const QJsonObject &params : m_page->sentParams(u"Runtime.callFunctionOn"_s))
+                nodes << params.value("objectId"_L1).toString();
+            return nodes;
+        };
+        m_page->answerAll();
+        m_inspector->pointAt(5);
+        m_inspector->pointAt(6);
+        m_page->answerAll();
+        QCOMPARE(called(), QStringList());
+        report(0);
+        m_page->answerAll();
+        QCOMPARE(called(), (QStringList{u"5"_s, u"6"_s}));
+        report(1);
+        m_page->answerAll();
+        QCOMPARE(called().size(), 2);
+
+        // These ids mean nothing to the next page.
+        m_page->event(u"Runtime.executionContextsCleared"_s);
+        m_inspector->pointAt(7);
+        m_page->event(u"Runtime.executionContextsCleared"_s);
+        report(0);
+        m_page->answerAll();
+        QCOMPARE(called().size(), 2);
+    }
+
     void reportsOfOthers()
     {
         m_page->answerAll();

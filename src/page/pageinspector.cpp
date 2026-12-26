@@ -209,6 +209,8 @@ void PageInspector::onEvent(const QString &method, const QJsonObject &params)
             return;
         m_world = params.value("executionContextId"_L1).toInt();
         onReport(*report);
+        for (const Call &call : std::exchange(m_waitingCalls, {}))
+            callInPage(call.nodeId, call.function, call.arguments);
     } else if (method == "Runtime.executionContextsCleared"_L1
                || method == "Inspector.targetCrashed"_L1) {
         leavePage();
@@ -242,6 +244,7 @@ void PageInspector::onReport(const PageReport &report)
 void PageInspector::leavePage()
 {
     m_client.dropPageRequests();
+    m_waitingCalls.clear();
     m_world = 0;
     m_documentRead = false;
     m_report.element = 0;
@@ -253,6 +256,7 @@ void PageInspector::leavePage()
 void PageInspector::expireIds()
 {
     m_client.dropPageRequests();
+    m_waitingCalls.clear();
     m_documentRead = false;
     setNodeId(0);
     // The page stays, but everything around it starts again.
@@ -403,6 +407,11 @@ void PageInspector::updateBox()
 // Calls a function of the private world with the node as this.
 void PageInspector::callInPage(int nodeId, const QString &function, const QJsonArray &arguments)
 {
+    // The source can be there, and be used, before the page was drawn once.
+    if (m_world == 0) {
+        m_waitingCalls.append({nodeId, function, arguments});
+        return;
+    }
     privateObject(nodeId, this, [=, this](const QString &objectId) {
         if (objectId.isEmpty())
             return;

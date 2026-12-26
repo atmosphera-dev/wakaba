@@ -129,6 +129,13 @@ signals:
 private:
     using ObjectCallback = std::function<void(const QString &objectId)>;
 
+    struct Call
+    {
+        int nodeId = 0;
+        QString function;
+        QJsonArray arguments;
+    };
+
     void setUp(const QString &method, const QJsonObject &params = {},
                std::function<void()> done = {});
     void onEvent(const QString &method, const QJsonObject &params);
@@ -153,6 +160,8 @@ private:
     QRectF m_box;
     // The private world of the current page, 0 until it reported.
     int m_world = 0;
+    // What the page was asked before that, in order.
+    QList<Call> m_waitingCalls;
     bool m_documentRead = false;
     bool m_documentUnderWay = false;
     QSet<int> m_childrenUnderWay;
