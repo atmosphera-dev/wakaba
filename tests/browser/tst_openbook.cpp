@@ -12,7 +12,8 @@
 #include "stylemodel.h"
 
 #include <chrono>
-#include <functional>
+#include <memory>
+#include <thread>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -258,17 +259,23 @@ private:
         return book.pointAtPage({100, 40}, [&] { return book.styles()->label() == u"h1"_s; });
     }
 
-    // As a hand does it: without stopping, at 1000 pixels a second.
-    static void moveTo(const Book &book, QPointF from, QPointF to,
-                       const std::function<void()> &atEachStep = {})
+    // As a hand does it: without stopping, at 1000 pixels a second, and also while this
+    // thread is busy drawing.
+    static void moveTo(const Book &book, QPointF from, QPointF to)
     {
         const int steps = int(QLineF(from, to).length() / 8);
-        for (int step = 1; step <= steps; ++step) {
-            QTest::mouseMove(book.window, (from + (to - from) * step / steps).toPoint());
-            QTest::qWait(8);
-            if (atEachStep)
-                atEachStep();
-        }
+        const auto arrived = std::make_shared<int>(0);
+        const std::jthread hand([=, window = book.window] {
+            for (int step = 1; step <= steps; ++step) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                const QPoint place = (from + (to - from) * step / steps).toPoint();
+                QMetaObject::invokeMethod(qApp, [arrived, window, place] {
+                    QTest::mouseMove(window, place);
+                    ++*arrived;
+                });
+            }
+        });
+        QVERIFY(QTest::qWaitFor([&] { return *arrived == steps; }, 20000));
     }
 
 private slots:

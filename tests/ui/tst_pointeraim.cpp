@@ -96,8 +96,8 @@ private slots:
 
     void arrives()
     {
-        for (const QPointF place : {target.topLeft(), QPointF(900, 735), QPointF(740, 800),
-                                    QPointF(900, 800)}) {
+        for (const QPointF place :
+             {target.topLeft(), QPointF(900, 735), QPointF(740, 800), QPointF(900, 800)}) {
             const QList<PointerStep> steps = way({700, 700}, place);
             QVERIFY2(isHeadingFor(steps, target, steps.last().time),
                      qPrintable(QDebug::toString(place)));
