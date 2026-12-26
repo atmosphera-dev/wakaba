@@ -158,14 +158,18 @@ private slots:
         QTRY_VERIFY(m_server.said().contains(u"text Hi\nФЛж😀"_s));
 
         // The text is on screen, too.
-        const QImage picture = browser->window->grabWindow();
-        const double scale = browser->window->effectiveDevicePixelRatio();
-        int dark = 0;
-        for (int y = int(84 * scale); y < int(104 * scale); ++y) {
-            for (int x = int(23 * scale); x < int(45 * scale); ++x)
-                dark += picture.pixelColor(x, y).lightness() < 100;
-        }
-        QVERIFY2(dark > 20, qPrintable(QString::number(dark)));
+        const auto darkPixels = [&] {
+            const QImage picture = browser->window->grabWindow();
+            const double scale = browser->window->effectiveDevicePixelRatio();
+            int dark = 0;
+            for (int y = int(84 * scale); y < int(104 * scale); ++y) {
+                for (int x = int(23 * scale); x < int(45 * scale); ++x)
+                    dark += picture.pixelColor(x, y).lightness() < 100;
+            }
+            return dark;
+        };
+        // How many depends on the fonts of the computer.
+        QTRY_VERIFY2(darkPixels() > 10, qPrintable(QString::number(darkPixels())));
     }
 
     void inputMethod()

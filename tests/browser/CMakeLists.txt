@@ -35,6 +35,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/animation.html
     pages/colors.html
     pages/cookies.html
+    pages/deep.html
     pages/input.html
     pages/insisting.html
     pages/long.html

@@ -11,6 +11,7 @@
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
+#include <chrono>
 #include <functional>
 
 using namespace wakaba;
@@ -76,6 +77,8 @@ public:
             return item->isVisible() && item->property(property) == value;
         });
     }
+    // The line between the element and its source, if it is shown.
+    QQuickItem *joiningLine() const { return itemWith("objectName", u"joiningLine"_s); }
     // The item that shows this row of the source, if it is on screen.
     QQuickItem *rowItem(int row) const
     {
@@ -240,6 +243,16 @@ private:
         for (int step = 1; step <= std::abs(distance); ++step)
             QTest::mouseMove(book.window, place + QPoint(distance > 0 ? step : -step, 0));
     }
+    // QTest::wheelEvent() misses its place when the window is scaled.
+    static void scroll(const Book &book, const QPointF &place, QPoint angle, QPoint pixels = {})
+    {
+        QWheelEvent event(place, book.window->mapToGlobal(place), pixels, angle, Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        event.setTimestamp(quint64(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now().time_since_epoch())
+                                           .count()));
+        QCoreApplication::sendEvent(book.window, &event);
+    }
     static bool pointAtHeading(const Book &book)
     {
         return book.pointAtPage({100, 40}, [&] { return book.styles()->label() == u"h1"_s; });
@@ -341,7 +354,7 @@ private slots:
             VERIFY_CLOSE(book->live()->pointedBox(), box, 0.5);
         const QRectF pointed = book->live()->pointedBox();
         // The row is lit, and the line goes from one to the other.
-        QTRY_VERIFY(book->itemWith("objectName", u"joiningLine"_s));
+        QTRY_VERIFY(book->joiningLine());
         QTRY_VERIFY(book->rowItem(book->rowWith(source))->property("inMatch").toBool());
 
         // Something else, and then from the source to the page.
@@ -349,6 +362,23 @@ private slots:
         QVERIFY(book->pointAtRow(book->rowWith(source), [&] {
             return book->live()->pointedNode() == node && book->live()->pointedBox() == pointed;
         }));
+    }
+
+    // A mouse can arrive without a movement on the page itself.
+    void jumpingOntoAnElement()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        const auto jumpTo = [&](const QPointF &place) {
+            QTest::mouseMove(book->window, {5, 5});
+            QTest::qWait(200);
+            QTest::mouseMove(book->window, book->scenePoint(place).toPoint());
+        };
+        QVERIFY(book->pointAtPage({100, 40}, [&] { return !book->styles()->label().isEmpty(); }));
+        jumpTo({100, 110});
+        QTRY_COMPARE(book->styles()->label(), u"h1"_s);
+        jumpTo({100, 200});
+        QTRY_COMPARE(book->styles()->label(), u"p"_s);
     }
 
     void outlineIsWhereTheElementIs()
@@ -368,7 +398,7 @@ private slots:
         QVERIFY(pointAtHeading(*book));
         check("at first");
 
-        QTest::wheelEvent(book->window, book->scenePoint({100, 45}), {}, {0, -10});
+        scroll(*book, book->scenePoint({100, 45}), {}, {0, -10});
         QTRY_COMPARE(book->live()->pointedBox().top(), 10);
         check("scrolled");
         book->page->setZoom(1.5);
@@ -390,18 +420,69 @@ private slots:
         check("after resizing");
     }
 
+    // The source of this element starts far below and goes on for longer than fits, as in
+    // a Wikipedia article.
+    void longElement()
+    {
+        const auto book = open(u"deep.html"_s, u"word59"_s, {1440, 900});
+        QVERIFY(book);
+        const auto isPointed = [&] { return book->pointedText().startsWith(u"<p"); };
+        QVERIFY(book->pointAtPage({22, 172}, isPointed));
+        QTRY_VERIFY(book->hasRoomForStyles());
+
+        // It can be read: it starts a quarter down.
+        const auto offset = [&] { return book->list->property("contentY").toDouble(); };
+        const int first = book->source()->firstRow(book->live()->pointedNode());
+        const auto top = [&] {
+            const QQuickItem *row = book->rowItem(first);
+            return row ? row->y() - offset() : -1;
+        };
+        QTRY_VERIFY2(std::abs(top() - book->list->height() / 4) < 2,
+                     qPrintable(QString::number(top())));
+
+        // The line ends in the middle of what is lit and visible, and is drawn there.
+        const QQuickItem *line = nullptr;
+        QTRY_VERIFY(line = book->joiningLine());
+        const auto end = [&] { return line->mapToScene(line->property("end").toPointF()); };
+        const double listTop = book->list->mapToScene({}).y();
+        const double middle = listTop + (top() + book->list->height()) / 2;
+        QTRY_VERIFY2(std::abs(end().y() - middle) < 2, qPrintable(QString::number(end().y())));
+        const QPointF start = line->mapToScene(line->property("start").toPointF());
+        QTRY_COMPARE(pixel(*book, end().x() - 3, end().y()), outlineGreen);
+        QTRY_COMPARE(pixel(*book, start.x() + 3, start.y()), outlineGreen);
+
+        // What has no color says so, and can get one.
+        constexpr int background = 2;
+        const auto shown = [&] {
+            return book->styles()->data(book->styles()->index(background), StyleModel::ValueRole);
+        };
+        QTRY_COMPARE(shown().toString(), u"transparent"_s);
+        QTRY_VERIFY(book->itemWith("text", u"transparent;"_s));
+        const QPointF besideText = book->scenePoint({700, 160});
+        QCOMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(Qt::white));
+        book->styles()->setColor(background, u"#336699"_s);
+        QTRY_COMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(0x33, 0x66, 0x99));
+        QTRY_COMPARE(shown().toString(), u"#336699"_s);
+
+        // Pointing at it once more, when it already is well in view, moves nothing.
+        const double before = offset();
+        QVERIFY(book->pointAtPage({700, 160}, [&] { return isPointed(); }));
+        QTest::qWait(300);
+        QCOMPARE(offset(), before);
+    }
+
     void elementOutOfView()
     {
         const auto book = openPointing();
         QVERIFY(book);
         QVERIFY(pointAtHeading(*book));
-        QTRY_VERIFY(book->itemWith("objectName", u"joiningLine"_s));
+        QTRY_VERIFY(book->joiningLine());
         // Pointing in the source keeps the element when the page is scrolled then.
         const int heading = book->rowWith(u"<h1 "_s);
         QVERIFY(book->pointAtRow(heading,
                                  [&] { return book->pointedText().startsWith(u"<h1 "_s); }));
-        QTest::wheelEvent(book->window, book->scenePoint({600, 400}), {0, -960});
-        QTRY_VERIFY(!book->itemWith("objectName", u"joiningLine"_s));
+        scroll(*book, book->scenePoint({600, 400}), {0, -960});
+        QTRY_VERIFY(!book->joiningLine());
     }
 
     void draggingANumber_data()
@@ -588,7 +669,7 @@ private slots:
             return row < 0 ? 0 : book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
         };
         const auto scrollPage = [&](int distance) {
-            QTest::wheelEvent(book->window, book->scenePoint({300, 200}), {}, {0, -distance});
+            scroll(*book, book->scenePoint({300, 200}), {}, {0, -distance});
         };
         // Moves the mouse there first: the side touched last leads.
         QVERIFY(book->pointAtPage({300, 200}, [&] { return book->live()->pointedNode() != 0; }));
@@ -618,7 +699,7 @@ private slots:
         QTest::mouseMove(book->window, inSource.toPoint());
         QTest::mouseMove(book->window, inSource.toPoint() + QPoint(1, 0));
         for (int i = 0; i < 40 && partInSource() > last / 2; ++i) {
-            QTest::wheelEvent(book->window, inSource, {0, 1200});
+            scroll(*book, inSource, {0, 1200});
             QTest::qWait(300);
         }
         QVERIFY(offset() < sourceAt - 100);
@@ -713,7 +794,7 @@ private slots:
                 drag(*book, place, 10);
             } else if (moment == u"scrolling") {
                 for (int step = 0; step < 5; ++step)
-                    QTest::wheelEvent(book->window, title, {}, {0, -40});
+                    scroll(*book, title, {}, {0, -40});
             }
             book.reset();
             // Alloy keeps one empty process ready for the next page.

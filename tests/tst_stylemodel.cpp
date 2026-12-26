@@ -100,7 +100,8 @@ public:
                {u"executionContextId"_s, 9},
                {u"payload"_s,
                 u"{\"element\":%1,\"box\":[0,0,%2,9],\"scroll\":[0,0],\"view\":[8,6],"
-                "\"page\":[8,6],\"pixelRatio\":1}"_s.arg(element).arg(width)}});
+                "\"page\":[8,6],\"pixelRatio\":1}"_s.arg(element)
+                        .arg(width)}});
     }
 
     // As the page's own script does it.
