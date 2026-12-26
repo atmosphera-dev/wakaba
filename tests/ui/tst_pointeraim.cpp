@@ -87,10 +87,20 @@ private slots:
         QFETCH(QPointF, from);
         QFETCH(QPointF, to);
         const QList<PointerStep> steps = way(from, to, 60);
-        for (int i = 1; i < steps.size() && !target.contains(steps.at(i).place); ++i) {
+        for (int i = 1; i < steps.size(); ++i) {
             const QList<PointerStep> last = steps.mid(std::max(0, i - 8), std::min(i, 8) + 1);
             QVERIFY2(isHeadingFor(last, target, last.last().time),
                      qPrintable(QDebug::toString(last.last().place)));
+        }
+    }
+
+    void arrives()
+    {
+        for (const QPointF place : {target.topLeft(), QPointF(900, 735), QPointF(740, 800),
+                                    QPointF(900, 800)}) {
+            const QList<PointerStep> steps = way({700, 700}, place);
+            QVERIFY2(isHeadingFor(steps, target, steps.last().time),
+                     qPrintable(QDebug::toString(place)));
         }
     }
 

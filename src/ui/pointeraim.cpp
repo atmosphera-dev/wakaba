@@ -34,6 +34,9 @@ bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
         return false;
 
     const QPointF pointer = steps.last().place;
+    // Arrived. The edges belong to the target.
+    if (target.contains(pointer))
+        return true;
     // The last place before the time that counts, or the first one there is.
     const auto recent = std::find_if(steps.cbegin(), steps.cend(), [&](const PointerStep &step) {
         return steps.last().time - step.time < aim::directionOver;
