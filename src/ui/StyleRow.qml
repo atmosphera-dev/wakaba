@@ -24,7 +24,12 @@ Item {
     // The page took the change but keeps its own value.
     property bool insists: false
 
+    // The swatch, which a mixer can belong to.
+    readonly property alias swatchButton: swatchButton
+
     signal numberMoved(real number)
+    // The swatch was pressed; the reason is Qt.TabFocusReason with the keyboard.
+    signal mixRequested(int reason)
     signal undoRequested()
 
     readonly property bool changed: previous !== ""
@@ -60,42 +65,75 @@ Item {
                 width: Theme.swatch + 5
                 height: line.height
 
-                Rectangle {
+                T.AbstractButton {
+                    id: swatchButton
+
+                    // Larger than what is seen, for pointing.
+                    readonly property int reach: 6
+
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.swatch
-                    height: Theme.swatch
-                    radius: 2
-                    color: "white"
+                    x: -reach
+                    width: Theme.swatch + 2 * reach
+                    height: Theme.swatch + 2 * reach
+                    focusPolicy: Qt.StrongFocus
+                    activeFocusOnTab: true
+                    z: visualFocus ? 1 : 0
+                    Accessible.name: qsTr("Mix %1").arg(row.spokenName)
+                    Accessible.description: row.value
+                    Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
+                    onClicked: row.mixRequested(visualFocus ? Qt.TabFocusReason
+                                                            : Qt.OtherFocusReason)
 
-                    // Squares show through a color that lets things show through.
-                    Repeater {
-                        model: row.swatch.a < 1 ? 2 : 0
-
+                    contentItem: Item {
                         Rectangle {
-                            required property int index
+                            anchors.centerIn: parent
+                            width: Theme.swatch
+                            height: Theme.swatch
+                            radius: 2
+                            color: "white"
 
-                            readonly property int side: Math.floor(Theme.swatch / 2)
+                            // Squares show through a color that lets things show through.
+                            Repeater {
+                                model: row.swatch.a < 1 ? 2 : 0
 
-                            x: index * side
-                            y: index * side
-                            width: side + 1
-                            height: side + 1
-                            color: Theme.swatchSquare
+                                Rectangle {
+                                    required property int index
+
+                                    readonly property int side: Math.floor(Theme.swatch / 2)
+
+                                    x: index * side
+                                    y: index * side
+                                    width: side + 1
+                                    height: side + 1
+                                    color: Theme.swatchSquare
+                                }
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 2
+                                color: row.swatch
+                                border.width: 1
+                                border.color: Theme.swatchBorder
+                            }
+                            FocusRing {
+                                around: 2
+                                visible: swatchButton.visualFocus
+                            }
                         }
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 2
-                        color: row.swatch
-                        border.width: 1
-                        border.color: Theme.swatchBorder
                     }
                 }
             }
             CodeText {
-                width: Math.min(implicitWidth, Math.max(0, row.width - x))
-                text: (row.kind === "number" ? row.unit : row.value) + ";"
+                width: Math.min(implicitWidth, Math.max(0, row.width - x - end.width))
+                text: row.kind === "number" ? row.unit : row.value
+                color: row.kind === "color" && row.changed ? Theme.changed : Theme.sourceInk
                 elide: Text.ElideRight
+            }
+            CodeText {
+                id: end
+
+                text: ";"
             }
         }
 

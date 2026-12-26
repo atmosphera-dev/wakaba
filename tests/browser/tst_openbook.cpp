@@ -525,7 +525,7 @@ private slots:
             return book->styles()->data(book->styles()->index(background), StyleModel::ValueRole);
         };
         QTRY_COMPARE(shown().toString(), u"transparent"_s);
-        QTRY_VERIFY(book->itemWith("text", u"transparent;"_s));
+        QTRY_VERIFY(book->itemWith("text", u"transparent"_s));
         const QPointF besideText = book->scenePoint({700, 160});
         QCOMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(Qt::white));
         book->styles()->setColor(background, u"#336699"_s);

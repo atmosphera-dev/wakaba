@@ -11,7 +11,8 @@ with its password.
 
 It is at its very beginning: one window that shows one page beside its source and
 stores nothing. Pointing at something marks it on both sides, and its numbers can
-be dragged to see what changes. Linux only for now.
+be dragged to see what changes. Profiles can be made, locked and unlocked in a
+preview, but nothing is encrypted yet. Linux only for now.
 
 ## Build and test
 
@@ -33,10 +34,15 @@ Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
 well, only the core logic is, which needs nothing but Qt's Core and Test.
 
-To see the window with a made-up page:
+To see the window with a made-up page (frames 1 to 6 and 11 to 18), one of Wakaba's
+own screens, or to write Wakaba's own pages, such as "No such place", to files for
+any browser:
 
 ```sh
 build/tests/ui/wakaba_preview --frame 1
+build/tests/ui/wakaba_preview --screen records
+build/tests/ui/wakaba_preview --screen new-profiles
+build/tests/ui/wakaba_preview --write-pages .
 ```
 
 ## Dependencies

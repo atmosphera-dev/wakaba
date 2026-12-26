@@ -19,7 +19,8 @@ Item {
     ProfileColumn {
         id: column
 
-        anchors.fill: parent
+        width: implicitWidth
+        height: parent.height
         profiles: profiles
         selected: "one"
     }
@@ -50,12 +51,13 @@ Item {
         function fill(count) {
             profiles.clear()
             for (const handle of handles.slice(0, count))
-                profiles.append({ handle: handle, locked: false, picture: "" })
+                profiles.append({ handle: handle, locked: false, lockProgress: 0, picture: "" })
             waitForPolish(root.Window.window)
         }
 
         function init() {
             root.height = 560
+            column.slim = false
             column.selected = "one"
             fill(3)
             area().scrollTo(0)
@@ -124,6 +126,41 @@ Item {
             fill(7)
             column.selected = "six"
             tryVerify(() => inView(button("six")))
+        }
+
+        // Pictures and locks only, but every profile still says who it is.
+        function test_slim() {
+            column.slim = true
+            fill(7)
+            profiles.setProperty(1, "locked", true)
+            compare(column.width, 68)
+            const two = button("two")
+            compare([two.width, two.height], [54, 75])
+            compare(Finder.all(two, (item) => item instanceof UiText).length, 0)
+            compare(Finder.all(two, (item) => item instanceof Icon)[0].name, "lock")
+            compare(two.Accessible.name, "two")
+            compare(two.Accessible.description, "Locked")
+            button("one").forceActiveFocus(Qt.TabFocusReason)
+            for (const handle of handles) {
+                verify(button(handle).activeFocus && inView(button(handle)), handle)
+                keyClick(Qt.Key_Tab)
+            }
+        }
+
+        // "Locked" is only said when it is true.
+        function test_lockProgress_data() {
+            const progress = ProfileButton.LockProgress
+            return [{ tag: "done", progress: progress.Done, text: "Locked", icon: "lock" },
+                    { tag: "working", progress: progress.Working, text: "Locking...", icon: "unlock" },
+                    { tag: "failed", progress: progress.Failed, text: "Not locked yet", icon: "unlock" }]
+        }
+        function test_lockProgress(data) {
+            fill(2)
+            profiles.setProperty(1, "locked", true)
+            profiles.setProperty(1, "lockProgress", data.progress)
+            const two = button("two")
+            compare(two.Accessible.description, data.text)
+            compare(Finder.all(two, (item) => item instanceof Icon)[0].name, data.icon)
         }
 
         // Nothing under the profiles is pushed out.

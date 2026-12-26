@@ -4,8 +4,10 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Asks for the password of a locked profile. The password is given to
-// unlockRequested and nowhere else, and forgotten here right after.
+// Asks for the password of a locked profile. The password goes to the one who takes
+// it from unlockRequested and nowhere else, and is forgotten here right after.
+//
+// While locking is not finished it says so instead.
 Rectangle {
     id: page
 
@@ -21,29 +23,42 @@ Rectangle {
     // Why it is locked, for example "Locked after 15 minutes without use".
     property string reason
     property int attempt: LockPage.Attempt.Idle
+    // How locking goes; see ProfileButton.
+    property int lockProgress: ProfileButton.LockProgress.Done
     property color actionFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
-    signal unlockRequested(string password)
+    signal unlockRequested(PasswordHandover password)
+    // Locking should be tried again.
+    signal lockRequested()
+
+    readonly property bool done: lockProgress === ProfileButton.LockProgress.Done
+    readonly property bool lockFailed: lockProgress === ProfileButton.LockProgress.Failed
 
     readonly property bool checking: attempt === LockPage.Attempt.Checking
     readonly property bool refused: attempt === LockPage.Attempt.Refused
 
     // Nothing of another profile, or of the last visit here, is left.
     function startOver() {
-        password.wipe()
-        password.shown = false
-        if (visible)
-            password.forceActiveFocus(Qt.OtherFocusReason)
+        password.startOver()
+        if (visible && done)
+            password.focusInput()
+        else if (visible && lockFailed)
+            lockAgain.forceActiveFocus(Qt.OtherFocusReason)
     }
 
     color: Theme.emptyPage
 
     onVisibleChanged: startOver()
     onHandleChanged: startOver()
+    onLockProgressChanged: {
+        startOver()
+        if (lockFailed && visible)
+            lockFailure.announce()
+    }
     Component.onCompleted: startOver()
     onRefusedChanged: if (refused && visible) {
-        password.forceActiveFocus(Qt.OtherFocusReason)
-        page.Accessible.announce(refusal.text, Accessible.Assertive)
+        password.focusInput()
+        refusal.announce()
     }
 
     ColumnLayout {
@@ -82,77 +97,67 @@ Rectangle {
             Accessible.name: text
         }
         UiText {
-            text: page.reason
+            text: page.done ? page.reason : qsTr("Locking is not finished.")
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
+        ProblemText {
+            id: lockFailure
+
+            text: page.lockFailed ? qsTr("Wakaba could not lock this profile. Some of it may still be open.")
+                                  : ""
+            horizontalAlignment: Text.AlignHCenter
+            Layout.topMargin: 7
+        }
+        FlatButton {
+            id: lockAgain
+
+            visible: !page.done
+            glyph: page.lockFailed ? "lock" : "loading"
+            text: page.lockFailed ? qsTr("Lock it again") : qsTr("Locking...")
+            font: Theme.profileFont
+            lineHeight: 21
+            ink: Theme.onDeep
+            fill: page.actionFill
+            Layout.topMargin: 7
+            Layout.fillWidth: true
+            Layout.preferredHeight: Theme.formControl
+            onClicked: if (page.lockFailed)
+                page.lockRequested()
+        }
         UiText {
+            visible: page.done
             text: qsTr("Password")
             font: Theme.fieldLabelFont
             Layout.topMargin: 16
             Accessible.ignored: true
         }
-        Rectangle {
-            radius: Theme.tabRadius
-            color: Theme.passwordField
-            border.width: 1
-            border.color: Theme.addressFieldBorder
+        PasswordField {
+            id: password
+
+            visible: page.done
+            // It can't get the focus before.
+            onVisibleChanged: if (visible)
+                page.startOver()
+            readOnly: page.checking
+            selectionColor: page.actionFill
+            description: page.refused ? qsTr("Password for %1. %2").arg(page.handle)
+                                                                   .arg(refusal.text)
+                                      : qsTr("Password for %1").arg(page.handle)
             Layout.fillWidth: true
-            Layout.preferredHeight: Theme.formControl
-
-            FocusRing {
-                around: Theme.tabRadius
-                visible: password.activeFocus
-            }
-            RowLayout {
-                anchors { fill: parent; leftMargin: 15; rightMargin: 15 }
-                spacing: Theme.controlGap
-
-                PasswordInput {
-                    id: password
-
-                    font: Theme.bodyFont
-                    color: Theme.ink
-                    selectionColor: page.actionFill
-                    selectedTextColor: Theme.onDeep
-                    readOnly: page.checking
-                    clip: true
-                    Layout.fillWidth: true
-                    Accessible.role: Accessible.EditableText
-                    Accessible.passwordEdit: true
-                    Accessible.focusable: true
-                    // Qt never tells the name of a password field, so what it is for
-                    // has to be the description.
-                    Accessible.description: page.refused
-                                            ? qsTr("Password for %1. %2").arg(page.handle)
-                                                                         .arg(refusal.text)
-                                            : qsTr("Password for %1").arg(page.handle)
-                    onSubmitted: (typed) => page.unlockRequested(typed)
-                }
-                FlatButton {
-                    glyph: "eye"
-                    label: qsTr("Show password")
-                    checkable: true
-                    checked: password.shown
-                    onToggled: password.shown = checked
-                }
-            }
+            onEntered: submit()
+            onSubmitted: (typed) => page.unlockRequested(typed)
         }
-        UiText {
+        ProblemText {
             id: refusal
 
-            visible: page.refused
+            visible: page.refused && page.done
             text: qsTr("Wrong password. You can try as often as you like.")
-            font: Theme.profileFont
-            color: Theme.changed
-            wrapMode: Text.Wrap
             Layout.topMargin: 7
-            Layout.fillWidth: true
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
         }
         FlatButton {
+            visible: page.done
             glyph: page.checking ? "loading" : "unlock"
             text: page.checking ? qsTr("Checking...") : qsTr("Unlock %1").arg(page.handle)
             font: Theme.profileFont
@@ -163,11 +168,12 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.formControl
             onClicked: {
-                password.forceActiveFocus(Qt.OtherFocusReason)
+                password.focusInput()
                 password.submit()
             }
         }
         UiText {
+            visible: page.done
             text: qsTr("Wakaba will remember the sites you visit here.")
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap

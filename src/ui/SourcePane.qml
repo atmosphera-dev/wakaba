@@ -14,23 +14,22 @@ Rectangle {
     property alias pointedNode: lines.pointedNode
     property bool hasPage: false
     property alias canClose: close.enabled
+    // Whether it is one of Wakaba's own pages.
+    property bool ownPage: false
+    readonly property alias mixing: styles.mixing
+    property alias held: lines.held
 
     signal pointed(int nodeId)
     signal chosen(int nodeId)
     signal touched()
     signal moving(point scenePosition)
+    // The reason is Qt.TabFocusReason when the keyboard did it.
+    signal closeRequested(int reason)
 
-    property alias held: lines.held
     // Where the CSS part is in this item's coordinates. Empty while there is none.
     readonly property rect stylesBox: styles.visible && hasPage
         ? Qt.rect(content.x + styles.x, content.y + styles.y, styles.width, styles.height)
         : Qt.rect(0, 0, 0, 0)
-
-    HoverHandler {
-        onHoveredChanged: if (!hovered)
-            lines.release()
-    }
-    signal closeRequested()
 
     // The visible part of the highlighted lines in this item's coordinates.
     readonly property rect matchBox: {
@@ -41,6 +40,9 @@ Rectangle {
              : Qt.rect(0, 0, 0, 0)
     }
 
+    function focusClose(reason: int) {
+        close.forceActiveFocus(reason)
+    }
     function revealMatch() {
         lines.revealMatch()
     }
@@ -50,6 +52,11 @@ Rectangle {
 
     color: Theme.source
 
+    HoverHandler {
+        onHoveredChanged: if (!hovered)
+            lines.release()
+    }
+
     PaneLabel {
         id: label
 
@@ -57,7 +64,7 @@ Rectangle {
         color: Theme.sourceLabel
         glyph: "code"
         title: qsTr("Source")
-        kind: "HTML"
+        kind: pane.ownPage ? "HTML / Wakaba" : "HTML"
 
         FlatButton {
             id: close
@@ -65,7 +72,7 @@ Rectangle {
             glyph: "close"
             label: qsTr("Close source")
             ink: Theme.labelInk
-            onClicked: pane.closeRequested()
+            onClicked: pane.closeRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
         }
     }
 
@@ -81,7 +88,10 @@ Rectangle {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => pane.pointed(nodeId)
+            onPointed: (nodeId) => {
+                if (!pane.mixing)
+                    pane.pointed(nodeId)
+            }
             onChosen: (nodeId) => pane.chosen(nodeId)
             onTouched: pane.touched()
             onMoving: (scenePosition) => pane.moving(scenePosition)

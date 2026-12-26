@@ -7,13 +7,15 @@ import QtQuick
 import QtQuick.Layouts
 
 // The column with the brand and the password profiles. The model has the roles
-// handle, picture and locked.
+// handle, picture, locked and lockProgress.
 Rectangle {
     id: column
 
     property alias profiles: list.model
     // The handle of the profile whose tabs are shown.
     property string selected
+    // Only pictures and icons.
+    property bool slim: false
 
     signal profileChosen(string handle)
     signal addRequested()
@@ -21,7 +23,7 @@ Rectangle {
     signal guestWindowRequested()
     signal noProfileWindowRequested()
 
-    implicitWidth: Theme.profileColumn
+    implicitWidth: slim ? Theme.profileColumnSlim : Theme.profileColumn
     color: Theme.baseColor(Theme.WindowKind.Profiles)
 
     Rectangle {
@@ -31,19 +33,32 @@ Rectangle {
     }
 
     ColumnLayout {
-        anchors { fill: parent; leftMargin: 9; rightMargin: 10; bottomMargin: 12 }
-        spacing: 7
+        id: content
+
+        // Between the things in it.
+        readonly property int gap: column.slim ? 4 : 7
+
+        anchors {
+            fill: parent
+            leftMargin: column.slim ? 6 : 9
+            rightMargin: column.slim ? 7 : 10
+            bottomMargin: column.slim ? 8 : 12
+        }
+        spacing: gap
 
         Brand {
+            slim: column.slim
             Layout.preferredHeight: 49
             Layout.alignment: Qt.AlignHCenter
         }
 
         RowLayout {
             spacing: Theme.controlGap
-            Layout.leftMargin: 7
+            Layout.leftMargin: column.slim ? 0 : 7
+            Layout.alignment: Qt.AlignHCenter
 
             UiText {
+                visible: !column.slim
                 text: qsTr("Password profiles")
                 font: Theme.columnHeadingFont
                 lineHeight: 16
@@ -55,6 +70,7 @@ Rectangle {
             FlatButton {
                 glyph: "add"
                 label: qsTr("Add profile")
+                tip: column.slim ? label : ""
                 onClicked: column.addRequested()
             }
         }
@@ -76,13 +92,15 @@ Rectangle {
                 id: rows
 
                 width: parent.width
-                spacing: 7
+                spacing: content.gap
 
                 Repeater {
                     id: list
 
                     ProfileButton {
-                        width: rows.width
+                        anchors.horizontalCenter: rows.horizontalCenter
+                        width: column.slim ? Theme.profileSlim : rows.width
+                        slim: column.slim
                         selected: handle === column.selected
                         onClicked: column.profileChosen(handle)
                         onVisualFocusChanged: if (visualFocus)
@@ -96,8 +114,11 @@ Rectangle {
 
         FlatButton {
             glyph: "lock"
-            text: qsTr("Lock all")
-            Layout.fillWidth: true
+            text: column.slim ? "" : label
+            label: qsTr("Lock all")
+            tip: column.slim ? label : ""
+            Layout.fillWidth: !column.slim
+            Layout.alignment: Qt.AlignHCenter
             onClicked: column.lockAllRequested()
         }
 
@@ -107,27 +128,35 @@ Rectangle {
 
         Rectangle {
             color: Theme.line
-            Layout.fillWidth: true
+            Layout.fillWidth: !column.slim
+            Layout.preferredWidth: Theme.control
             Layout.preferredHeight: 1
-            Layout.bottomMargin: 5
+            Layout.alignment: Qt.AlignHCenter
+            Layout.bottomMargin: 12 - content.gap
         }
         FlatButton {
             glyph: "guest"
-            text: qsTr("New guest window")
+            text: column.slim ? "" : label
+            label: qsTr("New guest window")
+            tip: column.slim ? label : ""
             stacked: true
             horizontalPadding: 6
             verticalPadding: 6
-            Layout.fillWidth: true
-            Layout.bottomMargin: 1
+            Layout.fillWidth: !column.slim
+            Layout.alignment: Qt.AlignHCenter
+            Layout.bottomMargin: 8 - content.gap
             onClicked: column.guestWindowRequested()
         }
         FlatButton {
             glyph: "noProfile"
-            text: qsTr("New no-profile window")
+            text: column.slim ? "" : label
+            label: qsTr("New no-profile window")
+            tip: column.slim ? label : ""
             stacked: true
             horizontalPadding: 6
             verticalPadding: 6
-            Layout.fillWidth: true
+            Layout.fillWidth: !column.slim
+            Layout.alignment: Qt.AlignHCenter
             onClicked: column.noProfileWindowRequested()
         }
     }

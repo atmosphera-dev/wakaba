@@ -62,10 +62,10 @@ Item {
         }
 
         function test_rule() {
-            compare(texts(), ["CSS", "h1", " {", "font-size: ", "48", "px;",
-                              "color: ", "#263653;", "}"])
+            compare(texts(), ["CSS", "h1", " {", "font-size: ", "48", "px", ";",
+                              "color: ", "#263653", ";", "}"])
             styles.nodeId = 4
-            compare(texts().slice(1, 6), ["p", " {", "font-size: ", "18", "px;"])
+            compare(texts().slice(1, 6), ["p", " {", "font-size: ", "18", "px"])
         }
 
         function test_dragging() {
@@ -138,7 +138,7 @@ Item {
         function test_baselines() {
             styles.setNumber(0, 76)
             const line = Finder.all(view, (item) => item instanceof UiText)
-                               .filter((item) => ["font-size: ", "76", "px;", "was 48px", "Undo"]
+                               .filter((item) => ["font-size: ", "76", "px", "was 48px", "Undo"]
                                                  .includes(item.text))
             compare(line.length, 5)
             const baselines = line.map((item) => Finder.placeIn(item, view).y + item.baselineOffset)

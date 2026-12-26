@@ -40,9 +40,12 @@ include(CTest)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/core)
+add_subdirectory(src/local)
 add_subdirectory(src/page)
 if(WAKABA_BUILD_UI)
+    add_subdirectory(src/profiles)
     add_subdirectory(src/ui)
+    add_subdirectory(src/window)
 endif()
 
 if(WAKABA_BUILD_BROWSER)

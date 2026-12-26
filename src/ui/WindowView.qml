@@ -4,6 +4,8 @@
 import QtQuick
 import QtQuick.Layouts
 
+import "Geometry.js" as Geometry
+
 // Everything in a browser window. It shows what it is given and reports what the
 // kid wants; it does nothing about it by itself.
 FocusScope {
@@ -22,6 +24,7 @@ FocusScope {
     property alias profilePicture: lockPage.picture
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
+    property alias lockProgress: lockPage.lockProgress
 
     // See TabStrip.
     property alias tabs: tabStrip.tabs
@@ -40,21 +43,45 @@ FocusScope {
     default property alias page: pageSlot.data
     property alias hasPage: book.hasPage
     property alias darkPage: book.darkPage
+    // Whether it is one of Wakaba's own pages and not a site's.
+    property alias ownPage: book.ownPage
     property alias pointedBox: book.pointedBox
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
+    readonly property alias mixing: book.mixing
     property alias bookRatio: book.ratio
     property alias canCloseSource: book.canCloseSource
     readonly property alias held: book.held
+    // The first heading as code, shown while the source is folded; see FoldedSource.
+    property string glimpse
+    // Whether the kid closed the source. It belongs to the window, whatever page or
+    // profile is shown.
+    property bool sourceClosed: false
+
+    // The site records or the settings, shown in place of the address and the book: which
+    // of them, the item for it, and where the way back leads. Of a locked profile only
+    // the settings can be shown.
+    property int place: PlaceButtons.Place.None
+    property alias placeItem: placeSlot.data
+    property alias backLabel: placeRow.backLabel
+
+    // Something that takes the whole window while covered is true, for example SetupView.
+    property alias cover: coverSlot.data
+    property bool covered: false
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
+    // Strips above the book, for example DownloadStrip, one under the other. They
+    // take the width of their parent.
+    property alias strips: stripSlot.data
     // Whether the site tried to open another page.
     property bool popupBlocked: false
+    // Whether the kid wants to be told about that.
+    property bool popupNotice: true
 
     signal profileChosen(string handle)
-    signal unlockRequested(string password)
+    signal unlockRequested(PasswordHandover password)
     signal addProfileRequested()
     signal lockAllRequested()
     signal guestWindowRequested()
@@ -70,18 +97,31 @@ FocusScope {
     signal lockRequested()
     signal recordsRequested()
     signal settingsRequested()
+    // Back from the site records or the settings.
+    signal placeLeft()
     signal popupOpenRequested()
     signal popupDismissed()
     signal pointed(int nodeId)
     signal sourceChosen(int nodeId)
     signal sourceTouched()
-    signal closeSourceRequested()
 
     function focusAddress(reason: int) {
         addressRow.focusAddress(reason)
     }
     function focusMode(reason: int) {
         modeButton.forceActiveFocus(reason)
+    }
+    function closeSource(reason: int) {
+        if (narrow)
+            turned = false
+        else
+            sourceClosed = true
+        book.focusSourceButton(reason)
+    }
+    function openSource(reason: int) {
+        sourceClosed = false
+        turned = narrow
+        book.focusSourceButton(reason)
     }
     function revealMatch() {
         book.revealMatch()
@@ -93,11 +133,19 @@ FocusScope {
         book.followSource(nodeId, part)
     }
 
+    readonly property bool slim: width < Theme.slimWindow
+    readonly property bool narrow: width < Theme.narrowWindow
+    // Whether a narrow window shows the source in place of the page.
+    property bool turned: false
+    readonly property var sides: Geometry.bookSides(narrow, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     readonly property bool locked: withProfiles && profileLocked
+    readonly property bool placeShown: place === PlaceButtons.Place.Settings
+                                       || place === PlaceButtons.Place.Records && !locked
     readonly property color deep: Theme.deepColor(kind)
     readonly property string modeName: withProfiles
-                                       ? qsTr("%1: encrypted on disk").arg(selectedProfile)
+                                       ? (narrow ? qsTr("%1: encrypted")
+                                                 : qsTr("%1: encrypted on disk")).arg(selectedProfile)
                                        : kind === Theme.WindowKind.Guest ? qsTr("Guest")
                                                                          : qsTr("No profile")
     readonly property string modeGlyph: withProfiles
@@ -114,13 +162,24 @@ FocusScope {
         }
     }
 
+    // A window that gets narrow again starts with the page.
+    onNarrowChanged: turned = false
+
+    Item {
+        id: coverSlot
+
+        anchors.fill: parent
+        visible: view.covered
+    }
     RowLayout {
         anchors.fill: parent
+        visible: !view.covered
         spacing: 0
 
         ProfileColumn {
             id: profileColumn
 
+            slim: view.slim
             visible: view.withProfiles
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
@@ -132,12 +191,13 @@ FocusScope {
         }
 
         ColumnLayout {
-            visible: view.locked
+            visible: view.locked && !view.placeShown
             spacing: 0
 
             LockBar {
                 handle: view.selectedProfile
-                reason: view.lockReason
+                reason: lockPage.done ? view.lockReason : ""
+                done: lockPage.done
                 fill: view.deep
                 Layout.fillWidth: true
                 onSettingsRequested: view.settingsRequested()
@@ -150,16 +210,18 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onUnlockRequested: (password) => view.unlockRequested(password)
+                onLockRequested: view.lockRequested()
             }
         }
 
         ColumnLayout {
-            visible: !view.locked
+            visible: !view.locked || view.placeShown
             spacing: 0
 
             Rectangle {
                 id: rail
 
+                visible: !view.locked
                 color: Theme.baseColor(view.kind)
                 Layout.fillWidth: true
                 Layout.preferredHeight: railContent.implicitHeight + 13
@@ -175,20 +237,22 @@ FocusScope {
 
                     anchors {
                         fill: parent
-                        leftMargin: 14
-                        rightMargin: 20
+                        leftMargin: view.narrow ? 8 : 14
+                        rightMargin: view.narrow ? 8 : 20
                         topMargin: 6
                         bottomMargin: 7
                     }
-                    spacing: 5
+                    spacing: view.narrow ? 0 : 5
 
                     Brand {
+                        slim: view.narrow
                         visible: !view.withProfiles
                         Layout.rightMargin: 10
                     }
                     TabStrip {
                         id: tabStrip
 
+                        compact: view.narrow
                         Layout.fillWidth: true
                         onTabChosen: (tabId) => view.tabChosen(tabId)
                         onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
@@ -203,8 +267,8 @@ FocusScope {
                         tip: view.explained ? "" : view.explanation
                         ink: Theme.onDeep
                         fill: view.deep
-                        horizontalPadding: 13
-                        Layout.leftMargin: 6
+                        horizontalPadding: view.narrow ? 7 : 13
+                        Layout.leftMargin: view.narrow ? 0 : 6
                         onClicked: view.explanationToggled()
                     }
                 }
@@ -213,6 +277,8 @@ FocusScope {
             AddressRow {
                 id: addressRow
 
+                visible: !view.placeShown
+                compact: view.narrow
                 showLock: view.withProfiles
                 showRecords: view.kind !== Theme.WindowKind.NoProfile
                 showSettings: view.kind !== Theme.WindowKind.NoProfile
@@ -226,29 +292,68 @@ FocusScope {
                 onSettingsRequested: view.settingsRequested()
             }
 
+            PlaceRow {
+                id: placeRow
+
+                visible: view.placeShown
+                backLabel: qsTr("Back")
+                place: view.place
+                compact: view.narrow
+                showLock: view.withProfiles && !view.locked
+                showRecords: view.kind !== Theme.WindowKind.NoProfile && !view.locked
+                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                Layout.fillWidth: true
+                onBackRequested: view.placeLeft()
+                onLockRequested: view.lockRequested()
+                onRecordsRequested: view.recordsRequested()
+                onSettingsRequested: view.settingsRequested()
+            }
+
             InfoBar {
-                visible: view.explained
+                visible: view.explained && !view.locked
                 text: view.explanation
                 Layout.fillWidth: true
             }
 
             PopupNotice {
-                visible: view.popupBlocked
+                visible: view.popupBlocked && view.popupNotice && !view.placeShown
                 actionFill: view.deep
                 Layout.fillWidth: true
                 onOpenRequested: view.popupOpenRequested()
                 onDismissed: view.popupDismissed()
             }
 
+            // Not a layout, which keeps its height when the last strip is hidden. It
+            // can say what a profile does, so it isn't shown while that is locked.
+            Column {
+                id: stripSlot
+
+                visible: !view.locked
+                Layout.fillWidth: true
+            }
+
+            Item {
+                id: placeSlot
+
+                visible: view.placeShown
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+
             Book {
                 id: book
 
+                visible: !view.placeShown
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onPointed: (nodeId) => view.pointed(nodeId)
                 onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
                 onSourceTouched: view.sourceTouched()
-                onCloseSourceRequested: view.closeSourceRequested()
+                showPage: view.sides.page
+                showSource: view.sides.source
+                glimpse: view.narrow ? "" : view.glimpse
+                onCloseSourceRequested: (reason) => view.closeSource(reason)
+                onOpenSourceRequested: (reason) => view.openSource(reason)
 
                 Item {
                     id: pageSlot
@@ -261,10 +366,17 @@ FocusScope {
                     visible: !view.hasPage
                     color: Theme.emptyPage
                     title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest window")
-                         : view.withProfiles ? view.selectedProfile : qsTr("No-profile window")
-                    text: view.explanation
+                         : view.withProfiles ? qsTr("%1 is unlocked").arg(view.selectedProfile)
+                                             : qsTr("No-profile window")
+                    picture: view.withProfiles ? view.profilePicture : ""
+                    text: view.withProfiles
+                          ? qsTr("Wakaba remembers sites in this profile because you unlocked it.")
+                          : view.explanation
+                    moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
                     hint: view.kind === Theme.WindowKind.Guest
-                          ? qsTr("Each guest window starts fresh.") : ""
+                          ? qsTr("Each guest window starts fresh.")
+                          : view.withProfiles
+                            ? qsTr("To forget a site sooner, open Site records.") : ""
                 }
             }
         }

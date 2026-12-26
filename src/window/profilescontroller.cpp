@@ -1,0 +1,250 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profilescontroller.h"
+
+#include "roundedpicture.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace wakaba {
+
+using State = ProfileSession::State;
+using LockReason = ProfileSession::LockReason;
+
+ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
+                                       QObject *parent)
+    : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions)
+{
+    connect(&m_sessions, &ProfileSessions::profilesChanged, this,
+            &ProfilesController::onProfilesChanged);
+    connect(&m_sessions, &ProfileSessions::sessionChanged, this,
+            &ProfilesController::onSessionChanged);
+    connect(&m_sessions, &ProfileSessions::unlockRefused, this,
+            &ProfilesController::onUnlockRefused);
+    connect(&m_sessions, &ProfileSessions::createFinished, this,
+            &ProfilesController::onCreateFinished);
+    onProfilesChanged();
+}
+
+QString ProfilesController::handle() const
+{
+    const std::optional<Profile> found = profile();
+    return found ? found->handle : QString();
+}
+
+QUrl ProfilesController::picture() const
+{
+    const std::optional<Profile> found = profile();
+    return found && !found->picture.isEmpty() ? QUrl::fromLocalFile(found->picture)
+                                              : ProfileListModel::defaultPicture();
+}
+
+bool ProfilesController::isLocked() const
+{
+    const ProfileSession *found = session();
+    return !found || found->state() != State::Unlocked;
+}
+
+int ProfilesController::lockProgress() const
+{
+    const ProfileSession *found = session();
+    return int(found ? found->lockProgress() : ProfileSession::LockProgress::Done);
+}
+
+int ProfilesController::lockReason() const
+{
+    const ProfileSession *found = session();
+    return int(found ? found->lockReason() : LockReason::None);
+}
+
+int ProfilesController::idleMinutes() const
+{
+    return lockReason() == int(LockReason::Idle) ? m_knownMinutes.value(m_selected) : 0;
+}
+
+int ProfilesController::unlockAttempt() const
+{
+    const ProfileSession *found = session();
+    if (found && found->state() == State::Unlocking)
+        return UnlockChecking;
+    return m_refused.contains(m_selected) ? UnlockRefused : UnlockIdle;
+}
+
+QList<int> ProfilesController::lockChoices() const
+{
+    QList<int> choices;
+    for (const AutoLockTime time : autoLockTimes())
+        choices << toMinutes(time);
+    return choices;
+}
+
+QUrl ProfilesController::newPicture() const
+{
+    return m_newPicture ? pictureAddress(m_newPicture->png()) : ProfileListModel::defaultPicture();
+}
+
+void ProfilesController::select(const QString &handle)
+{
+    const QList<Profile> profiles = m_sessions.registry().profiles();
+    const auto found = std::find_if(profiles.begin(), profiles.end(), [&](const Profile &profile) {
+        return profile.handle == handle;
+    });
+    if (found != profiles.end())
+        selectId(found->id);
+}
+
+void ProfilesController::unlock(PasswordHandover *password)
+{
+    ProfileSession *found = m_sessions.session(m_selected);
+    if (!found || !password)
+        return;
+    m_refused.remove(m_selected);
+    found->unlock(password->take());
+}
+
+void ProfilesController::lock()
+{
+    if (ProfileSession *found = m_sessions.session(m_selected))
+        found->lock(LockReason::Kid);
+}
+
+void ProfilesController::lockAll()
+{
+    m_sessions.lockAll(LockReason::Kid);
+}
+
+void ProfilesController::setLockMinutes(int minutes)
+{
+    const std::optional<AutoLockTime> time = autoLockTimeFromMinutes(minutes);
+    if (!time)
+        return;
+    ProfileSettings changed = settings();
+    changed.autoLock.time = *time;
+    changeSettings(changed);
+}
+
+void ProfilesController::setLockWithComputer(bool on)
+{
+    ProfileSettings changed = settings();
+    changed.autoLock.withComputer = on;
+    changeSettings(changed);
+}
+
+void ProfilesController::setPopupNotice(bool on)
+{
+    ProfileSettings changed = settings();
+    changed.popupNotice = on;
+    changeSettings(changed);
+}
+
+int ProfilesController::handleProblem(const QString &handle) const
+{
+    return int(m_sessions.registry().checkHandle(handle));
+}
+
+void ProfilesController::choosePicture(const QUrl &file)
+{
+    m_newPictureProblem = PictureProblem::Unreadable;
+    if (file.isLocalFile()) {
+        if (auto picture = ProfilePicture::fromFile(file.toLocalFile(), &m_newPictureProblem)) {
+            m_newPicture = std::move(picture);
+            m_newPictureProblem = PictureProblem::None;
+        }
+    }
+    emit newProfileChanged();
+}
+
+void ProfilesController::create(const QString &handle, PasswordHandover *password)
+{
+    if (m_createAttempt == CreateWorking || !password)
+        return;
+    const auto started = m_sessions.create(handle, m_newPicture, password->take());
+    m_createAttempt =
+            started == ProfileSessions::CreateResult::Created ? CreateWorking : CreateFailed;
+    emit newProfileChanged();
+}
+
+void ProfilesController::forgetNewProfile()
+{
+    if (m_createAttempt == CreateWorking)
+        return;
+    m_newPicture.reset();
+    m_newPictureProblem = PictureProblem::None;
+    m_createAttempt = CreateIdle;
+    emit newProfileChanged();
+}
+
+ProfileSettings ProfilesController::settings() const
+{
+    return isLocked() ? ProfileSettings()
+                      : m_settings.settings(m_selected).value_or(ProfileSettings());
+}
+
+void ProfilesController::changeSettings(const ProfileSettings &settings)
+{
+    if (isLocked())
+        return;
+    m_settings.setSettings(m_selected, settings);
+    m_knownMinutes[m_selected] = lockMinutes();
+    // Also when it failed, so that the screen shows what is true.
+    emit settingsChanged();
+}
+
+void ProfilesController::selectId(const QUuid &id)
+{
+    if (m_selected == id)
+        return;
+    m_refused.remove(m_selected);
+    m_selected = id;
+    emit selectedChanged();
+    emit settingsChanged();
+}
+
+void ProfilesController::onProfilesChanged()
+{
+    if (!profile()) {
+        const QList<Profile> profiles = m_sessions.registry().profiles();
+        selectId(profiles.isEmpty() ? QUuid() : profiles.first().id);
+    }
+    emit profilesChanged();
+    // The handle or the picture can be another one.
+    emit selectedChanged();
+}
+
+void ProfilesController::onSessionChanged(const QUuid &id)
+{
+    const ProfileSession *changed = m_sessions.session(id);
+    if (changed && changed->state() == State::Unlocked) {
+        const ProfileSettings now = m_settings.settings(id).value_or(ProfileSettings());
+        m_knownMinutes[id] = toMinutes(now.autoLock.time);
+    }
+    if (id != m_selected)
+        return;
+    emit selectedChanged();
+    emit settingsChanged();
+}
+
+void ProfilesController::onUnlockRefused(const QUuid &id)
+{
+    m_refused.insert(id);
+    if (id == m_selected)
+        emit selectedChanged();
+}
+
+void ProfilesController::onCreateFinished(ProfileSessions::CreateResult result, const QUuid &id)
+{
+    if (result != ProfileSessions::CreateResult::Created) {
+        m_createAttempt = CreateFailed;
+        emit newProfileChanged();
+        return;
+    }
+    m_createAttempt = CreateIdle;
+    forgetNewProfile();
+    onSessionChanged(id);
+    selectId(id);
+    emit created();
+}
+
+} // namespace wakaba

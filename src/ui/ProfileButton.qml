@@ -9,18 +9,29 @@ import QtQuick.Templates as T
 T.Button {
     id: button
 
+    // How locking goes, in the order of wakaba::ProfileSession::LockProgress.
+    enum LockProgress {
+        Done,
+        Working,
+        Failed
+    }
+
     required property string handle
     required property url picture
     required property bool locked
+    // Until locking is done it is not said to be locked.
+    required property int lockProgress
     property bool selected: false
+    // Only the picture and the lock; the handle is told on hover.
+    property bool slim: false
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     readonly property color ink: selected ? Theme.onDeep : Theme.ink
 
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
-    horizontalPadding: 4
-    verticalPadding: 10
+    horizontalPadding: slim ? 6 : 4
+    verticalPadding: slim ? 6 : 10
     text: handle
     focusPolicy: Qt.StrongFocus
     activeFocusOnTab: true
@@ -50,9 +61,10 @@ T.Button {
             Layout.preferredWidth: Theme.profilePicture
             Layout.preferredHeight: Theme.profilePicture
             Layout.alignment: Qt.AlignHCenter
-            Layout.bottomMargin: 5
+            Layout.bottomMargin: button.slim ? 3 : 5
         }
         UiText {
+            visible: !button.slim
             text: button.handle
             font: Theme.profileFont
             color: button.ink
@@ -64,21 +76,30 @@ T.Button {
         }
         RowLayout {
             spacing: 4
-            Layout.preferredHeight: 21
+            Layout.preferredHeight: button.slim ? 18 : 21
             Layout.alignment: Qt.AlignHCenter
 
             Icon {
-                name: button.locked ? "lock" : "unlock"
-                size: 19
+                name: button.locked && button.lockProgress === ProfileButton.LockProgress.Done
+                      ? "lock" : "unlock"
+                size: button.slim ? 18 : 19
                 color: button.ink
             }
             UiText {
                 id: stateName
 
-                text: button.locked ? qsTr("Locked") : qsTr("Unlocked")
+                visible: !button.slim
+                text: button.lockProgress === ProfileButton.LockProgress.Working ? qsTr("Locking...")
+                    : button.lockProgress === ProfileButton.LockProgress.Failed ? qsTr("Not locked yet")
+                    : button.locked ? qsTr("Locked") : qsTr("Unlocked")
                 font: Theme.profileStateFont
                 color: button.ink
             }
         }
+    }
+
+    Tip {
+        text: button.slim ? qsTr("%1: %2").arg(button.handle).arg(stateName.text) : ""
+        shown: button.hovered
     }
 }

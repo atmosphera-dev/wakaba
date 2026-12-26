@@ -29,3 +29,8 @@ SPDX-License-Identifier = "OFL-1.1"
 path = "tests/ui/fakes/pictures/*.png"
 SPDX-FileCopyrightText = "Copyright 2026 Alex Indigo"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "src/profiles/default.png"
+SPDX-FileCopyrightText = "Copyright 2026 Alex Indigo"
+SPDX-License-Identifier = "GPL-3.0-or-later"

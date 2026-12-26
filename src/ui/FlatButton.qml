@@ -16,10 +16,13 @@ T.Button {
     property string trailingGlyph
     property color ink: Theme.ink
     property color fill: "transparent"
+    // The border, if there should be one.
+    property color edge: "transparent"
     // What it is called when the text doesn't say it.
     property string label: text
     property string tip
     property bool stacked: false
+    property real gap: Theme.controlGap
     property real lineHeight: Theme.controlLine
 
     implicitWidth: Math.max(Theme.control, implicitContentWidth + leftPadding + rightPadding)
@@ -41,6 +44,8 @@ T.Button {
     background: Rectangle {
         radius: Theme.controlRadius
         color: button.fill
+        border.width: button.edge.a > 0 ? 1 : 0
+        border.color: button.edge
 
         FocusRing {
             visible: button.visualFocus
@@ -60,7 +65,7 @@ T.Button {
             rows: button.stacked ? 2 : 1
             columns: button.stacked ? 1 : 3
             rowSpacing: 4
-            columnSpacing: Theme.controlGap
+            columnSpacing: button.gap
 
             Icon {
                 visible: button.glyph !== ""

@@ -5,19 +5,22 @@
 
 #include <QTextBoundaryFinder>
 
+#include <atomic>
 #include <utility>
 
 namespace wakaba {
 
-namespace {
-
 void overwrite(QString &text)
 {
-    text.fill(QChar(0));
+    if (text.isDetached()) {
+        // Compilers leave out ordinary writes to memory that nobody reads afterwards.
+        volatile char16_t *units = reinterpret_cast<char16_t *>(text.data());
+        for (qsizetype i = 0; i < text.size(); ++i)
+            units[i] = 0;
+        std::atomic_signal_fence(std::memory_order_seq_cst);
+    }
     text.clear();
 }
-
-} // namespace
 
 int SecretText::previous(int position) const
 {
@@ -34,28 +37,30 @@ int SecretText::next(int position) const
     return found < 0 ? int(m_text.size()) : found;
 }
 
-void SecretText::removeRange(int start, int end)
+void SecretText::replace(int start, int end, QStringView text)
 {
-    QString rest = m_text.left(start) + m_text.mid(end);
+    const QStringView before = m_text;
+    QString whole;
+    // All at once, because a string that grows leaves its old memory as it is.
+    whole.reserve(before.size() - (end - start) + text.size());
+    whole.append(before.first(start));
+    whole.append(text);
+    whole.append(before.sliced(end));
     overwrite(m_text);
-    m_text = std::move(rest);
-    m_cursor = m_anchor = start;
+    m_text = std::move(whole);
+    m_cursor = m_anchor = start + int(text.size());
 }
 
 void SecretText::insert(const QString &text)
 {
     QString added;
+    added.reserve(text.size());
     for (const QChar letter : text) {
         if (letter.category() != QChar::Other_Control)
             added += letter;
     }
-    if (added.isEmpty())
-        return;
-    const int start = selectionStart();
-    QString whole = m_text.left(start) + added + m_text.mid(selectionEnd());
-    overwrite(m_text);
-    m_text = std::move(whole);
-    m_cursor = m_anchor = start + int(added.size());
+    if (!added.isEmpty())
+        replace(selectionStart(), selectionEnd(), added);
     overwrite(added);
 }
 
@@ -63,14 +68,14 @@ void SecretText::removeBefore()
 {
     if (m_cursor == m_anchor)
         m_anchor = previous(m_cursor);
-    removeRange(selectionStart(), selectionEnd());
+    replace(selectionStart(), selectionEnd(), {});
 }
 
 void SecretText::removeAfter()
 {
     if (m_cursor == m_anchor)
         m_anchor = next(m_cursor);
-    removeRange(selectionStart(), selectionEnd());
+    replace(selectionStart(), selectionEnd(), {});
 }
 
 void SecretText::moveTo(int position, bool selecting)
@@ -123,10 +128,10 @@ int SecretText::fromDisplay(int position, bool shown) const
     return at;
 }
 
-QString SecretText::take()
+Password SecretText::take()
 {
     m_cursor = m_anchor = 0;
-    return std::exchange(m_text, {});
+    return Password::take(m_text);
 }
 
 void SecretText::wipe()

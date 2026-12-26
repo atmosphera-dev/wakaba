@@ -44,6 +44,45 @@ QList<FakeElement> fakePage(const QString &name)
                  ink},
         };
     }
+    const QColor ink(0x25, 0x33, 0x46);
+    const QColor heading(0x26, 0x36, 0x53);
+    const FakeElement article{1, u"article"_s, {}, 18, ink};
+    const FakeElement header{2, u"header"_s, u"Wakaba"_s, 23, ink};
+    if (name == u"not-an-address") {
+        return {
+                article,
+                header,
+                {3, u"h1"_s, u"That is not an address"_s, 48, heading},
+                {4, u"p"_s, u"An address tells Wakaba where to go. Here is one:"_s, 18, ink},
+                {5, u"code"_s, u"https://fieldbook.example/earth/volcanoes"_s, 19,
+                 QColor(0x11, 0x55, 0x3f)},
+                {6, u"p"_s,
+                 u"fieldbook.example names the site. The part after it, /earth/volcanoes, "
+                 "tells the site which page you want."_s,
+                 18, ink},
+                {7, u"p"_s, u"What you typed stayed here. Edit it in the address bar."_s, 18, ink},
+        };
+    }
+    if (name == u"no-such-place") {
+        return {
+                article,
+                header,
+                {3, u"h1"_s, u"No such place"_s, 48, heading},
+                {4, u"p"_s, u"Wakaba could not find a computer named volcanos.exampel."_s, 18, ink},
+                {5, u"p"_s,
+                 u"Check the spelling in the address bar and press Enter to try again."_s, 18, ink},
+        };
+    }
+    if (name == u"stopped") {
+        return {
+                article,
+                header,
+                {3, u"h1"_s, u"This page stopped working"_s, 48, heading},
+                {4, u"p"_s, u"Reload to ask the site for a fresh copy."_s, 18, ink},
+                {5, u"a"_s, u"Reload"_s, 16, QColor(Qt::white),
+                 u"href=\"https://fieldbook.example/earth/volcanoes\""_s},
+        };
+    }
     return {};
 }
 

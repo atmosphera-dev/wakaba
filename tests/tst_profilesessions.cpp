@@ -1,0 +1,397 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "fakeprofilebackend.h"
+#include "profilesessions.h"
+#include "testfiles.h"
+#include "testpictures.h"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QPointer>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+using State = ProfileSession::State;
+using Reason = ProfileSession::LockReason;
+using Kind = FakeProfileBackend::Kind;
+using CreateResult = ProfileSessions::CreateResult;
+using RemoveResult = ProfileSessions::RemoveResult;
+
+namespace {
+
+QStringList messages;
+
+void keepMessage(QtMsgType, const QMessageLogContext &, const QString &message)
+{
+    messages.append(message);
+}
+
+} // namespace
+
+class TestProfileSessions : public QObject
+{
+    Q_OBJECT
+
+private:
+    // Everything that belongs together, in a directory of its own.
+    struct Setup
+    {
+        QTemporaryDir directory;
+        FakeProfileBackend backend;
+        ProfileRegistry registry{directory.path()};
+        ProfileSessions sessions{registry, backend};
+        QSignalSpy finished{&sessions, &ProfileSessions::createFinished};
+
+        // Creates a profile and leaves it unlocked.
+        QUuid create(const QString &handle)
+        {
+            if (sessions.create(handle, {}, rightPassword()) != CreateResult::Created)
+                qFatal("not started");
+            backend.answer(true);
+            return finished.last().at(1).toUuid();
+        }
+
+        State stateOf(const QUuid &id) const { return sessions.session(id)->state(); }
+
+        CreateResult lastResult() const { return finished.last().at(0).value<CreateResult>(); }
+
+        QStringList folders() const
+        {
+            return QDir(directory.filePath(u"profiles"_s))
+                    .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        }
+    };
+
+private slots:
+    void everyProfileIsLockedAfterAStart()
+    {
+        Setup setup;
+        const QUuid school = setup.create(u"school"_s);
+        const QUuid home = setup.create(u"home"_s);
+        QCOMPARE(setup.stateOf(school), State::Unlocked);
+
+        FakeProfileBackend backend;
+        ProfileRegistry registry(setup.directory.path());
+        const ProfileSessions next(registry, backend);
+        for (const QUuid &id : {school, home}) {
+            QVERIFY(next.session(id));
+            QCOMPARE(next.session(id)->state(), State::Locked);
+            QCOMPARE(next.session(id)->lockReason(), Reason::None);
+        }
+        QVERIFY(next.allLocked());
+        QVERIFY(backend.requests.isEmpty());
+        QVERIFY(!next.session(QUuid::createUuid()));
+    }
+
+    void creates()
+    {
+        Setup setup;
+        QSignalSpy changed(&setup.sessions, &ProfileSessions::profilesChanged);
+        QCOMPARE(setup.sessions.create(u" school "_s, {}, rightPassword()), CreateResult::Created);
+        QCOMPARE(setup.backend.kinds(), QList<Kind>({Kind::Create}));
+        QVERIFY(setup.backend.requests.first().hasRightPassword);
+        // The engine refuses a folder that exists. The one above it has to be there.
+        const QString folder = setup.backend.requests.first().folder;
+        QVERIFY(!QFileInfo::exists(folder));
+        QVERIFY(QFileInfo(QFileInfo(folder).path()).isDir());
+        // Nothing is listed before there is something.
+        QVERIFY(setup.registry.profiles().isEmpty());
+        QCOMPARE(setup.finished.count(), 0);
+        QVERIFY(!setup.sessions.allLocked());
+
+        setup.backend.answer(true);
+        QCOMPARE(setup.finished.count(), 1);
+        QCOMPARE(setup.lastResult(), CreateResult::Created);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(setup.registry.profiles().size(), 1);
+        const Profile profile = setup.registry.profiles().first();
+        QCOMPARE(setup.finished.last().at(1).toUuid(), profile.id);
+        QCOMPARE(profile.handle, u"school"_s);
+        QCOMPARE(profile.folder, folder);
+        QCOMPARE(setup.stateOf(profile.id), State::Unlocked);
+    }
+
+    void refusesToCreate()
+    {
+        Setup setup;
+        setup.create(u"school"_s);
+        const qsizetype sent = setup.backend.requests.size();
+        const auto create = [&](const QString &handle, Password password) {
+            return setup.sessions.create(handle, {}, std::move(password));
+        };
+        QCOMPARE(create(u"new"_s, {}), CreateResult::NoPassword);
+        QCOMPARE(create(u"a\nb"_s, rightPassword()), CreateResult::InvalidHandle);
+        QCOMPARE(create(u"SCHOOL"_s, rightPassword()), CreateResult::HandleTaken);
+        QCOMPARE(setup.backend.requests.size(), sent);
+
+        QCOMPARE(create(u"new"_s, rightPassword()), CreateResult::Created);
+        QCOMPARE(create(u"other"_s, rightPassword()), CreateResult::Busy);
+        setup.backend.answer(true);
+        QCOMPARE(create(u"other"_s, rightPassword()), CreateResult::Created);
+    }
+
+    void refusedCreationLeavesNothing()
+    {
+        Setup setup;
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        setup.backend.answer(false);
+        QCOMPARE(setup.lastResult(), CreateResult::Failed);
+        QVERIFY(setup.finished.last().at(1).toUuid().isNull());
+        QVERIFY(setup.registry.profiles().isEmpty());
+        QVERIFY(setup.folders().isEmpty());
+        QVERIFY(setup.sessions.allLocked());
+
+        // A second answer to it doesn't finish the next one.
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        setup.backend.requests.first().answer(true);
+        QCOMPARE(setup.finished.count(), 1);
+        setup.backend.answer(true);
+        QCOMPARE(setup.lastResult(), CreateResult::Created);
+    }
+
+    // The engine can fail after it created the folder.
+    void refusedCreationIsNotListedForItsFolder()
+    {
+        Setup setup;
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        const QString folder = setup.backend.requests.last().folder;
+        QVERIFY(QDir().mkpath(folder));
+        setup.backend.answer(false);
+        QCOMPARE(setup.lastResult(), CreateResult::Failed);
+        QVERIFY(setup.registry.profiles().isEmpty());
+        QCOMPARE(ProfileRegistry(setup.directory.path()).leftovers(), QList<QString>({folder}));
+    }
+
+    void noFolderNoProfile()
+    {
+        Setup setup;
+        setup.backend.makesFolders = false;
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        setup.backend.answer(true);
+        QCOMPARE(setup.lastResult(), CreateResult::Failed);
+        QVERIFY(setup.registry.profiles().isEmpty());
+        // The backend thinks that something is open.
+        QCOMPARE(setup.backend.requests.last().kind, Kind::Lock);
+        QVERIFY(!setup.sessions.allLocked());
+        setup.backend.answer(true);
+        QVERIFY(setup.sessions.allLocked());
+    }
+
+    void lockedWhileCreating()
+    {
+        Setup setup;
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        setup.sessions.lockAll(Reason::Sleep);
+        QCOMPARE(setup.backend.kinds(), QList<Kind>({Kind::Create, Kind::Lock}));
+
+        // The kid chose a password and the profile exists, so it is listed.
+        setup.backend.answer(true);
+        QCOMPARE(setup.lastResult(), CreateResult::Created);
+        const QUuid id = setup.finished.last().at(1).toUuid();
+        QCOMPARE(setup.stateOf(id), State::Locking);
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(id), State::Locked);
+        QCOMPARE(setup.sessions.session(id)->lockReason(), Reason::Sleep);
+    }
+
+    void profileThatCannotBeListedIsLockedAgain()
+    {
+        Setup setup;
+        const QUuid home = setup.create(u"home"_s);
+        QCOMPARE(setup.sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Created);
+        // Somebody takes the handle in the meantime.
+        QCOMPARE(setup.registry.setHandle(home, u"School"_s), RegistryResult::Done);
+        setup.backend.answer(true);
+        QCOMPARE(setup.lastResult(), CreateResult::NotListed);
+        QVERIFY(setup.finished.last().at(1).toUuid().isNull());
+        QCOMPARE(setup.registry.profiles().size(), 1);
+
+        QCOMPARE(setup.backend.requests.last().kind, Kind::Lock);
+        const QString folder = setup.backend.requests.last().folder;
+        QCOMPARE(folder, setup.backend.requests.at(1).folder);
+        // The first try to lock fails, and "Lock all" still knows about it.
+        setup.backend.answer(false);
+        setup.sessions.lockAll(Reason::Closing);
+        QCOMPARE(setup.backend.waiting(), 2);
+        setup.backend.answer(true);
+        setup.backend.answer(true);
+        QVERIFY(setup.sessions.allLocked());
+
+        QCOMPARE(ProfileRegistry(setup.directory.path()).leftovers(), QList<QString>({folder}));
+    }
+
+    void creatingWithAnUnusableList()
+    {
+        QTemporaryDir directory;
+        QVERIFY(writeFile(directory.filePath(u"profiles.json"_s), "hello"));
+        FakeProfileBackend backend;
+        ProfileRegistry registry(directory.path());
+        ProfileSessions sessions(registry, backend);
+        QCOMPARE(sessions.create(u"school"_s, {}, rightPassword()), CreateResult::Failed);
+        QVERIFY(backend.requests.isEmpty());
+    }
+
+    void locksAllThatAreNotLocked()
+    {
+        Setup setup;
+        const QUuid locked = setup.create(u"locked"_s);
+        setup.sessions.session(locked)->lock(Reason::Kid);
+        setup.backend.answer(true);
+        const QUuid failed = setup.create(u"failed"_s);
+        setup.sessions.session(failed)->lock(Reason::Idle);
+        setup.backend.answer(false);
+        const QUuid unlocking = setup.create(u"unlocking"_s);
+        setup.sessions.session(unlocking)->lock(Reason::Kid);
+        setup.backend.answer(true);
+        setup.sessions.session(unlocking)->unlock(rightPassword());
+        const QUuid unlocked = [&] {
+            // Answered out of order, because one unlock is still going on.
+            setup.sessions.create(u"unlocked"_s, {}, rightPassword());
+            QDir().mkpath(setup.backend.requests.last().folder);
+            setup.backend.requests.last().answer(true);
+            return setup.finished.last().at(1).toUuid();
+        }();
+        QCOMPARE(setup.stateOf(unlocked), State::Unlocked);
+
+        const qsizetype sent = setup.backend.requests.size();
+        QVERIFY(!setup.sessions.allLocked());
+        setup.sessions.lockAll(Reason::Closing);
+        QStringList folders;
+        for (const auto &request : setup.backend.requests.sliced(sent)) {
+            QCOMPARE(request.kind, Kind::Lock);
+            folders.append(request.folder);
+        }
+        QStringList expected{setup.registry.folderOf(failed), setup.registry.folderOf(unlocking),
+                             setup.registry.folderOf(unlocked)};
+        folders.sort();
+        expected.sort();
+        QCOMPARE(folders, expected);
+
+        for (const auto &request : setup.backend.requests.sliced(sent)) {
+            QVERIFY(!setup.sessions.allLocked());
+            request.answer(true);
+        }
+        QVERIFY(setup.sessions.allLocked());
+        QCOMPARE(setup.sessions.session(locked)->lockReason(), Reason::Kid);
+        QCOMPARE(setup.sessions.session(failed)->lockReason(), Reason::Idle);
+        QCOMPARE(setup.sessions.session(unlocking)->lockReason(), Reason::Closing);
+        QCOMPARE(setup.sessions.session(unlocked)->lockReason(), Reason::Closing);
+
+        setup.sessions.lockAll(Reason::Kid);
+        QCOMPARE(setup.backend.requests.size(), sent + 3);
+    }
+
+    void removesOnlyLockedProfiles()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        QCOMPARE(setup.sessions.remove(id), RemoveResult::NotLocked);
+        setup.sessions.lockAll(Reason::Kid);
+        QCOMPARE(setup.sessions.remove(id), RemoveResult::NotLocked);
+        QCOMPARE(setup.folders().size(), 1);
+        setup.backend.answer(true);
+
+        const QPointer<ProfileSession> session = setup.sessions.session(id);
+        QCOMPARE(setup.sessions.remove(id), RemoveResult::Removed);
+        QVERIFY(!setup.sessions.session(id));
+        QVERIFY(setup.folders().isEmpty());
+        QTRY_VERIFY(!session);
+        QCOMPARE(setup.sessions.remove(id), RemoveResult::UnknownProfile);
+    }
+
+    // For example by another Wakaba.
+    void profileRemovedByOthersIsStillLocked()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        const QUuid home = setup.create(u"home"_s);
+        const QPointer<ProfileSession> session = setup.sessions.session(id);
+        QCOMPARE(ProfileRegistry(setup.directory.path()).remove(id), RegistryResult::Done);
+        QCOMPARE(setup.registry.setHandle(home, u"new"_s), RegistryResult::Done);
+        QVERIFY(!setup.sessions.session(id));
+
+        setup.sessions.session(home)->lock(Reason::Kid);
+        setup.backend.answer(true);
+        QVERIFY(!setup.sessions.allLocked());
+        setup.sessions.lockAll(Reason::Closing);
+        QCOMPARE(setup.backend.requests.last().folder, setup.registry.folderOf(id));
+        setup.backend.answer(true);
+        QVERIFY(setup.sessions.allLocked());
+        QTRY_VERIFY(!session);
+    }
+
+    void passwordAndOriginalPictureAreNowhere()
+    {
+        messages.clear();
+        const QtMessageHandler before = qInstallMessageHandler(keepMessage);
+        Setup setup;
+        QTemporaryDir elsewhere;
+        const QString original = elsewhere.filePath(u"GrandmaGarden2026.jpg"_s);
+        const QByteArray jpeg = encoded(quarters({640, 480}), "JPG");
+        QVERIFY(writeFile(original, withExif(jpeg, 6, "GrandmaGarden camera")));
+
+        // Everything that writes, succeeding and failing.
+        const auto picture = ProfilePicture::fromFile(original);
+        QVERIFY(picture);
+        QCOMPARE(setup.sessions.create(u"school"_s, picture, rightPassword()),
+                 CreateResult::Created);
+        setup.backend.answer(true);
+        const QUuid id = setup.finished.last().at(1).toUuid();
+        setup.sessions.lockAll(Reason::Kid);
+        setup.backend.answer(false);
+        setup.sessions.lockAll(Reason::Kid);
+        setup.backend.answer(true);
+        setup.sessions.session(id)->unlock(rightPassword());
+        setup.backend.answer(false);
+        setup.sessions.session(id)->unlock(rightPassword());
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(id), State::Unlocked);
+        QCOMPARE(setup.registry.setHandle(id, u"home"_s), RegistryResult::Done);
+        QCOMPARE(setup.registry.setPicture(id, picture), RegistryResult::Done);
+        QCOMPARE(setup.sessions.create(u"HOME"_s, picture, rightPassword()),
+                 CreateResult::HandleTaken);
+        QCOMPARE(setup.sessions.create(u"other"_s, picture, rightPassword()),
+                 CreateResult::Created);
+        setup.backend.answer(false);
+        qInstallMessageHandler(before);
+
+        const auto forms = [](const QString &text) {
+            const auto *units = reinterpret_cast<const char *>(text.utf16());
+            return QByteArrayList{text.toUtf8(), QByteArray(units, text.size() * 2),
+                                  text.toUtf8().toBase64().first(8), text.toUtf8().toHex()};
+        };
+        const QByteArrayList secrets =
+                forms(FakeProfileBackend::rightPassword()) + forms(u"GrandmaGarden"_s);
+        int files = 0;
+        QDirIterator it(setup.directory.path(), QDir::Files | QDir::Hidden | QDir::System,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            ++files;
+            const QByteArray content = path.toUtf8() + readFile(path);
+            for (const QByteArray &secret : secrets)
+                QVERIFY2(!content.contains(secret), qPrintable(path));
+        }
+        // The list and one picture.
+        QCOMPARE(files, 2);
+        for (const QString &message : std::as_const(messages)) {
+            for (const QByteArray &secret : secrets)
+                QVERIFY2(!message.toUtf8().contains(secret), qPrintable(message));
+        }
+
+        // Nor in anything the interface can read.
+        const QMetaObject *meta = setup.sessions.session(id)->metaObject();
+        for (int i = 0; i < meta->propertyCount(); ++i) {
+            const QString value = meta->property(i).read(setup.sessions.session(id)).toString();
+            QVERIFY(!value.contains(FakeProfileBackend::rightPassword()));
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(TestProfileSessions)
+#include "tst_profilesessions.moc"

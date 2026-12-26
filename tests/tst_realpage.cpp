@@ -129,7 +129,7 @@ private slots:
         QCOMPARE(m_styles->rowCount(), 4);
         QCOMPARE(value(u"font-size"_s), u"48px"_s);
         QCOMPARE(value(u"color"_s), u"#263653"_s);
-        QCOMPARE(value(u"background-color"_s), u"#00000000"_s);
+        QCOMPARE(value(u"background-color"_s), u"transparent"_s);
         QCOMPARE(value(u"width"_s), u"600px"_s);
 
         m_browser->moveMouse(60, 220);

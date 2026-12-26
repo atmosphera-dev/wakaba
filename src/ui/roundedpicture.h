@@ -3,12 +3,16 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QImage>
 #include <QQuickPaintedItem>
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace wakaba {
+
+// The address of a PNG picture that is in no file: the picture itself.
+QUrl pictureAddress(const QByteArray &png);
 
 // The picture at source, scaled to size (in pixels). Null when it can't be read.
 QImage loadPicture(const QUrl &source, const QSize &size);

@@ -3,6 +3,7 @@
 
 import QtQuick
 import QtTest
+import Wakaba.Fakes
 import Wakaba.Ui
 
 import "Finder.js" as Finder
@@ -20,20 +21,29 @@ Item {
         height: parent.height
         handle: "personal"
         reason: "Locked after 15 minutes without use"
+        onUnlockRequested: (password) => requests.passwords.push(backend.take(password))
     }
     Item {
         id: elsewhere
 
         activeFocusOnTab: true
     }
+    FakeBackend {
+        id: backend
+    }
     SignalSpy {
-        id: requests
+        id: locks
 
         target: page
-        signalName: "unlockRequested"
+        signalName: "lockRequested"
     }
 
     TestCase {
+        id: requests
+
+        // Every password that was sent.
+        property list<string> passwords
+
         name: "LockPage"
         when: windowShown
 
@@ -51,10 +61,12 @@ Item {
         function init() {
             page.handle = "personal"
             page.attempt = LockPage.Attempt.Idle
+            page.lockProgress = ProfileButton.LockProgress.Done
+            locks.clear()
             page.visible = false
             page.visible = true
             waitForPolish(root.Window.window)
-            requests.clear()
+            passwords = []
         }
 
         function test_unlock_data() {
@@ -74,12 +86,12 @@ Item {
                 keyClick(Qt.Key_Tab)
                 keyClick(Qt.Key_Space)
             }
-            compare(requests.count, 1)
-            compare(requests.signalArguments[0][0], "abc")
+            compare(passwords.length, 1)
+            compare(passwords[0], "abc")
             // Nothing is left to send again.
             keyClick(Qt.Key_Return)
             mouseClick(named("Unlock personal"))
-            compare(requests.count, 1)
+            compare(passwords.length, 1)
         }
 
         function test_checking() {
@@ -87,10 +99,10 @@ Item {
             type("abc")
             keyClick(Qt.Key_Return)
             mouseClick(named("Checking..."))
-            compare(requests.count, 0)
+            compare(passwords.length, 0)
             page.attempt = LockPage.Attempt.Idle
             keyClick(Qt.Key_Return)
-            compare(requests.count, 0)
+            compare(passwords.length, 0)
         }
 
         function test_refused() {
@@ -107,7 +119,37 @@ Item {
             verify(field().activeFocus)
             type("abcd")
             keyClick(Qt.Key_Return)
-            compare(requests.signalArguments[1][0], "abcd")
+            compare(passwords[1], "abcd")
+        }
+
+        // While something may still be open it doesn't say that it is locked.
+        function test_lockingIsNotFinished() {
+            const texts = () => Finder.all(page, (item) => item instanceof UiText)
+                                      .map((item) => item.text)
+            type("abc")
+            page.lockProgress = ProfileButton.LockProgress.Working
+            verify(!field())
+            verify(texts().includes("Locking is not finished."))
+            verify(!texts().some((text) => /^Locked|^Unlock/.test(text)))
+            mouseClick(named("Locking..."))
+            compare(locks.count, 0)
+
+            page.lockProgress = ProfileButton.LockProgress.Failed
+            verify(texts().includes("Wakaba could not lock this profile. Some of it may still be open."))
+            verify(!texts().some((text) => /^Locked|^Unlock/.test(text)))
+            const again = named("Lock it again")
+            verify(again.activeFocus)
+            keyClick(Qt.Key_Return)
+            waitForPolish(root.Window.window)
+            mouseClick(again)
+            compare(locks.count, 2)
+
+            page.lockProgress = ProfileButton.LockProgress.Done
+            verify(texts().includes("Locked after 15 minutes without use"))
+            verify(field().activeFocus)
+            // What was typed before is gone.
+            keyClick(Qt.Key_Return)
+            compare(passwords.length, 0)
         }
 
         function test_eye() {
@@ -141,7 +183,7 @@ Item {
             verify(!field().shown)
             verify(field().activeFocus)
             keyClick(Qt.Key_Return)
-            compare(requests.count, 0)
+            compare(passwords.length, 0)
         }
 
         // While it is not shown it leaves the keyboard where it is.

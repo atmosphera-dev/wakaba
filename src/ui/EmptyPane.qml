@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
@@ -10,12 +12,31 @@ Rectangle {
 
     property string title
     property string text
+    // A second paragraph.
+    property string moreText
     property string hint
     property color ink: Theme.ink
-    // The drawing above the title; without one it is the brand mark.
+    // The drawing or the picture above the title; without them it is the brand mark.
     property string glyph
+    property url picture
 
     readonly property int drawing: 62
+
+    component Paragraph: UiText {
+        visible: text !== ""
+        font: Theme.emptyTextFont
+        color: pane.ink
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        verticalAlignment: Text.AlignTop
+        topPadding: Theme.emptyTextLeading
+        lineHeight: Theme.emptyTextLine
+        lineHeightMode: Text.FixedHeight
+        Layout.preferredHeight: lineCount * lineHeight
+        Layout.fillWidth: true
+        Layout.maximumWidth: 390
+        Layout.alignment: Qt.AlignHCenter
+    }
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -23,10 +44,18 @@ Rectangle {
         spacing: 12
 
         BrandMark {
-            visible: pane.glyph === ""
+            visible: pane.glyph === "" && pane.picture.toString() === ""
             size: pane.drawing
             Layout.alignment: Qt.AlignHCenter
             Layout.bottomMargin: 8
+        }
+        RoundedPicture {
+            visible: pane.picture.toString() !== ""
+            source: pane.picture
+            radius: 18
+            Layout.preferredWidth: 70
+            Layout.preferredHeight: 70
+            Layout.alignment: Qt.AlignHCenter
         }
         Icon {
             visible: pane.glyph !== ""
@@ -49,20 +78,11 @@ Rectangle {
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
-        UiText {
+        Paragraph {
             text: pane.text
-            font: Theme.emptyTextFont
-            color: pane.ink
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            verticalAlignment: Text.AlignTop
-            topPadding: Theme.emptyTextLeading
-            lineHeight: Theme.emptyTextLine
-            lineHeightMode: Text.FixedHeight
-            Layout.preferredHeight: lineCount * lineHeight
-            Layout.fillWidth: true
-            Layout.maximumWidth: 390
-            Layout.alignment: Qt.AlignHCenter
+        }
+        Paragraph {
+            text: pane.moreText
         }
         UiText {
             visible: text !== ""

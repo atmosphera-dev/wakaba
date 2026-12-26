@@ -41,7 +41,12 @@ QtObject {
     readonly property color addressHint: "#475750"
     readonly property color passwordField: "white"
     readonly property color info: "#cedff9"
+    readonly property color field: "white"
+    readonly property color fieldBorder: "#94a79d"
+    readonly property color progressTrack: "#e5e5e5"
+    readonly property color progressBorder: "#adadad"
     readonly property color notice: "#fff2cd"
+    readonly property color danger: "#8a311d"
     readonly property color focus: "#215bdf"
     readonly property color focusGap: "white"
 
@@ -56,12 +61,21 @@ QtObject {
     readonly property color outline: "#126746"
     readonly property color outlineOnDark: "#ffdc49"
 
+    // Leaves with something of Wakaba's own
+    readonly property color leafPage: "#fffcf5"
+    readonly property color noteInk: "#39564e"
+    readonly property color quietButton: "white"
+    readonly property color quietButtonBorder: "#9bafa5"
+    readonly property color current: "#def6ea"
+    readonly property color choiceBorder: "#547468"
+
     // Source
     readonly property color source: "#f4fbf5"
     readonly property color sourceInk: "#203832"
     readonly property color tag: "#086453"
     readonly property color attribute: "#964306"
     readonly property color match: "#c0f3d1"
+    readonly property color glimpse: "#154e40"
     readonly property color matchInk: "#143829"
     readonly property color matchTag: "#08543d"
     readonly property color matchAttribute: "#893500"
@@ -73,6 +87,10 @@ QtObject {
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
     readonly property color swatchSquare: "#a9b9b2"
+    readonly property color mixer: "white"
+    readonly property color trackBorder: "#657970"
+    readonly property color sliderHandle: "white"
+    readonly property color sliderHandleBorder: "#17372f"
     readonly property color scrollHandle: "#8aa59a"
 
     // Sizes
@@ -83,7 +101,13 @@ QtObject {
     readonly property int controlLine: 18
     readonly property real controlLeading: 0.5
     readonly property int icon: 20
+    // Below the first width the profile column gets slim, below the second one only
+    // one side of the book is shown.
+    readonly property int slimWindow: 1100
+    readonly property int narrowWindow: 960
     readonly property int profileColumn: 146
+    readonly property int profileColumnSlim: 68
+    readonly property int profileSlim: 54
     readonly property int profilePicture: 42
     readonly property int profilePictureRadius: 12
     readonly property int tab: 184
@@ -114,6 +138,18 @@ QtObject {
     readonly property real emptyTextLine: 28.5
     readonly property real emptyTextLeading: 1.3
     readonly property int swatch: 13
+    readonly property int leafMargin: 34
+    readonly property int recordDate: 115
+    readonly property int setupMargin: 54
+    readonly property int setupColumn: 480
+    // Lines of headings and paragraphs. Paragraphs take a whole number of pixels, so
+    // that rounding doesn't add up over a leaf.
+    readonly property int leafTitleLine: 42
+    readonly property int setupTitleLine: 40
+    readonly property int sectionLine: 30
+    readonly property real leafLine: 25.16
+    readonly property real leafLeading: 1.5
+    readonly property real leafNoteLine: 22.2
 
     // Fonts. The files list exactly the weights used here.
     readonly property FontLoader sansFile: FontLoader { source: "fonts/WakabaSans.ttf" }
@@ -142,13 +178,27 @@ QtObject {
     readonly property font profileStateFont: sans(13, 550, 0)
     readonly property font addressFont: sans(15, 400, 0)
     readonly property font fieldLabelFont: sans(16, 700, 0)
+    readonly property font fieldFont: sans(15, 550, 0)
     readonly property font noticeFont: sans(15, 650, 0)
+    readonly property font problemFont: sans(15, 600, 0)
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
     readonly property font emptyTitleFont: serif(36, 730, -1)
+    readonly property font setupTitleFont: serif(35, 730, -1)
+    readonly property font sectionFont: serif(26, 730, -0.6)
+    readonly property font leafFont: sans(17, 400, 0)
+    readonly property font leafStrongFont: sans(17, 700, 0)
+    readonly property font linkFont: sans(17, 650, 0)
+    readonly property font leafNoteFont: sans(15, 400, 0)
+    readonly property font strongFont: sans(16, 750, 0)
+    readonly property font columnTitleFont: sans(14, 750, 0)
+    readonly property font timeFont: sans(14, 500, 0)
+    readonly property font choiceFont: sans(16, 550, 0)
     readonly property font emptyTextFont: sans(19, 400, 0)
     readonly property font codeFont: mono(17, 520)
     readonly property font codeTagFont: mono(17, 700)
+    readonly property font glimpseFont: mono(15, 520)
+    readonly property font mixerNumberFont: mono(15, 600)
     readonly property font foldFont: mono(16, 600)
 }

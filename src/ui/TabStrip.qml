@@ -9,7 +9,8 @@ import "Geometry.js" as Geometry
 
 // The tabs in a row, and a button for a new one. The model has the roles tabId,
 // title and loading. Tabs get narrower until their titles can just be told apart;
-// after that the row scrolls, and the active tab is brought into view.
+// after that the row scrolls, and the active tab is brought into view. A compact strip
+// keeps the whole titles instead and scrolls earlier.
 Item {
     id: strip
 
@@ -17,6 +18,7 @@ Item {
     property int activeTab: 0
     property alias canAdd: add.enabled
     property bool canClose: true
+    property bool compact: false
     // Gives the icon of a tab that is not loading.
     property var glyphOf: (tabId) => "globe"
 
@@ -24,13 +26,33 @@ Item {
     signal tabCloseRequested(int tabId)
     signal newTabRequested()
 
-    readonly property int gap: 4
+    // Compact tabs share the room that is left between them, up to a point.
+    readonly property int gap: compact ? Geometry.sharedGap(width - add.width - natural,
+                                                            repeater.count, 4, 14)
+                                       : 4
     readonly property real available: width - add.width - gap
     readonly property int tabWidth: Geometry.tabWidth(available, repeater.count, gap,
                                                       Theme.tabNarrow, Theme.tab)
 
+    // The widths of all compact tabs together.
+    property real natural: 0
+
+    function widthOf(row: int): real {
+        const tab = repeater.itemAt(row) as TabItem
+        return !tab ? 0 : compact ? Math.min(Theme.tab, tab.naturalWidth) : tabWidth
+    }
+    function measure() {
+        let sum = 0
+        for (let row = 0; compact && row < repeater.count; ++row)
+            sum += widthOf(row)
+        natural = sum
+        showActive()
+    }
     function showTab(row: int) {
-        area.show(row * (tabWidth + gap), tabWidth)
+        let start = 0
+        for (let before = 0; before < row; ++before)
+            start += widthOf(before) + gap
+        area.show(start, widthOf(row))
     }
     function showActive() {
         for (let row = 0; row < repeater.count; ++row) {
@@ -45,19 +67,25 @@ Item {
     Accessible.name: qsTr("Tabs")
     onAvailableChanged: Qt.callLater(showActive)
     onTabWidthChanged: Qt.callLater(showActive)
+    onCompactChanged: Qt.callLater(measure)
 
     ScrollArea {
         id: area
 
         width: Math.min(contentLength, strip.available)
         height: parent.height
-        contentLength: Geometry.rowLength(repeater.count, strip.tabWidth, strip.gap)
+        contentLength: strip.compact
+                       ? strip.natural + strip.gap * Math.max(0, repeater.count - 1)
+                       : Geometry.rowLength(repeater.count, strip.tabWidth, strip.gap)
 
         Row {
             spacing: strip.gap
 
             Repeater {
                 id: repeater
+
+                onItemAdded: Qt.callLater(strip.measure)
+                onItemRemoved: Qt.callLater(strip.measure)
 
                 TabItem {
                     id: tab
@@ -67,8 +95,10 @@ Item {
                     required property bool loading
 
                     required title
-                    width: strip.tabWidth
-                    glyph: loading ? "loading" : strip.glyphOf(tabId)
+                    compact: strip.compact
+                    width: compact ? Math.min(Theme.tab, naturalWidth) : strip.tabWidth
+                    onNaturalWidthChanged: Qt.callLater(strip.measure)
+                    glyph: loading ? "loading" : strip.glyphOf(tabId) // qmllint disable use-proper-function
                     active: tabId === strip.activeTab
                     canClose: strip.canClose
                     onChosen: strip.tabChosen(tabId)

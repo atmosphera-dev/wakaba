@@ -13,9 +13,11 @@ Rectangle {
     property alias canGoForward: forward.enabled
     property alias canReload: reload.enabled
     property alias addressEditable: field.editable
-    property bool showLock: false
-    property bool showRecords: false
-    property bool showSettings: false
+    property alias showLock: buttons.showLock
+    property alias showRecords: buttons.showRecords
+    property alias showSettings: buttons.showSettings
+    // Buttons without their texts.
+    property alias compact: buttons.compact
 
     signal backRequested()
     signal forwardRequested()
@@ -74,23 +76,12 @@ Rectangle {
             Layout.rightMargin: 9
             onEntered: (text) => row.addressEntered(text)
         }
-        FlatButton {
-            visible: row.showLock
-            glyph: "lock"
-            text: qsTr("Lock")
-            onClicked: row.lockRequested()
-        }
-        FlatButton {
-            visible: row.showRecords
-            glyph: "records"
-            text: qsTr("Site records")
-            onClicked: row.recordsRequested()
-        }
-        FlatButton {
-            visible: row.showSettings
-            glyph: "settings"
-            label: qsTr("Settings")
-            onClicked: row.settingsRequested()
+        PlaceButtons {
+            id: buttons
+
+            onLockRequested: row.lockRequested()
+            onRecordsRequested: row.recordsRequested()
+            onSettingsRequested: row.settingsRequested()
         }
     }
 }

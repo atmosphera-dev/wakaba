@@ -14,6 +14,8 @@ Item {
     default property alias page: area.data
     // The element's box in the coordinates of the page. Empty when there is none.
     property rect pointedBox
+    // Whether the outline is shown at all.
+    property bool pointing: true
     // A dark page gets a light outline.
     property bool darkPage: false
 
@@ -56,7 +58,7 @@ Item {
             y: place.y
             width: place.width
             height: place.height
-            visible: width > 0
+            visible: pane.pointing && width > 0
             color: "transparent"
             border.width: Theme.outlineWidth
             border.color: pane.outlineColor

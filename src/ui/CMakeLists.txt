@@ -14,6 +14,7 @@ qt_add_qml_module(wakaba_ui
     DEPENDENCIES QtQuick
     SOURCES
         matchedrows.cpp matchedrows.h
+        passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
         roundedpicture.cpp roundedpicture.h
@@ -24,42 +25,80 @@ qt_add_qml_module(wakaba_ui
         Book.qml
         Brand.qml
         BrandMark.qml
+        ChoiceList.qml
         CodeText.qml
+        ColorMixer.qml
+        Colors.js
+        ColorSlider.qml
+        CreateProfilePage.qml
+        DownloadStrip.qml
+        Durations.js
         EmptyPane.qml
+        FieldLabel.qml
+        FirstStartPage.qml
         FlatButton.qml
         FocusRing.qml
+        FoldedSource.qml
+        FolderChoice.qml
+        ForgetQuestion.qml
         Geometry.js
         Icon.qml
         InfoBar.qml
         JoiningLine.qml
+        LeafButton.qml
+        LeafColumn.qml
+        LeafHeading.qml
+        LeafNote.qml
+        LeafPane.qml
+        LeafRule.qml
+        LeafText.qml
         LockBar.qml
         LockPage.qml
-        NumberScrubber.qml
         Numbers.js
+        NumberScrubber.qml
         PagePane.qml
         PaneLabel.qml
+        PasswordField.qml
+        PlaceButtons.qml
+        PlaceRow.qml
         PopupNotice.qml
+        ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
+        Records.js
+        RecordSource.qml
         ScrollArea.qml
+        SettingLink.qml
+        SettingsPage.qml
+        SettingSwitch.qml
+        SetupBar.qml
+        SetupView.qml
+        SiteDetails.qml
+        SiteList.qml
+        SiteRecord.qml
+        SiteRecordsPage.qml
+        SiteRow.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
         SourceView.qml
         Spine.qml
+        Spread.qml
         StyleRow.qml
         StylesView.qml
         TabItem.qml
         TabStrip.qml
+        TextBox.qml
         Theme.qml
         ThinScrollBar.qml
         Tip.qml
         UiText.qml
         WindowView.qml
+        Words.js
     RESOURCES
         fonts/WakabaMono.ttf
         fonts/WakabaSans.ttf
         fonts/WakabaSerif.ttf
 )
 target_include_directories(wakaba_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_ui PUBLIC Qt6::Quick)
+target_link_libraries(wakaba_ui PUBLIC wakaba_core Qt6::Quick)
