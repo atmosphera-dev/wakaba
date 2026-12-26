@@ -63,6 +63,19 @@ std::optional<std::chrono::milliseconds> toMilliseconds(AutoLockTime time)
     return choiceOf(time).length;
 }
 
+int toMinutes(AutoLockTime time)
+{
+    return int(choiceOf(time).length.count());
+}
+
+std::optional<AutoLockTime> autoLockTimeFromMinutes(int minutes)
+{
+    const auto found =
+            std::find_if(std::begin(choices), std::end(choices),
+                         [&](const Choice &choice) { return choice.length.count() == minutes; });
+    return found == std::end(choices) ? std::nullopt : std::optional(found->time);
+}
+
 QString autoLockTimeToText(AutoLockTime time)
 {
     return choiceOf(time).text;

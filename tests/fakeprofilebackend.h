@@ -26,7 +26,8 @@ public:
         bool hasRightPassword = false;
     };
 
-    static QString rightPassword() { return QStringLiteral("correct horse battery"); }
+    // With a letter that can be spelled in two ways.
+    static QString rightPassword() { return QStringLiteral("correct hors\u00e9 battery"); }
 
     void create(const QString &folder, wakaba::Password password, Answer answer) override
     {
@@ -81,6 +82,12 @@ inline wakaba::Password passwordOf(const QString &text)
     // Not shared with text.
     QString copy(text.constData(), text.size());
     return wakaba::Password::take(copy);
+}
+
+// The right password as another keyboard types it.
+inline wakaba::Password rightPasswordSpelledOtherwise()
+{
+    return passwordOf(QStringLiteral("correct horse\u0301 battery"));
 }
 
 inline wakaba::Password rightPassword()

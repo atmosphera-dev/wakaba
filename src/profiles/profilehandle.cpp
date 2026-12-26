@@ -40,6 +40,20 @@ bool isVisible(char32_t character)
     }
 }
 
+// Of a text without space around it. Characters that can't be there are named first,
+// because nothing else helps against them.
+HandleProblem problemOf(const QString &text)
+{
+    if (!text.isValidUtf16())
+        return HandleProblem::Unusable;
+    const QList<uint> characters = text.toUcs4();
+    if (!std::all_of(characters.begin(), characters.end(), isAllowed))
+        return HandleProblem::Unusable;
+    if (!std::any_of(characters.begin(), characters.end(), isVisible))
+        return HandleProblem::Empty;
+    return characters.size() > longestHandle ? HandleProblem::TooLong : HandleProblem::None;
+}
+
 QString withoutCase(const QString &handle)
 {
     return handle.toCaseFolded().normalized(QString::NormalizationForm_C);
@@ -47,18 +61,13 @@ QString withoutCase(const QString &handle)
 
 } // namespace
 
-std::optional<QString> cleanHandle(const QString &text)
+std::optional<QString> cleanHandle(const QString &text, HandleProblem *problem)
 {
-    if (!text.isValidUtf16())
-        return std::nullopt;
     const QString handle = text.trimmed().normalized(QString::NormalizationForm_C);
-    const QList<uint> characters = handle.toUcs4();
-    if (characters.size() > longestHandle
-        || !std::all_of(characters.begin(), characters.end(), isAllowed)
-        || !std::any_of(characters.begin(), characters.end(), isVisible)) {
-        return std::nullopt;
-    }
-    return handle;
+    const HandleProblem found = problemOf(handle);
+    if (problem)
+        *problem = found;
+    return found == HandleProblem::None ? std::optional(handle) : std::nullopt;
 }
 
 bool isSameHandle(const QString &a, const QString &b)

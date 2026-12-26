@@ -57,4 +57,20 @@ void Password::wipe()
     m_size = 0;
 }
 
+Password inOneSpelling(Password password)
+{
+    // Letters below this one have a single spelling, and nothing before them changes.
+    constexpr QChar firstCombining(0x0300);
+    const QStringView text = password.text();
+    if (std::all_of(text.begin(), text.end(), [=](QChar unit) { return unit < firstCombining; }))
+        return password;
+
+    QString typed(text.data(), text.size());
+    QString spelled = typed.normalized(QString::NormalizationForm_C);
+    Password result = Password::take(spelled);
+    // Overwrites the other string, which could have been the same one until now.
+    Password::take(typed);
+    return result;
+}
+
 } // namespace wakaba

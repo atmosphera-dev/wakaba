@@ -180,12 +180,11 @@ QString ProfileRegistry::folderOf(const QUuid &id) const
     return m_directory + "/profiles/"_L1 + idToText(id);
 }
 
-RegistryResult ProfileRegistry::checkHandle(const QString &handle) const
+HandleProblem ProfileRegistry::checkHandle(const QString &handle) const
 {
-    const std::optional<QString> clean = cleanHandle(handle);
-    if (!clean)
-        return RegistryResult::InvalidHandle;
-    return hasHandle(entries(), *clean) ? RegistryResult::HandleTaken : RegistryResult::Done;
+    HandleProblem problem = HandleProblem::None;
+    const std::optional<QString> clean = cleanHandle(handle, &problem);
+    return clean && hasHandle(entries(), *clean) ? HandleProblem::Taken : problem;
 }
 
 std::optional<QUuid> ProfileRegistry::prepareNew() const

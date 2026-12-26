@@ -4,6 +4,7 @@
 #pragma once
 
 #include "jsonfile.h"
+#include "profilehandle.h"
 #include "profilepicture.h"
 
 #include <QList>
@@ -69,8 +70,8 @@ public:
     // Where the data of a profile is, whether it is in the list or not.
     QString folderOf(const QUuid &id) const;
 
-    // Whether a profile could have this handle now: Done, InvalidHandle or HandleTaken.
-    RegistryResult checkHandle(const QString &handle) const;
+    // Why a new profile could not have this handle now.
+    HandleProblem checkHandle(const QString &handle) const;
 
     // Returns the id for a new profile, whose folder can then be created. Returns
     // nothing if the list is not usable or there can't be any folders.

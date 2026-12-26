@@ -39,6 +39,10 @@ private:
     qsizetype m_size = 0;
 };
 
+// The password with one spelling for letters that Unicode can write in two ways (form
+// NFC). Keyboards differ in this, and the same password has to be the same key.
+Password inOneSpelling(Password password);
+
 // Passwords must not get into logs.
 QDebug operator<<(QDebug, const Password &) = delete;
 

@@ -43,6 +43,11 @@ QList<AutoLockTime> autoLockTimes();
 // Returns nothing for Never.
 std::optional<std::chrono::milliseconds> toMilliseconds(AutoLockTime time);
 
+// The same in minutes, as the interface has it: 0 for Never.
+int toMinutes(AutoLockTime time);
+// Returns nothing for a length that is not one of the choices.
+std::optional<AutoLockTime> autoLockTimeFromMinutes(int minutes);
+
 // How the two values are stored. Reading any other text gives the default.
 QString autoLockTimeToText(AutoLockTime time);
 AutoLockTime autoLockTimeFromText(const QString &text);

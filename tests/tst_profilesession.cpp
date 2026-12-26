@@ -352,16 +352,23 @@ private slots:
     {
         enter(Situation::Unlocked);
         QSignalSpy failed(m_session.get(), &ProfileSession::lockFailed);
+        QSignalSpy progress(m_session.get(), &ProfileSession::lockProgressChanged);
         QVERIFY(m_session->lock(Reason::Idle));
+        QCOMPARE(m_session->lockProgress(), ProfileSession::LockProgress::Working);
         m_backend->answer(false);
         QCOMPARE(m_session->state(), State::Locking);
+        QCOMPARE(m_session->lockProgress(), ProfileSession::LockProgress::Failed);
         QCOMPARE(failed.count(), 1);
+        QCOMPARE(progress.count(), 1);
         QVERIFY(!m_session->unlock(rightPassword()));
 
         QVERIFY(m_session->lock(Reason::Kid));
+        QCOMPARE(m_session->lockProgress(), ProfileSession::LockProgress::Working);
+        QCOMPARE(progress.count(), 2);
         QCOMPARE(m_backend->requests.last().kind, Kind::Lock);
         m_backend->answer(true);
         QCOMPARE(m_session->state(), State::Locked);
+        QCOMPARE(m_session->lockProgress(), ProfileSession::LockProgress::Done);
         QCOMPARE(m_session->lockReason(), Reason::Idle);
         QCOMPARE(failed.count(), 1);
     }
@@ -397,6 +404,20 @@ private slots:
         QCOMPARE(m_session->lockReason(), reason);
         m_backend->answer(true);
         QCOMPARE(m_session->lockReason(), Reason::None);
+    }
+
+    // A keyboard that spells a letter in another way opens the same profile.
+    void spellingDoesNotMatter()
+    {
+        QVERIFY(m_session->create(rightPasswordSpelledOtherwise()));
+        QVERIFY(m_backend->requests.last().hasRightPassword);
+        m_backend->answer(false);
+        for (const bool otherwise : {true, false}) {
+            QVERIFY(m_session->unlock(otherwise ? rightPasswordSpelledOtherwise()
+                                                : rightPassword()));
+            QVERIFY(m_backend->requests.last().hasRightPassword);
+            m_backend->answer(false);
+        }
     }
 
     void emptyPasswordIsRefused()

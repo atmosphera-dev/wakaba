@@ -41,6 +41,18 @@ private slots:
         QCOMPARE(toMilliseconds(AutoLockTime::EightHours)->count(), 28'800'000);
     }
 
+    void minutes()
+    {
+        QList<int> all;
+        for (const AutoLockTime time : autoLockTimes()) {
+            all << toMinutes(time);
+            QVERIFY(autoLockTimeFromMinutes(all.last()) == time);
+        }
+        QCOMPARE(all, QList<int>({1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 0}));
+        QVERIFY(!autoLockTimeFromMinutes(3));
+        QVERIFY(!autoLockTimeFromMinutes(-1));
+    }
+
     void unknownTimeGivesTheDefault_data()
     {
         QTest::addColumn<QString>("text");

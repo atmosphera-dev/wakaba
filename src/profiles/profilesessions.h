@@ -69,6 +69,7 @@ signals:
     // The profiles in the list, or what is known about them, changed.
     void profilesChanged();
     void sessionChanged(const QUuid &id);
+    void unlockRefused(const QUuid &id);
     // id is null when there is no new profile in the list.
     void createFinished(wakaba::ProfileSessions::CreateResult result, const QUuid &id);
 

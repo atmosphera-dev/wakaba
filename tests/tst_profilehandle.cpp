@@ -49,8 +49,10 @@ private slots:
     {
         QFETCH(QString, text);
         QFETCH(QString, handle);
-        const std::optional<QString> clean = cleanHandle(text);
+        HandleProblem problem = HandleProblem::Taken;
+        const std::optional<QString> clean = cleanHandle(text, &problem);
         QVERIFY(clean);
+        QCOMPARE(problem, HandleProblem::None);
         QCOMPARE(*clean, handle);
         QVERIFY(cleanHandle(*clean) == clean);
     }
@@ -58,29 +60,37 @@ private slots:
     void refuses_data()
     {
         QTest::addColumn<QString>("text");
-        QTest::newRow("empty") << QString();
-        QTest::newRow("space") << u" \t\n\u3000"_s;
-        QTest::newRow("33 letters") << QString(33, u'a');
-        QTest::newRow("33 letters of two units each") << u"🦊"_s.repeated(33);
-        QTest::newRow("line break") << u"a\nb"_s;
-        QTest::newRow("carriage return") << u"a\rb"_s;
-        QTest::newRow("tab") << u"a\tb"_s;
-        QTest::newRow("null") << u"a"_s + QChar(0) + u"b"_s;
-        QTest::newRow("escape") << u"a\u001bb"_s;
-        QTest::newRow("next line") << u"a\u0085b"_s;
-        QTest::newRow("line separator") << u"a\u2028b"_s;
-        QTest::newRow("paragraph separator") << u"a\u2029b"_s;
-        QTest::newRow("right-to-left override") << u"a\u202eb"_s;
-        QTest::newRow("isolate") << u"a\u2066b"_s;
-        QTest::newRow("only invisible characters") << u"\u200b\u200d"_s;
-        QTest::newRow("only an accent") << u"\u0301"_s;
-        QTest::newRow("half a character") << u"a"_s + QChar(0xd83e);
+        QTest::addColumn<HandleProblem>("problem");
+        QTest::newRow("empty") << QString() << HandleProblem::Empty;
+        QTest::newRow("space") << u" \t\n\u3000"_s << HandleProblem::Empty;
+        QTest::newRow("33 letters") << QString(33, u'a') << HandleProblem::TooLong;
+        QTest::newRow("33 letters of two units each")
+                << u"🦊"_s.repeated(33) << HandleProblem::TooLong;
+        QTest::newRow("line break") << u"a\nb"_s << HandleProblem::Unusable;
+        QTest::newRow("carriage return") << u"a\rb"_s << HandleProblem::Unusable;
+        QTest::newRow("tab") << u"a\tb"_s << HandleProblem::Unusable;
+        QTest::newRow("null") << u"a"_s + QChar(0) + u"b"_s << HandleProblem::Unusable;
+        QTest::newRow("escape") << u"a\u001bb"_s << HandleProblem::Unusable;
+        QTest::newRow("next line") << u"a\u0085b"_s << HandleProblem::Unusable;
+        QTest::newRow("line separator") << u"a\u2028b"_s << HandleProblem::Unusable;
+        QTest::newRow("paragraph separator") << u"a\u2029b"_s << HandleProblem::Unusable;
+        QTest::newRow("right-to-left override") << u"a\u202eb"_s << HandleProblem::Unusable;
+        QTest::newRow("isolate") << u"a\u2066b"_s << HandleProblem::Unusable;
+        QTest::newRow("only invisible characters") << u"\u200b\u200d"_s << HandleProblem::Empty;
+        QTest::newRow("only an accent") << u"\u0301"_s << HandleProblem::Empty;
+        QTest::newRow("long and unusable")
+                << QString(40, u'\t') + QString(40, u'a') + u"\tb"_s << HandleProblem::Unusable;
+        QTest::newRow("half a character") << u"a"_s + QChar(0xd83e) << HandleProblem::Unusable;
     }
 
     void refuses()
     {
         QFETCH(QString, text);
+        QFETCH(const HandleProblem, problem);
         QVERIFY(!cleanHandle(text));
+        HandleProblem told = HandleProblem::None;
+        QVERIFY(!cleanHandle(text, &told));
+        QCOMPARE(told, problem);
     }
 
     void sameHandle_data()

@@ -28,6 +28,10 @@ public:
         StateRole,
         // A ProfileSession::LockReason.
         LockReasonRole,
+        // Whether nothing of the profile can be shown. True for everything but Unlocked.
+        LockedRole,
+        // A ProfileSession::LockProgress.
+        LockProgressRole,
     };
     Q_ENUM(Role)
 
@@ -48,6 +52,9 @@ private:
         QUrl picture;
         ProfileSession::State state = ProfileSession::State::Locked;
         ProfileSession::LockReason lockReason = ProfileSession::LockReason::None;
+        ProfileSession::LockProgress lockProgress = ProfileSession::LockProgress::Done;
+
+        bool isLocked() const { return state != ProfileSession::State::Unlocked; }
     };
 
     QList<Row> currentRows() const;

@@ -180,9 +180,11 @@ private slots:
         QCOMPARE(registry.add(other, u"a\nb"_s), RegistryResult::InvalidHandle);
         QCOMPARE(registry.add(other, u" sCHOOL"_s, picture(Qt::red)), RegistryResult::HandleTaken);
         QCOMPARE(registry.add(school, u"other"_s), RegistryResult::AlreadyListed);
-        QCOMPARE(registry.checkHandle(u"SCHOOL"_s), RegistryResult::HandleTaken);
-        QCOMPARE(registry.checkHandle(u" "_s), RegistryResult::InvalidHandle);
-        QCOMPARE(registry.checkHandle(u"other"_s), RegistryResult::Done);
+        QCOMPARE(registry.checkHandle(u"SCHOOL"_s), HandleProblem::Taken);
+        QCOMPARE(registry.checkHandle(u" "_s), HandleProblem::Empty);
+        QCOMPARE(registry.checkHandle(QString(33, u'a')), HandleProblem::TooLong);
+        QCOMPARE(registry.checkHandle(u"a\nb"_s), HandleProblem::Unusable);
+        QCOMPARE(registry.checkHandle(u"other"_s), HandleProblem::None);
         QCOMPARE(changed.count(), 0);
         QCOMPARE(readFile(listPath()), before);
         QVERIFY(namesIn(picturesPath()).isEmpty());
@@ -259,7 +261,7 @@ private slots:
         QVERIFY(!readFile(listPath()).contains("school"));
         QCOMPARE(registry.remove(school), RegistryResult::UnknownProfile);
         // The handle is free again.
-        QCOMPARE(registry.checkHandle(u"school"_s), RegistryResult::Done);
+        QCOMPARE(registry.checkHandle(u"school"_s), HandleProblem::None);
     }
 
     void removingDoesNotFollowLinks()
