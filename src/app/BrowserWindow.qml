@@ -129,6 +129,9 @@ Window {
             view.downloads: window.downloads
             actionFill: windowView.deep
             onUsed: window.goingToSource = false
+            // In a narrow window the question would be behind the source.
+            onAskingChanged: if (asking)
+                windowView.showPage()
         }
     }
 

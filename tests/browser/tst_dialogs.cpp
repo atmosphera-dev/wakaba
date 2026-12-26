@@ -61,9 +61,10 @@ private:
         return said(used) && window.view->hasActiveFocus();
     }
 
-    std::unique_ptr<Window> open(const QString &page = u"dialogs.html"_s)
+    std::unique_ptr<Window> open(const QString &page = u"dialogs.html"_s,
+                                 const QSize &size = {1200, 700})
     {
-        auto window = std::make_unique<Window>(m_engine, m_server.address(page));
+        auto window = std::make_unique<Window>(m_engine, m_server.address(page), size);
         if (!QTest::qWaitForWindowActive(window->window))
             return nullptr;
         // Others may ask before anything else can happen.
@@ -558,6 +559,69 @@ private slots:
         QCOMPARE(window->live()->pointedNode(), heading);
         window->moveOnPage(64, 94);
         QTRY_VERIFY(window->live()->pointedNode() != heading);
+    }
+
+    void showInClosedSource_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("closed") << QSize(1200, 700);
+        // There, the source takes the place of the page.
+        QTest::newRow("narrow window") << QSize(900, 600);
+    }
+    void showInClosedSource()
+    {
+        QFETCH(QSize, size);
+        const auto window = open(u"dialogs.html"_s, size);
+        QVERIFY(window);
+        QQuickItem *list = findItem(window->window->contentItem(), [](QQuickItem *item) {
+            return item->inherits("QQuickListView");
+        });
+        if (list) {
+            window->click(window->itemWith("label", u"Close source"_s));
+            QTRY_VERIFY(!list->isVisible());
+        }
+        const auto lines = [&] {
+            return findItem(window->window->contentItem(),
+                            [](QQuickItem *item) { return item->inherits("QQuickListView"); });
+        };
+        QVERIFY(!lines());
+
+        QVERIFY(window->openMenu(60, 310));
+        QVERIFY(window->choose(u"Show in source"_s));
+        QTRY_COMPARE(window->pointedText(), u"<p>basalt</p>"_s);
+        QTRY_VERIFY(lines());
+        QCOMPARE(window->view->isVisible(), size.width() > 1000);
+        // Its line can be seen, and stays so when the CSS has come.
+        const int row = window->source()->firstRow(window->live()->pointedNode());
+        const auto isInView = [&] {
+            QQuickItem *line = nullptr;
+            QMetaObject::invokeMethod(lines(), "itemAtIndex", qReturnArg(line), row);
+            if (!line)
+                return false;
+            const double top = line->y() - lines()->property("contentY").toDouble();
+            return top >= 0 && top + line->height() <= lines()->height();
+        };
+        QTRY_VERIFY(isInView());
+        QTRY_VERIFY(window->itemWith("label", u"Drag font size"_s));
+        window->window->grabWindow();
+        QTRY_VERIFY(isInView());
+        QCOMPARE(window->pointedText(), u"<p>basalt</p>"_s);
+    }
+
+    // Nobody would see it behind the source.
+    void questionInNarrowWindow()
+    {
+        const auto window = open(u"dialogs.html"_s, {900, 600});
+        QVERIFY(window);
+        const QQuickItem *strip = window->itemWith("objectName", u"foldedSource"_s);
+        QVERIFY(strip);
+        window->click(strip);
+        QTRY_VERIFY(!window->view->isVisible());
+        run(window->view, u"say('answer ' + confirm('Hot?'))"_s);
+        QTRY_VERIFY(window->itemWith("text", u"Hot?"_s));
+        QVERIFY(window->view->isVisible());
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"answer true"_s));
     }
 
     // Its lines were behind a fold.

@@ -47,6 +47,7 @@ Rectangle {
         lines.revealMatch()
     }
     function showMatch() {
+        content.ensurePolished()
         lines.showMatch()
     }
     function follow(nodeId: int, part: real) {

@@ -119,14 +119,23 @@ FocusScope {
         book.focusSourceButton(reason)
     }
     function openSource(reason: int) {
+        showSource()
+        book.focusSourceButton(reason)
+    }
+    // These change only what is seen, and leave the keyboard where it is.
+    function showSource() {
         sourceClosed = false
         turned = narrow
-        book.focusSourceButton(reason)
+    }
+    function showPage() {
+        turned = false
     }
     function revealMatch() {
         book.revealMatch()
     }
+    // Also opens the source if it isn't there.
     function showMatch() {
+        showSource()
         book.showMatch()
     }
     function movePointer(scenePosition: point) {
