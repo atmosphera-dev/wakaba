@@ -3,12 +3,14 @@
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0)
+pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-res xcb-xfixes)
 
 qt_add_library(wakaba_engine STATIC)
 qt_add_qml_module(wakaba_engine
     URI Wakaba.Engine
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Engine"
     SOURCES
+        clipboardbridge.h clipboardbridge_linux.cpp
         clipboardrules.cpp clipboardrules.h
         contexts.cpp contexts.h contexts_p.h
         engine.cpp engine.h
@@ -26,5 +28,5 @@ target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine
     PUBLIC Qt6::Quick
-    PRIVATE Alloy::wrapper PkgConfig::GLIB
+    PRIVATE Alloy::wrapper PkgConfig::GLIB PkgConfig::XCB
 )

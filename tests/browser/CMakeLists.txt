@@ -47,6 +47,19 @@ foreach(scale IN ITEMS 1 2)
     )
 endforeach()
 
+# Copying and pasting with other programs. Skipped without a Wayland desktop.
+qt_add_executable(tst_clipboardbridge
+    tst_clipboardbridge.cpp
+    pageserver.cpp pageserver.h
+)
+qt_add_resources(tst_clipboardbridge clipboard_pages PREFIX / FILES pages/clipboard.html)
+target_link_libraries(tst_clipboardbridge
+    PRIVATE wakaba_ui wakaba_uiplugin Qt6::Network Qt6::Test
+)
+wakaba_use_alloy_runtime(tst_clipboardbridge)
+add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
+set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+
 # The program itself. Closing its window needs a compositor that can be told to.
 add_test(NAME program
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_program.py $<TARGET_FILE:wakaba>

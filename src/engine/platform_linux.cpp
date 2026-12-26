@@ -26,6 +26,11 @@ void prepareProcess()
     // always says that it must not wait. Qt would use that context too and never
     // sleep. handleEngineEvents() does what Qt then no longer does.
     qputenv("QT_NO_GLIB", "1");
+    // Otherwise a compositor may refuse what a page copies when the last key press
+    // is too old, without a word. Qt then hides all later copies of others. Also
+    // tells about these while no window of ours has the focus. Qt falls back to
+    // the usual way where the compositor doesn't offer this one.
+    qputenv("QT_WAYLAND_USE_DATA_CONTROL", "1");
 }
 
 void handleEngineEvents()

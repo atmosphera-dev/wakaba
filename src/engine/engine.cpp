@@ -3,6 +3,7 @@
 
 #include "engine.h"
 
+#include "clipboardbridge.h"
 #include "contexts.h"
 #include "messagepump.h"
 #include "openpages.h"
@@ -99,6 +100,7 @@ struct Engine::Private
     }};
     OpenPages pages;
     CefRefPtr<App> app;
+    std::unique_ptr<ClipboardBridge> clipboard;
     bool running = false;
     bool initialized = false;
 };
@@ -131,6 +133,10 @@ Engine::~Engine()
 bool Engine::start(int argc, char **argv)
 {
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
+    if (d->running) {
+        d->clipboard = ClipboardBridge::create(
+                platform::displayBackend(QProcessEnvironment::systemEnvironment()));
+    }
     return d->running;
 }
 
@@ -147,6 +153,7 @@ void Engine::stop()
         closing.exec();
     }
 
+    d->clipboard.reset();
     qDeleteAll(findChildren<BrowsingContext *>(Qt::FindDirectChildrenOnly));
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
