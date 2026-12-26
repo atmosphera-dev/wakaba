@@ -40,6 +40,8 @@ public:
         ScreenLock,
         UserSwitch,
         Closing,
+        // The engine could not read or write the profile any more.
+        Trouble,
     };
     Q_ENUM(LockReason)
 

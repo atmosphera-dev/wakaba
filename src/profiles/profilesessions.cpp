@@ -78,6 +78,13 @@ void ProfileSessions::lockAll(ProfileSession::LockReason reason)
         session->lock(reason);
 }
 
+void ProfileSessions::backendLocked(const QUuid &id, ProfileSession::LockReason reason)
+{
+    // Not session(): a profile that is still being created can be locked, too.
+    if (ProfileSession *session = m_sessions.value(id))
+        session->lock(reason);
+}
+
 bool ProfileSessions::allLocked() const
 {
     return std::all_of(m_sessions.begin(), m_sessions.end(), [](const ProfileSession *session) {

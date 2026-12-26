@@ -286,6 +286,35 @@ private slots:
         QCOMPARE(setup.backend.requests.size(), sent + 3);
     }
 
+    // The backend can do that when nobody uses the profile, for example.
+    void backendLocksByItself()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        setup.sessions.backendLocked(id, Reason::Idle);
+        QCOMPARE(setup.stateOf(id), State::Locking);
+        QCOMPARE(setup.sessions.session(id)->lockReason(), Reason::Idle);
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(id), State::Locked);
+        setup.sessions.backendLocked(QUuid::createUuid(), Reason::Idle);
+
+        // Finished after all.
+        const QUuid late = setup.create(u"late"_s);
+        setup.sessions.session(late)->lock(Reason::Kid);
+        setup.backend.answer(false);
+        QCOMPARE(setup.stateOf(late), State::Locking);
+        setup.sessions.backendLocked(late, Reason::None);
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(late), State::Locked);
+        QCOMPARE(setup.sessions.session(late)->lockReason(), Reason::Kid);
+
+        // Also one that isn't in the list yet.
+        QCOMPARE(setup.sessions.create(u"new"_s, {}, rightPassword()), CreateResult::Created);
+        const QUuid fresh(QFileInfo(setup.backend.requests.last().folder).fileName());
+        setup.sessions.backendLocked(fresh, Reason::Sleep);
+        QCOMPARE(setup.backend.requests.last().kind, Kind::Lock);
+    }
+
     void removesOnlyLockedProfiles()
     {
         Setup setup;
