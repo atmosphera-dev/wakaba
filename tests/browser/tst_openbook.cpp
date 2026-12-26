@@ -750,7 +750,10 @@ private slots:
         // Both stand still when nobody moves anything.
         const auto pageOffset = [&] { return book->live()->pageScroll().y(); };
         QTRY_COMPARE(pageOffset(), 12 * 400);
-        QTest::qWait(500);
+        // The source comes to rest a bit later, whenever the computer has time for it.
+        double resting = -1;
+        QTRY_VERIFY_WITH_TIMEOUT((QTest::qWait(500), std::exchange(resting, offset()) == offset()),
+                                 15000);
         const double pageAt = pageOffset();
         const double sourceAt = offset();
         QTest::qWait(1000);
