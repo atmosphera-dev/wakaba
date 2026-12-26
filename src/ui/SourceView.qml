@@ -220,6 +220,8 @@ FocusScope {
         pixelAligned: true
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 0
+        // The source jumps along with the page. New rows each time would take too long.
+        reuseItems: true
 
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Source")
@@ -244,6 +246,8 @@ FocusScope {
 
             width: ListView.view.width
             matched: matchedRows
+            ListView.onPooled: inUse = false
+            ListView.onReused: inUse = true
             current: ListView.isCurrentItem && ListView.view.activeFocus
             onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
             onChosen: (nodeId) => view.choose(nodeId)

@@ -18,6 +18,8 @@ Item {
 
     // The rows of the element that is pointed at.
     required property MatchedRows matched
+    // A row that is kept for later shows nothing and belongs to nothing.
+    property bool inUse: true
     // Whether the keyboard is on this line.
     property bool current: false
 
@@ -27,9 +29,10 @@ Item {
     signal foldToggled(int foldId)
 
     // A row that is being removed has no index.
-    readonly property bool startsMatch: index >= 0 && index === matched.first
-    readonly property bool endsMatch: index >= 0 && index === matched.last
-    readonly property bool inMatch: index >= 0 && matched.first >= 0
+    readonly property bool exists: inUse && index >= 0
+    readonly property bool startsMatch: exists && index === matched.first
+    readonly property bool endsMatch: exists && index === matched.last
+    readonly property bool inMatch: exists && matched.first >= 0
                                     && index >= matched.first && index <= matched.last
     readonly property bool foldOnly: SourceMarkup.isFoldOnly(spans)
 

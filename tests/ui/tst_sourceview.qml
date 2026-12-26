@@ -194,6 +194,29 @@ Item {
             fuzzyCompare(view.matchBox.y, 0, 1)
         }
 
+        // Rows are used again for other lines: nothing of the old line may stay.
+        function test_rowsAreReused() {
+            source.addLines(2000)
+            const list = row(0).ListView.view
+            const all = new Set()
+            for (const node of [150, 1500, 150, 900, 1800, 151, 1]) {
+                view.pointedNode = node
+                view.follow(node, 0)
+                tryVerify(() => view.matchBox.height > 0, 5000, "node " + node)
+                waitForPolish(root.Window.window)
+                const lit = rows().filter((item) => item.inUse && item.inMatch)
+                compare(view.rowsInMatch, lit.length)
+                compare(view.firstRow?.nodeId, node)
+                for (const item of rows().filter((item) => item.inUse)) {
+                    compare(item.Accessible.name,
+                            source.data(source.index(item.index, 0), Qt.UserRole + 3)
+                                  .map((span) => span.text).join(""))
+                    all.add(item)
+                }
+            }
+            verify(all.size < 120, all.size + " rows were made")
+        }
+
         // The lines move under a mouse that stands still: that is not pointing.
         function test_follow() {
             view.height = 120
