@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// What a card lies on: a white plate with a soft shadow.
+// What a card or a menu lies on: a white plate with a soft shadow.
 Item {
     property alias radius: plate.radius
 

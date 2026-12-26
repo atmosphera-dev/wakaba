@@ -403,14 +403,7 @@ private slots:
         QTRY_VERIFY(m_server.said().contains(u"popup null"_s));
         click(browser, {30, 190}, Qt::ControlModifier);
 
-        QTest::mouseMove(browser.window, {60, 155});
-        QCOMPARE(pixel(browser, 100, 155), yellow);
-        const QImage before = browser.window->grabWindow();
-        QTest::mouseClick(browser.window, Qt::RightButton, {}, {60, 155});
-        QTRY_VERIFY(m_server.said().contains(u"menu asked for"_s));
         QTest::qWait(500);
-        QCOMPARE(browser.window->grabWindow().copy(0, 280, 960, 80), before.copy(0, 280, 960, 80));
-
         QVERIFY(!m_server.requests().contains(u"/colors.html "_s));
         QCOMPARE(QGuiApplication::topLevelWindows().size(), 1);
     }

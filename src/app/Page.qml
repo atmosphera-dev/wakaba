@@ -16,11 +16,31 @@ FocusScope {
     // Whether the page waits for an answer.
     readonly property alias asking: question.shown
 
+    // The page was clicked, scrolled, or got a key.
+    signal used()
+
     PageView {
         id: pageView
 
         anchors.fill: parent
         focus: !pageView.stopped
+        Keys.onPressed: (event) => {
+            page.used()
+            event.accepted = false
+        }
+
+        // These only listen.
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active)
+                page.used()
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            target: null
+            blocking: false
+            onWheel: page.used()
+        }
     }
 
     Rectangle {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What real pages ask, in the real window.
+// What real pages ask, and the menu of a page, in the real window.
 
 #include "browserfortests.h"
 
@@ -12,8 +12,10 @@
 #include "sourcetext.h"
 #include "stylemodel.h"
 
+#include <QClipboard>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QPointer>
 
 #include <algorithm>
@@ -114,6 +116,34 @@ public:
         QTest::mouseMove(window, place(x, y));
         QTest::mouseMove(window, place(x, y) + QPoint(1, 0));
     }
+    bool openMenu(int x, int y) const
+    {
+        moveOnPage(x, y);
+        QTest::mouseClick(window, Qt::RightButton, {}, place(x, y));
+        if (!QTest::qWaitFor([&] { return view->target()->isActive() && menuEntry(u"Reload"_s); }))
+            return false;
+        // The entries get their places when they are drawn.
+        window->grabWindow();
+        return true;
+    }
+    QQuickItem *menuEntry(const QString &text) const
+    {
+        QObject *menu = window->findChild<QObject *>(u"pageMenu"_s);
+        if (!menu || !menu->property("opened").toBool())
+            return nullptr;
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        return findItem(content, [&](QQuickItem *item) {
+            return item->property("text") == text && item->property("glyph").isValid();
+        });
+    }
+    bool choose(const QString &text) const
+    {
+        const QQuickItem *entry = menuEntry(text);
+        if (!entry || !entry->isEnabled())
+            return false;
+        click(entry);
+        return QTest::qWaitFor([&] { return !view->target()->isActive(); });
+    }
 
     PageView *view = nullptr;
 };
@@ -177,6 +207,7 @@ private:
 
 private slots:
     void init() { m_server.clear(); }
+    void cleanup() { QGuiApplication::clipboard()->clear(); }
 
     void message()
     {
@@ -540,6 +571,112 @@ private slots:
             return said(u"size 40px"_s, 500);
         };
         QTRY_VERIFY(size());
+    }
+
+    void showInSource()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(window->openMenu(60, 40));
+        QVERIFY(!window->menuEntry(u"Copy link"_s));
+        QVERIFY(!window->menuEntry(u"Paste"_s));
+        // The mouse is somewhere else by the time it is chosen.
+        QVERIFY(window->choose(u"Show in source"_s));
+        QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+
+        // On the way to the source it crosses other elements.
+        for (int y = 60; y < 230; y += 10)
+            QTest::mouseMove(window->window, window->place(60 + y / 4, y));
+        QTest::qWait(200);
+        QCOMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+        // A mouse that rests somewhere means that.
+        window->moveOnPage(60, 90);
+        QTRY_VERIFY(window->pointedText().contains(u"id=\"link\""_s)
+                    || window->pointedText().contains(u">link<"_s));
+    }
+
+    // Its lines were behind a fold.
+    void showWrapperInSource()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        const auto rowsWith = [&](const QString &text) {
+            return std::ranges::count_if(window->source()->rows(), [&](const SourceRow &row) {
+                return sourceText({row}).contains(text);
+            });
+        };
+        const int before = window->source()->rowCount();
+        QVERIFY(window->openMenu(180, 350));
+        QVERIFY(window->choose(u"Show in source"_s));
+        QTRY_VERIFY(window->pointedText().startsWith(u"<div"_s)
+                    || window->pointedText().contains(u"div"_s));
+        QTRY_VERIFY(window->source()->rowCount() > before);
+        QVERIFY(rowsWith(u"basalt"_s) == 1);
+    }
+
+    void menuOfALink()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(window->openMenu(60, 90));
+        const QString link = m_server.address({}).toString() + u"colors.html?from=link"_s;
+        QCOMPARE(window->view->target()->link().toString(), link);
+        QVERIFY(window->choose(u"Copy link"_s));
+        QCOMPARE(QGuiApplication::clipboard()->text(), link);
+    }
+
+    void menuOfAPicture()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(window->openMenu(50, 150));
+        QVERIFY(window->choose(u"Copy picture"_s));
+        const auto copied = [] {
+            const QMimeData *content = QGuiApplication::clipboard()->mimeData();
+            return content ? QImage::fromData(content->data(u"image/png"_s)) : QImage();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!copied().isNull(), patience);
+        QCOMPARE(copied().size(), QSize(60, 40));
+        QVERIFY(copied().pixelColor(30, 20).red() > 180);
+    }
+
+    void copyFromTheMenu()
+    {
+        if (QGuiApplication::platformName() == u"xcb")
+            QSKIP("After a page copies on X11, Qt waits 15 s for the engine in its own thread");
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(use(*window));
+        QVERIFY(prepare(*window, u"document.getElementById('text').select()"_s));
+        QGuiApplication::clipboard()->setText(u"nothing"_s);
+        QVERIFY(window->openMenu(50, 210));
+        QVERIFY(window->choose(u"Copy"_s));
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"obsidian"_s);
+    }
+
+    void pasteFromTheMenu()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(use(*window));
+        QVERIFY(prepare(*window, u"document.getElementById('text').value = ''"_s));
+        QGuiApplication::clipboard()->setText(u"пемза"_s);
+        QTest::qWait(300);
+        QVERIFY(window->openMenu(50, 210));
+        QVERIFY(!window->menuEntry(u"Copy"_s));
+        QVERIFY(window->choose(u"Paste"_s));
+        QVERIFY(said(u"text пемза"_s));
+    }
+
+    void menuGoesWithThePage()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(window->openMenu(60, 90));
+        run(window->view, u"location.href = '/colors.html'"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!window->view->target()->isActive(), patience);
+        QTRY_VERIFY(!window->menuEntry(u"Reload"_s));
+        QVERIFY(!window->view->target()->hasLink());
     }
 };
 

@@ -52,6 +52,9 @@ struct PageView::Private
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, &closingTime, &QTimer::stop);
         QObject::connect(&closingTime, &QTimer::timeout, q, [this] { closeAnyway(); });
+        // After the menu, once it is clear where the keyboard went.
+        QObject::connect(
+                &target, &PageTarget::changed, q, [this] { checkFocus(); }, Qt::QueuedConnection);
     }
 
     PageView *q;
@@ -65,6 +68,7 @@ struct PageView::Private
     const std::shared_ptr<DevToolsTransport> transport = std::make_shared<DevToolsTransport>();
 
     PageDialogs dialogs;
+    PageTarget target;
     QTimer closingTime;
 
     QString shownAddress;
@@ -113,6 +117,7 @@ struct PageView::Private
     void endRequests();
     void leavePage();
     void closeAnyway();
+    void checkFocus();
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
@@ -138,7 +143,7 @@ void PageView::Private::openWhenPossible()
     // A context that is ready is never null. Alloy would take null for its own
     // global context.
     const BrowsingContext::Native &native = context->native();
-    client = new PageClient(callbacks(), {handlerFor(&dialogs)}, native.pages);
+    client = new PageClient(callbacks(), {handlerFor(&dialogs), handlerFor(&target)}, native.pages);
     loadedAddress = address;
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, address.toEncoded().toStdString(), settings,
@@ -196,6 +201,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         // It was on its way when the user closed the last one.
         if (closingTime.isActive())
             closeAnyway();
+        target.forget();
     };
     result.linkFollowed = [this](const QString &destination) {
         if (siteName(QUrl(destination)) != siteName(QUrl(shownAddress)))
@@ -269,6 +275,7 @@ void PageView::Private::clear()
 void PageView::Private::endRequests()
 {
     dialogs.pageStarted();
+    target.forget();
 }
 
 // The user goes somewhere else. What the page asks doesn't hold that up; the engine shows no
@@ -276,6 +283,7 @@ void PageView::Private::endRequests()
 void PageView::Private::leavePage()
 {
     dialogs.leave();
+    target.close();
 }
 
 void PageView::Private::closeAnyway()
@@ -285,6 +293,12 @@ void PageView::Private::closeAnyway()
         closingTime.start(closingPatience);
     else if (browser)
         closeAtOnce(browser);
+}
+
+void PageView::Private::checkFocus()
+{
+    if (browser && !target.isActive() && !q->hasActiveFocus())
+        browser->GetHost()->SetFocus(false);
 }
 
 void PageView::Private::updateHidden()
@@ -447,6 +461,7 @@ bool PageView::requestClose()
     if (d->closingTime.isActive() || d->dialogs.kind() == PageDialogs::Kind::Close)
         return true;
     d->dialogs.leave(true);
+    d->target.close();
     d->closingTime.start(closingPatience);
     // A page that has nothing to say is gone at once.
     d->browser->GetHost()->CloseBrowser(false);
@@ -496,6 +511,11 @@ bool PageView::canGoForward() const
 PageDialogs *PageView::dialogs() const
 {
     return &d->dialogs;
+}
+
+PageTarget *PageView::target() const
+{
+    return &d->target;
 }
 
 std::shared_ptr<ProtocolTransport> PageView::transport() const
@@ -684,6 +704,10 @@ void PageView::focusInEvent(QFocusEvent *event)
 void PageView::focusOutEvent(QFocusEvent *event)
 {
     QQuickItem::focusOutEvent(event);
+    // A menu over the page belongs to it: the page keeps its caret and its selection, and
+    // the engine would end its menu.
+    if (event->reason() == Qt::PopupFocusReason)
+        return;
     if (const auto page = d->host())
         page->SetFocus(false);
 }

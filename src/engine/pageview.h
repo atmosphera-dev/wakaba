@@ -5,6 +5,7 @@
 
 #include "contexts.h"
 #include "pagedialogs.h"
+#include "pagetarget.h"
 
 #include <QQuickItem>
 #include <QUrl>
@@ -37,8 +38,9 @@ class PageView : public QQuickItem
     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY loadingChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY loadingChanged)
-    // What the page asks.
+    // What the page wants from the user, and what the user can do with it.
     Q_PROPERTY(wakaba::PageDialogs *dialogs READ dialogs CONSTANT)
+    Q_PROPERTY(wakaba::PageTarget *target READ target CONSTANT)
 
 public:
     explicit PageView(QQuickItem *parent = nullptr);
@@ -62,6 +64,7 @@ public:
     bool canGoForward() const;
 
     PageDialogs *dialogs() const;
+    PageTarget *target() const;
 
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);

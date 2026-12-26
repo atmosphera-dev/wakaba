@@ -80,6 +80,9 @@ public:
     void middleOfView(const QObject *context,
                       std::function<void(int nodeId, double partAbove)> callback);
 
+    // The element the mouse would find at this place in the view, 0 when there is none.
+    void elementAt(QPointF view, const QObject *context, std::function<void(int nodeId)> callback);
+
     // The answers are empty when there is none. Callbacks end with their context.
     void nodeAt(QPointF view, const QObject *context, std::function<void(int nodeId)> callback);
     void boxOf(int nodeId, const QObject *context, std::function<void(QRectF view)> callback);

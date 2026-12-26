@@ -45,6 +45,7 @@ QtObject {
     readonly property color cardShadow: "#17372f"
     // Lies over a page that stands still.
     readonly property color veil: "#66152f2b"
+    readonly property color menuCurrent: "#e0ece8"
     readonly property color info: "#cedff9"
     readonly property color notice: "#fff2cd"
     readonly property color focus: "#215bdf"
@@ -102,6 +103,7 @@ QtObject {
     readonly property int cardWidth: 440
     readonly property int cardRadius: 12
     readonly property int cardPadding: 20
+    readonly property int menuWidth: 250
     readonly property int formControl: 48
     readonly property int paneLabel: 45
     readonly property int panePadding: 18

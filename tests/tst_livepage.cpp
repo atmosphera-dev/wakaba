@@ -25,6 +25,7 @@ private:
     std::unique_ptr<FakePage> m_html;
     std::unique_ptr<LivePage> m_page;
     int m_middle = 0;
+    int m_place = 0;
 
     struct Report
     {
@@ -90,8 +91,9 @@ private slots:
                 {u"Runtime.evaluate"_s,
                  [=, this](const QJsonObject &params) {
                      const QString expression = params.value("expression"_L1).toString();
-                     const int element = expression == "wakaba.middle()"_L1
-                             ? m_middle
+                     const int element = expression == "wakaba.middle()"_L1 ? m_middle
+                             : expression.startsWith("wakaba.at"_L1)
+                             ? m_place
                              : expression.section(u'(', 1).chopped(1).toInt();
                      return element ? objectWithId(u"result"_s, element) : ScriptedPage::Answer();
                  }},
@@ -227,6 +229,67 @@ private slots:
         report({.element = paragraph, .byMouse = false, .scroll = {0, 500}});
         settle();
         QCOMPARE(follow.count(), 0);
+    }
+
+    void showingAPlaceInTheSource()
+    {
+        const int heading = m_html->find(u"h1"_s);
+        const int paragraph = m_html->find(u"p"_s);
+        QSignalSpy show(m_page.get(), &LivePage::showWanted);
+        m_place = heading;
+        m_page->notePlace({30, 60});
+        settle();
+        QCOMPARE(m_browser->sentParams(u"Runtime.evaluate"_s)
+                         .last()
+                         .value("expression"_L1)
+                         .toString(),
+                 u"wakaba.at(30, 60)"_s);
+        // Noting alone changes nothing. By now something else may be there.
+        QCOMPARE(m_page->pointedNode(), 0);
+        m_place = paragraph;
+        m_page->showPlaceInSource();
+        QCOMPARE(m_page->pointedNode(), heading);
+        QCOMPARE(show.count(), 1);
+        settle();
+        QCOMPARE(calls(u"wakaba.watch"_s), QList({heading}));
+
+        // Chosen before the page has said what is there.
+        m_page->notePlace({30, 160});
+        m_page->showPlaceInSource();
+        QCOMPARE(show.count(), 1);
+        settle();
+        QCOMPARE(show.count(), 2);
+        QCOMPARE(m_page->pointedNode(), paragraph);
+
+        // Two places quickly after each other: only the last one counts.
+        m_place = heading;
+        m_page->notePlace({1, 1});
+        m_page->notePlace({2, 2});
+        m_page->showPlaceInSource();
+        settle();
+        QCOMPARE(show.count(), 3);
+
+        // The page replaced the element meanwhile: what is there now is meant.
+        m_page->notePlace({30, 60});
+        settle();
+        m_browser->event(u"DOM.childNodeRemoved"_s,
+                         {{u"parentNodeId"_s, m_html->find(u"body"_s)}, {u"nodeId"_s, heading}});
+        m_place = paragraph;
+        m_page->showPlaceInSource();
+        settle();
+        QCOMPARE(show.count(), 4);
+        QCOMPARE(m_page->pointedNode(), paragraph);
+
+        // Nothing there, or the page is gone.
+        m_place = 0;
+        m_page->notePlace({30, 60});
+        settle();
+        m_page->showPlaceInSource();
+        settle();
+        m_browser->event(u"Runtime.executionContextsCleared"_s);
+        m_page->showPlaceInSource();
+        settle();
+        QCOMPARE(show.count(), 4);
     }
 
     void sourceFollowsTheScrolledPage()

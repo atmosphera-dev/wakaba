@@ -37,6 +37,8 @@ qt_add_qml_module(wakaba_ui
         LockPage.qml
         NumberScrubber.qml
         Numbers.js
+        PageMenu.qml
+        PageMenuEntry.qml
         PagePane.qml
         PaneLabel.qml
         PopupNotice.qml

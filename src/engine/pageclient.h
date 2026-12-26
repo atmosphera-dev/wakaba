@@ -19,7 +19,6 @@ class OpenPages;
 // Answers Alloy's questions about one page and passes on what happens in it.
 // Whatever Wakaba doesn't offer yet is refused here.
 class PageClient : public CefClient,
-                   public CefContextMenuHandler,
                    public CefDialogHandler,
                    public CefDisplayHandler,
                    public CefDownloadHandler,
@@ -65,6 +64,7 @@ public:
     struct Handlers
     {
         CefRefPtr<CefJSDialogHandler> dialogs;
+        CefRefPtr<CefContextMenuHandler> menus;
     };
 
     PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages);
@@ -73,7 +73,7 @@ public:
     // has closed it.
     void release();
 
-    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return m_handlers.menus; }
     CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
@@ -82,10 +82,6 @@ public:
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-
-    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                             CefRefPtr<CefContextMenuParams> params,
-                             CefRefPtr<CefMenuModel> model) override;
 
     bool OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString &title,
                       const CefString &defaultPath, const std::vector<CefString> &filters,

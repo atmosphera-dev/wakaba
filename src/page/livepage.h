@@ -58,12 +58,20 @@ public:
     // The user wants to see this element of the source on the page.
     Q_INVOKABLE void showOnPage(int nodeId);
 
+    // Remembers what is at this place in the page view. The page may move or change until
+    // showPlaceInSource().
+    Q_INVOKABLE void notePlace(QPointF view);
+    // The user wants to see the source of what was there.
+    Q_INVOKABLE void showPlaceInSource();
+
 signals:
     void pointedNodeChanged();
     void pointedBoxChanged();
     void darkChanged();
     // The source should show where the pointed element starts.
     void revealWanted();
+    // The source should show the pointed element and keep to it.
+    void showWanted();
     // The source should have this element in its middle. part is how much of the
     // element, from 0 to 1, is above the middle.
     void followWanted(int nodeId, double part);
@@ -79,6 +87,8 @@ private:
     void setPointed(int nodeId);
     void updateDark();
     void follow();
+    void findPlace();
+    void showInSource(int nodeId);
 
     PageInspector m_inspector;
     DomTree m_tree;
@@ -91,6 +101,11 @@ private:
     QList<int> m_unconfirmed;
     QPointF m_scroll;
     bool m_dark = false;
+    // The place noted last, and what is there, 0 until the page has said it.
+    QPointF m_place;
+    int m_placeNode = 0;
+    int m_placesAsked = 0;
+    bool m_showWhenFound = false;
     bool m_followUnderWay = false;
     bool m_followAgain = false;
 };

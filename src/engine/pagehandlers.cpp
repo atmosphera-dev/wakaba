@@ -4,8 +4,10 @@
 #include "pagehandlers.h"
 
 #include "pagedialogs.h"
+#include "pagetarget.h"
 
 #include "include/cef_browser.h"
+#include "include/cef_image.h"
 
 #include <QPointer>
 
@@ -91,11 +93,97 @@ private:
     IMPLEMENT_REFCOUNTING(JsDialogs);
 };
 
+class PictureReader : public CefDownloadImageCallback
+{
+public:
+    explicit PictureReader(std::function<void(const QByteArray &)> done) : m_done(std::move(done))
+    {
+    }
+
+    void OnDownloadImageFinished(const CefString &, int, CefRefPtr<CefImage> image) override
+    {
+        int width = 0;
+        int height = 0;
+        const CefRefPtr<CefBinaryValue> png =
+                image ? image->GetAsPNG(1, true, width, height) : nullptr;
+        m_done(png ? QByteArray(static_cast<const char *>(png->GetRawData()),
+                                qsizetype(png->GetSize()))
+                   : QByteArray());
+    }
+
+private:
+    const std::function<void(const QByteArray &)> m_done;
+
+    IMPLEMENT_REFCOUNTING(PictureReader);
+};
+
+class ContextMenus : public CefContextMenuHandler
+{
+public:
+    explicit ContextMenus(PageTarget *target) : m_target(target) { }
+
+    // Also removes the engine's own "View page source", which writes the page to /tmp.
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                             CefRefPtr<CefContextMenuParams>,
+                             CefRefPtr<CefMenuModel> model) override
+    {
+        model->Clear();
+        // An empty menu isn't asked for. Nothing shows this one.
+        model->AddItem(MENU_ID_USER_FIRST, "Wakaba");
+    }
+
+    bool RunContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel>,
+                        CefRefPtr<CefRunContextMenuCallback> callback) override
+    {
+        if (!m_target) {
+            callback->Cancel();
+            return true;
+        }
+        const auto edits = params->GetEditStateFlags();
+        PageTarget::Place place;
+        place.position = QPointF(params->GetXCoord(), params->GetYCoord());
+        place.link = webLink(toQString(params->GetLinkUrl()));
+        place.hasPicture =
+                params->GetMediaType() == CM_MEDIATYPE_IMAGE && params->HasImageContents();
+        place.canCopy = (edits & CM_EDITFLAG_CAN_COPY) && !params->GetSelectionText().empty();
+        place.takesText = params->IsEditable();
+        place.canPaste = place.takesText && (edits & CM_EDITFLAG_CAN_PASTE);
+
+        PageTarget::Actions actions;
+        actions.copy = [frame] { frame->Copy(); };
+        actions.paste = [frame] { frame->Paste(); };
+        actions.readPicture = [browser, source = params->GetSourceUrl()](auto done) {
+            browser->GetHost()->DownloadImage(source, false, 0, false,
+                                              new PictureReader(std::move(done)));
+        };
+        actions.ended = [callback] { callback->Cancel(); };
+        m_target->ask(std::move(place), std::move(actions));
+        return true;
+    }
+
+    void OnContextMenuDismissed(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>) override
+    {
+        if (m_target)
+            m_target->close();
+    }
+
+private:
+    const QPointer<PageTarget> m_target;
+
+    IMPLEMENT_REFCOUNTING(ContextMenus);
+};
+
 } // namespace
 
 CefRefPtr<CefJSDialogHandler> handlerFor(PageDialogs *dialogs)
 {
     return new JsDialogs(dialogs);
+}
+
+CefRefPtr<CefContextMenuHandler> handlerFor(PageTarget *target)
+{
+    return new ContextMenus(target);
 }
 
 } // namespace wakaba

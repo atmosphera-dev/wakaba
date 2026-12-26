@@ -33,14 +33,6 @@ void PageClient::release()
     m_released = true;
 }
 
-// An empty menu isn't shown. This also removes the engine's own "View page
-// source", which writes the page to /tmp.
-void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                     CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model)
-{
-    model->Clear();
-}
-
 bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString &,
                               const CefString &, const std::vector<CefString> &,
                               const std::vector<CefString> &, const std::vector<CefString> &,

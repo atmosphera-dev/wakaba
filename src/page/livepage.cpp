@@ -50,6 +50,8 @@ void LivePage::connectPointing()
 
 void LivePage::leavePage()
 {
+    m_placeNode = 0;
+    m_showWhenFound = false;
     m_unconfirmed.clear();
     setPointed(0);
     m_tree.setDocument({});
@@ -84,6 +86,46 @@ void LivePage::showOnPage(int nodeId)
 {
     pointFromSource(nodeId);
     m_inspector.scrollTo(nodeId);
+}
+
+void LivePage::notePlace(QPointF view)
+{
+    m_place = view;
+    m_showWhenFound = false;
+    findPlace();
+}
+
+void LivePage::findPlace()
+{
+    m_placeNode = 0;
+    m_inspector.elementAt(m_place, this, [this, asked = ++m_placesAsked](int nodeId) {
+        if (asked != m_placesAsked)
+            return;
+        m_placeNode = nodeId;
+        if (std::exchange(m_showWhenFound, false))
+            showInSource(nodeId);
+    });
+}
+
+void LivePage::showPlaceInSource()
+{
+    if (m_tree.node(m_placeNode)) {
+        showInSource(m_placeNode);
+        return;
+    }
+    // Not known yet, or the page has replaced it.
+    m_showWhenFound = true;
+    if (m_placeNode != 0)
+        findPlace();
+}
+
+void LivePage::showInSource(int nodeId)
+{
+    if (!m_tree.node(nodeId))
+        return;
+    m_source.openAround(nodeId);
+    pointFromSource(nodeId);
+    emit showWanted();
 }
 
 void LivePage::onNodeIdentified()
