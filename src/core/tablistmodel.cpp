@@ -41,13 +41,29 @@ QHash<int, QByteArray> TabListModel::roleNames() const
 
 TabId TabListModel::append(const QUrl &address)
 {
-    return insert(int(m_tabs.size()), address, NoTab);
+    return insert(int(m_tabs.size()), address, NoTab, NoTab);
+}
+
+TabId TabListModel::openBeside(TabId neighbor, const QUrl &address)
+{
+    return openNextTo(neighbor, address, NoTab);
 }
 
 TabId TabListModel::openLinked(TabId opener, const QUrl &address)
 {
-    const int row = rowOf(opener);
-    return row < 0 ? NoTab : insert(row + 1, address, opener);
+    return openNextTo(opener, address, opener);
+}
+
+TabId TabListModel::openNextTo(TabId neighbor, const QUrl &address, TabId opener)
+{
+    int row = rowOf(neighbor);
+    if (row < 0)
+        return NoTab;
+    // Behind those that were opened beside it before.
+    do {
+        ++row;
+    } while (row < m_tabs.size() && m_tabs.at(row).besideOf == neighbor);
+    return insert(row, address, opener, neighbor);
 }
 
 bool TabListModel::close(TabId id)
@@ -59,7 +75,7 @@ bool TabListModel::close(TabId id)
     const bool wasActive = id == m_active;
     beginRemoveRows({}, row, row);
     if (wasActive)
-        m_active = neighborOf(row);
+        m_active = activeAfterClosing(row);
     m_tabs.removeAt(row);
     const QList<int> unlinked = clearOpener(id);
     endRemoveRows();
@@ -93,6 +109,7 @@ bool TabListModel::move(TabId id, int row)
     // Qt wants the row to insert before, counted while the tab is still in place.
     beginMoveRows({}, from, from, {}, row > from ? row + 1 : row);
     m_tabs.move(from, row);
+    m_tabs[row].besideOf = NoTab;
     endMoveRows();
     return true;
 }
@@ -132,12 +149,14 @@ int TabListModel::rowOf(TabId id) const
     return -1;
 }
 
-TabId TabListModel::insert(int row, const QUrl &address, TabId opener)
+TabId TabListModel::insert(int row, const QUrl &address, TabId opener, TabId besideOf)
 {
     const TabId id = ++m_lastId;
     const bool isFirst = m_tabs.isEmpty();
     beginInsertRows({}, row, row);
-    m_tabs.insert(row, Tab{.id = id, .title = {}, .address = address, .opener = opener});
+    m_tabs.insert(
+            row,
+            Tab{.id = id, .title = {}, .address = address, .opener = opener, .besideOf = besideOf});
     if (isFirst)
         m_active = id;
     endInsertRows();
@@ -146,9 +165,12 @@ TabId TabListModel::insert(int row, const QUrl &address, TabId opener)
     return id;
 }
 
-// The tab to activate when the one at row closes: the next, or the previous for the last.
-TabId TabListModel::neighborOf(int row) const
+// The tab to activate when the one at row closes: its opener, otherwise the next, or the
+// previous for the last.
+TabId TabListModel::activeAfterClosing(int row) const
 {
+    if (m_tabs.at(row).opener != NoTab)
+        return m_tabs.at(row).opener;
     if (row + 1 < m_tabs.size())
         return m_tabs.at(row + 1).id;
     return row > 0 ? m_tabs.at(row - 1).id : NoTab;

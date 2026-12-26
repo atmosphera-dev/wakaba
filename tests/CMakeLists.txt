@@ -10,6 +10,7 @@ function(wakaba_add_test module)
     add_test(NAME ${module} COMMAND tst_${module})
 endfunction()
 
+wakaba_add_test(addressattempts)
 wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
 wakaba_add_test(globalsettings)

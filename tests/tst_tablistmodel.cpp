@@ -89,6 +89,51 @@ private slots:
         QCOMPARE(model.value(child, TabListModel::AddressRole).toUrl(), QUrl(u"http://child"_s));
     }
 
+    void tabsBesideKeepTheirOrder()
+    {
+        CheckedModel model;
+        const TabId a = model.append();
+        const TabId b = model.append();
+        const TabId first = model.openBeside(a, QUrl(u"http://first"_s));
+        const TabId second = model.openLinked(a, {});
+        const TabId third = model.openBeside(a, {});
+        QCOMPARE(model.ids(), QList<TabId>({a, first, second, third, b}));
+        QCOMPARE(model.value(first, TabListModel::OpenerRole).toLongLong(), TabListModel::NoTab);
+        QCOMPARE(model.value(first, TabListModel::AddressRole).toUrl(), QUrl(u"http://first"_s));
+
+        // One that opens its own has them behind itself.
+        const TabId inner = model.openBeside(first, {});
+        QCOMPARE(model.ids(), QList<TabId>({a, first, inner, second, third, b}));
+        // One that was moved doesn't count any more.
+        QVERIFY(model.move(first, 5));
+        const TabId fourth = model.openBeside(a, {});
+        QCOMPARE(model.ids(), QList<TabId>({a, fourth, inner, second, third, b, first}));
+    }
+
+    void closingALinkedTabGoesBackToItsOpener()
+    {
+        CheckedModel model;
+        const TabId a = model.append();
+        const TabId b = model.append();
+        const TabId child = model.openLinked(a, {});
+        model.move(child, 2);
+        model.activate(child);
+        QVERIFY(model.close(child));
+        QCOMPARE(model.activeTab(), a);
+
+        // Not when the opener is gone, and not when another tab is active.
+        const TabId orphan = model.openLinked(a, {});
+        model.activate(orphan);
+        QVERIFY(model.close(a));
+        QVERIFY(model.close(orphan));
+        QCOMPARE(model.activeTab(), b);
+        const TabId other = model.openLinked(b, {});
+        const TabId last = model.append();
+        model.activate(last);
+        QVERIFY(model.close(other));
+        QCOMPARE(model.activeTab(), last);
+    }
+
     void linkedTabNeedsAnOpener()
     {
         CheckedModel model;
@@ -153,7 +198,7 @@ private slots:
 
         QSignalSpy dataChanged(&model, &TabListModel::dataChanged);
         QVERIFY(model.close(opener));
-        QCOMPARE(model.ids(), QList<TabId>({child2, child1, grandchild, other}));
+        QCOMPARE(model.ids(), QList<TabId>({child1, grandchild, child2, other}));
         QCOMPARE(model.value(child1, TabListModel::OpenerRole).toLongLong(), TabListModel::NoTab);
         QCOMPARE(model.value(child2, TabListModel::OpenerRole).toLongLong(), TabListModel::NoTab);
         QCOMPARE(model.value(grandchild, TabListModel::OpenerRole).toLongLong(), child1);

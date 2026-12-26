@@ -41,7 +41,11 @@ public:
 
     // Adds a tab at the end. Only the first tab becomes active by itself.
     TabId append(const QUrl &address = {});
-    // Adds a linked tab right after its opener. Returns NoTab if there is no such opener.
+    // Adds a tab right after another one. Several in a row stay in the order they were
+    // opened. Returns NoTab if there is no such tab.
+    TabId openBeside(TabId neighbor, const QUrl &address);
+    // The same, and the new tab remembers its opener: when it is closed while it is the
+    // active tab, the opener is active again.
     TabId openLinked(TabId opener, const QUrl &address);
 
     // These return false when there is no such tab.
@@ -69,10 +73,13 @@ private:
         QUrl address;
         bool loading = false;
         TabId opener = NoTab;
+        // The tab it was opened beside, as long as it was not moved.
+        TabId besideOf = NoTab;
     };
 
-    TabId insert(int row, const QUrl &address, TabId opener);
-    TabId neighborOf(int row) const;
+    TabId insert(int row, const QUrl &address, TabId opener, TabId besideOf);
+    TabId openNextTo(TabId neighbor, const QUrl &address, TabId opener);
+    TabId activeAfterClosing(int row) const;
     QList<int> clearOpener(TabId opener);
     template <typename T>
     bool setField(TabId id, T Tab::*field, const T &value, Role role);
