@@ -6,6 +6,7 @@
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGRectangleNode>
+#include <QSGTransformNode>
 
 #include <memory>
 
@@ -23,7 +24,10 @@ QImage copyPixels(const void *pixels, const QSize &size)
 
 } // namespace
 
-class CpuFrameSource::Node : public QSGNode
+// It moves nothing. But where there is no graphics card, Qt only knows the place of
+// children added later when their parent is a node of this kind; otherwise they would be
+// drawn in the corner of the window.
+class CpuFrameSource::Node : public QSGTransformNode
 {
 public:
     explicit Node(QQuickWindow *window) : m_background(window->createRectangleNode())
