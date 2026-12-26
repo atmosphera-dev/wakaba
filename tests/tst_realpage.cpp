@@ -10,6 +10,7 @@
 #include "chromium.h"
 
 #include "csscolor.h"
+#include "domtree.h"
 #include "pageinspector.h"
 #include "stylemodel.h"
 
@@ -34,6 +35,7 @@ private:
     std::unique_ptr<Chromium> m_browser;
     std::unique_ptr<PageInspector> m_inspector;
     std::unique_ptr<StyleModel> m_styles;
+    std::unique_ptr<DomTree> m_tree;
     QTemporaryDir m_pages;
 
     static constexpr auto Volcano = R"(<!doctype html><title>Volcano</title><style>
@@ -57,6 +59,10 @@ private:
     {
         m_inspector = std::make_unique<PageInspector>(&m_browser->transport);
         m_styles = std::make_unique<StyleModel>(m_inspector.get());
+        m_tree = std::make_unique<DomTree>();
+        connect(m_inspector.get(), &PageInspector::documentRead, m_tree.get(),
+                &DomTree::setDocument);
+        connect(m_inspector.get(), &PageInspector::domEvent, m_tree.get(), &DomTree::handleEvent);
         m_inspector->start();
     }
 
@@ -97,25 +103,32 @@ private:
             count += message.value("method"_L1) == "Runtime.bindingCalled"_L1;
         return count;
     }
+    // The first node with this name, or 0.
+    int nodeNamed(const QString &name) const
+    {
+        QList<int> waiting{m_tree->document()};
+        while (!waiting.isEmpty()) {
+            const DomNode *node = m_tree->node(waiting.takeLast());
+            if (!node)
+                continue;
+            if (node->name.compare(name, Qt::CaseInsensitive) == 0)
+                return node->id;
+            std::copy(node->children.crbegin(), node->children.crend(),
+                      std::back_inserter(waiting));
+        }
+        return 0;
+    }
     // Shows a page and returns what finds the node ids in it by their names.
     std::function<int(const QString &name)> showAndFind(const QString &html)
     {
-        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
         show(html);
-        [&] { QTRY_VERIFY(read.count() > 0); }();
-        const QJsonObject root = read.last().first().toJsonObject().value("root"_L1).toObject();
-        return [root](const QString &name) {
-            std::function<int(const QJsonObject &)> search = [&](const QJsonObject &node) {
-                if (node.value("nodeName"_L1) == name)
-                    return node.value("nodeId"_L1).toInt();
-                for (const auto &child : node.value("children"_L1).toArray()) {
-                    if (const int found = search(child.toObject()))
-                        return found;
-                }
-                return 0;
-            };
-            return search(root);
-        };
+        // The page may be read before all of it is there; the rest comes bit by bit.
+        [&] {
+            QTRY_COMPARE(m_browser->run(u"document.readyState"_s).toString(), u"complete"_s);
+            QTRY_VERIFY(nodeNamed(u"body"_s) != 0
+                        && !m_tree->node(nodeNamed(u"body"_s))->children.isEmpty());
+        }();
+        return [this](const QString &name) { return nodeNamed(name); };
     }
     // Whether the page heard of a choice since the list of messages was cleared.
     bool wasToldToWatch() const
