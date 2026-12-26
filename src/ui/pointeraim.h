@@ -21,64 +21,105 @@ struct PointerStep
     std::chrono::milliseconds time;
 };
 
-// How the aim is judged. To be tuned by hand.
-namespace aim {
+// What a pointer can be on its way to, in the same coordinates as the pointer. What isn't
+// there is empty.
+struct PointerPlaces
+{
+    // The outline of the element on the page, and its lit lines in the source.
+    QRectF element;
+    QRectF source;
+    // How far the outline reaches past the element.
+    double gap = 0;
+    // The line between them; see JoiningLine.
+    QPointF lineStart;
+    QPointF lineEnd;
+    // The CSS part.
+    QRectF styles;
+};
 
-// A pointer that did not move for this long rests.
-constexpr std::chrono::milliseconds restAfter{150};
-// The last part of that time is for movements that are already waiting because the program
-// was busy. While even this part ends that much too late, they get it again.
-constexpr std::chrono::milliseconds catchUp{50};
-// But a pointer that did not move for this long rests in any case.
-constexpr std::chrono::milliseconds restAtLast{1000};
-// The direction is taken over this time, so that a shaking hand doesn't matter.
-constexpr std::chrono::milliseconds directionOver{80};
-// A shorter way than this, in pixels, has no direction yet.
-constexpr double shortestWay = 3;
-// How many degrees beside the target still count.
-constexpr double widening = 8;
-// How much of the upper side counts for a pointer that comes from the page: the part
-// where the numbers and buttons are.
-constexpr double upperSide = 0.5;
+enum class PointerSide { Page, Source };
 
-} // namespace aim
+enum class PointerWay {
+    // It means what is under it.
+    None,
+    // It moves toward something.
+    Heading,
+    // It is between the element and its source, or has arrived there.
+    Corridor,
+};
 
-// Whether a pointer is on its way to the target: it moves into the angle in which
-// it sees the sides of the target that face it. Those are the left side, and the
-// upper side for a pointer above the target. steps are the last places, the
-// newest at the end.
+// Whether a pointer moves into the angle in which it sees the sides of the target that face
+// it, or is there already. steps are the last places, the newest at the end. widening is how
+// many degrees beside that angle still count.
 bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
-                  std::chrono::milliseconds now);
+                  std::chrono::milliseconds now, double widening);
 
-// Follows the pointer and says whether it is on its way to the target. Whatever
-// it crosses until then is not meant.
+// The place on the line, from 0 at its start to 1 at its end. As JoiningLine draws it.
+QPointF pointOnLine(QPointF start, QPointF end, double part);
+
+// Whether a place is near enough to the line between the element and its source.
+bool isInCorridor(QPointF place, const PointerPlaces &places);
+
+// Whether a pointer is on its way, and must not change what is highlighted. from is the side
+// where it last meant something. How long it may rest on the way depends on the way.
+PointerWay pointerWay(const QList<PointerStep> &steps, const PointerPlaces &places,
+                      PointerSide from, std::chrono::milliseconds now);
+std::chrono::milliseconds restOn(PointerWay way);
+
+// Follows the pointer and says whether it is on its way between the pointed element, its
+// source and the CSS part. Whatever it crosses until then is not meant.
 class PointerAim : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // In the same coordinates as the pointer. Without one there is no aim.
-    Q_PROPERTY(QRectF target MEMBER m_target NOTIFY targetChanged)
+    // See PointerPlaces.
+    Q_PROPERTY(QRectF element READ element WRITE setElement NOTIFY placesChanged)
+    Q_PROPERTY(double gap READ gap WRITE setGap NOTIFY placesChanged)
+    Q_PROPERTY(QRectF source READ source WRITE setSource NOTIFY placesChanged)
+    Q_PROPERTY(QPointF lineStart READ lineStart WRITE setLineStart NOTIFY placesChanged)
+    Q_PROPERTY(QPointF lineEnd READ lineEnd WRITE setLineEnd NOTIFY placesChanged)
+    Q_PROPERTY(QRectF styles READ styles WRITE setStyles NOTIFY placesChanged)
     Q_PROPERTY(bool aiming READ isAiming NOTIFY aimingChanged)
 
 public:
     explicit PointerAim(QObject *parent = nullptr);
 
+    QRectF element() const { return m_places.element; }
+    void setElement(const QRectF &element);
+    double gap() const { return m_places.gap; }
+    void setGap(double gap);
+    QRectF source() const { return m_places.source; }
+    void setSource(const QRectF &source);
+    QPointF lineStart() const { return m_places.lineStart; }
+    void setLineStart(QPointF start);
+    QPointF lineEnd() const { return m_places.lineEnd; }
+    void setLineEnd(QPointF end);
+    QRectF styles() const { return m_places.styles; }
+    void setStyles(const QRectF &styles);
+
     bool isAiming() const { return m_aiming; }
 
-    // aiming is up to date when this returns. The same place again changes nothing.
-    Q_INVOKABLE void moveTo(QPointF place);
+    // aiming is up to date when these return. The same place again changes nothing.
+    Q_INVOKABLE void moveOnPage(QPointF place) { moveTo(place, PointerSide::Page); }
+    Q_INVOKABLE void moveOnSource(QPointF place) { moveTo(place, PointerSide::Source); }
 
 signals:
-    void targetChanged();
+    void placesChanged();
     void aimingChanged();
 
 private:
+    template <typename Value>
+    void setPlace(Value &place, const Value &value);
+    void moveTo(QPointF place, PointerSide side);
     void waitForRest(std::chrono::milliseconds time);
     void rest();
-    void update();
+    void setWay(PointerWay way);
 
-    QRectF m_target;
+    PointerPlaces m_places;
     QList<PointerStep> m_steps;
+    // Where the pointer is, and where it last meant something.
+    PointerSide m_side = PointerSide::Page;
+    PointerSide m_from = PointerSide::Page;
     QTimer m_rest;
     bool m_catchingUp = false;
     // When m_rest should end.

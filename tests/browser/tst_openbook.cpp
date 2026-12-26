@@ -724,6 +724,35 @@ private slots:
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
     }
 
+    // To the lines of the element and back, across other elements and other lines.
+    void wayFromTheElementToItsSource()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const int heading = book->live()->pointedNode();
+        const QPointF start = book->scenePoint({101, 110});
+        const QPointF end = book->rowPoint(book->rowWith(u"<h1"_s));
+        const QPointF bend = (start + end) / 2 + QPointF(0, 30);
+        const QStringList nothingElse;
+
+        QCOMPARE(pointedOnTheWay(*book, {start, end}), nothingElse);
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, end}), nothingElse);
+        // It has rested there, so the way back starts from the source.
+        QCOMPARE(pointedOnTheWay(*book, {start, end, start}), nothingElse);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Leaving the way on purpose chooses what is there, and nothing on the way.
+        const QPointF paragraph = book->scenePoint({300, 200});
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, paragraph}).size(), 1);
+        QCOMPARE(book->styles()->label(), u"p"_s);
+        const QPointF line = book->rowPoint(book->rowWith(u"<header>"_s));
+        QCOMPARE(pointedOnTheWay(*book, {start, end, line}),
+                 QStringList{u"<header>Fieldbook</header>"_s});
+    }
+
     // As the table of contents of a Wikipedia article: it has a place, but isn't shown.
     void hiddenElement()
     {

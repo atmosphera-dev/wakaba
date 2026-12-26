@@ -10,6 +10,7 @@ add_library(wakaba_core STATIC
     idtext.cpp idtext.h
     jsonfile.cpp jsonfile.h
     password.cpp password.h
+    pointing.h
     popuppolicy.cpp popuppolicy.h
     privatefolder.cpp privatefolder.h
     savefolders.cpp savefolders.h

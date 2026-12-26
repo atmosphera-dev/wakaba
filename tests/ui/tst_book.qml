@@ -32,6 +32,13 @@ Item {
         hasPage: true
     }
 
+    SignalSpy {
+        id: pointed
+
+        target: book
+        signalName: "pointed"
+    }
+
     TestCase {
         name: "Book"
         when: windowShown
@@ -75,6 +82,14 @@ Item {
             book.pointedBox = heading
             book.pointedHidden = false
             waitForPolish(root.Window.window)
+            mouseMove(root, 5, root.height - 2)
+            tryCompare(book, "held", false)
+            pointed.clear()
+        }
+        // The row of the source that shows this element first, in the middle of its text.
+        function rowPlace(node) {
+            const row = Finder.all(book, (item) => item instanceof SourceRow && item.nodeId === node)[0]
+            return row.mapToItem(book, 60, row.height / 2)
         }
         function note() {
             return Finder.all(book, (item) => item instanceof HiddenNote)[0]
@@ -95,6 +110,34 @@ Item {
             compare(place.x + place.width, row.x + row.width - 18 - 8)
             book.pointedHidden = false
             verify(!note())
+        }
+
+        // The page tells about the mouse, the source hears of it itself.
+        function test_wayToTheSource() {
+            const end = rowPlace(3)
+            const from = Qt.point(500, 160)
+            for (let i = 0; i <= 20; ++i) {
+                const x = from.x + (end.x - from.x) * i / 20
+                const y = from.y + (end.y - from.y) * i / 20
+                if (x < only(PagePane).width)
+                    book.movePointer(book.mapToItem(null, x, y))
+                else
+                    mouseMove(root, x, y)
+                if (i > 1)
+                    verify(book.held, "at " + x + ", " + y)
+            }
+            // Other lines on the way there are not meant.
+            const other = rowPlace(4)
+            book.movePointer(book.mapToItem(null, 600, 140))
+            verify(book.held)
+            compare(pointed.count, 0)
+            // Resting there means its own line, and from then on the next one counts.
+            tryCompare(book, "held", false)
+            compare(pointed.signalArguments.pop()[0], 3)
+            pointed.clear()
+            mouseMove(root, other.x, other.y)
+            tryVerify(() => pointed.count > 0)
+            compare(pointed.signalArguments.pop()[0], 4)
         }
 
         function test_sides() {
