@@ -62,7 +62,8 @@ struct PageView::Private
     bool takesText = false;
     bool composing = false;
     QRectF textCursor;
-    QPointF lastHover{-1, -1};
+    // Where the mouse was last, while it is over the page.
+    std::optional<QPointF> lastHover;
 
     // A movement the page has not been told about.
     struct Movement
@@ -534,9 +535,12 @@ void PageView::hoverEnterEvent(QHoverEvent *event)
 
 void PageView::hoverMoveEvent(QHoverEvent *event)
 {
-    // Qt tells the same place again when something moved under the mouse.
-    if (std::exchange(d->lastHover, event->scenePosition()) != event->scenePosition())
-        emit touched();
+    // Qt tells the same place again after every new picture, even if nobody touches the
+    // mouse. To Alloy that would be use, and a profile would never lock by itself while
+    // a text cursor blinks. Nor does the user touch the page then.
+    if (std::exchange(d->lastHover, event->position()) == event->position())
+        return;
+    emit touched();
     emit mouseMoving(event->scenePosition());
     if (d->mouseHeld)
         d->heldMovement = {event->position(), event->modifiers()};
@@ -546,6 +550,7 @@ void PageView::hoverMoveEvent(QHoverEvent *event)
 
 void PageView::hoverLeaveEvent(QHoverEvent *event)
 {
+    d->lastHover.reset();
     d->heldMovement.reset();
     d->moveMouse(event->position(), event->modifiers(), Qt::NoButton, true);
 }
