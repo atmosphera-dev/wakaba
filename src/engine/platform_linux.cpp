@@ -22,6 +22,9 @@ void prepareProcess()
 {
     qputenv("MESA_SHADER_CACHE_DISABLE", "true");
     qputenv("__GL_SHADER_DISK_CACHE", "0");
+    // Only what was compiled when Wakaba was built. Otherwise Qt compiles parts of its own
+    // at the start and keeps them in the user's folder.
+    qputenv("QML_DISK_CACHE", "aot-bytecode,aot-native");
     // While Qt runs the loop, the engine's own source in GLib's main context
     // always says that it must not wait. Qt would use that context too and never
     // sleep. handleEngineEvents() does what Qt then no longer does.
