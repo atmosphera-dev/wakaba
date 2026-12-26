@@ -21,6 +21,8 @@ qt_add_qml_module(wakaba_engine
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
         pageclient.cpp pageclient.h
+        pagedialogs.cpp pagedialogs.h
+        pagehandlers.cpp pagehandlers.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
         pumpschedule.cpp pumpschedule.h

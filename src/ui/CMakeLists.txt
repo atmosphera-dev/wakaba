@@ -24,6 +24,7 @@ qt_add_qml_module(wakaba_ui
         Book.qml
         Brand.qml
         BrandMark.qml
+        CardPlate.qml
         CodeText.qml
         EmptyPane.qml
         FlatButton.qml
@@ -41,6 +42,7 @@ qt_add_qml_module(wakaba_ui
         PopupNotice.qml
         ProfileButton.qml
         ProfileColumn.qml
+        QuestionCard.qml
         ScrollArea.qml
         SourceMarkup.js
         SourcePane.qml

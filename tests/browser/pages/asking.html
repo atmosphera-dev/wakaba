@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Asking</title>
+<link rel="icon" href="data:,">
+</head><body>
+<p>Asks as soon as it is there, and says who it is.</p>
+<script>
+while (location.search === '?endless')
+    alert('again');
+if (location.search === '?inner') {
+    const inner = document.body.appendChild(document.createElement('iframe'));
+    inner.contentWindow.alert('Who am I?');
+}
+const name = origin === 'null' ? 'null' : location.hostname;
+const say = what => fetch('/say?' + encodeURIComponent(name + what), { mode: 'no-cors' });
+say(location.search === '?quiet' ? ' is quiet' : ' went on ' + confirm('May I?'));
+</script>
+</body></html>

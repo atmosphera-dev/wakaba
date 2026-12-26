@@ -393,7 +393,6 @@ private slots:
     {
         const BareBrowser browser(m_engine, m_server.address(u"refused.html"_s));
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"script popup null"_s), 15000);
-        QTRY_VERIFY(m_server.said().contains(u"confirmed false"_s));
         // A page takes no clicks before it was seen.
         const QColor yellow(0xff, 0xff, 0x00);
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 100, 155), yellow, 15000);
@@ -414,9 +413,6 @@ private slots:
 
         QVERIFY(!m_server.requests().contains(u"/colors.html "_s));
         QCOMPARE(QGuiApplication::topLevelWindows().size(), 1);
-        // The page asks before it is left; nobody would see the question.
-        browser.window->setProperty("address", m_server.address(u"colors.html"_s));
-        QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 479, 359), blue, 15000);
     }
 };
 

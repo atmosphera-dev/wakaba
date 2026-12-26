@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Dialogs</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #ffffff; font: 16px sans-serif }
+body > * { position: absolute; left: 20px; margin: 0; box-sizing: border-box }
+h1 { top: 20px; width: 300px; height: 40px; font-size: 28px }
+#link { top: 80px; width: 100px; height: 30px; background: #ffff00 }
+#text { top: 190px; width: 200px; height: 40px }
+</style></head><body>
+<h1>Lava</h1>
+<a id="link" href="/colors.html?from=link">link</a>
+<input id="text" value="obsidian">
+<script>
+const say = what => fetch('/say?' + encodeURIComponent(what));
+document.getElementById('text').addEventListener('input', event => {
+    say('text ' + event.target.value);
+});
+addEventListener('load', () => say('ready'));
+</script>
+</body></html>

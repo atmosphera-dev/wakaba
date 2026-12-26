@@ -23,6 +23,13 @@ Window {
     visible: true
     title: page.view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(page.view.title)
 
+    // The page may ask before it goes. The window follows it; see onClosed below.
+    onClosing: (close) => {
+        closing = page.view.requestClose()
+        close.accepted = !closing
+    }
+    property bool closing: false
+
     PageReader {
         id: reader
 
@@ -61,7 +68,8 @@ Window {
 
         hasPage: window.address.toString() !== ""
         darkPage: window.livePage?.dark ?? false
-        pointedBox: window.livePage?.pointedBox ?? Qt.rect(0, 0, 0, 0)
+        // Nothing is pointed at on a page that waits for an answer.
+        pointedBox: !page.asking && window.livePage?.pointedBox || Qt.rect(0, 0, 0, 0)
         pointedNode: window.livePage?.pointedNode ?? 0
         sourceModel: window.livePage?.sourceModel ?? null
         stylesModel: window.livePage?.stylesModel ?? null
@@ -76,6 +84,7 @@ Window {
             focus: true
             context: window.context
             address: window.address
+            actionFill: windowView.deep
         }
     }
 
@@ -89,6 +98,10 @@ Window {
 
         function onMouseMoving(scenePosition: point) {
             windowView.movePointer(scenePosition)
+        }
+        function onClosed() {
+            if (window.closing)
+                window.close()
         }
         function onLoadingChanged() {
             tabs.setProperty(0, "loading", page.view.loading)

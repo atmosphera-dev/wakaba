@@ -21,6 +21,7 @@ wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(pagedialogs)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(startaddress)
@@ -36,22 +37,26 @@ target_link_libraries(wakaba_browserfortests
 )
 qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     BareWindow.qml
+    TwoPages.qml
     pages/animation.html
+    pages/asking.html
     pages/clipboard.html
     pages/closing.html
     pages/colors.html
     pages/cookies.html
     pages/deep.html
+    pages/dialogs.html
     pages/input.html
     pages/insisting.html
     pages/long.html
+    pages/nagging.html
     pages/pointing.html
     pages/refused.html
     pages/strict.css
     pages/strict.html
     pages/volcano.html
 )
-foreach(name IN ITEMS browserwindow openbook)
+foreach(name IN ITEMS browserwindow dialogs openbook)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests)
@@ -61,18 +66,18 @@ foreach(name IN ITEMS browserwindow openbook)
         set_tests_properties(${name}_scale${scale} PROPERTIES
             ENVIRONMENT "QT_SCALE_FACTOR=${scale}"
             RUN_SERIAL ON
-            TIMEOUT 400
+            TIMEOUT 900
         )
     endforeach()
 endforeach()
 
 # Where there is no graphics card, Qt draws by itself.
-foreach(name IN ITEMS browserwindow openbook)
+foreach(name IN ITEMS browserwindow dialogs openbook)
     add_test(NAME ${name}_software COMMAND tst_${name})
     set_tests_properties(${name}_software PROPERTIES
         ENVIRONMENT "QT_QUICK_BACKEND=software"
         RUN_SERIAL ON
-        TIMEOUT 400
+        TIMEOUT 900
     )
 endforeach()
 

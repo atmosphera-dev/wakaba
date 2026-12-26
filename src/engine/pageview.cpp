@@ -9,12 +9,14 @@
 #include "inputmapping.h"
 #include "openpages.h"
 #include "pageclient.h"
+#include "pagehandlers.h"
 
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -23,10 +25,14 @@
 
 namespace wakaba {
 
+using namespace std::chrono_literals;
+
 namespace {
 
 constexpr int framesPerSecond = 60;
 constexpr cef_color_t white = 0xffffffff;
+// A page that doesn't close by itself is closed anyway after this.
+constexpr auto closingPatience = 3s;
 
 ClickCounter clickCounter()
 {
@@ -39,7 +45,14 @@ ClickCounter clickCounter()
 
 struct PageView::Private
 {
-    explicit Private(PageView *item) : q(item) { }
+    explicit Private(PageView *item) : q(item)
+    {
+        QObject::connect(&dialogs, &PageDialogs::endScriptWanted, q,
+                         [this] { transport->endScript(); });
+        closingTime.setSingleShot(true);
+        QObject::connect(&dialogs, &PageDialogs::stayed, &closingTime, &QTimer::stop);
+        QObject::connect(&closingTime, &QTimer::timeout, q, [this] { closeAnyway(); });
+    }
 
     PageView *q;
     QPointer<BrowsingContext> context;
@@ -50,6 +63,9 @@ struct PageView::Private
     CefRefPtr<CefBrowser> browser;
     QUrl loadedAddress;
     const std::shared_ptr<DevToolsTransport> transport = std::make_shared<DevToolsTransport>();
+
+    PageDialogs dialogs;
+    QTimer closingTime;
 
     QString shownAddress;
     QString title;
@@ -94,6 +110,9 @@ struct PageView::Private
     void close();
     void release();
     void clear();
+    void endRequests();
+    void leavePage();
+    void closeAnyway();
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
@@ -119,7 +138,7 @@ void PageView::Private::openWhenPossible()
     // A context that is ready is never null. Alloy would take null for its own
     // global context.
     const BrowsingContext::Native &native = context->native();
-    client = new PageClient(callbacks(), native.pages);
+    client = new PageClient(callbacks(), {handlerFor(&dialogs)}, native.pages);
     loadedAddress = address;
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, address.toEncoded().toStdString(), settings,
@@ -167,12 +186,27 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.loadingChanged = [this](const PageClient::Loading &state) {
         loading = state;
+        if (!loading.loading)
+            dialogs.loadingEnded();
         emit q->loadingChanged();
+    };
+    result.pageStarted = [this] {
+        transport->pageStarted();
+        dialogs.pageStarted();
+        // It was on its way when the user closed the last one.
+        if (closingTime.isActive())
+            closeAnyway();
+    };
+    result.linkFollowed = [this](const QString &destination) {
+        if (siteName(QUrl(destination)) != siteName(QUrl(shownAddress)))
+            dialogs.followLink();
     };
     result.processGone = [this] { setStopped(true); };
     result.closed = [this] {
+        closingTime.stop();
         release();
         clear();
+        endRequests();
         shownAddress.clear();
         title.clear();
         loading = {};
@@ -199,6 +233,7 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
 
 void PageView::Private::load()
 {
+    leavePage();
     loadedAddress = address;
     setStopped(false);
     browser->GetMainFrame()->LoadURL(address.toEncoded().toStdString());
@@ -230,6 +265,28 @@ void PageView::Private::clear()
     q->update();
 }
 
+// The page is gone, so nobody waits for these answers.
+void PageView::Private::endRequests()
+{
+    dialogs.pageStarted();
+}
+
+// The user goes somewhere else. What the page asks doesn't hold that up; the engine shows no
+// new page while a question is open.
+void PageView::Private::leavePage()
+{
+    dialogs.leave();
+}
+
+void PageView::Private::closeAnyway()
+{
+    // While the user is being asked, there is no hurry.
+    if (dialogs.kind() != PageDialogs::Kind::None)
+        closingTime.start(closingPatience);
+    else if (browser)
+        closeAtOnce(browser);
+}
+
 void PageView::Private::updateHidden()
 {
     if (!browser)
@@ -253,8 +310,10 @@ void PageView::Private::setStopped(bool value)
     if (stopped == value)
         return;
     stopped = value;
-    if (stopped)
+    if (stopped) {
         clear();
+        endRequests();
+    }
     emit q->stoppedChanged();
 }
 
@@ -349,6 +408,7 @@ void PageView::reload()
 {
     if (!d->browser)
         return;
+    d->leavePage();
     d->setStopped(false);
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
@@ -363,18 +423,34 @@ void PageView::setZoom(double zoom)
 
 void PageView::goBack()
 {
-    if (!d->browser)
+    if (!d->browser || !canGoBack())
         return;
+    d->leavePage();
     d->setStopped(false);
     d->browser->GoBack();
 }
 
 void PageView::goForward()
 {
-    if (!d->browser)
+    if (!d->browser || !canGoForward())
         return;
+    d->leavePage();
     d->setStopped(false);
     d->browser->GoForward();
+}
+
+bool PageView::requestClose()
+{
+    if (!d->browser)
+        return false;
+    // Asked again while the page still thinks about it, or while the user does.
+    if (d->closingTime.isActive() || d->dialogs.kind() == PageDialogs::Kind::Close)
+        return true;
+    d->dialogs.leave(true);
+    d->closingTime.start(closingPatience);
+    // A page that has nothing to say is gone at once.
+    d->browser->GetHost()->CloseBrowser(false);
+    return d->browser != nullptr;
 }
 
 bool PageView::isMouseHeld() const
@@ -415,6 +491,11 @@ bool PageView::canGoBack() const
 bool PageView::canGoForward() const
 {
     return d->loading.canGoForward;
+}
+
+PageDialogs *PageView::dialogs() const
+{
+    return &d->dialogs;
 }
 
 std::shared_ptr<ProtocolTransport> PageView::transport() const

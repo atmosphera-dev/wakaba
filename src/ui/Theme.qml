@@ -40,6 +40,11 @@ QtObject {
     readonly property color addressFieldBorder: "#b3c3bb"
     readonly property color addressHint: "#475750"
     readonly property color passwordField: "white"
+    readonly property color card: "white"
+    readonly property color cardBorder: "#97b2a6"
+    readonly property color cardShadow: "#17372f"
+    // Lies over a page that stands still.
+    readonly property color veil: "#66152f2b"
     readonly property color info: "#cedff9"
     readonly property color notice: "#fff2cd"
     readonly property color focus: "#215bdf"
@@ -94,6 +99,9 @@ QtObject {
     readonly property int tabCloseIcon: 16
     readonly property int addressHeight: 38
     readonly property int form: 395
+    readonly property int cardWidth: 440
+    readonly property int cardRadius: 12
+    readonly property int cardPadding: 20
     readonly property int formControl: 48
     readonly property int paneLabel: 45
     readonly property int panePadding: 18

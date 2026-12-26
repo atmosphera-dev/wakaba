@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "pagedialogs.h"
 
 #include <QQuickItem>
 #include <QUrl>
@@ -36,6 +37,8 @@ class PageView : public QQuickItem
     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY loadingChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY loadingChanged)
+    // What the page asks.
+    Q_PROPERTY(wakaba::PageDialogs *dialogs READ dialogs CONSTANT)
 
 public:
     explicit PageView(QQuickItem *parent = nullptr);
@@ -58,12 +61,17 @@ public:
     bool canGoBack() const;
     bool canGoForward() const;
 
+    PageDialogs *dialogs() const;
+
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
+    // Closes the page, which may ask the user first. True when it is still open: then
+    // closed() follows, unless the user stays; see PageDialogs::stayed().
+    Q_INVOKABLE bool requestClose();
 
     // DevTools messages to and from the page; works between opened() and closed().
     // It may be kept longer than the item, and then leads nowhere.

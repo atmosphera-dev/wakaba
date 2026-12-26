@@ -25,9 +25,6 @@ on('file', 'cancel', () => say('file cancelled'));
 on('popup', 'click', () => say('popup ' + window.open('/colors.html', '', 'width=300')));
 on('menu', 'contextmenu', () => say('menu asked for'));
 addEventListener('load', () => {
-    alert('hello');
-    say('confirmed ' + confirm('sure?'));
     say('script popup ' + window.open('/colors.html'));
 });
-addEventListener('beforeunload', event => event.preventDefault());
 </script>

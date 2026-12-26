@@ -22,8 +22,8 @@ QString toQString(const CefString &text)
 
 } // namespace
 
-PageClient::PageClient(Callbacks callbacks, OpenPages *pages)
-    : m_callbacks(std::move(callbacks)), m_pages(pages)
+PageClient::PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages)
+    : m_callbacks(std::move(callbacks)), m_handlers(std::move(handlers)), m_pages(pages)
 {
 }
 
@@ -83,21 +83,6 @@ bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const Cef
     return false;
 }
 
-bool PageClient::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &, JSDialogType,
-                            const CefString &, const CefString &, CefRefPtr<CefJSDialogCallback>,
-                            bool &suppress)
-{
-    suppress = true;
-    return false;
-}
-
-bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, bool,
-                                      CefRefPtr<CefJSDialogCallback> callback)
-{
-    callback->Continue(true, CefString());
-    return true;
-}
-
 bool PageClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &,
                                const CefString &, cef_window_open_disposition_t, bool,
                                const CefPopupFeatures &, CefWindowInfo &, CefRefPtr<CefClient> &,
@@ -127,6 +112,18 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
 {
     if (!m_released)
         m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
+}
+
+void PageClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             TransitionType)
+{
+    if (!frame->IsMain())
+        return;
+    // It was on its way when the last page was closed.
+    if (m_released)
+        closeAtOnce(browser);
+    else
+        m_callbacks.pageStarted();
 }
 
 void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)
@@ -185,6 +182,14 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 {
     if (!m_released)
         m_callbacks.textInputChanged(mode != CEF_TEXT_INPUT_MODE_NONE);
+}
+
+bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect)
+{
+    if (!m_released && userGesture && !isRedirect && frame->IsMain())
+        m_callbacks.linkFollowed(toQString(request->GetURL()));
+    return false;
 }
 
 // Links opened with Ctrl or the middle button, which would need a tab.

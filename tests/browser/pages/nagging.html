@@ -1,0 +1,18 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Nagging</title>
+<link rel="icon" href="data:,">
+</head><body>
+<h1>Nagging</h1>
+<ul><li>one</li><li>two</li><li>three</li><li>four</li></ul>
+<script>
+addEventListener('load', () => setTimeout(async () => {
+    alert('You are the winner!');
+    await fetch('/say?nagging');
+    location.reload();
+}, 300));
+</script>
+</body></html>

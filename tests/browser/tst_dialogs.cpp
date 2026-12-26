@@ -1,0 +1,548 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// What real pages ask, in the real window.
+
+#include "browserfortests.h"
+
+#include "livepage.h"
+#include "pageview.h"
+#include "protocoltransport.h"
+#include "sourcemodel.h"
+#include "sourcetext.h"
+#include "stylemodel.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+
+#include <algorithm>
+#include <functional>
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+using Kind = PageDialogs::Kind;
+
+namespace {
+
+constexpr int patience = 15000;
+
+QQuickItem *findItem(QQuickItem *item, const std::function<bool(QQuickItem *)> &matches)
+{
+    if (!item->isVisible())
+        return nullptr;
+    if (matches(item))
+        return item;
+    for (QQuickItem *child : item->childItems()) {
+        if (QQuickItem *found = findItem(child, matches))
+            return found;
+    }
+    return nullptr;
+}
+
+// Runs a script in the page as if the user had clicked there.
+void run(const PageView *view, const QString &script)
+{
+    // DevTools takes each number only once.
+    static int number = 1900000000;
+    const QJsonObject message{
+            {u"id"_s, ++number},
+            {u"method"_s, u"Runtime.evaluate"_s},
+            {u"params"_s, QJsonObject{{u"expression"_s, script}, {u"userGesture"_s, true}}}};
+    view->transport()->send(QJsonDocument(message).toJson(QJsonDocument::Compact));
+}
+
+class Window : public Browser
+{
+public:
+    Window(Engine &engine, const QUrl &address, const QSize &size = {1200, 700},
+           const QUrl &file = {})
+        : Browser(engine, address, size, file)
+    {
+        view = window->property(file.isEmpty() ? "view" : "second").value<PageView *>();
+        if (!view)
+            qFatal("The window has no page");
+    }
+
+    PageDialogs *dialogs() const { return view->dialogs(); }
+    LivePage *live() const { return window->property("livePage").value<LivePage *>(); }
+    SourceModel *source() const
+    {
+        return live() ? qobject_cast<SourceModel *>(live()->sourceModel()) : nullptr;
+    }
+    QString pointedText() const
+    {
+        const int row = source() ? source()->firstRow(live()->pointedNode()) : -1;
+        return row < 0 ? QString() : sourceText({source()->rows().value(row)}).trimmed();
+    }
+
+    QQuickItem *itemWith(const char *property, const QVariant &value) const
+    {
+        const auto matches = [&](QQuickItem *item) { return item->property(property) == value; };
+        QQuickItem *found = findItem(window->contentItem(), matches);
+        // Menus lie over the window's contents.
+        QQuickItem *overlay = window->contentItem()->parentItem();
+        return found || !overlay ? found : findItem(overlay, matches);
+    }
+    QQuickItem *button(const QString &text) const
+    {
+        return findItem(window->contentItem(), [&](QQuickItem *item) {
+            return item->property("text") == text && item->inherits("QQuickAbstractButton");
+        });
+    }
+    // Only once an answer is taken at all.
+    bool press(const QString &text) const
+    {
+        if (!QTest::qWaitFor([&] {
+                const QQuickItem *card = itemWith("ready", true);
+                return card && button(text);
+            }))
+            return false;
+        click(button(text));
+        return true;
+    }
+    void click(const QQuickItem *item) const
+    {
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    }
+    // A place in the page, as a place in the window.
+    QPoint place(int x, int y) const { return view->mapToScene(QPointF(x, y)).toPoint(); }
+    void moveOnPage(int x, int y) const
+    {
+        QTest::mouseMove(window, place(x, y));
+        QTest::mouseMove(window, place(x, y) + QPoint(1, 0));
+    }
+
+    PageView *view = nullptr;
+};
+
+} // namespace
+
+class TestDialogs : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TestDialogs(Engine &engine) : m_engine(engine) { }
+
+private:
+    Engine &m_engine;
+    PageServer m_server;
+    int m_prepared = 0;
+
+    QString here() const { return u"127.0.0.1:%1"_s.arg(m_server.serverPort()); }
+    QUrl elsewhere(const QString &page) const
+    {
+        QUrl address = m_server.address(page);
+        address.setHost(u"localhost"_s);
+        return address;
+    }
+    bool said(const QString &text, int timeout = patience) const
+    {
+        return QTest::qWaitFor([&] { return m_server.said().contains(text); }, timeout);
+    }
+
+    // Scripts and the mouse take different ways to the page, so neither waits for the other.
+    bool prepare(const Window &window, const QString &script)
+    {
+        const QString done = u"done %1"_s.arg(++m_prepared);
+        run(window.view, script + u"; say('%1')"_s.arg(done));
+        return said(done);
+    }
+    // Clicks in the text field, so that the page counts as used and has the keyboard.
+    bool use(const Window &window)
+    {
+        const QString used = u"used %1"_s.arg(++m_prepared);
+        if (!prepare(window,
+                     u"addEventListener('click', () => say('%1'), {once: true})"_s.arg(used)))
+            return false;
+        QTest::mouseClick(window.window, Qt::LeftButton, {}, window.place(150, 210));
+        return said(used) && window.view->hasActiveFocus();
+    }
+
+    std::unique_ptr<Window> open(const QString &page = u"dialogs.html"_s)
+    {
+        auto window = std::make_unique<Window>(m_engine, m_server.address(page));
+        if (!QTest::qWaitForWindowActive(window->window))
+            return nullptr;
+        // Others may ask before anything else can happen.
+        if (page != u"dialogs.html")
+            return window;
+        const auto hasSource = [&] { return window->source() && window->source()->rowCount() > 5; };
+        const bool isReady = QTest::qWaitFor(hasSource, patience) && said(u"ready"_s);
+        return isReady ? std::move(window) : nullptr;
+    }
+
+private slots:
+    void init() { m_server.clear(); }
+
+    void message()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view, u"alert('Lava is\\nmelted <b>rock</b>'); say('went on')"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+        QCOMPARE(window->dialogs()->site(), here());
+        QVERIFY(window->itemWith("text", here() + u" says"_s));
+        QVERIFY(window->itemWith("text", u"Lava is\nmelted <b>rock</b>"_s));
+        QTest::qWait(300);
+        QVERIFY(!m_server.said().contains(u"went on"_s));
+
+        // Nothing is pointed at meanwhile, and the source is still there.
+        QVERIFY(window->source()->rowCount() > 5);
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"went on"_s));
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+    }
+
+    void questions()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        for (const auto &[button, answer] :
+             {std::pair(u"OK"_s, u"true"_s), {u"Cancel"_s, u"false"_s}}) {
+            run(window->view, u"say('answer ' + confirm('Hot?'))"_s);
+            QTRY_COMPARE(window->dialogs()->kind(), Kind::Confirm);
+            QVERIFY(window->press(button));
+            QVERIFY(said(u"answer "_s + answer));
+        }
+
+        run(window->view, u"say('answer ' + prompt('Which?', 'Etna'))"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Prompt);
+        QQuickItem *field = window->itemWith("text", u"Etna"_s);
+        QVERIFY(field);
+        window->click(field);
+        field->setProperty("text", u"Фудзи"_s);
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"answer Фудзи"_s));
+
+        run(window->view, u"say('answer ' + prompt('Which?'))"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Prompt);
+        QVERIFY(window->press(u"Cancel"_s));
+        QVERIFY(said(u"answer null"_s));
+    }
+
+    // Typed in the page: the keyboard answers, and then goes on in the page.
+    void keyboard()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(use(*window));
+        run(window->view, u"say('answer ' + confirm('Hot?'))"_s);
+        QTRY_VERIFY(window->itemWith("ready", true));
+        QVERIFY(!window->view->hasActiveFocus());
+        sendKey(*window, Qt::Key_Return, 36, u"\r"_s);
+        QVERIFY(said(u"answer true"_s));
+        QTRY_VERIFY(window->view->hasActiveFocus());
+        sendKey(*window, Qt::Key_X, 53, u"x"_s);
+        QTRY_VERIFY(std::ranges::any_of(m_server.said(),
+                                        [](const QString &text) { return text.contains(u'x'); }));
+    }
+
+    // The one who asked is named, whatever the page around it is.
+    void frames()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        const auto addFrame = [&](const QString &setup) {
+            run(window->view,
+                u"(() => { const frame = document.createElement('iframe'); %1;"
+                " document.body.append(frame); })()"_s.arg(setup));
+        };
+        addFrame(
+                u"frame.srcdoc = '<script>alert(\"inner\"); parent.fetch(\"/say?inner\")</script>'"_s);
+        QTRY_COMPARE(window->dialogs()->message(), u"inner"_s);
+        QCOMPARE(window->dialogs()->site(), here());
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"inner"_s));
+
+        const auto answerTo = [&](const QString &site) {
+            return QTest::qWaitFor([&] { return window->dialogs()->kind() == Kind::Confirm; },
+                                   patience)
+                    && window->dialogs()->site() == site && window->press(u"OK"_s);
+        };
+        const QString other = u"localhost:%1"_s.arg(m_server.serverPort());
+        addFrame(u"frame.src = '%1'"_s.arg(elsewhere(u"asking.html"_s).toString()));
+        QVERIFY(answerTo(other));
+        QVERIFY(said(u"localhost went on true"_s));
+        addFrame(u"frame.sandbox = 'allow-scripts allow-modals'; frame.src = '/asking.html'"_s);
+        QVERIFY(answerTo(here()));
+        QVERIFY(said(u"null went on true"_s));
+        // A frame inside the one of the other site, filled by nobody knows whom.
+        addFrame(u"frame.src = '%1'"_s.arg(elsewhere(u"asking.html?inner"_s).toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(window->dialogs()->message(), u"Who am I?"_s, patience);
+        QVERIFY(window->itemWith("text", u"Something on this page says"_s));
+        QVERIFY(window->press(u"OK"_s));
+    }
+
+    // The frame has a process of its own. The page around it goes on.
+    void endlessMessagesOfAFrame()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        const QString address = elsewhere(u"asking.html?endless"_s).toString();
+        run(window->view,
+            u"document.body.append(Object.assign(document.createElement('iframe'), {src: '%1'}))"_s
+                    .arg(address));
+        for (int i = 0; i < 2; ++i) {
+            QTRY_COMPARE_WITH_TIMEOUT(window->dialogs()->kind(), Kind::Alert, patience);
+            QVERIFY(window->press(i == 0 ? u"OK"_s : u"Stop these messages"_s));
+        }
+        run(window->view, u"say('alive')"_s);
+        QVERIFY(said(u"alive"_s));
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+        m_server.clear();
+        window->view->reload();
+        QVERIFY(said(u"ready"_s));
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+    }
+
+    // The page goes to another site: that one is named then.
+    void nameAfterGoingElsewhere()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view, u"location.href = '%1'"_s.arg(elsewhere(u"asking.html"_s).toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(window->dialogs()->kind(), Kind::Confirm, patience);
+        QCOMPARE(window->dialogs()->site(), u"localhost:%1"_s.arg(m_server.serverPort()));
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"localhost went on true"_s));
+    }
+
+    void endlessMessages()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view, u"setTimeout(() => { for (;;) alert('again') })"_s);
+        for (int i = 0; i < 3; ++i) {
+            QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+            QCOMPARE(window->dialogs()->canSilence(), i > 0);
+            QVERIFY(window->press(u"OK"_s));
+        }
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+        QVERIFY(window->press(u"Stop these messages"_s));
+
+        // The loop is ended, so the page works again. It still can't ask.
+        run(window->view, u"say('alive ' + confirm('And now?'))"_s);
+        QVERIFY(said(u"alive false"_s));
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+
+        // After a reload by the kid it can.
+        m_server.clear();
+        window->view->reload();
+        QVERIFY(said(u"ready"_s));
+        run(window->view, u"alert('hello again')"_s);
+        QTRY_COMPARE(window->dialogs()->message(), u"hello again"_s);
+        QVERIFY(!window->dialogs()->canSilence());
+        QVERIFY(window->press(u"OK"_s));
+    }
+
+    // Loading itself doesn't make a page look like one that never asked.
+    void messagesOverSeveralPages()
+    {
+        const auto window = open(u"nagging.html"_s);
+        QVERIFY(window);
+        for (int i = 0; i < 3; ++i) {
+            QTRY_COMPARE_WITH_TIMEOUT(window->dialogs()->kind(), Kind::Alert, patience);
+            QCOMPARE(window->dialogs()->canSilence(), i > 0);
+            QVERIFY(i < 2 ? window->press(u"OK"_s) : window->press(u"Stop these messages"_s));
+        }
+        m_server.clear();
+        QSignalSpy changed(window->dialogs(), &PageDialogs::changed);
+        QTRY_VERIFY_WITH_TIMEOUT(m_server.said().count(u"nagging"_s) > 3, patience);
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+    }
+
+    void reloadDuringEndlessMessages()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view, u"setTimeout(() => { for (;;) alert('again') })"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+        m_server.clear();
+        window->view->reload();
+        QVERIFY(said(u"ready"_s));
+        QCOMPARE(window->dialogs()->kind(), Kind::None);
+    }
+
+    void closeDuringEndlessMessages()
+    {
+        auto window = open();
+        QVERIFY(window);
+        run(window->view, u"setTimeout(() => { for (;;) alert('again') })"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+        window->window->close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+    }
+
+    void closing()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view,
+            u"addEventListener('beforeunload', event => { alert('No!'); event.preventDefault(); })"_s);
+        // The page needs to have been used, or it isn't asked.
+        QVERIFY(use(*window));
+
+        window->window->close();
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Close);
+        // Closing again while the question is there changes nothing.
+        window->window->close();
+        QVERIFY(window->press(u"Stay here"_s));
+        QTest::qWait(500);
+        QVERIFY(window->window->isVisible());
+        run(window->view, u"say('still here')"_s);
+        QVERIFY(said(u"still here"_s));
+
+        window->window->close();
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Close);
+        // However long the kid thinks about it.
+        QTest::qWait(3500);
+        QCOMPARE(window->dialogs()->kind(), Kind::Close);
+        QVERIFY(window->press(u"Close"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+    }
+
+    void leaving_data()
+    {
+        QTest::addColumn<QString>("script");
+        QTest::addColumn<Kind>("kind");
+        QTest::addColumn<QString>("button");
+
+        QTest::newRow("link") << u"document.getElementById('link').click()"_s << Kind::Leave
+                              << u"Leave"_s;
+        QTest::newRow("reload") << QString() << Kind::Reload << u"Reload"_s;
+    }
+
+    void leaving()
+    {
+        QFETCH(QString, script);
+        QFETCH(Kind, kind);
+        QFETCH(QString, button);
+        const auto window = open();
+        QVERIFY(window);
+        run(window->view, u"onbeforeunload = event => event.preventDefault()"_s);
+        QVERIFY(use(*window));
+        const auto leave = [&] {
+            if (script.isEmpty())
+                window->view->reload();
+            else
+                run(window->view, script);
+        };
+        leave();
+        QTRY_COMPARE(window->dialogs()->kind(), kind);
+        QVERIFY(window->press(u"Stay here"_s));
+        run(window->view, u"say('still here ' + document.title)"_s);
+        QVERIFY(said(u"still here Dialogs"_s));
+
+        m_server.clear();
+        leave();
+        QTRY_COMPARE(window->dialogs()->kind(), kind);
+        QVERIFY(window->press(button));
+        QTRY_VERIFY_WITH_TIMEOUT(
+                !m_server.requests().isEmpty() || m_server.said().contains(u"ready"_s), patience);
+    }
+
+    // Another page takes its place while it is asked whether it may be closed, so that one
+    // never answers.
+    void closingWhileLeaving_data()
+    {
+        QTest::addColumn<bool>("askedToClose");
+
+        QTest::newRow("window closes") << true;
+        QTest::newRow("view goes away") << false;
+    }
+
+    void closingWhileLeaving()
+    {
+        QFETCH(bool, askedToClose);
+        auto window = open();
+        QVERIFY(window);
+        // Busy from shortly after the answer until the other page is waiting to be shown.
+        run(window->view, uR"(onbeforeunload = event => {
+            event.preventDefault();
+            setTimeout(() => { for (const end = Date.now() + 900; Date.now() < end;); }, 30);
+        })"_s);
+        QVERIFY(use(*window));
+        run(window->view, u"document.getElementById('link').click()"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Leave);
+        m_server.clear();
+        QVERIFY(window->press(u"Leave"_s));
+        QTRY_VERIFY(!m_server.requests().isEmpty());
+        QTest::qWait(300);
+        if (askedToClose) {
+            window->window->close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        }
+        window.reset();
+        // Alloy keeps one empty process ready for the next page.
+        QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
+    }
+
+    // A page nobody looks at waits with its question and disturbs nothing.
+    void hiddenPage()
+    {
+        const Window window(m_engine, m_server.address(u"dialogs.html"_s), {600, 500},
+                            QUrl(u"qrc:/TwoPages.qml"_s));
+        auto *first = window.window->property("first").value<PageView *>();
+        QVERIFY(first);
+        QVERIFY(QTest::qWaitForWindowActive(window.window));
+        QTRY_COMPARE_WITH_TIMEOUT(m_server.said().count(u"ready"_s), 2, patience);
+        QVERIFY(use(window));
+
+        run(first, u"alert('psst'); say('hidden went on')"_s);
+        QTRY_COMPARE(first->dialogs()->kind(), Kind::Alert);
+        QCOMPARE(window.dialogs()->kind(), Kind::None);
+        QVERIFY(window.view->hasActiveFocus());
+        QVERIFY(!window.itemWith("text", u"psst"_s));
+        run(window.view, u"say('shown works')"_s);
+        QVERIFY(said(u"shown works"_s));
+        QVERIFY(!m_server.said().contains(u"hidden went on"_s));
+
+        window.window->setProperty("firstShown", true);
+        QTRY_VERIFY(window.itemWith("text", u"psst"_s));
+        QVERIFY(window.press(u"OK"_s));
+        QVERIFY(said(u"hidden went on"_s));
+    }
+
+    // The number goes on under the mouse, and the page gets the last one.
+    void messageWhileANumberIsDragged()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        window->moveOnPage(60, 40);
+        QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+        QTRY_VERIFY(window->itemWith("label", u"Drag font size"_s));
+        QTest::qWait(500);
+        QQuickItem *number = window->itemWith("label", u"Drag font size"_s);
+        const QPoint start = number->mapToScene(number->boundingRect().center()).toPoint();
+        QTest::mousePress(window->window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(window->window, start + QPoint(3, 0));
+        QTRY_COMPARE(number->property("value").toDouble(), 31.0);
+
+        run(window->view, u"alert('Look here!'); say('went on')"_s);
+        QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
+        const QPointer<QQuickItem> stillThere(number);
+        for (int x = 4; x <= 12; ++x)
+            QTest::mouseMove(window->window, start + QPoint(x, 0));
+        QVERIFY(stillThere);
+        QCOMPARE(number->property("value").toDouble(), 40.0);
+        QTest::mouseRelease(window->window, Qt::LeftButton, {}, start + QPoint(12, 0));
+
+        QVERIFY(window->press(u"OK"_s));
+        QVERIFY(said(u"went on"_s));
+        const auto size = [&] {
+            m_server.clear();
+            run(window->view,
+                u"say('size ' + getComputedStyle(document.querySelector('h1')).fontSize)"_s);
+            return said(u"size 40px"_s, 500);
+        };
+        QTRY_VERIFY(size());
+    }
+};
+
+WAKABA_BROWSER_TEST_MAIN(TestDialogs)
+
+#include "tst_dialogs.moc"

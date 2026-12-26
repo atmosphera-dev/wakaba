@@ -23,7 +23,6 @@ class PageClient : public CefClient,
                    public CefDialogHandler,
                    public CefDisplayHandler,
                    public CefDownloadHandler,
-                   public CefJSDialogHandler,
                    public CefLifeSpanHandler,
                    public CefLoadHandler,
                    public CefRenderHandler,
@@ -53,12 +52,22 @@ public:
         std::function<void(const QString &title)> titleChanged;
         std::function<void(const QString &address)> addressChanged;
         std::function<void(const Loading &state)> loadingChanged;
+        // A new page took the place of the last one.
+        std::function<void()> pageStarted;
+        // The page is about to go to this address because the user clicked something in it.
+        std::function<void(const QString &address)> linkFollowed;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
     };
 
-    PageClient(Callbacks callbacks, OpenPages *pages);
+    // Parts that answer for themselves; see pagehandlers.h.
+    struct Handlers
+    {
+        CefRefPtr<CefJSDialogHandler> dialogs;
+    };
+
+    PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages);
 
     // No callback is called after this. The page itself may live on until Alloy
     // has closed it.
@@ -68,7 +77,7 @@ public:
     CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
-    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return m_handlers.dialogs; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
@@ -95,12 +104,6 @@ public:
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString &url,
                      const CefString &method) override;
 
-    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString &origin, JSDialogType type,
-                    const CefString &message, const CefString &defaultText,
-                    CefRefPtr<CefJSDialogCallback> callback, bool &suppress) override;
-    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString &message,
-                              bool isReload, CefRefPtr<CefJSDialogCallback> callback) override;
-
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popupId,
                        const CefString &url, const CefString &frameName,
                        cef_window_open_disposition_t disposition, bool userGesture,
@@ -112,6 +115,8 @@ public:
 
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool canGoBack,
                               bool canGoForward) override;
+    void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                     TransitionType type) override;
 
     void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect &rect) override;
     bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo &info) override;
@@ -123,6 +128,8 @@ public:
                                       const RectList &characters) override;
     void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser> browser, TextInputMode mode) override;
 
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect) override;
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString &url, cef_window_open_disposition_t disposition,
                           bool userGesture) override;
@@ -131,6 +138,7 @@ public:
 
 private:
     Callbacks m_callbacks;
+    Handlers m_handlers;
     OpenPages *m_pages;
     bool m_released = false;
     // Kept so the page can still be laid out while it closes.
