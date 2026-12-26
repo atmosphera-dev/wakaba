@@ -380,7 +380,6 @@ private slots:
 
     void download()
     {
-        QSKIP("Alloy 0.1.0 crashes as soon as anything is downloaded, before it asks us");
         const BareBrowser browser(m_engine, m_server.address(u"refused.html"_s));
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 100, 155), QColor(0xff, 0xff, 0x00), 15000);
         click(browser, {30, 70});
