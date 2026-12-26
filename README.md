@@ -12,7 +12,7 @@ with its password.
 It is at its very beginning: one window that shows one page beside its source and
 stores nothing. Pointing at something marks it on both sides, and its numbers can
 be dragged to see what changes. Profiles can be made, locked and unlocked in a
-preview, but nothing is encrypted yet. Linux only for now.
+preview. Their encryption is there too, but not connected to it yet. Linux only for now.
 
 ## Build and test
 
@@ -29,6 +29,10 @@ build/bin/wakaba wikipedia.org
 The `browserwindow` and `openbook` tests open windows and need a desktop session;
 `program` needs the niri desktop and is skipped elsewhere. `clipboardbridge` is
 skipped without a Wayland desktop with an X server, `wl-clipboard` and `xclip`.
+
+`profiles` checks password profiles with the real engine, without a screen. It takes
+about ten minutes; its test of a full disk needs `sudo` without a password and is
+skipped otherwise.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

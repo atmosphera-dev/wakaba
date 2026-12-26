@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Wakaba's profiles without its screens, for test_profiles.py. Every line on standard
+// input is a JSON object with a command in "do"; what happens is written the same way.
+
+#include "activitywatcher.h"
+#include "alloyprofilebackend.h"
+#include "contexts.h"
+#include "encryptedprofile.h"
+#include "engine.h"
+#include "pageview.h"
+#include "platform.h"
+#include "profilesessions.h"
+
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QHash>
+#include <QInputMethodEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaEnum>
+#include <QQuickWindow>
+#include <QSocketNotifier>
+
+#include <unistd.h>
+
+#include <cstdio>
+#include <utility>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+void tell(const QJsonObject &what)
+{
+    std::printf("%s\n", QJsonDocument(what).toJson(QJsonDocument::Compact).constData());
+    std::fflush(stdout);
+}
+
+template <typename Enum>
+QString nameOf(Enum value)
+{
+    return QString::fromLatin1(QMetaEnum::fromType<Enum>().valueToKey(int(value)));
+}
+
+// The test sends passwords scrambled, so that the only plain ones in this process are
+// those that Wakaba and Alloy make.
+QString descramble(const QString &hex)
+{
+    const QByteArray scrambled = QByteArray::fromHex(hex.toLatin1());
+    QString text;
+    text.reserve(scrambled.size() / 2);
+    for (qsizetype i = 0; i + 1 < scrambled.size(); i += 2) {
+        const auto unit = char16_t(quint8(scrambled[i]) << 8 | quint8(scrambled[i + 1]));
+        text.append(QChar(char16_t(unit ^ 0x5a5a)));
+    }
+    return text;
+}
+
+class Probe : public QObject
+{
+    Q_OBJECT
+
+public:
+    Probe(Engine &engine, const QString &directory)
+        : m_engine(engine), m_registry(directory), m_sessions(m_registry, *engine.profiles())
+    {
+        AlloyProfileBackend *backend = engine.profiles();
+        connect(backend, &AlloyProfileBackend::lockedByItself, this,
+                [this](const QUuid &id, ProfileSession::LockReason reason) {
+                    tell({{"event"_L1, "locked by itself"_L1}, {"reason"_L1, nameOf(reason)}});
+                    m_sessions.backendLocked(id, reason);
+                });
+        connect(backend, &AlloyProfileBackend::changesLost, this,
+                [] { tell({{"event"_L1, "changes lost"_L1}}); });
+        connect(&m_sessions, &ProfileSessions::sessionChanged, this,
+                [this](const QUuid &id) { tellState(id); });
+        connect(&m_sessions, &ProfileSessions::createFinished, this,
+                [this](ProfileSessions::CreateResult result, const QUuid &id) {
+                    tell({{"event"_L1, "created"_L1},
+                          {"result"_L1, nameOf(result)},
+                          {"ms"_L1, m_clock.elapsed()},
+                          {"folder"_L1, m_registry.folderOf(id)}});
+                    listen();
+                });
+        connect(&m_sessions, &ProfileSessions::profilesChanged, this, &Probe::listen);
+        listen();
+        m_window.resize(400, 300);
+        m_window.show();
+    }
+
+    ~Probe() override { qDeleteAll(m_views); }
+
+    // Returns false when it is time to go.
+    bool run(const QJsonObject &command)
+    {
+        const QString what = command["do"_L1].toString();
+        const QString name = command["name"_L1].toString();
+        const QUuid id = idOf(name);
+        AlloyProfileBackend *backend = m_engine.profiles();
+        if (what == "stop"_L1)
+            return false;
+        if (what == "all"_L1) {
+            for (const QJsonValue item : command["commands"_L1].toArray()) {
+                if (!run(item.toObject()))
+                    return false;
+            }
+        } else if (what == "profiles"_L1) {
+            QJsonArray list;
+            for (const Profile &profile : m_registry.profiles())
+                list.append(profile.handle);
+            tell({{"event"_L1, "profiles"_L1}, {"profiles"_L1, list}});
+        } else if (what == "create"_L1) {
+            m_clock.start();
+            const auto result = m_sessions.create(name, {}, password(command));
+            if (result != ProfileSessions::CreateResult::Created)
+                tell({{"event"_L1, "created"_L1}, {"result"_L1, nameOf(result)}});
+        } else if (what == "unlock"_L1) {
+            m_clock.start();
+            m_sessions.session(id)->unlock(password(command));
+        } else if (what == "keep password"_L1) {
+            // To prove that a search of the memory would find it.
+            m_kept = descramble(command["password"_L1].toString());
+            tell({{"event"_L1, "kept"_L1}});
+        } else if (what == "lock"_L1) {
+            m_clock.start();
+            m_sessions.session(id)->lock(ProfileSession::LockReason::Kid);
+        } else if (what == "lock directly"_L1) {
+            // Past the session, which would only ask once.
+            backend->lock(m_registry.folderOf(id), [](bool ok) {
+                tell({{"event"_L1, "directly locked"_L1}, {"ok"_L1, ok}});
+            });
+        } else if (what == "open"_L1) {
+            open(id, QUrl(command["url"_L1].toString()));
+        } else if (what == "close pages"_L1) {
+            qDeleteAll(std::exchange(m_views, {}));
+        } else if (what == "pages"_L1) {
+            tell({{"event"_L1, "pages"_L1},
+                  {"context"_L1, backend->context(id) != nullptr},
+                  {"views"_L1, m_views.size()}});
+        } else if (what == "key"_L1) {
+            m_views.last()->forceActiveFocus();
+            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+                QKeyEvent key(type, Qt::Key_A, Qt::NoModifier, 38, 0, 0, u"a"_s);
+                QCoreApplication::sendEvent(m_views.last(), &key);
+            }
+        } else if (what == "input method"_L1) {
+            QInputMethodEvent composing(u"x"_s, {});
+            QCoreApplication::sendEvent(m_views.last(), &composing);
+        } else if (what == "control"_L1) {
+            // A control of ours beside the page, in a window that is watched.
+            if (!m_watcher) {
+                m_watcher = new ActivityWatcher(
+                        &m_window,
+                        [this, id] {
+                            if (BrowsingContext *context = m_engine.profiles()->context(id))
+                                context->noteActivity();
+                        },
+                        this);
+            }
+            QInputMethodEvent composing(u"x"_s, {});
+            QCoreApplication::sendEvent(&m_control, &composing);
+        } else if (what == "settings"_L1) {
+            tellSettings(id);
+        } else if (what == "set"_L1) {
+            ProfileSettings settings;
+            settings.autoLock.time = autoLockTimeFromText(command["time"_L1].toString());
+            settings.autoLock.withComputer = command["withComputer"_L1].toBool();
+            settings.popupNotice = command["popupNotice"_L1].toBool();
+            tell({{"event"_L1, "set"_L1}, {"ok"_L1, backend->setSettings(id, settings)}});
+        } else if (what == "records"_L1) {
+            backend->list(id, [](const std::optional<QList<SiteRecord>> &records) {
+                QJsonObject list;
+                for (const SiteRecord &record : records.value_or(QList<SiteRecord>())) {
+                    list.insert(record.site,
+                                record.lastVisit ? QJsonValue(record.lastVisit->toMSecsSinceEpoch())
+                                                 : QJsonValue());
+                }
+                tell({{"event"_L1, "records"_L1},
+                      {"ok"_L1, records.has_value()},
+                      {"records"_L1, list}});
+            });
+        } else if (what == "forget"_L1) {
+            backend->forget(id, command["site"_L1].toString(),
+                            [](bool ok) { tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}}); });
+        } else if (what == "forget all"_L1) {
+            backend->forgetAll(
+                    id, [](bool ok) { tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}}); });
+        } else {
+            tell({{"event"_L1, "unknown command"_L1}, {"do"_L1, what}});
+        }
+        return true;
+    }
+
+private:
+    QUuid idOf(const QString &name) const
+    {
+        for (const Profile &profile : m_registry.profiles()) {
+            if (profile.handle == name)
+                return profile.id;
+        }
+        return {};
+    }
+
+    static Password password(const QJsonObject &command)
+    {
+        QString text = descramble(command["password"_L1].toString());
+        return Password::take(text);
+    }
+
+    void listen()
+    {
+        for (const Profile &profile : m_registry.profiles()) {
+            ProfileSession *session = m_sessions.session(profile.id);
+            if (!session || m_listening.contains(profile.id))
+                continue;
+            m_listening.insert(profile.id, profile.handle);
+            connect(session, &ProfileSession::unlockRefused, this,
+                    [this] { tell({{"event"_L1, "refused"_L1}, {"ms"_L1, m_clock.elapsed()}}); });
+            connect(session, &ProfileSession::lockFailed, this,
+                    [] { tell({{"event"_L1, "lock failed"_L1}}); });
+        }
+    }
+
+    void tellState(const QUuid &id)
+    {
+        const ProfileSession *session = m_sessions.session(id);
+        if (!session)
+            return;
+        tell({{"event"_L1, "state"_L1},
+              {"name"_L1, m_registry.profile(id)->handle},
+              {"state"_L1, nameOf(session->state())},
+              {"reason"_L1, nameOf(session->lockReason())},
+              {"context"_L1, m_engine.profiles()->context(id) != nullptr},
+              {"ms"_L1, m_clock.elapsed()}});
+    }
+
+    void tellSettings(const QUuid &id)
+    {
+        const std::optional<ProfileSettings> settings = m_engine.profiles()->settings(id);
+        if (!settings) {
+            tell({{"event"_L1, "settings"_L1}, {"ok"_L1, false}});
+            return;
+        }
+        tell({{"event"_L1, "settings"_L1},
+              {"ok"_L1, true},
+              {"time"_L1, autoLockTimeToText(settings->autoLock.time)},
+              {"withComputer"_L1, settings->autoLock.withComputer},
+              {"popupNotice"_L1, settings->popupNotice}});
+    }
+
+    void open(const QUuid &id, const QUrl &address)
+    {
+        auto *view = new PageView(m_window.contentItem());
+        view->setSize({400, 300});
+        // Without a name, it is a page without a profile.
+        view->setContext(id.isNull() ? m_engine.createNoProfileContext()
+                                     : m_engine.profiles()->context(id));
+        view->setAddress(address);
+        m_views.append(view);
+    }
+
+    Engine &m_engine;
+    ProfileRegistry m_registry;
+    ProfileSessions m_sessions;
+    QQuickWindow m_window;
+    QQuickItem m_control{m_window.contentItem()};
+    ActivityWatcher *m_watcher = nullptr;
+    QList<PageView *> m_views;
+    QHash<QUuid, QString> m_listening;
+    QElapsedTimer m_clock;
+    QString m_kept;
+};
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    if (const auto exitCode = Engine::runHelperProcess(argc, argv))
+        return *exitCode;
+    platform::prepareProcess();
+    QGuiApplication app(argc, argv);
+
+    // profileprobe <directory> [seconds a site is remembered] [milliseconds until idle]
+    const QStringList arguments = QCoreApplication::arguments();
+    ProfileTimes times;
+    if (const int seconds = arguments.value(2).toInt(); seconds > 0)
+        times.siteMemory = std::chrono::seconds(seconds);
+    if (const int milliseconds = arguments.value(3).toInt(); milliseconds > 0)
+        times.idle = std::chrono::milliseconds(milliseconds);
+
+    Engine engine(std::make_unique<AlloyProfileBackend>(AlloyCalls::real(), times));
+    {
+        // Commands wait in the pipe until Alloy is ready, except for those of a test
+        // that wants them earlier.
+        auto probe = std::make_unique<Probe>(engine, arguments.value(1));
+        QObject::connect(&engine, &Engine::initialized,
+                         [] { tell({{"event"_L1, "ready"_L1}, {"pid"_L1, getpid()}}); });
+        if (!engine.start(argc, argv))
+            return 1;
+
+        QByteArray input;
+        QSocketNotifier commands(STDIN_FILENO, QSocketNotifier::Read);
+        QObject::connect(&commands, &QSocketNotifier::activated, [&] {
+            char buffer[4096];
+            const ssize_t count = read(STDIN_FILENO, buffer, sizeof(buffer));
+            if (count <= 0) {
+                QCoreApplication::quit();
+                return;
+            }
+            input.append(buffer, count);
+            for (qsizetype end = input.indexOf('\n'); end >= 0; end = input.indexOf('\n')) {
+                const QByteArray line = input.first(end);
+                input.remove(0, end + 1);
+                if (!probe->run(QJsonDocument::fromJson(line).object())) {
+                    commands.setEnabled(false);
+                    QCoreApplication::quit();
+                    return;
+                }
+            }
+        });
+        QGuiApplication::exec();
+    }
+    // Whatever was going on, it is the engine that has to end it well.
+    engine.stop();
+    tell({{"event"_L1, "stopped"_L1}});
+    return 0;
+}
+
+#include "profileprobe.moc"

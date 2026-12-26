@@ -29,7 +29,16 @@ public:
     explicit BrowsingContext(OpenPages *pages, QObject *parent);
     ~BrowsingContext() override;
 
+    // For a context that exists already, which open() is not needed for.
+    BrowsingContext(std::unique_ptr<Native> native, QObject *parent);
+
     void open();
+    // Lets go of the context, so no more pages can be opened in it.
+    void close();
+
+    // To be called when the kid uses something that belongs to these pages, but isn't
+    // one. A profile locks when it isn't used.
+    Q_INVOKABLE void noteActivity();
 
     bool isReady() const;
     const Native &native() const;

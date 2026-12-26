@@ -13,6 +13,7 @@ qt_add_library(wakaba_profiles STATIC
     profilesession.cpp profilesession.h
     profilesessions.cpp profilesessions.h
     profilesettings.h
+    siterecords.h
 )
 
 qt_add_resources(wakaba_profiles wakaba_profiles

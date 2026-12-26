@@ -94,6 +94,7 @@ struct PageView::Private
     void close();
     void release();
     void clear();
+    void forget();
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
@@ -170,17 +171,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->loadingChanged();
     };
     result.processGone = [this] { setStopped(true); };
-    result.closed = [this] {
-        release();
-        clear();
-        shownAddress.clear();
-        title.clear();
-        loading = {};
-        emit q->shownAddressChanged();
-        emit q->titleChanged();
-        emit q->loadingChanged();
-        emit q->closed();
-    };
+    result.closed = [this] { forget(); };
     return result;
 }
 
@@ -228,6 +219,20 @@ void PageView::Private::clear()
     q->unsetCursor();
     setTakesText(false);
     q->update();
+}
+
+// The page is gone, and with it everything that was known about it.
+void PageView::Private::forget()
+{
+    release();
+    clear();
+    shownAddress.clear();
+    title.clear();
+    loading = {};
+    emit q->shownAddressChanged();
+    emit q->titleChanged();
+    emit q->loadingChanged();
+    emit q->closed();
 }
 
 void PageView::Private::updateHidden()
@@ -317,8 +322,11 @@ void PageView::setContext(BrowsingContext *context)
     if (d->context)
         d->context->disconnect(this);
     d->context = context;
-    if (context)
+    if (context) {
         connect(context, &BrowsingContext::readyChanged, this, [this] { d->openWhenPossible(); });
+        // Its pages are closed with it. One that Alloy was still opening never says so.
+        connect(context, &QObject::destroyed, this, [this] { d->forget(); });
+    }
     emit contextChanged();
     d->openWhenPossible();
 }
@@ -580,6 +588,9 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     const auto page = d->host();
     if (!page)
         return;
+    // Alloy 0.1.0 doesn't count this as use, and would lock a profile in mid-sentence.
+    if (d->context)
+        d->context->noteActivity();
     const Composition input = composition(*event);
     if (!input.commit.isEmpty())
         d->enterText(input.commit);

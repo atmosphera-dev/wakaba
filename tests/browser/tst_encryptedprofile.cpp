@@ -1,0 +1,554 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "encryptedprofile.h"
+#include "fakealloyprofile.h"
+
+#include <QDir>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
+
+using LockReason = ProfileSession::LockReason;
+
+class TestEncryptedProfile : public QObject
+{
+    Q_OBJECT
+
+private:
+    static constexpr qint64 week = 7 * 24 * 60 * 60;
+
+    // One profile, with everything it asks Alloy for in the test's hands.
+    struct Setup
+    {
+        explicit Setup(const ProfileTimes &times = {}) : profile(folder(), calls(), times, workers)
+        {
+        }
+
+        ~Setup() { workers.waitForDone(); }
+
+        QString folder() const { return directory.filePath(u"one"_s); }
+
+        AlloyCalls calls()
+        {
+            AlloyCalls result;
+            result.create = [this](const QString &path, const CefString &password) {
+                alloy->passwordMemory = password.c_str();
+                QDir().mkpath(path);
+                if (!createWorks)
+                    return CefRefPtr<AlloyProfile>();
+                alloy->state = ALLOY_PROFILE_UNLOCKED;
+                return CefRefPtr<AlloyProfile>(alloy);
+            };
+            result.open = [this](const QString &) {
+                ++opened;
+                return openWorks ? CefRefPtr<AlloyProfile>(alloy) : nullptr;
+            };
+            result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+                contexts.push_back(ready);
+            };
+            return result;
+        }
+
+        void unlock(const char16_t *text = u"right")
+        {
+            QString copy = QString::fromUtf16(text);
+            profile.unlock(Password::take(copy), [this](bool ok) { answers << ok; });
+        }
+
+        void create()
+        {
+            QString text = u"right"_s;
+            profile.create(Password::take(text), [this](bool ok) { answers << ok; });
+        }
+
+        void lock()
+        {
+            profile.lock([this](bool ok) { lockAnswers << ok; });
+        }
+
+        bool waitForContext() const
+        {
+            return QTest::qWaitFor([&] { return !contexts.empty(); });
+        }
+
+        // Alloy made the context. There is none here, only the news of it.
+        void giveContext(bool ok = true) { contexts.back()(ok, nullptr); }
+
+        bool open()
+        {
+            unlock();
+            if (!waitForContext())
+                return false;
+            giveContext();
+            return answers == QList<bool>{true} && profile.context();
+        }
+
+        QTemporaryDir directory;
+        QThreadPool workers;
+        CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
+        bool createWorks = true;
+        bool openWorks = true;
+        std::atomic<int> opened = 0;
+        std::vector<AlloyCalls::ContextReady> contexts;
+        QList<bool> answers;
+        QList<bool> lockAnswers;
+        EncryptedProfile profile;
+    };
+
+private slots:
+    void creates()
+    {
+        Setup setup;
+        QSignalSpy contextChanged(&setup.profile, &EncryptedProfile::contextChanged);
+        setup.create();
+        QVERIFY(setup.waitForContext());
+        QCOMPARE(setup.alloy->decay.load(), week);
+        QVERIFY(setup.answers.isEmpty());
+        QVERIFY(!setup.profile.context());
+        // It locks by itself even before its own setting is read.
+        QCOMPARE(setup.alloy->idleTimes, QList<qint64>{15 * 60 * 1000});
+        QVERIFY(setup.alloy->handler);
+
+        setup.giveContext();
+        QCOMPARE(setup.answers, QList<bool>{true});
+        QVERIFY(setup.profile.context());
+        QCOMPARE(contextChanged.size(), 1);
+        QVERIFY(!setup.profile.isLocked());
+    }
+
+    void refusedCreationLeavesNothing_data()
+    {
+        QTest::addColumn<bool>("createWorks");
+        QTest::addColumn<bool>("decayWorks");
+        QTest::newRow("not created") << false << true;
+        QTest::newRow("would remember for ever") << true << false;
+    }
+
+    void refusedCreationLeavesNothing()
+    {
+        QFETCH(bool, createWorks);
+        QFETCH(bool, decayWorks);
+        Setup setup;
+        setup.createWorks = createWorks;
+        setup.alloy->decayWorks = decayWorks;
+        setup.create();
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QVERIFY(!QFileInfo::exists(setup.folder()));
+        QCOMPARE(setup.alloy->state.load(), ALLOY_PROFILE_LOCKED);
+        QVERIFY(setup.profile.isLocked());
+    }
+
+    void neverCreatesOverSomething()
+    {
+        Setup setup;
+        QVERIFY(QDir().mkpath(setup.folder() + u"/data"_s));
+        setup.create();
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QVERIFY(QFileInfo::exists(setup.folder() + u"/data"_s));
+        QVERIFY(!setup.alloy->passwordMemory);
+    }
+
+    void unlocks()
+    {
+        Setup setup;
+        setup.alloy->decay = week;
+        QVERIFY(setup.open());
+        QCOMPARE(setup.opened.load(), 1);
+        QCOMPARE(setup.profile.unlocked().get(), setup.alloy.get());
+        setup.profile.noteActivity();
+        QCOMPARE(setup.alloy->activities, 1);
+    }
+
+    void remembersAWeekAfterEveryUnlock()
+    {
+        Setup setup;
+        setup.alloy->decay = 5 * week;
+        QVERIFY(setup.open());
+        QCOMPARE(setup.alloy->decay.load(), week);
+    }
+
+    void refuses_data()
+    {
+        QTest::addColumn<bool>("openWorks");
+        QTest::newRow("wrong password") << true;
+        QTest::newRow("damaged") << false;
+    }
+
+    void refuses()
+    {
+        QFETCH(bool, openWorks);
+        Setup setup;
+        setup.openWorks = openWorks;
+        setup.alloy->unlockWorks = false;
+        setup.unlock();
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QVERIFY(setup.profile.isLocked());
+        QVERIFY(!setup.profile.context());
+        QCOMPARE(setup.contexts.size(), size_t(0));
+
+        // The next try has the same chances as the first.
+        setup.openWorks = true;
+        setup.alloy->unlockWorks = true;
+        setup.answers.clear();
+        QVERIFY(setup.open());
+    }
+
+    // Alloy gets the memory of the password itself, not a copy that nobody overwrites.
+    void passwordIsNotCopied()
+    {
+        Setup setup;
+        QString text = u"right"_s;
+        Password password = Password::take(text);
+        const char16_t *memory = password.text().utf16();
+        setup.profile.unlock(std::move(password), [](bool) { });
+        QVERIFY(setup.waitForContext());
+        QCOMPARE(setup.alloy->passwordMemory.load(), memory);
+    }
+
+    // The refusal says that the profile is locked, so it waits until that is true.
+    void unlockedButUnusable_data()
+    {
+        QTest::addColumn<bool>("decayWorks");
+        QTest::newRow("would remember for ever") << false;
+        QTest::newRow("no context") << true;
+    }
+
+    void unlockedButUnusable()
+    {
+        QFETCH(bool, decayWorks);
+        Setup setup;
+        setup.alloy->decayWorks = decayWorks;
+        setup.unlock();
+        if (decayWorks) {
+            QVERIFY(setup.waitForContext());
+            setup.giveContext(false);
+        }
+        QTRY_COMPARE(setup.alloy->lockTries, 1);
+        QTest::qWait(50);
+        QVERIFY(setup.answers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QVERIFY(setup.profile.isLocked());
+    }
+
+    void createdButUnusable()
+    {
+        Setup setup;
+        QSignalSpy byItself(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.create();
+        QVERIFY(setup.waitForContext());
+        setup.giveContext(false);
+        // It exists, and that is what the answer is about.
+        QCOMPARE(setup.answers, QList<bool>{true});
+        QCOMPARE(byItself.size(), 1);
+        QCOMPARE(byItself.first().first().value<LockReason>(), LockReason::Trouble);
+        setup.lock();
+        QVERIFY(setup.lockAnswers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void locks()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        const QPointer<BrowsingContext> context = setup.profile.context();
+        setup.lock();
+        // Nothing can be opened from here on, long before it is locked.
+        QVERIFY(!setup.profile.context());
+        QVERIFY(!setup.profile.unlocked());
+        QTRY_VERIFY(!context);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        QVERIFY(!setup.profile.isLocked());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+
+        // A second unlock uses the same profile, and gets another context.
+        setup.answers.clear();
+        setup.contexts.clear();
+        QVERIFY(setup.open());
+        QCOMPARE(setup.opened.load(), 1);
+    }
+
+    void locksTwiceAtOnce()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>({true, true}));
+        setup.lock();
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>({true, true, true}));
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
+    void locksWithoutEverBeingOpen()
+    {
+        Setup setup;
+        setup.lock();
+        QVERIFY(setup.lockAnswers.isEmpty());
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QCOMPARE(setup.alloy->lockTries, 0);
+    }
+
+    // Alloy says no, says that it is busy, and says yes without being locked.
+    void triesUntilItIsLocked()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->refusedLocks = 2;
+        setup.lock();
+        QTRY_COMPARE(setup.alloy->lockTries, 3);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_CONFLICT, ALLOY_PROFILE_TRANSITION);
+        QTRY_COMPARE(setup.alloy->lockTries, 4);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_UNLOCKED);
+        QTRY_COMPARE(setup.alloy->lockTries, 5);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void lockThatIsNeverConfirmed()
+    {
+        ProfileTimes times;
+        times.lockPatience = 100ms;
+        Setup setup(times);
+        QVERIFY(setup.open());
+        setup.lock();
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{false});
+        QVERIFY(!setup.profile.isLocked());
+        QVERIFY(!setup.profile.context());
+
+        setup.lock();
+        QTRY_VERIFY(setup.alloy->lockTries >= 2);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>({false, true}));
+        QVERIFY(setup.profile.isLocked());
+    }
+
+    // On a slow disk, for example. Nobody has to ask again to hear that it is locked.
+    void lockThatIsConfirmedLate()
+    {
+        ProfileTimes times;
+        times.lockPatience = 100ms;
+        Setup setup(times);
+        QVERIFY(setup.open());
+        QSignalSpy byItself(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.lock();
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{false});
+        QCOMPARE(byItself.size(), 0);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QVERIFY(setup.profile.isLocked());
+        QCOMPARE(byItself.size(), 1);
+        QCOMPARE(byItself.first().first().value<LockReason>(), LockReason::None);
+
+        // Not after a lock that went well.
+        setup.answers.clear();
+        setup.contexts.clear();
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>({false, true}));
+        QCOMPARE(byItself.size(), 1);
+    }
+
+    void lockWinsOverUnlocking_data()
+    {
+        QTest::addColumn<bool>("unlockWorks");
+        QTest::newRow("unlocked all the same") << true;
+        QTest::newRow("refused") << false;
+    }
+
+    // Alloy may say that it is locked while the unlock is still going on.
+    void lockWinsOverUnlocking()
+    {
+        QFETCH(bool, unlockWorks);
+        Setup setup;
+        // It has to be known from before, to be told to lock while it is unlocked.
+        QVERIFY(setup.open());
+        QVERIFY(setup.alloy->unlockStarted.tryAcquire(1));
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        setup.lockAnswers.clear();
+        setup.answers.clear();
+        setup.contexts.clear();
+
+        setup.alloy->waitsWhileUnlocking = true;
+        setup.alloy->unlockWorks = unlockWorks;
+        setup.unlock();
+        QVERIFY(setup.alloy->unlockStarted.tryAcquire(1, 5000));
+        setup.lock();
+        QCOMPARE(setup.alloy->waitingLocks.size(), size_t(1));
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTest::qWait(100);
+        QVERIFY(setup.lockAnswers.isEmpty());
+
+        setup.alloy->mayUnlock.release();
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QTRY_VERIFY(!setup.alloy->waitingLocks.empty());
+        QVERIFY(setup.lockAnswers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QCOMPARE(setup.contexts.size(), size_t(0));
+        QCOMPARE(setup.alloy->state.load(), ALLOY_PROFILE_LOCKED);
+    }
+
+    // The worker did not get to the password yet.
+    void lockBeforeTheWorkerBegins()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        setup.lockAnswers.clear();
+        setup.answers.clear();
+        const int unlocks = setup.alloy->unlocks;
+
+        QSemaphore mayBegin;
+        setup.workers.setMaxThreadCount(1);
+        setup.workers.start([&] { mayBegin.acquire(); });
+        setup.unlock();
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTest::qWait(100);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        mayBegin.release();
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
+        QCOMPARE(setup.alloy->unlocks.load(), unlocks);
+        QTRY_VERIFY(!setup.alloy->waitingLocks.empty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void lockWhileTheContextIsMade_data()
+    {
+        QTest::addColumn<bool>("creating");
+        QTest::newRow("creating") << true;
+        QTest::newRow("unlocking") << false;
+    }
+
+    void lockWhileTheContextIsMade()
+    {
+        QFETCH(bool, creating);
+        Setup setup;
+        if (creating)
+            setup.create();
+        else
+            setup.unlock();
+        QVERIFY(setup.waitForContext());
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+
+        // The next unlock is on its way when the old context comes.
+        const AlloyCalls::ContextReady late = setup.contexts.back();
+        setup.contexts.clear();
+        QList<bool> next;
+        QString text = u"right"_s;
+        setup.profile.unlock(Password::take(text), [&](bool ok) { next << ok; });
+        late(true, nullptr);
+        QCOMPARE(setup.answers, QList<bool>{creating});
+        QVERIFY(!setup.profile.context());
+        QVERIFY(setup.waitForContext());
+        setup.giveContext();
+        QCOMPARE(next, QList<bool>{true});
+        QVERIFY(setup.profile.context());
+    }
+
+    void alloyLocksByItself_data()
+    {
+        QTest::addColumn<int>("alloyReason");
+        QTest::addColumn<LockReason>("reason");
+        QTest::newRow("idle") << int(ALLOY_LOCK_IDLE) << LockReason::Idle;
+        QTest::newRow("sleep") << int(ALLOY_LOCK_SLEEP) << LockReason::Sleep;
+        QTest::newRow("screen") << int(ALLOY_LOCK_SCREEN) << LockReason::ScreenLock;
+        QTest::newRow("user") << int(ALLOY_LOCK_USER_SWITCH) << LockReason::UserSwitch;
+        QTest::newRow("closing") << int(ALLOY_LOCK_BROWSER_CLOSE) << LockReason::Closing;
+        QTest::newRow("nobody asked") << int(ALLOY_LOCK_EXPLICIT) << LockReason::Trouble;
+    }
+
+    void alloyLocksByItself()
+    {
+        QFETCH(int, alloyReason);
+        QFETCH(LockReason, reason);
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy byItself(&setup.profile, &EncryptedProfile::lockedByItself);
+        QSignalSpy lost(&setup.profile, &EncryptedProfile::changesLost);
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(alloy_profile_lock_reason_t(alloyReason), ALLOY_SETTINGS_OK);
+        QCOMPARE(byItself.size(), 1);
+        QCOMPARE(byItself.first().first().value<LockReason>(), reason);
+        QCOMPARE(lost.size(), 0);
+        QVERIFY(!setup.profile.context());
+        QVERIFY(setup.profile.isLocked());
+        setup.lock();
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QCOMPARE(setup.alloy->lockTries, 0);
+    }
+
+    void alloyFailsToWriteWhenLocking()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy lost(&setup.profile, &EncryptedProfile::changesLost);
+        setup.alloy->state = ALLOY_PROFILE_ERROR;
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_EXPLICIT, ALLOY_SETTINGS_IO);
+        QCOMPARE(lost.size(), 1);
+        QVERIFY(!setup.profile.isLocked());
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void askedLockThatLosesChanges()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy lost(&setup.profile, &EncryptedProfile::changesLost);
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_IO, ALLOY_PROFILE_LOCKED);
+        QCOMPARE(lost.size(), 1);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        QTRY_VERIFY(!setup.alloy->waitingLocks.empty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void lockedProfileHasNoSettings()
+    {
+        Setup setup;
+        QVERIFY(!setup.profile.settings());
+        QVERIFY(!setup.profile.setSettings({}));
+        setup.profile.noteActivity();
+        QCOMPARE(setup.alloy->activities, 0);
+    }
+
+    void releases()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        QVERIFY(!setup.alloy->HasOneRef());
+        setup.profile.release();
+        setup.workers.waitForDone();
+        QVERIFY(!setup.alloy->handler);
+        QVERIFY(setup.alloy->HasOneRef());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestEncryptedProfile)
+#include "tst_encryptedprofile.moc"

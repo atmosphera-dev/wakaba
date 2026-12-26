@@ -62,6 +62,9 @@ public:
     RemoveResult remove(const QUuid &id);
 
     void lockAll(ProfileSession::LockReason reason);
+    // To be called when the backend locked a profile by itself, or finished locking one
+    // after it had said that it failed. The reason of a lock that was asked for stays.
+    void backendLocked(const QUuid &id, ProfileSession::LockReason reason);
     // Includes a profile that is being created.
     bool allLocked() const;
 

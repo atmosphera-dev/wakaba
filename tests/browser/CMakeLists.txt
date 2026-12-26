@@ -16,13 +16,17 @@ function(wakaba_add_browser_test module)
     set_tests_properties(${module} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+wakaba_add_browser_test(activitywatcher)
+wakaba_add_browser_test(alloyprofilebackend)
 wakaba_add_browser_test(clipboardrules)
+wakaba_add_browser_test(encryptedprofile)
 wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
+wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
 
 # Real pages in real windows. These need a desktop session.
@@ -92,3 +96,13 @@ set_tests_properties(program PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 600
 )
+
+# Password profiles with the real Alloy. The program has no screen of its own; the
+# script starts it, serves the pages, and searches its files and its memory.
+qt_add_executable(profileprobe profileprobe.cpp)
+target_link_libraries(profileprobe PRIVATE wakaba_engine Alloy::wrapper Qt6::Quick)
+wakaba_use_alloy_runtime(profileprobe)
+add_test(NAME profiles
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
+)
+set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)

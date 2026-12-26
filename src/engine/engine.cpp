@@ -3,11 +3,13 @@
 
 #include "engine.h"
 
+#include "alloyprofilebackend.h"
 #include "clipboardbridge.h"
 #include "contexts.h"
 #include "messagepump.h"
 #include "openpages.h"
 #include "platform.h"
+#include "profilepreferences.h"
 
 #include "include/cef_api_hash.h"
 #include "include/cef_app.h"
@@ -62,6 +64,12 @@ public:
         commandLine->AppendSwitch("optimization-guide-manifest-override");
     }
 
+    void OnRegisterCustomPreferences(cef_preferences_type_t type,
+                                     CefRawPtr<CefPreferenceRegistrar> registrar) override
+    {
+        profilepreferences::add(type, registrar);
+    }
+
     void OnContextInitialized() override { m_initialized(); }
 
     void OnScheduleMessagePumpWork(int64_t delayMs) override
@@ -99,6 +107,7 @@ struct Engine::Private
         platform::handleEngineEvents();
     }};
     OpenPages pages;
+    std::unique_ptr<AlloyProfileBackend> profiles;
     CefRefPtr<App> app;
     std::unique_ptr<ClipboardBridge> clipboard;
     bool running = false;
@@ -117,13 +126,18 @@ std::optional<int> Engine::runHelperProcess(int argc, char **argv)
     return exitCode < 0 ? std::nullopt : std::optional(exitCode);
 }
 
-Engine::Engine(QObject *parent) : QObject(parent), d(std::make_unique<Private>())
+Engine::Engine(QObject *parent) : Engine(std::make_unique<AlloyProfileBackend>(), parent) { }
+
+Engine::Engine(std::unique_ptr<AlloyProfileBackend> profiles, QObject *parent)
+    : QObject(parent), d(std::make_unique<Private>())
 {
+    d->profiles = std::move(profiles);
     d->app = new App(&d->pump, [this] {
         // Otherwise these events would wait for the pump's timer.
         for (const int source : platform::engineEventSources())
             d->pump.watch(source);
         d->initialized = true;
+        d->profiles->start();
         emit initialized();
     });
 }
@@ -157,11 +171,19 @@ void Engine::stop()
     }
 
     d->clipboard.reset();
+    // Closes the pages of the profiles, too.
+    d->profiles->finish();
+    d->profiles.reset();
     qDeleteAll(findChildren<BrowsingContext *>(Qt::FindDirectChildrenOnly));
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
     d->pump.stopWatching();
     CefShutdown();
+}
+
+AlloyProfileBackend *Engine::profiles() const
+{
+    return d->profiles.get();
 }
 
 BrowsingContext *Engine::createNoProfileContext()

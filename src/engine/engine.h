@@ -10,6 +10,7 @@
 
 namespace wakaba {
 
+class AlloyProfileBackend;
 class BrowsingContext;
 
 // Starts and stops Alloy, once per process. Everything in this directory
@@ -25,18 +26,24 @@ public:
     static std::optional<int> runHelperProcess(int argc, char **argv);
 
     explicit Engine(QObject *parent = nullptr);
+    // For tests, with a backend that has other times.
+    explicit Engine(std::unique_ptr<AlloyProfileBackend> profiles, QObject *parent = nullptr);
     // Stops the engine if that was not done.
     ~Engine() override;
 
     bool start(int argc, char **argv);
 
-    // Waits until all pages are closed, ends every context and shuts Alloy
-    // down. It can't be started again. The page views have to be gone already.
+    // Waits until all pages are closed and all profiles locked, ends every context
+    // and shuts Alloy down. It can't be started again. The page views have to be gone already.
     void stop();
 
     // A new context without a profile, owned by the engine: nothing is stored,
     // not even in memory, and every new page gets fresh network state.
     BrowsingContext *createNoProfileContext();
+
+    // Keeps the password profiles, encrypted. What is asked of it before Alloy is
+    // initialized waits until then. Null after stop().
+    AlloyProfileBackend *profiles() const;
 
 signals:
     void initialized();

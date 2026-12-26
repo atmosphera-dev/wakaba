@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "alloyprofilebackend.h"
+
+#include "encryptedprofile.h"
+#include "idtext.h"
+#include "siteaddress.h"
+
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QHash>
+#include <QPointer>
+#include <QThreadPool>
+#include <QTimer>
+
+#include <algorithm>
+#include <utility>
+
+namespace wakaba {
+
+namespace {
+
+// Locking closes the pages that are left.
+constexpr auto closingPatience = std::chrono::seconds(3);
+// Alloy locks what is left when it shuts down, so this only keeps the program from
+// staying for ever.
+constexpr auto lockingPatience = std::chrono::seconds(20);
+
+// While Alloy forgets a site it refuses to list the others, which takes a moment.
+constexpr int recordTries = 40;
+constexpr auto recordRetry = std::chrono::milliseconds(50);
+
+class RecordsReply : public AlloySiteRecordsCallback
+{
+public:
+    explicit RecordsReply(SiteRecords::Listed listed) : m_listed(std::move(listed)) { }
+
+    void OnComplete(alloy_site_settings_result_t result,
+                    const std::vector<CefRefPtr<AlloySiteRecord>> &records) override
+    {
+        if (result != ALLOY_SETTINGS_OK) {
+            m_listed(std::nullopt);
+            return;
+        }
+        QList<SiteRecord> list;
+        for (const auto &record : records) {
+            SiteRecord item{QString::fromStdString(record->GetDomain().ToString()), {}};
+            if (const int64_t visit = record->GetLastVisit(); visit > 0)
+                item.lastVisit = QDateTime::fromMSecsSinceEpoch(visit / 1000);
+            list.append(item);
+        }
+        m_listed(list);
+    }
+
+private:
+    const SiteRecords::Listed m_listed;
+
+    IMPLEMENT_REFCOUNTING(RecordsReply);
+};
+
+class DeletionReply : public AlloyRecordDeletionCallback
+{
+public:
+    explicit DeletionReply(SiteRecords::Forgotten forgotten) : m_forgotten(std::move(forgotten)) { }
+
+    // Pending files have lost their key. Alloy deletes them at the next unlock.
+    void OnComplete(alloy_site_settings_result_t result, bool) override
+    {
+        m_forgotten(result == ALLOY_SETTINGS_OK);
+    }
+
+private:
+    const SiteRecords::Forgotten m_forgotten;
+
+    IMPLEMENT_REFCOUNTING(DeletionReply);
+};
+
+} // namespace
+
+struct AlloyProfileBackend::Private
+{
+    Private(const AlloyCalls &calls, const ProfileTimes &changedTimes)
+        : alloy(calls), times(changedTimes)
+    {
+    }
+
+    CefRefPtr<AlloyProfile> unlocked(const QUuid &id) const
+    {
+        const EncryptedProfile *profile = profiles.value(id);
+        return profile ? profile->unlocked() : nullptr;
+    }
+
+    // Runs an event loop until condition is true for every profile. It can only become
+    // true together with the signal.
+    void waitUntilAll(void (EncryptedProfile::*signal)(),
+                      const std::function<bool(const EncryptedProfile *)> &condition,
+                      std::chrono::milliseconds patience) const
+    {
+        const auto isDone = [&] {
+            return std::all_of(profiles.begin(), profiles.end(), condition);
+        };
+        if (isDone())
+            return;
+        QEventLoop loop;
+        for (EncryptedProfile *profile : profiles) {
+            QObject::connect(profile, signal, &loop, [&] {
+                if (isDone())
+                    loop.quit();
+            });
+        }
+        QTimer::singleShot(patience, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+
+    const AlloyCalls alloy;
+    const ProfileTimes times;
+    QThreadPool workers;
+    QHash<QUuid, EncryptedProfile *> profiles;
+    bool started = false;
+    std::vector<std::function<void()>> waiting;
+};
+
+AlloyProfileBackend::AlloyProfileBackend(QObject *parent)
+    : AlloyProfileBackend(AlloyCalls::real(), ProfileTimes(), parent)
+{
+}
+
+AlloyProfileBackend::AlloyProfileBackend(const AlloyCalls &alloy, const ProfileTimes &times,
+                                         QObject *parent)
+    : QObject(parent), d(std::make_unique<Private>(alloy, times))
+{
+    // Turning a password into a key takes 64 MB each time.
+    d->workers.setMaxThreadCount(2);
+}
+
+AlloyProfileBackend::~AlloyProfileBackend()
+{
+    d->workers.waitForDone();
+    qDeleteAll(d->profiles);
+}
+
+void AlloyProfileBackend::start()
+{
+    d->started = true;
+    for (const auto &request : std::exchange(d->waiting, {}))
+        request();
+}
+
+void AlloyProfileBackend::finish()
+{
+    d->waiting.clear();
+    d->waitUntilAll(
+            &EncryptedProfile::pagesClosed,
+            [](const EncryptedProfile *profile) { return !profile->hasPages(); }, closingPatience);
+    for (EncryptedProfile *profile : std::as_const(d->profiles))
+        profile->lock([](bool) { });
+    d->waitUntilAll(
+            &EncryptedProfile::locked,
+            [](const EncryptedProfile *profile) { return profile->isLocked(); }, lockingPatience);
+    for (EncryptedProfile *profile : std::as_const(d->profiles)) {
+        if (profile->isLocked())
+            profile->release();
+    }
+    d->workers.waitForDone();
+}
+
+void AlloyProfileBackend::create(const QString &folder, Password password, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer),
+                 kept = std::make_shared<Password>(std::move(password))] {
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->create(std::move(*kept), answer);
+        else
+            QMetaObject::invokeMethod(this, [answer] { answer(false); }, Qt::QueuedConnection);
+    });
+}
+
+void AlloyProfileBackend::unlock(const QString &folder, Password password, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer),
+                 kept = std::make_shared<Password>(std::move(password))] {
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->unlock(std::move(*kept), answer);
+        else
+            QMetaObject::invokeMethod(this, [answer] { answer(false); }, Qt::QueuedConnection);
+    });
+}
+
+void AlloyProfileBackend::lock(const QString &folder, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer)] {
+        // What this backend never opened is locked.
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->lock(answer);
+        else
+            QMetaObject::invokeMethod(this, [answer] { answer(true); }, Qt::QueuedConnection);
+    });
+}
+
+BrowsingContext *AlloyProfileBackend::context(const QUuid &profile) const
+{
+    const EncryptedProfile *found = d->profiles.value(profile);
+    return found ? found->context() : nullptr;
+}
+
+std::optional<ProfileSettings> AlloyProfileBackend::settings(const QUuid &profile) const
+{
+    const EncryptedProfile *found = d->profiles.value(profile);
+    return found ? found->settings() : std::nullopt;
+}
+
+bool AlloyProfileBackend::setSettings(const QUuid &profile, const ProfileSettings &settings)
+{
+    EncryptedProfile *found = d->profiles.value(profile);
+    return found && found->setSettings(settings);
+}
+
+void AlloyProfileBackend::list(const QUuid &profile, Listed listed)
+{
+    askForRecords(profile, listed, recordTries);
+}
+
+void AlloyProfileBackend::askForRecords(const QUuid &profile, const Listed &listed, int triesLeft)
+{
+    const auto reply = [self = QPointer(this), profile, listed,
+                        triesLeft](const std::optional<QList<SiteRecord>> &records) {
+        if (records || !self || triesLeft <= 1 || !self->d->unlocked(profile)) {
+            listed(records);
+            return;
+        }
+        QTimer::singleShot(recordRetry, self, [self, profile, listed, triesLeft] {
+            self->askForRecords(profile, listed, triesLeft - 1);
+        });
+    };
+    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
+    if (!unlocked || !unlocked->ListSiteRecords(new RecordsReply(reply)))
+        QMetaObject::invokeMethod(this, [listed] { listed(std::nullopt); }, Qt::QueuedConnection);
+}
+
+void AlloyProfileBackend::forget(const QUuid &profile, const QString &site, Forgotten forgotten)
+{
+    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
+    if (!unlocked
+        || !unlocked->DeleteSiteRecord(addressOfSite(site).toStdString(),
+                                       new DeletionReply(forgotten))) {
+        QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
+    }
+}
+
+void AlloyProfileBackend::forgetAll(const QUuid &profile, Forgotten forgotten)
+{
+    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
+    if (!unlocked || !unlocked->DeleteAllSiteRecords(new DeletionReply(forgotten)))
+        QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
+}
+
+// Returns null for a folder that is not named by an id.
+EncryptedProfile *AlloyProfileBackend::profileIn(const QString &folder)
+{
+    const std::optional<QUuid> id = idFromText(QFileInfo(folder).fileName());
+    if (!id)
+        return nullptr;
+    EncryptedProfile *&profile = d->profiles[*id];
+    if (!profile) {
+        profile = new EncryptedProfile(folder, d->alloy, d->times, d->workers);
+        connect(profile, &EncryptedProfile::contextChanged, this,
+                [this, id = *id] { emit contextChanged(id); });
+        connect(profile, &EncryptedProfile::lockedByItself, this,
+                [this, id = *id](ProfileSession::LockReason reason) {
+                    emit lockedByItself(id, reason);
+                });
+        connect(profile, &EncryptedProfile::changesLost, this,
+                [this, id = *id] { emit changesLost(id); });
+    }
+    return profile;
+}
+
+void AlloyProfileBackend::whenStarted(std::function<void()> request)
+{
+    if (d->started)
+        request();
+    else
+        d->waiting.push_back(std::move(request));
+}
+
+} // namespace wakaba
