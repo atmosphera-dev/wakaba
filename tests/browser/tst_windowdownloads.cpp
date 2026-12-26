@@ -264,9 +264,12 @@ private slots:
         QCOMPARE(window->list.rowCount(), 0);
 
         // Whoever comes back wants to be asked.
+        QVERIFY(window->pageSays(u"before"_s));
         window->view->reload();
-        QTest::qWait(300);
-        QTRY_VERIFY(!window->view->isLoading());
+        QTRY_VERIFY_WITH_TIMEOUT(window->view->title() != u"before", patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!window->view->isLoading(), patience);
+        runWhenDrawn(window->view, u"document.title = 'drawn'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(window->view->title(), u"drawn"_s, patience);
         QVERIFY(window->start());
         QVERIFY(window->isAsked());
         QVERIFY(!stop());

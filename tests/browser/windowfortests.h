@@ -46,6 +46,13 @@ inline void run(const PageView *view, const QString &script)
     view->transport()->send(QJsonDocument(message).toJson(QJsonDocument::Compact));
 }
 
+// Runs a script once the page was drawn. Until then the engine drops clicks, also while the
+// window still shows the last page.
+inline void runWhenDrawn(const PageView *view, const QString &script)
+{
+    run(view, u"requestAnimationFrame(() => requestAnimationFrame(() => { %1 }))"_s.arg(script));
+}
+
 class Window : public Browser
 {
 public:
@@ -84,13 +91,11 @@ public:
             return item->property("text") == text && item->inherits("QQuickAbstractButton");
         });
     }
-    // Only once an answer is taken at all.
+    // Only once an answer is taken at all, which is late when the window draws slowly.
     bool press(const QString &text) const
     {
-        if (!QTest::qWaitFor([&] {
-                const QQuickItem *card = itemWith("ready", true);
-                return card && button(text);
-            }))
+        const auto isReady = [&] { return itemWith("ready", true) && button(text); };
+        if (!QTest::qWaitFor(isReady, patience))
             return false;
         click(button(text));
         return true;

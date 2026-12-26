@@ -54,8 +54,11 @@ private:
     bool use(const Window &window)
     {
         const QString used = u"used %1"_s.arg(++m_prepared);
-        if (!prepare(window,
-                     u"addEventListener('click', () => say('%1'), {once: true})"_s.arg(used)))
+        const QString drawn = u"drawn %1"_s.arg(m_prepared);
+        runWhenDrawn(window.view, u"say('%1')"_s.arg(drawn));
+        if (!said(drawn)
+            || !prepare(window,
+                        u"addEventListener('click', () => say('%1'), {once: true})"_s.arg(used)))
             return false;
         QTest::mouseClick(window.window, Qt::LeftButton, {}, window.place(150, 210));
         return said(used) && window.view->hasActiveFocus();

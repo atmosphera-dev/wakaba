@@ -130,7 +130,7 @@ Item {
             verify(!shows(ProfileColumn))
             keyClick(Qt.Key_Return)
             verify(shows(CreateProfilePage))
-            window.fake.delay = 50
+            window.fake.delay = 500
             fillForm("school", "abc d", "abc d")
             verify(button("Creating..."))
             tryVerify(() => shows(Book))
@@ -249,12 +249,12 @@ Item {
         // An unlock that is on its way doesn't outrun a lock.
         function test_lockWhileUnlocking() {
             open(["school"])
-            window.fake.delay = 50
+            window.fake.delay = 500
             unlock("meow")
             verify(button("Checking..."))
             click("Lock all")
             tryVerify(() => states()[0] === "school: Locked")
-            wait(100)
+            wait(window.fake.delay + 100)
             compare(states(), ["school: Locked"])
             verify(nothingOpen())
             unlock("meow")
