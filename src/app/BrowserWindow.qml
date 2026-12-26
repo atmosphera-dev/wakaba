@@ -5,8 +5,7 @@ import QtQuick
 import Wakaba.Engine
 import Wakaba.Ui
 
-// A window without a profile, for now with one page that can't be left for an
-// address of one's own.
+// A window without a profile, for now with one page.
 Window {
     id: window
 
@@ -17,6 +16,20 @@ Window {
 
     readonly property PageView view: page.view
     readonly property LivePage livePage: reader.page
+
+    // What was typed last that is not an address. It is only kept here, for correcting.
+    property string typed
+
+    function go(text: string) {
+        const address = AddressEntry.read(text)
+        if (address.toString() === "") {
+            typed = text
+            page.view.showNotAnAddress()
+        } else {
+            page.view.open(address)
+            page.forceActiveFocus(Qt.OtherFocusReason)
+        }
+    }
 
     width: 1440
     height: 900
@@ -34,7 +47,9 @@ Window {
     WindowView {
         id: windowView
 
-        readonly property string tabTitle: page.view.title || window.address.toString()
+        // Only that page has no address.
+        readonly property bool notAnAddress: ownPage && page.view.shownAddress === ""
+        readonly property string tabTitle: page.view.title || page.view.address.toString()
 
         anchors.fill: parent
         focus: true
@@ -50,17 +65,18 @@ Window {
         canCloseTabs: false
         onTabTitleChanged: tabs.setProperty(0, "title", tabTitle)
 
-        address: page.view.shownAddress || window.address.toString()
-        addressEditable: false
+        address: notAnAddress ? window.typed
+                              : page.view.shownAddress || page.view.address.toString()
         canGoBack: page.view.canGoBack
         canGoForward: page.view.canGoForward
         canReload: hasPage
         onBackRequested: page.view.goBack()
         onForwardRequested: page.view.goForward()
         onReloadRequested: page.view.reload()
+        onAddressEntered: (text) => window.go(text)
         onExplanationToggled: explained = !explained
 
-        hasPage: window.address.toString() !== ""
+        hasPage: page.view.address.toString() !== "" || ownPage
         ownPage: page.view.ownPage
         darkPage: window.livePage?.dark ?? false
         glimpse: window.livePage?.glimpse ?? ""

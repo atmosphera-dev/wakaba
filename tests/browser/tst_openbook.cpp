@@ -90,6 +90,12 @@ public:
     }
     // The line between the element and its source, if it is shown.
     QQuickItem *joiningLine() const { return itemWith("objectName", u"joiningLine"_s); }
+    QQuickItem *addressField() const
+    {
+        return find(window->contentItem(), [](QQuickItem *item) {
+            return item->isVisible() && item->inherits("QQuickTextField");
+        });
+    }
     // The strip that is left of the source while it is folded away.
     QQuickItem *foldedSource() const { return itemWith("objectName", u"foldedSource"_s); }
     // The item that shows this row of the source, if it is on screen.
@@ -1104,6 +1110,58 @@ private slots:
         QVERIFY(!now.isEmpty());
         for (const pid_t process : left)
             QVERIFY(!now.contains(process));
+    }
+
+    void typingAnAddress()
+    {
+        const Book book(m_engine, QUrl());
+        QVERIFY(QTest::qWaitForWindowActive(book.window));
+        const auto text = [&] { return book.addressField()->property("text").toString(); };
+        const auto enter = [&](const QString &address) {
+            QTest::mouseClick(book.window, Qt::LeftButton, {}, centerOf(book.addressField()));
+            QTest::keySequence(book.window, QKeySequence::SelectAll);
+            for (const QChar letter : address)
+                QTest::keyClick(book.window, letter.toLatin1());
+            QTest::keyClick(book.window, Qt::Key_Return);
+        };
+        const auto isNotAnAddress = [&] {
+            return book.sourceTextNow().contains(u"<h1>That is not an address</h1>"_s);
+        };
+        QVERIFY(book.itemWith("text", u"No page yet"_s));
+
+        // What was typed stays for correcting, and stays here.
+        const QString question = u"how do volcanoes work"_s;
+        enter(question);
+        QTRY_VERIFY_WITH_TIMEOUT(isNotAnAddress(), 15000);
+        QVERIFY(book.page->isOwnPage());
+        QCOMPARE(book.page->shownAddress(), QString());
+        QCOMPARE(text(), question);
+        QVERIFY(book.addressField()->hasActiveFocus());
+        QVERIFY(!book.itemWith("text", u"No page yet"_s));
+
+        const QString address = m_server.address(u"strict.html"_s).toString();
+        enter(address.sliced(QStringView(u"http://").size()));
+        QTRY_VERIFY_WITH_TIMEOUT(book.rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+        QTRY_COMPARE(text(), address);
+        QVERIFY(!book.page->isOwnPage());
+        QVERIFY(book.page->hasActiveFocus());
+
+        // Neither the engine's own pages nor files are for typing.
+        for (const QString &other : {u"chrome://version"_s, u"file:///etc/passwd"_s}) {
+            enter(other);
+            QTRY_VERIFY_WITH_TIMEOUT(isNotAnAddress(), 15000);
+            QCOMPARE(text(), other);
+            book.page->goBack();
+            QTRY_VERIFY_WITH_TIMEOUT(book.rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+            QTRY_COMPARE(text(), address);
+            QVERIFY(!book.page->isOwnPage());
+        }
+
+        book.page->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(isNotAnAddress(), 15000);
+        QVERIFY(book.page->isOwnPage());
+        QTRY_VERIFY(!book.page->canGoBack());
+        QCOMPARE(m_server.requests().count(u"/strict.html "_s) > 0, true);
     }
 
     void siteThatCannotBeShown_data()

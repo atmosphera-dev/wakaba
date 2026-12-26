@@ -8,6 +8,7 @@ qt_add_qml_module(wakaba_app
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba"
     DEPENDENCIES QtQuick Wakaba.Engine Wakaba.Ui
     SOURCES
+        addressentry.cpp addressentry.h
         pagereader.cpp pagereader.h
         startaddress.cpp startaddress.h
     QML_FILES

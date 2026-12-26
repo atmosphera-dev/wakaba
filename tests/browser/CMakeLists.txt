@@ -17,6 +17,7 @@ function(wakaba_add_browser_test module)
 endfunction()
 
 wakaba_add_browser_test(activitywatcher)
+wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)
 wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(encryptedprofile)
