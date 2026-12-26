@@ -55,15 +55,17 @@ qt_add_qml_module(wakaba_ui
         LeafText.qml
         LockBar.qml
         LockPage.qml
+        MenuEntry.qml
+        MenuLine.qml
         Numbers.js
         NumberScrubber.qml
         PageMenu.qml
-        PageMenuEntry.qml
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
         PlaceButtons.qml
         PlaceRow.qml
+        PlainMenu.qml
         PopupNotice.qml
         ProblemText.qml
         ProfileButton.qml

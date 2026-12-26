@@ -36,7 +36,7 @@ Item {
             const found = []
             for (let i = 0; i < menu.count; ++i) {
                 const item = menu.itemAt(i)
-                if (item instanceof PageMenuEntry && item.offered)
+                if (item instanceof MenuEntry && item.offered)
                     found.push(item)
             }
             return found
@@ -120,6 +120,19 @@ Item {
             keyClick(Qt.Key_Escape)
             tryVerify(() => !menu.visible)
             compare(menu.wanted, ["source"])
+        }
+
+        // The keyboard comes to every entry that is there, and to nothing else.
+        function test_keyboardPassesWhatIsNotOffered() {
+            menu.hasPicture = menu.canGoBack = menu.canGoForward = true
+            open()
+            const reached = []
+            for (let i = 0; i < entries().length; ++i) {
+                keyClick(Qt.Key_Down)
+                verify(menu.contentItem.currentItem.activeFocus)
+                reached.push(menu.contentItem.currentItem.text)
+            }
+            compare(reached, texts())
         }
 
         function test_staysInTheWindow() {
