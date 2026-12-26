@@ -4,6 +4,7 @@
 #include "engine.h"
 
 #include "clipboardbridge.h"
+#include "clipboardwait.h"
 #include "contexts.h"
 #include "messagepump.h"
 #include "openpages.h"
@@ -101,6 +102,7 @@ struct Engine::Private
     OpenPages pages;
     CefRefPtr<App> app;
     std::unique_ptr<ClipboardBridge> clipboard;
+    std::unique_ptr<ClipboardWait> clipboardWait;
     bool running = false;
     bool initialized = false;
 };
@@ -121,8 +123,10 @@ Engine::Engine(QObject *parent) : QObject(parent), d(std::make_unique<Private>()
 {
     d->app = new App(&d->pump, [this] {
         // Otherwise these events would wait for the pump's timer.
-        for (const int source : platform::engineEventSources())
+        const std::vector<int> sources = platform::engineEventSources();
+        for (const int source : sources)
             d->pump.watch(source);
+        d->clipboardWait = ClipboardWait::create(sources);
         d->initialized = true;
         emit initialized();
     });
@@ -161,6 +165,7 @@ void Engine::stop()
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
     d->pump.stopWatching();
+    d->clipboardWait.reset();
     CefShutdown();
 }
 

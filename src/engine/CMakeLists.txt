@@ -13,6 +13,7 @@ qt_add_qml_module(wakaba_engine
     SOURCES
         clipboardbridge.h clipboardbridge_linux.cpp
         clipboardrules.cpp clipboardrules.h
+        clipboardwait.h clipboardwait_linux.cpp
         contexts.cpp contexts.h contexts_p.h
         devtoolstransport.cpp devtoolstransport.h
         engine.cpp engine.h

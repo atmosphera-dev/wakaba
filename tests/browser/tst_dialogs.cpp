@@ -3,153 +3,21 @@
 
 // What real pages ask, the menu of a page, and files for a site, in the real window.
 
-#include "browserfortests.h"
+#include "windowfortests.h"
 
-#include "livepage.h"
-#include "pageview.h"
-#include "protocoltransport.h"
-#include "sourcemodel.h"
-#include "sourcetext.h"
 #include "stylemodel.h"
 
 #include <QClipboard>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMimeData>
 #include <QPointer>
 #include <QTemporaryDir>
 
 #include <algorithm>
-#include <functional>
 #include <memory>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 using Kind = PageDialogs::Kind;
-
-namespace {
-
-constexpr int patience = 15000;
-
-QQuickItem *findItem(QQuickItem *item, const std::function<bool(QQuickItem *)> &matches)
-{
-    if (!item->isVisible())
-        return nullptr;
-    if (matches(item))
-        return item;
-    for (QQuickItem *child : item->childItems()) {
-        if (QQuickItem *found = findItem(child, matches))
-            return found;
-    }
-    return nullptr;
-}
-
-// Runs a script in the page as if the user had clicked there.
-void run(const PageView *view, const QString &script)
-{
-    // DevTools takes each number only once.
-    static int number = 1900000000;
-    const QJsonObject message{
-            {u"id"_s, ++number},
-            {u"method"_s, u"Runtime.evaluate"_s},
-            {u"params"_s, QJsonObject{{u"expression"_s, script}, {u"userGesture"_s, true}}}};
-    view->transport()->send(QJsonDocument(message).toJson(QJsonDocument::Compact));
-}
-
-class Window : public Browser
-{
-public:
-    Window(Engine &engine, const QUrl &address, const QSize &size = {1200, 700},
-           const QUrl &file = {})
-        : Browser(engine, address, size, file)
-    {
-        view = window->property(file.isEmpty() ? "view" : "second").value<PageView *>();
-        if (!view)
-            qFatal("The window has no page");
-    }
-
-    PageDialogs *dialogs() const { return view->dialogs(); }
-    LivePage *live() const { return window->property("livePage").value<LivePage *>(); }
-    SourceModel *source() const
-    {
-        return live() ? qobject_cast<SourceModel *>(live()->sourceModel()) : nullptr;
-    }
-    QString pointedText() const
-    {
-        const int row = source() ? source()->firstRow(live()->pointedNode()) : -1;
-        return row < 0 ? QString() : sourceText({source()->rows().value(row)}).trimmed();
-    }
-
-    QQuickItem *itemWith(const char *property, const QVariant &value) const
-    {
-        const auto matches = [&](QQuickItem *item) { return item->property(property) == value; };
-        QQuickItem *found = findItem(window->contentItem(), matches);
-        // Menus lie over the window's contents.
-        QQuickItem *overlay = window->contentItem()->parentItem();
-        return found || !overlay ? found : findItem(overlay, matches);
-    }
-    QQuickItem *button(const QString &text) const
-    {
-        return findItem(window->contentItem(), [&](QQuickItem *item) {
-            return item->property("text") == text && item->inherits("QQuickAbstractButton");
-        });
-    }
-    // Only once an answer is taken at all.
-    bool press(const QString &text) const
-    {
-        if (!QTest::qWaitFor([&] {
-                const QQuickItem *card = itemWith("ready", true);
-                return card && button(text);
-            }))
-            return false;
-        click(button(text));
-        return true;
-    }
-    void click(const QQuickItem *item) const
-    {
-        QTest::mouseClick(window, Qt::LeftButton, {},
-                          item->mapToScene(item->boundingRect().center()).toPoint());
-    }
-    // A place in the page, as a place in the window.
-    QPoint place(int x, int y) const { return view->mapToScene(QPointF(x, y)).toPoint(); }
-    void moveOnPage(int x, int y) const
-    {
-        QTest::mouseMove(window, place(x, y));
-        QTest::mouseMove(window, place(x, y) + QPoint(1, 0));
-    }
-    bool openMenu(int x, int y) const
-    {
-        moveOnPage(x, y);
-        QTest::mouseClick(window, Qt::RightButton, {}, place(x, y));
-        if (!QTest::qWaitFor([&] { return view->target()->isActive() && menuEntry(u"Reload"_s); }))
-            return false;
-        // The entries get their places when they are drawn.
-        window->grabWindow();
-        return true;
-    }
-    QQuickItem *menuEntry(const QString &text) const
-    {
-        QObject *menu = window->findChild<QObject *>(u"pageMenu"_s);
-        if (!menu || !menu->property("opened").toBool())
-            return nullptr;
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        return findItem(content, [&](QQuickItem *item) {
-            return item->property("text") == text && item->property("glyph").isValid();
-        });
-    }
-    bool choose(const QString &text) const
-    {
-        const QQuickItem *entry = menuEntry(text);
-        if (!entry || !entry->isEnabled())
-            return false;
-        click(entry);
-        return QTest::qWaitFor([&] { return !view->target()->isActive(); });
-    }
-
-    PageView *view = nullptr;
-};
-
-} // namespace
 
 class TestDialogs : public QObject
 {
@@ -643,8 +511,6 @@ private slots:
 
     void copyFromTheMenu()
     {
-        if (QGuiApplication::platformName() == u"xcb")
-            QSKIP("After a page copies on X11, Qt waits 15 s for the engine in its own thread");
         const auto window = open();
         QVERIFY(window);
         QVERIFY(use(*window));

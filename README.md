@@ -28,7 +28,9 @@ build/bin/wakaba wikipedia.org
 The `browserwindow`, `dialogs` and `openbook` tests open windows and need a
 desktop session; `program` needs the niri desktop and is skipped elsewhere.
 `clipboardbridge` is skipped without a Wayland desktop with an X server,
-`wl-clipboard` and `xclip`.
+`wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
+of their own with `Xvfb`, one of them with `openbox`, and are skipped without
+these; the second one also needs `xclip`.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

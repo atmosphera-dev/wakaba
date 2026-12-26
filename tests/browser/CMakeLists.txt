@@ -4,6 +4,7 @@
 find_package(PkgConfig REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Network)
 pkg_check_modules(TESTGLIB REQUIRED IMPORTED_TARGET glib-2.0)
+pkg_check_modules(TESTXCB REQUIRED IMPORTED_TARGET xcb)
 
 # Tests of single parts of the browser. They show no window.
 function(wakaba_add_browser_test module)
@@ -30,7 +31,7 @@ wakaba_add_browser_test(startaddress)
 
 # Real pages in real windows. These need a desktop session.
 qt_add_library(wakaba_browserfortests STATIC
-    browserfortests.h
+    browserfortests.h clipboardfortests.h windowfortests.h
     pageserver.cpp pageserver.h
 )
 target_include_directories(wakaba_browserfortests PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -89,6 +90,32 @@ target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests)
 wakaba_use_alloy_runtime(tst_clipboardbridge)
 add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
 set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+
+# Copying and pasting where Qt and the engine share the clipboard of an X server. Each
+# test gets a server of its own, one also a window manager.
+qt_add_executable(tst_sharedclipboard tst_sharedclipboard.cpp)
+target_include_directories(tst_sharedclipboard PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_sharedclipboard PRIVATE wakaba_browserfortests)
+wakaba_use_alloy_runtime(tst_sharedclipboard)
+set(on_xserver Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py)
+add_test(NAME sharedclipboard COMMAND ${on_xserver} $<TARGET_FILE:tst_sharedclipboard>)
+add_test(NAME sharedclipboard_windowmanager
+    COMMAND ${on_xserver} --window-manager openbox $<TARGET_FILE:tst_sharedclipboard>
+)
+add_executable(tst_clipboardwait tst_clipboardwait.cpp)
+target_link_libraries(tst_clipboardwait
+    PRIVATE wakaba_app wakaba_engine Alloy::wrapper PkgConfig::TESTGLIB PkgConfig::TESTXCB Qt6::Test
+)
+wakaba_use_alloy_runtime(tst_clipboardwait)
+add_test(NAME clipboardwait COMMAND ${on_xserver} $<TARGET_FILE:tst_clipboardwait>)
+add_test(NAME clipboardwait_offscreen
+    COMMAND ${on_xserver} $<TARGET_FILE:tst_clipboardwait> -platform offscreen
+)
+set_tests_properties(clipboardwait clipboardwait_offscreen sharedclipboard sharedclipboard_windowmanager PROPERTIES
+    RUN_SERIAL ON
+    SKIP_RETURN_CODE 77
+    TIMEOUT 900
+)
 
 # The program itself. Closing its window needs a compositor that can be told to.
 add_test(NAME program
