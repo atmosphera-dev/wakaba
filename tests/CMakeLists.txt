@@ -16,6 +16,8 @@ wakaba_add_test(filename)
 wakaba_add_test(globalsettings)
 wakaba_add_test(jsonfile)
 wakaba_add_test(popuppolicy)
+wakaba_add_test(savefolders)
+wakaba_add_test(savetarget)
 wakaba_add_test(tablistmodel)
 wakaba_add_test(windowlayout)
 

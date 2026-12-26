@@ -8,6 +8,9 @@ add_library(wakaba_core STATIC
     globalsettings.cpp globalsettings.h
     jsonfile.cpp jsonfile.h
     popuppolicy.cpp popuppolicy.h
+    savefolders.cpp savefolders.h
+    saveproblem.cpp saveproblem.h
+    savetarget.cpp savetarget.h
     tablistmodel.cpp tablistmodel.h
     windowlayout.cpp windowlayout.h
 )
