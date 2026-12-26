@@ -13,12 +13,17 @@ qt_add_qml_module(wakaba_ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
     DEPENDENCIES QtQuick
     SOURCES
+        codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
         roundedpicture.cpp roundedpicture.h
+        rowheights.cpp rowheights.h
+        rowmeasure.h
+        rowview.cpp rowview.h
         secrettext.cpp secrettext.h
+        sourcemeasure.cpp sourcemeasure.h
     QML_FILES
         AddressField.qml
         AddressRow.qml
