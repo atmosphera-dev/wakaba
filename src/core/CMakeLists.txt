@@ -4,6 +4,7 @@
 add_library(wakaba_core STATIC
     addressinput.cpp addressinput.h
     browsingmode.cpp browsingmode.h
+    downloadlist.cpp downloadlist.h
     filename.cpp filename.h
     globalsettings.cpp globalsettings.h
     jsonfile.cpp jsonfile.h

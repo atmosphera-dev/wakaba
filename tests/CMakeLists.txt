@@ -12,6 +12,7 @@ endfunction()
 
 wakaba_add_test(addressinput)
 wakaba_add_test(browsingmode)
+wakaba_add_test(downloadlist)
 wakaba_add_test(filename)
 wakaba_add_test(globalsettings)
 wakaba_add_test(jsonfile)
