@@ -9,8 +9,11 @@ libqt6core6t64
 libqt6gui6
 libqt6qml6
 libqt6quick6
+qml6-module-qtcore
 qml6-module-qtqml
 qml6-module-qtquick
+# Where the desktop has no file dialog of its own for Qt.
+qml6-module-qtquick-dialogs
 qml6-module-qtquick-effects
 qml6-module-qtquick-layouts
 qml6-module-qtquick-shapes
