@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What real pages ask, and the menu of a page, in the real window.
+// What real pages ask, the menu of a page, and files for a site, in the real window.
 
 #include "browserfortests.h"
 
@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QMimeData>
 #include <QPointer>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <functional>
@@ -677,6 +678,65 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!window->view->target()->isActive(), patience);
         QTRY_VERIFY(!window->menuEntry(u"Reload"_s));
         QVERIFY(!window->view->target()->hasLink());
+    }
+
+    void files()
+    {
+        QTemporaryDir folder;
+        QStringList paths;
+        for (const QString &name : {u"etna.png"_s, u"фудзи.PNG"_s}) {
+            QFile file(folder.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            paths << file.fileName();
+        }
+        const auto window = open();
+        QVERIFY(window);
+        FileRequest *request = window->view->files();
+        const auto askForFiles = [&](const QString &setup) {
+            if (!prepare(*window, u"document.getElementById('file').%1"_s.arg(setup)))
+                return false;
+            QTest::mouseClick(window->window, Qt::LeftButton, {}, window->place(60, 265));
+            return QTest::qWaitFor([&] { return request->kind() != FileRequest::Kind::None; },
+                                   patience);
+        };
+        const auto hasDialog = [&](const QString &name) {
+            return window->window->findChild<QObject *>(name) != nullptr;
+        };
+
+        QVERIFY(askForFiles(u"accept = 'image/png'"_s));
+        QCOMPARE(request->kind(), FileRequest::Kind::File);
+        QCOMPARE(request->patterns(), QStringList({u"*.png"_s, u"*.PNG"_s}));
+        QTRY_VERIFY(hasDialog(u"fileDialog"_s));
+        request->choose({QUrl::fromLocalFile(paths.first())});
+        QVERIFY(said(u"files etna.png"_s));
+        QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
+
+        QVERIFY(askForFiles(u"multiple = true"_s));
+        QCOMPARE(request->kind(), FileRequest::Kind::Files);
+        request->choose({QUrl::fromLocalFile(paths[0]), QUrl::fromLocalFile(paths[1])});
+        QVERIFY(said(u"files etna.png,фудзи.PNG"_s));
+
+        QVERIFY(askForFiles(u"removeAttribute('accept')"_s));
+        QCOMPARE(request->patterns(), QStringList());
+        request->cancel();
+        QVERIFY(said(u"no files"_s));
+
+        // A page that goes away takes its wish along.
+        QVERIFY(askForFiles(u"multiple = false"_s));
+        window->view->reload();
+        QTRY_COMPARE(request->kind(), FileRequest::Kind::None);
+        QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
+    }
+
+    // Alloy can't take a folder yet; the page hears that none was chosen.
+    void noFolder()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(prepare(*window, u"document.getElementById('file').webkitdirectory = true"_s));
+        QTest::mouseClick(window->window, Qt::LeftButton, {}, window->place(60, 265));
+        QVERIFY(said(u"no files"_s));
+        QCOMPARE(window->view->files()->kind(), FileRequest::Kind::None);
     }
 };
 

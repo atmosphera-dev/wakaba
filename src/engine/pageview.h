@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "filerequest.h"
 #include "pagedialogs.h"
 #include "pagetarget.h"
 
@@ -41,6 +42,7 @@ class PageView : public QQuickItem
     // What the page wants from the user, and what the user can do with it.
     Q_PROPERTY(wakaba::PageDialogs *dialogs READ dialogs CONSTANT)
     Q_PROPERTY(wakaba::PageTarget *target READ target CONSTANT)
+    Q_PROPERTY(wakaba::FileRequest *files READ files CONSTANT)
 
 public:
     explicit PageView(QQuickItem *parent = nullptr);
@@ -65,6 +67,7 @@ public:
 
     PageDialogs *dialogs() const;
     PageTarget *target() const;
+    FileRequest *files() const;
 
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);

@@ -122,4 +122,8 @@ FocusScope {
                           asked.canSilence)
         }
     }
+
+    FileChooser {
+        request: pageView.files
+    }
 }

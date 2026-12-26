@@ -69,6 +69,7 @@ struct PageView::Private
 
     PageDialogs dialogs;
     PageTarget target;
+    FileRequest files;
     QTimer closingTime;
 
     QString shownAddress;
@@ -143,7 +144,9 @@ void PageView::Private::openWhenPossible()
     // A context that is ready is never null. Alloy would take null for its own
     // global context.
     const BrowsingContext::Native &native = context->native();
-    client = new PageClient(callbacks(), {handlerFor(&dialogs), handlerFor(&target)}, native.pages);
+    client = new PageClient(callbacks(),
+                            {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
+                            native.pages);
     loadedAddress = address;
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, address.toEncoded().toStdString(), settings,
@@ -202,6 +205,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         if (closingTime.isActive())
             closeAnyway();
         target.forget();
+        files.cancel();
     };
     result.linkFollowed = [this](const QString &destination) {
         if (siteName(QUrl(destination)) != siteName(QUrl(shownAddress)))
@@ -276,6 +280,7 @@ void PageView::Private::endRequests()
 {
     dialogs.pageStarted();
     target.forget();
+    files.cancel();
 }
 
 // The user goes somewhere else. What the page asks doesn't hold that up; the engine shows no
@@ -284,6 +289,7 @@ void PageView::Private::leavePage()
 {
     dialogs.leave();
     target.close();
+    files.cancel();
 }
 
 void PageView::Private::closeAnyway()
@@ -462,6 +468,7 @@ bool PageView::requestClose()
         return true;
     d->dialogs.leave(true);
     d->target.close();
+    d->files.cancel();
     d->closingTime.start(closingPatience);
     // A page that has nothing to say is gone at once.
     d->browser->GetHost()->CloseBrowser(false);
@@ -516,6 +523,11 @@ PageDialogs *PageView::dialogs() const
 PageTarget *PageView::target() const
 {
     return &d->target;
+}
+
+FileRequest *PageView::files() const
+{
+    return &d->files;
 }
 
 std::shared_ptr<ProtocolTransport> PageView::transport() const

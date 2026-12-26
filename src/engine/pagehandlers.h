@@ -4,10 +4,12 @@
 #pragma once
 
 #include "include/cef_context_menu_handler.h"
+#include "include/cef_dialog_handler.h"
 #include "include/cef_jsdialog_handler.h"
 
 namespace wakaba {
 
+class FileRequest;
 class PageDialogs;
 class PageTarget;
 
@@ -15,5 +17,6 @@ class PageTarget;
 // exists; without somebody to ask, a page gets no answer and may be left.
 CefRefPtr<CefJSDialogHandler> handlerFor(PageDialogs *dialogs);
 CefRefPtr<CefContextMenuHandler> handlerFor(PageTarget *target);
+CefRefPtr<CefDialogHandler> handlerFor(FileRequest *files);
 
 } // namespace wakaba

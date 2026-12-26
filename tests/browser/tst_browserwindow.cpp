@@ -397,8 +397,6 @@ private slots:
         const QColor yellow(0xff, 0xff, 0x00);
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 100, 155), yellow, 15000);
 
-        click(browser, {60, 35});
-        QTRY_VERIFY(m_server.said().contains(u"file cancelled"_s));
         click(browser, {60, 115});
         QTRY_VERIFY(m_server.said().contains(u"popup null"_s));
         click(browser, {30, 190}, Qt::ControlModifier);

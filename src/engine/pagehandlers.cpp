@@ -3,6 +3,7 @@
 
 #include "pagehandlers.h"
 
+#include "filerequest.h"
 #include "pagedialogs.h"
 #include "pagetarget.h"
 
@@ -174,6 +175,48 @@ private:
     IMPLEMENT_REFCOUNTING(ContextMenus);
 };
 
+class FileDialogs : public CefDialogHandler
+{
+public:
+    explicit FileDialogs(FileRequest *files) : m_files(files) { }
+
+    bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode mode, const CefString &,
+                      const CefString &, const std::vector<CefString> &,
+                      const std::vector<CefString> &extensions, const std::vector<CefString> &,
+                      CefRefPtr<CefFileDialogCallback> callback) override
+    {
+        // Saving is what downloads do. After choosing a folder Alloy ends the program: it
+        // can't show Chromium's question whether to upload it.
+        if (!m_files || mode == FILE_DIALOG_SAVE || mode == FILE_DIALOG_OPEN_FOLDER) {
+            callback->Cancel();
+            return true;
+        }
+        const auto kind = mode == FILE_DIALOG_OPEN_MULTIPLE ? FileRequest::Kind::Files
+                                                            : FileRequest::Kind::File;
+        QStringList lists;
+        for (const CefString &list : extensions)
+            lists << toQString(list);
+        // A kind of file without a known extension means that any name can fit.
+        const bool anyName = lists.contains(QString());
+        m_files->ask(kind, anyName ? QStringList() : namePatterns(lists),
+                     [callback](const QStringList &paths) {
+                         std::vector<CefString> chosen;
+                         for (const QString &path : paths)
+                             chosen.emplace_back(path.toStdU16String());
+                         if (chosen.empty())
+                             callback->Cancel();
+                         else
+                             callback->Continue(chosen);
+                     });
+        return true;
+    }
+
+private:
+    const QPointer<FileRequest> m_files;
+
+    IMPLEMENT_REFCOUNTING(FileDialogs);
+};
+
 } // namespace
 
 CefRefPtr<CefJSDialogHandler> handlerFor(PageDialogs *dialogs)
@@ -184,6 +227,11 @@ CefRefPtr<CefJSDialogHandler> handlerFor(PageDialogs *dialogs)
 CefRefPtr<CefContextMenuHandler> handlerFor(PageTarget *target)
 {
     return new ContextMenus(target);
+}
+
+CefRefPtr<CefDialogHandler> handlerFor(FileRequest *files)
+{
+    return new FileDialogs(files);
 }
 
 } // namespace wakaba

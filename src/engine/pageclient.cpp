@@ -33,15 +33,6 @@ void PageClient::release()
     m_released = true;
 }
 
-bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString &,
-                              const CefString &, const std::vector<CefString> &,
-                              const std::vector<CefString> &, const std::vector<CefString> &,
-                              CefRefPtr<CefFileDialogCallback> callback)
-{
-    callback->Cancel();
-    return true;
-}
-
 void PageClient::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                  const CefString &url)
 {

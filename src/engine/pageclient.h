@@ -19,7 +19,6 @@ class OpenPages;
 // Answers Alloy's questions about one page and passes on what happens in it.
 // Whatever Wakaba doesn't offer yet is refused here.
 class PageClient : public CefClient,
-                   public CefDialogHandler,
                    public CefDisplayHandler,
                    public CefDownloadHandler,
                    public CefLifeSpanHandler,
@@ -65,6 +64,7 @@ public:
     {
         CefRefPtr<CefJSDialogHandler> dialogs;
         CefRefPtr<CefContextMenuHandler> menus;
+        CefRefPtr<CefDialogHandler> files;
     };
 
     PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages);
@@ -74,7 +74,7 @@ public:
     void release();
 
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return m_handlers.menus; }
-    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return m_handlers.files; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return m_handlers.dialogs; }
@@ -82,12 +82,6 @@ public:
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-
-    bool OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString &title,
-                      const CefString &defaultPath, const std::vector<CefString> &filters,
-                      const std::vector<CefString> &extensions,
-                      const std::vector<CefString> &descriptions,
-                      CefRefPtr<CefFileDialogCallback> callback) override;
 
     void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                          const CefString &url) override;
