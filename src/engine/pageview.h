@@ -24,8 +24,8 @@ class PageView : public QQuickItem
     Q_PROPERTY(wakaba::BrowsingContext *context READ context WRITE setContext NOTIFY contextChanged)
     // The address asked for; following links doesn't change it.
     Q_PROPERTY(QUrl address READ address WRITE setAddress NOTIFY addressChanged)
-    // The page's process ended by itself, and there is nothing to show until
-    // reload() is called.
+    // The page's process ended by itself, and there is nothing to show until reload()
+    // is called. Only when Wakaba's own page about that can't be shown either.
     Q_PROPERTY(bool stopped READ isStopped NOTIFY stoppedChanged)
     // Whether the page goes on when the item isn't visible, because something else shows
     // what happens in it. Otherwise it rests then.
@@ -35,6 +35,12 @@ class PageView : public QQuickItem
     Q_PROPERTY(bool mouseHeld READ isMouseHeld WRITE setMouseHeld NOTIFY mouseHeldChanged)
     // The page that is shown. Its address and title are empty while there is none.
     Q_PROPERTY(QString shownAddress READ shownAddress NOTIFY shownAddressChanged)
+    // Whether that is one of Wakaba's own pages, shown at the address of the site that
+    // couldn't be. The page "not an address" has none, so shownAddress is empty then.
+    Q_PROPERTY(bool ownPage READ isOwnPage NOTIFY ownPageChanged)
+    // Whether it is the engine's message about a problem that Wakaba has no page for. All
+    // others are only there until Wakaba's page arrives, and not worth seeing.
+    Q_PROPERTY(bool engineMessage READ isEngineMessage NOTIFY ownPageChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY loadingChanged)
@@ -59,6 +65,8 @@ public:
     void setMouseHeld(bool held);
 
     QString shownAddress() const;
+    bool isOwnPage() const;
+    bool isEngineMessage() const;
     QString title() const;
     bool isLoading() const;
     bool canGoBack() const;
@@ -67,6 +75,10 @@ public:
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);
 
+    // Goes to this address, also when it is the one that was asked for last.
+    Q_INVOKABLE void open(const QUrl &address);
+    // Shows that what was typed is not an address.
+    Q_INVOKABLE void showNotAnAddress();
     Q_INVOKABLE void reload();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
@@ -84,6 +96,7 @@ signals:
     void awakeChanged();
     void mouseHeldChanged();
     void shownAddressChanged();
+    void ownPageChanged();
     void titleChanged();
     void loadingChanged();
     void opened();

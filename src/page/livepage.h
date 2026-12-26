@@ -46,6 +46,10 @@ public:
     // Call once, when the transport works.
     void start();
 
+    // The engine has a page of its own for what it can't load. Its source is only shown
+    // while this is on.
+    void setEngineMessageShown(bool shown);
+
     QAbstractItemModel *sourceModel() { return &m_source; }
     QAbstractItemModel *stylesModel() { return &m_styles; }
     int pointedNode() const { return m_pointed; }
@@ -79,6 +83,7 @@ private:
 
     void connectTree();
     void connectPointing();
+    void readDocument(const QJsonObject &document);
     void leavePage();
     void onNodeIdentified();
     void onViewChanged();
@@ -97,6 +102,7 @@ private:
     // Elements pointed at in the source that the page has not confirmed yet.
     QList<int> m_unconfirmed;
     QPointF m_scroll;
+    bool m_engineMessageShown = false;
     bool m_dark = false;
     QString m_glimpse;
     QTimer m_nextGlimpse;

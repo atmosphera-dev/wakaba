@@ -1,0 +1,202 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "ownpages.h"
+
+#include "include/cef_stream.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
+
+#include <QMutexLocker>
+
+#include <utility>
+
+namespace wakaba {
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+bool isSameDocument(const QUrl &a, const QUrl &b)
+{
+    return a.matches(b, QUrl::RemoveFragment);
+}
+
+// The page isn't the site's, although it is at its address: "sandbox" gives it an origin
+// of its own. Scripts are allowed for Wakaba's own look at the page; the page has none
+// and refuses all others.
+CefResponse::HeaderMap headers()
+{
+    return {
+            {"Content-Security-Policy", "sandbox allow-scripts"},
+            {"Cache-Control", "no-store"},
+    };
+}
+
+class Answer : public CefResourceRequestHandler
+{
+public:
+    explicit Answer(QByteArray html) : m_html(std::move(html)) { }
+
+    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                     CefRefPtr<CefRequest>) override
+    {
+        // Copies the data.
+        const auto stream = CefStreamReader::CreateForData(m_html.data(), size_t(m_html.size()));
+        return new CefStreamResourceHandler(200, "OK", "text/html", headers(), stream);
+    }
+
+private:
+    QByteArray m_html;
+
+    IMPLEMENT_REFCOUNTING(Answer);
+};
+
+} // namespace
+
+std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
+{
+    switch (problem) {
+    case ERR_NAME_NOT_RESOLVED:
+    case ERR_NAME_RESOLUTION_FAILED:
+    case ERR_ICANN_NAME_COLLISION:
+        return LocalPage::NoSuchPlace;
+    case ERR_SSL_PINNED_KEY_NOT_IN_CERT_CHAIN:
+    case ERR_SSL_SERVER_CERT_BAD_FORMAT:
+        return LocalPage::NotSafe;
+    case ERR_TIMED_OUT:
+    case ERR_NETWORK_CHANGED:
+    case ERR_EMPTY_RESPONSE:
+        return LocalPage::NoAnswer;
+    default:
+        break;
+    }
+    // The ranges of net_error_list.h: first connections, then certificates.
+    if (problem <= ERR_CERT_COMMON_NAME_INVALID && problem > ERR_CERT_END)
+        return LocalPage::NotSafe;
+    if (problem <= ERR_CONNECTION_CLOSED && problem > ERR_CERT_COMMON_NAME_INVALID)
+        return LocalPage::NoAnswer;
+    return std::nullopt;
+}
+
+void OwnPageAnswers::expect(const QString &html)
+{
+    const QMutexLocker lock(&m_mutex);
+    m_html = html.toUtf8();
+    m_answered = false;
+}
+
+bool OwnPageAnswers::wasAnswered() const
+{
+    const QMutexLocker lock(&m_mutex);
+    return m_answered;
+}
+
+CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &address)
+{
+    const QMutexLocker lock(&m_mutex);
+    // Always answered here, also when the kid comes back to it.
+    if (m_html.isEmpty() && isSameDocument(address, OwnPages::notAnAddress()))
+        m_html = localPage(LocalPage::NotAnAddress).toUtf8();
+    if (m_html.isEmpty())
+        return nullptr;
+    m_answered = true;
+    return new Answer(std::exchange(m_html, {}));
+}
+
+OwnPages::OwnPages(Callbacks callbacks) : m_callbacks(std::move(callbacks)) { }
+
+QUrl OwnPages::notAnAddress()
+{
+    // Names that end like this belong to nobody.
+    return QUrl(u"https://not-an-address.invalid/"_s);
+}
+
+bool OwnPages::showStopped(const QUrl &address)
+{
+    if (m_shown || m_coming || linkTarget(address).isEmpty())
+        return false;
+    show(LocalPage::Stopped, address);
+    return true;
+}
+
+void OwnPages::cancel()
+{
+    m_coming = false;
+}
+
+void OwnPages::reset()
+{
+    m_coming = false;
+    m_underWay = false;
+    setShown(false, false);
+}
+
+bool OwnPages::allows(const QUrl &address, Source source)
+{
+    if (source != Source::Wakaba && isSameDocument(address, notAnAddress()))
+        return false;
+    if (source == Source::Redirect)
+        return true;
+    if (source == Source::Page) {
+        if (m_coming)
+            return false;
+        // The only way out of these pages is the address they name. Wakaba goes there by
+        // itself: to the site this is a visit and not a link from somewhere.
+        if (m_shown) {
+            if (isSameDocument(address, m_address))
+                m_callbacks.followed(m_address);
+            return false;
+        }
+    }
+    // That page names no address.
+    if (isSameDocument(address, notAnAddress()))
+        m_address.clear();
+    m_underWay = true;
+    m_answers->expect(m_coming ? m_html : QString());
+    return true;
+}
+
+void OwnPages::arrived()
+{
+    m_underWay = false;
+    m_coming = false;
+    setShown(m_answers->wasAnswered(), false);
+}
+
+bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
+{
+    // Something newer took its place, or part of the page is there already.
+    if (problem == ERR_ABORTED || !m_underWay)
+        return true;
+    m_underWay = false;
+    // Never in a circle.
+    if (m_coming || m_answers->wasAnswered()) {
+        reset();
+        return false;
+    }
+    const auto page = pageAbout(problem);
+    if (page && !linkTarget(address).isEmpty())
+        show(*page, address);
+    else
+        setShown(false, true);
+    return true;
+}
+
+void OwnPages::setShown(bool ownPage, bool engineMessage)
+{
+    const bool hadOwnPage = std::exchange(m_shown, ownPage);
+    const bool hadEngineMessage = std::exchange(m_engineMessage, engineMessage);
+    if (hadOwnPage != ownPage || hadEngineMessage != engineMessage)
+        m_callbacks.changed();
+}
+
+void OwnPages::show(LocalPage page, const QUrl &address)
+{
+    m_address = address;
+    // Without the place in the page, which would make the link a jump inside this one.
+    m_html = localPage(page, {.address = address.adjusted(QUrl::RemoveFragment)});
+    m_coming = true;
+    m_callbacks.load(address);
+}
+
+} // namespace wakaba

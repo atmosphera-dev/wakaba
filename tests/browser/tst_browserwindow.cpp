@@ -5,6 +5,8 @@
 
 #include "browserfortests.h"
 
+#include "pageview.h"
+
 #include <QEventLoop>
 #include <QInputMethodEvent>
 #include <QQmlComponent>
@@ -354,12 +356,19 @@ private slots:
     void stoppedPage()
     {
         const BareBrowser browser(m_engine, m_server.address(u"colors.html"_s));
+        const auto *page = browser.window->findChild<PageView *>();
+        QVERIFY(page);
         QTRY_COMPARE_WITH_TIMEOUT(pixel(browser, 479, 359), blue, 15000);
         for (int round = 0; round < 2; ++round) {
-            const QList<pid_t> processes = pageProcesses();
-            QVERIFY(!processes.isEmpty());
-            for (const pid_t process : processes)
-                kill(process, SIGKILL);
+            // First comes Wakaba's page about it. Only when that stops, too, is there the
+            // message of the window.
+            for (const bool ownPage : {true, false}) {
+                const QList<pid_t> processes = pageProcesses();
+                QVERIFY(!processes.isEmpty());
+                for (const pid_t process : processes)
+                    kill(process, SIGKILL);
+                QTRY_COMPARE(page->isOwnPage(), ownPage);
+            }
 
             QQuickItem *content = browser.window->contentItem();
             QTRY_VERIFY(findText(content, u"This page stopped working"_s));

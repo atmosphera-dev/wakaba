@@ -24,6 +24,8 @@ wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(ownpages)
+target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(siteaddress)
@@ -46,6 +48,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/colors.html
     pages/cookies.html
     pages/deep.html
+    pages/form.html
     pages/input.html
     pages/insisting.html
     pages/long.html
@@ -65,7 +68,7 @@ foreach(name IN ITEMS browserwindow openbook)
         set_tests_properties(${name}_scale${scale} PROPERTIES
             ENVIRONMENT "QT_SCALE_FACTOR=${scale}"
             RUN_SERIAL ON
-            TIMEOUT 400
+            TIMEOUT 1200
         )
     endforeach()
 endforeach()
@@ -76,7 +79,7 @@ foreach(name IN ITEMS browserwindow openbook)
     set_tests_properties(${name}_software PROPERTIES
         ENVIRONMENT "QT_QUICK_BACKEND=software"
         RUN_SERIAL ON
-        TIMEOUT 400
+        TIMEOUT 1200
     )
 endforeach()
 

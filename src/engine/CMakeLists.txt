@@ -23,6 +23,7 @@ qt_add_qml_module(wakaba_engine
         inputmapping.cpp inputmapping.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
+        ownpages.cpp ownpages.h
         pageclient.cpp pageclient.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
@@ -35,5 +36,5 @@ target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine
     PUBLIC Qt6::Quick wakaba_page wakaba_profiles
-    PRIVATE Alloy::wrapper PkgConfig::GLIB PkgConfig::XCB
+    PRIVATE wakaba_local Alloy::wrapper PkgConfig::GLIB PkgConfig::XCB
 )

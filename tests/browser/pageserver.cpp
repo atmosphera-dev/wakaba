@@ -68,6 +68,9 @@ void PageServer::answer(QTcpSocket *socket)
         if (target.path() == u"/download") {
             headers += "Content-Disposition: attachment; filename=download.bin\r\n";
             body = "data";
+        } else if (target.path() == u"/circle") {
+            status = "302 Found";
+            headers += "Location: /circle\r\n";
         } else if (file.open(QIODevice::ReadOnly)) {
             const QByteArray type = isFont            ? "font/ttf"
                     : target.path().endsWith(u".css") ? "text/css"

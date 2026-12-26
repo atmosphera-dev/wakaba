@@ -11,6 +11,12 @@
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
+#include <QProcess>
+#include <QSslConfiguration>
+#include <QSslKey>
+#include <QSslServer>
+#include <QTemporaryDir>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -240,9 +246,10 @@ private:
         };
         return ready && QTest::qWaitFor(shown, 15000) ? std::move(book) : nullptr;
     }
-    std::unique_ptr<Book> openPointing()
+    // Opens a page with something pink on it, and waits until it can be used.
+    std::unique_ptr<Book> openPink(const QString &name, const QString &expectedSource)
     {
-        auto book = open(u"pointing.html"_s, u"Heading"_s);
+        auto book = open(name, expectedSource);
         const bool shown =
                 book
                 && QTest::qWaitFor(
@@ -250,10 +257,49 @@ private:
                         15000);
         return shown ? std::move(book) : nullptr;
     }
+    std::unique_ptr<Book> openPointing() { return openPink(u"pointing.html"_s, u"Heading"_s); }
 
     static QPoint centerOf(const QQuickItem *item)
     {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    // A server that nobody vouches for.
+    static std::unique_ptr<QSslServer> untrustedServer()
+    {
+        const QTemporaryDir folder;
+        const auto read = [&](const QString &name) {
+            QFile file(folder.filePath(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const int result = QProcess::execute(
+                u"openssl"_s,
+                {u"req"_s, u"-quiet"_s, u"-x509"_s, u"-newkey"_s, u"rsa:2048"_s, u"-nodes"_s,
+                 u"-subj"_s, u"/CN=127.0.0.1"_s, u"-addext"_s, u"subjectAltName=IP:127.0.0.1"_s,
+                 u"-days"_s, u"30"_s, u"-keyout"_s, folder.filePath(u"key"_s), u"-out"_s,
+                 folder.filePath(u"certificate"_s)});
+        auto server = std::make_unique<QSslServer>();
+        QSslConfiguration configuration = QSslConfiguration::defaultConfiguration();
+        configuration.setLocalCertificate(QSslCertificate(read(u"certificate"_s)));
+        configuration.setPrivateKey(QSslKey(read(u"key"_s), QSsl::Rsa));
+        server->setSslConfiguration(configuration);
+        if (result != 0 || !server->listen(QHostAddress::LocalHost))
+            qFatal("The server without a good certificate can't start");
+        return server;
+    }
+
+    // Clicks on what this part of the source shows on the page.
+    static void clickOnPage(const Book &book, const QString &text)
+    {
+        // Rows move down while the page is still arriving.
+        QTRY_VERIFY2(book.rowWith(text) >= 0 && !book.page->isLoading(),
+                     qPrintable(book.sourceTextNow()));
+        const int link = book.rowWith(text);
+        QVERIFY(book.pointAtRow(link, [&] {
+            return book.pointedText().contains(text) && !book.live()->pointedBox().isEmpty();
+        }));
+        QTest::mouseClick(book.window, Qt::LeftButton, {},
+                          book.scenePoint(book.live()->pointedBox().center()).toPoint());
     }
 
     // Presses the mouse on the number of the font size.
@@ -1060,17 +1106,167 @@ private slots:
             QVERIFY(!now.contains(process));
     }
 
-    void stoppedPage()
+    void siteThatCannotBeShown_data()
+    {
+        QTest::addColumn<QString>("problem");
+        QTest::addColumn<QString>("heading");
+
+        QTest::newRow("no such place") << u"name"_s << u"<h1>No such place</h1>"_s;
+        QTest::newRow("no answer") << u"answer"_s << u"<h1>No answer</h1>"_s;
+        QTest::newRow("bad certificate")
+                << u"certificate"_s << u"<h1>This may not be the real site</h1>"_s;
+    }
+    void siteThatCannotBeShown()
+    {
+        QFETCH(QString, problem);
+        QFETCH(QString, heading);
+        std::unique_ptr<QSslServer> untrusted;
+        QUrl address(u"https://no-such-place.invalid/a"_s);
+        if (problem == u"answer") {
+            PageServer server;
+            address = server.address(u"a"_s);
+        } else if (problem == u"certificate") {
+            untrusted = untrustedServer();
+            address = QUrl(u"https://127.0.0.1:%1/a"_s.arg(untrusted->serverPort()));
+        }
+
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        // The engine has a message of its own, which should not be seen, not even shortly.
+        bool sawEngine = false;
+        const auto look = [&] { sawEngine |= book->sourceTextNow().contains(u"ERR_"_s); };
+        connect(book->source(), &QAbstractItemModel::modelReset, book->window, look);
+        connect(book->source(), &QAbstractItemModel::rowsInserted, book->window, look);
+
+        book->page->open(address);
+        QTRY_VERIFY2_WITH_TIMEOUT(book->sourceTextNow().contains(heading),
+                                  qPrintable(book->sourceTextNow()), 15000);
+        QVERIFY(book->page->isOwnPage());
+        QCOMPARE(book->page->shownAddress(), address.toString());
+        QVERIFY(book->itemWith("kind", u"HTML / Wakaba"_s));
+        QVERIFY(!sawEngine);
+
+        // A page like any other, to point at and to change.
+        const int row = book->rowWith(heading);
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h1"_s; }));
+        QTRY_VERIFY(!book->boxOfColor(outlineGreen).isEmpty());
+        book->styles()->setNumber(0, 60);
+        QTRY_VERIFY(book->rowWith(u"<h1 style=\"font-size: 60px"_s) >= 0);
+
+        book->page->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        QVERIFY(!book->page->isOwnPage());
+        QVERIFY(book->itemWith("kind", u"HTML"_s));
+        QTRY_VERIFY(!book->page->canGoBack());
+        book->page->goForward();
+        QTRY_VERIFY_WITH_TIMEOUT(book->sourceTextNow().contains(heading), 15000);
+        QVERIFY(book->page->isOwnPage());
+        QTRY_VERIFY(book->page->canGoBack());
+    }
+
+    // The engine's message stays where Wakaba has no page, and has a source as well.
+    void otherProblems()
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        book->page->open(m_server.address(u"circle"_s));
+        QTRY_VERIFY2_WITH_TIMEOUT(book->sourceTextNow().contains(u"ERR_TOO_MANY_REDIRECTS"_s),
+                                  qPrintable(book->sourceTextNow()), 15000);
+        QVERIFY(!book->page->isOwnPage());
+        book->page->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+    }
+
+    // The first page of a window comes another way than all later ones.
+    void startWithASiteThatCannotBeShown()
+    {
+        const QUrl address(u"https://no-such-place.invalid/"_s);
+        const Book book(m_engine, address);
+        QTRY_VERIFY_WITH_TIMEOUT(book.sourceTextNow().contains(u"<h1>No such place</h1>"_s), 15000);
+        QVERIFY(book.page->isOwnPage());
+        QCOMPARE(book.page->shownAddress(), address.toString());
+        QTRY_VERIFY(!book.page->isLoading());
+        QVERIFY(!book.page->canGoBack());
+    }
+
+    void tryingAgain()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        PageServer late;
+        const quint16 port = late.serverPort();
+        // With a place in the page, which must not keep the link from asking the site.
+        const QUrl address = late.address(u"strict.html#there"_s);
+        late.close();
+        book->page->open(address);
+        QTRY_VERIFY_WITH_TIMEOUT(book->sourceTextNow().contains(u"<h1>No answer</h1>"_s), 15000);
+
+        // Still none. Told for each page that arrives, also for the same address.
+        QTRY_VERIFY(!book->page->isLoading());
+        QSignalSpy arrived(book->page, &PageView::shownAddressChanged);
+        clickOnPage(*book, u">Try again</a>"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!arrived.isEmpty() && !book->page->isLoading(), 15000);
+        QTRY_VERIFY(book->sourceTextNow().contains(u"<h1>No answer</h1>"_s));
+        QVERIFY(book->page->isOwnPage());
+
+        QVERIFY(late.listen(QHostAddress::LocalHost, port));
+        clickOnPage(*book, u">Try again</a>"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
+        QVERIFY(!book->page->isOwnPage());
+        QCOMPARE(book->page->shownAddress(), address.toString());
+        QTRY_VERIFY(!book->page->isLoading());
+        // All of that was one step.
+        book->page->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        QTRY_VERIFY(!book->page->canGoBack());
+    }
+
+    // Reloading it would send the form again.
+    void stoppedAnswerToAForm()
+    {
+        const auto book = openPink(u"form.html"_s, u"Send"_s);
+        QVERIFY(book);
+        clickOnPage(*book, u"<button>"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        const auto timesSent = [&] {
+            return m_server.requests().filter(u"/volcano.html"_s).size();
+        };
+        QCOMPARE(timesSent(), 1);
+        for (const pid_t process : pageProcesses())
+            kill(process, SIGKILL);
+        QTRY_VERIFY(book->sourceTextNow().contains(u"<h1>This page stopped working</h1>"_s));
+        QCOMPARE(timesSent(), 1);
+    }
+
+    void stoppedPage()
+    {
+        // With a place in the page, which must not make a jump of the way back to it.
+        const auto book = open(u"volcano.html#there"_s, u"</body>"_s);
         QVERIFY(book);
         QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
         for (const pid_t process : pageProcesses())
             kill(process, SIGKILL);
-        QTRY_VERIFY(book->itemWith("text", u"This page stopped working"_s));
-        QTRY_COMPARE(book->source()->rowCount(), 0);
+        QTRY_VERIFY(book->sourceTextNow().contains(u"<h1>This page stopped working</h1>"_s));
+        QVERIFY(book->page->isOwnPage());
+        QCOMPARE(book->page->shownAddress(), m_server.address(u"volcano.html#there"_s).toString());
         QCOMPARE(book->live()->pointedNode(), 0);
         QCOMPARE(book->styles()->rowCount(), 0);
+        clickOnPage(*book, u">Reload</a>"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+        QVERIFY(!book->page->isOwnPage());
+        QTRY_VERIFY(!book->page->isLoading());
+        QVERIFY(!book->page->canGoBack());
+
+        // When that page stops as well, there is only the window left to say so.
+        for (int stopped = 0; stopped < 2; ++stopped) {
+            for (const pid_t process : pageProcesses())
+                kill(process, SIGKILL);
+            if (stopped == 0)
+                QTRY_VERIFY(book->sourceTextNow().contains(u"This page stopped working"_s));
+        }
+        QTRY_VERIFY(book->itemWith("text", u"This page stopped working"_s));
+        QTRY_COMPARE(book->source()->rowCount(), 0);
+        QVERIFY(!book->page->isOwnPage());
 
         QQuickItem *button = book->itemWith("objectName", u"reloadStoppedPage"_s);
         QVERIFY(button);

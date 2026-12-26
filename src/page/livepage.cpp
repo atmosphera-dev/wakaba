@@ -11,6 +11,8 @@
 
 namespace wakaba {
 
+using namespace Qt::StringLiterals;
+
 // Pages can change at every frame. Nobody reads that fast.
 constexpr std::chrono::milliseconds GlimpseInterval{200};
 
@@ -29,7 +31,7 @@ void LivePage::start()
 // Keeps the tree, and with it the source, as the page is.
 void LivePage::connectTree()
 {
-    connect(&m_inspector, &PageInspector::documentRead, &m_tree, &DomTree::setDocument);
+    connect(&m_inspector, &PageInspector::documentRead, this, &LivePage::readDocument);
     connect(&m_inspector, &PageInspector::domEvent, &m_tree, &DomTree::handleEvent);
     connect(&m_inspector, &PageInspector::attributesRead, &m_tree, &DomTree::setAttributes);
     connect(&m_inspector, &PageInspector::pageLeft, this, &LivePage::leavePage);
@@ -62,6 +64,19 @@ void LivePage::connectPointing()
     connect(&m_inspector, &PageInspector::boxChanged, this, &LivePage::pointedBoxChanged);
     connect(&m_inspector, &PageInspector::viewChanged, this, &LivePage::onViewChanged);
     connect(&m_inspector, &PageInspector::backgroundChanged, this, &LivePage::updateDark);
+}
+
+void LivePage::setEngineMessageShown(bool shown)
+{
+    if (std::exchange(m_engineMessageShown, shown) != shown && shown)
+        m_inspector.requestDocument();
+}
+
+void LivePage::readDocument(const QJsonObject &document)
+{
+    const QString address = document["root"_L1]["documentURL"_L1].toString();
+    if (m_engineMessageShown || !address.startsWith("chrome-error:"_L1))
+        m_tree.setDocument(document);
 }
 
 void LivePage::leavePage()

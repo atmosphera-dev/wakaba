@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "ownpages.h"
+
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+class TestOwnPages : public QObject
+{
+    Q_OBJECT
+
+private:
+    using Source = OwnPages::Source;
+
+    const QUrl m_site{u"https://site.example/a?b#c"_s};
+    const QUrl m_other{u"https://other.example/"_s};
+
+    // The pages with an engine that does what a test says.
+    struct Setup
+    {
+        QList<QUrl> loaded;
+        QList<QUrl> followed;
+        int changes = 0;
+        OwnPages pages{{
+                .load = [this](const QUrl &address) { loaded << address; },
+                .followed = [this](const QUrl &address) { followed << address; },
+                .changed = [this] { ++changes; },
+        }};
+
+        // Goes somewhere, as far as the answer. True when it came from Wakaba.
+        bool request(const QUrl &address)
+        {
+            return pages.allows(address, Source::Wakaba) && pages.answers()->handlerFor(address);
+        }
+        void failAt(const QUrl &address, cef_errorcode_t problem = ERR_NAME_NOT_RESOLVED)
+        {
+            request(address);
+            pages.failed(problem, address);
+        }
+        // Until the page about the problem is there.
+        void showProblem(const QUrl &address)
+        {
+            failAt(address);
+            request(loaded.last());
+            pages.arrived();
+        }
+    };
+
+private slots:
+    void problems_data()
+    {
+        QTest::addColumn<cef_errorcode_t>("problem");
+        QTest::addColumn<std::optional<LocalPage>>("page");
+
+        const auto row = [](const char *name, cef_errorcode_t problem,
+                            std::optional<LocalPage> page) {
+            QTest::newRow(name) << problem << page;
+        };
+        row("no such name", ERR_NAME_NOT_RESOLVED, LocalPage::NoSuchPlace);
+        row("refused", ERR_CONNECTION_REFUSED, LocalPage::NoAnswer);
+        row("no network", ERR_INTERNET_DISCONNECTED, LocalPage::NoAnswer);
+        row("too slow", ERR_CONNECTION_TIMED_OUT, LocalPage::NoAnswer);
+        row("closed at once", ERR_EMPTY_RESPONSE, LocalPage::NoAnswer);
+        row("no encryption there", ERR_SSL_PROTOCOL_ERROR, LocalPage::NoAnswer);
+        row("another name", ERR_CERT_COMMON_NAME_INVALID, LocalPage::NotSafe);
+        row("too old", ERR_CERT_DATE_INVALID, LocalPage::NotSafe);
+        row("signed by nobody", ERR_CERT_AUTHORITY_INVALID, LocalPage::NotSafe);
+        row("another key", ERR_SSL_PINNED_KEY_NOT_IN_CERT_CHAIN, LocalPage::NotSafe);
+        row("in a circle", ERR_TOO_MANY_REDIRECTS, std::nullopt);
+        row("blocked", ERR_BLOCKED_BY_CLIENT, std::nullopt);
+        row("empty error page", ERR_HTTP_RESPONSE_CODE_FAILURE, std::nullopt);
+    }
+    void problems()
+    {
+        QFETCH(cef_errorcode_t, problem);
+        QTEST(pageAbout(problem), "page");
+    }
+
+    void showsAProblem()
+    {
+        Setup setup;
+        setup.failAt(m_site);
+        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        QVERIFY(setup.pages.isComing());
+        QVERIFY(!setup.pages.isShown());
+        QVERIFY(!setup.pages.isEngineMessage());
+
+        QVERIFY(setup.request(m_site));
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.isComing());
+        QVERIFY(setup.pages.isShown());
+
+        // Reload asks the site again.
+        QVERIFY(!setup.request(m_site));
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.isShown());
+    }
+
+    void otherProblemsStayWithTheEngine()
+    {
+        Setup setup;
+        setup.failAt(m_site, ERR_TOO_MANY_REDIRECTS);
+        QVERIFY(setup.loaded.isEmpty());
+        QVERIFY(!setup.pages.isComing());
+        QVERIFY(setup.pages.isEngineMessage());
+        QCOMPARE(setup.changes, 1);
+        setup.request(m_site);
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.isEngineMessage());
+        QCOMPARE(setup.changes, 2);
+    }
+
+    // Leaving before the page arrives is no problem of the site.
+    void givenUp()
+    {
+        Setup setup;
+        setup.failAt(m_site, ERR_ABORTED);
+        QVERIFY(setup.loaded.isEmpty());
+        // Nor is what goes wrong when part of the page is there.
+        setup.request(m_site);
+        setup.pages.arrived();
+        QVERIFY(setup.pages.failed(ERR_CONNECTION_RESET, m_site));
+        QVERIFY(setup.loaded.isEmpty());
+    }
+
+    void linksOfAnOwnPage()
+    {
+        Setup setup;
+        setup.showProblem(m_site);
+        // The page's link has no "#c", which would be a jump inside the page.
+        const QUrl link(u"https://site.example/a?b"_s);
+        QVERIFY(!setup.pages.allows(link, Source::Page));
+        QCOMPARE(setup.followed, QList<QUrl>{m_site});
+        for (const QUrl &elsewhere : {m_other, QUrl(u"https://site.example/"_s)}) {
+            QVERIFY(!setup.pages.allows(elsewhere, Source::Page));
+            QVERIFY(setup.pages.allows(elsewhere, Source::Wakaba));
+        }
+        QCOMPARE(setup.followed.size(), 1);
+        QCOMPARE(setup.loaded.size(), 1);
+    }
+
+    void linksOfASite()
+    {
+        Setup setup;
+        setup.request(m_site);
+        setup.pages.arrived();
+        QVERIFY(setup.pages.allows(m_other, Source::Page));
+    }
+
+    void notAnAddress()
+    {
+        Setup setup;
+        const QUrl address = OwnPages::notAnAddress();
+        setup.showProblem(m_other);
+        // Also a second time, for Back and Reload.
+        for (int visit = 0; visit < 2; ++visit) {
+            QVERIFY(setup.request(address));
+            setup.pages.arrived();
+            QVERIFY(setup.pages.isShown());
+        }
+        // No way out, not even to what the page before it was about.
+        QVERIFY(!setup.pages.allows(m_other, Source::Page));
+        // Sites can't show it.
+        setup.request(m_site);
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.allows(address, Source::Page));
+        QVERIFY(!setup.pages.allows(address, Source::Redirect));
+        QVERIFY(setup.followed.isEmpty());
+    }
+
+    void stopped()
+    {
+        Setup setup;
+        QVERIFY(setup.pages.showStopped(m_site));
+        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        // Once more while it is coming or shown: then there is nothing left to show.
+        QVERIFY(!setup.pages.showStopped(m_site));
+        QVERIFY(setup.request(m_site));
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.showStopped(m_site));
+        QCOMPARE(setup.loaded.size(), 1);
+
+        Setup other;
+        QVERIFY(!other.pages.showStopped(QUrl(u"about:blank"_s)));
+        QVERIFY(!other.pages.showStopped(QUrl()));
+    }
+
+    // The kid was faster than the page.
+    void cancelled()
+    {
+        Setup setup;
+        setup.failAt(m_site);
+        setup.pages.cancel();
+        QVERIFY(!setup.pages.isComing());
+        QVERIFY(!setup.request(m_site));
+    }
+
+    // Never in a circle.
+    void ownPageFails()
+    {
+        Setup setup;
+        setup.failAt(m_site);
+        QVERIFY(setup.request(m_site));
+        QVERIFY(!setup.pages.failed(ERR_FAILED, m_site));
+        QVERIFY(!setup.pages.isComing());
+        QCOMPARE(setup.loaded.size(), 1);
+    }
+
+    // A site that answers from somewhere else, while an own page is still shown.
+    void redirect()
+    {
+        Setup setup;
+        setup.showProblem(m_site);
+        QVERIFY(!setup.request(m_site));
+        QVERIFY(setup.pages.allows(m_other, Source::Redirect));
+        QVERIFY(setup.pages.isShown());
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.isShown());
+    }
+
+    void closed()
+    {
+        Setup setup;
+        setup.showProblem(m_site);
+        const int before = setup.changes;
+        setup.pages.reset();
+        QVERIFY(!setup.pages.isShown());
+        QCOMPARE(setup.changes, before + 1);
+    }
+
+    void onlyTheNextRequestIsAnswered()
+    {
+        const CefRefPtr<OwnPageAnswers> answers = new OwnPageAnswers;
+        QVERIFY(!answers->handlerFor(m_site));
+        answers->expect(u"x"_s);
+        QVERIFY(!answers->wasAnswered());
+        QVERIFY(answers->handlerFor(m_site));
+        QVERIFY(answers->wasAnswered());
+        QVERIFY(!answers->handlerFor(m_site));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestOwnPages)
+#include "tst_ownpages.moc"

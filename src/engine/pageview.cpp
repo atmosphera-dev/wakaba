@@ -8,6 +8,7 @@
 #include "framesource.h"
 #include "inputmapping.h"
 #include "openpages.h"
+#include "ownpages.h"
 #include "pageclient.h"
 
 #include <QGuiApplication>
@@ -44,8 +45,12 @@ struct PageView::Private
     PageView *q;
     QPointer<BrowsingContext> context;
     QUrl address;
+    // The address asked for, or that of an own page.
+    QUrl wanted;
     bool stopped = false;
     bool awake = false;
+    // Since the page's process ended, until another page arrives.
+    bool processGone = false;
 
     CefRefPtr<PageClient> client;
     CefRefPtr<CefBrowser> browser;
@@ -55,6 +60,19 @@ struct PageView::Private
     QString shownAddress;
     QString title;
     PageClient::Loading loading;
+
+    OwnPages ownPages{{
+            .load = [this](const QUrl &page) { navigate(page); },
+            .followed =
+                    [this](const QUrl &page) {
+                        const auto go = [this, page] {
+                            if (browser)
+                                navigate(page);
+                        };
+                        QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
+                    },
+            .changed = [this] { emit q->ownPageChanged(); },
+    }};
 
     CpuFrameSource frames;
     ClickCounter clicks = clickCounter();
@@ -85,13 +103,17 @@ struct PageView::Private
     // Null until the page is open, and while it can't take any input.
     CefRefPtr<CefBrowserHost> host() const
     {
-        return browser && !stopped ? browser->GetHost() : nullptr;
+        return browser && !stopped && !ownPages.isComing() ? browser->GetHost() : nullptr;
     }
 
     void openWhenPossible();
     PageClient::Callbacks callbacks();
     void created(CefRefPtr<CefBrowser> newBrowser);
+    void go(const QUrl &destination);
     void load();
+    void navigate(const QUrl &destination);
+    bool hasSentForm() const;
+    void leave();
     void close();
     void release();
     void clear();
@@ -108,7 +130,7 @@ struct PageView::Private
 
 void PageView::Private::openWhenPossible()
 {
-    if (client || !q->isComponentComplete() || !context || !context->isReady() || address.isEmpty()
+    if (client || !q->isComponentComplete() || !context || !context->isReady() || wanted.isEmpty()
         || !q->window() || q->size().isEmpty())
         return;
 
@@ -121,10 +143,10 @@ void PageView::Private::openWhenPossible()
     // A context that is ready is never null. Alloy would take null for its own
     // global context.
     const BrowsingContext::Native &native = context->native();
-    client = new PageClient(callbacks(), native.pages);
-    loadedAddress = address;
+    client = new PageClient(callbacks(), native.pages, ownPages.answers());
+    loadedAddress = wanted;
     native.pages->creating();
-    if (!CefBrowserHost::CreateBrowser(window, client, address.toEncoded().toStdString(), settings,
+    if (!CefBrowserHost::CreateBrowser(window, client, wanted.toEncoded().toStdString(), settings,
                                        nullptr, native.context)) {
         native.pages->notCreated();
         release();
@@ -138,6 +160,9 @@ PageClient::Callbacks PageView::Private::callbacks()
     result.scale = [this] { return scale(); };
     result.created = [this](auto newBrowser) { created(newBrowser); };
     result.pagePainted = [this](const void *pixels, const QSize &size) {
+        // The engine's own message, which nobody needs to see.
+        if (ownPages.isComing())
+            return;
         frames.setPage(pixels, size, scale());
         q->update();
     };
@@ -160,10 +185,12 @@ PageClient::Callbacks PageView::Private::callbacks()
         q->updateInputMethod(Qt::ImCursorRectangle);
     };
     result.addressChanged = [this](const QString &shown) {
-        shownAddress = shown;
+        shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
         emit q->shownAddressChanged();
     };
     result.titleChanged = [this](const QString &newTitle) {
+        if (ownPages.isComing())
+            return;
         title = newTitle;
         emit q->titleChanged();
     };
@@ -171,7 +198,25 @@ PageClient::Callbacks PageView::Private::callbacks()
         loading = state;
         emit q->loadingChanged();
     };
-    result.processGone = [this] { setStopped(true); };
+    result.mayGo = [this](const QUrl &destination, OwnPages::Source source) {
+        return ownPages.allows(destination, source);
+    };
+    result.arrived = [this] {
+        processGone = false;
+        ownPages.arrived();
+    };
+    result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
+        if (!ownPages.failed(problem, destination))
+            setStopped(true);
+    };
+    result.processGone = [this] {
+        processGone = true;
+        clear();
+        if (!ownPages.showStopped(QUrl(shownAddress))) {
+            ownPages.reset();
+            setStopped(true);
+        }
+    };
     result.closed = [this] { forget(); };
     return result;
 }
@@ -185,15 +230,49 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
     browser->GetHost()->SetFocus(q->hasActiveFocus());
     transport->connect(browser);
     emit q->opened();
-    if (loadedAddress != address)
+    if (loadedAddress != wanted)
         load();
+}
+
+void PageView::Private::go(const QUrl &destination)
+{
+    wanted = destination;
+    if (browser && !wanted.isEmpty())
+        load();
+    else
+        openWhenPossible();
 }
 
 void PageView::Private::load()
 {
-    loadedAddress = address;
+    loadedAddress = wanted;
+    leave();
+    navigate(wanted);
+}
+
+void PageView::Private::navigate(const QUrl &destination)
+{
+    // Going to where the view is would add a step to the history, and with a place in the
+    // address it would only be a jump inside an own page.
+    const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment);
+    if (isHere && (processGone || ownPages.isShown()) && !hasSentForm())
+        browser->Reload();
+    else
+        browser->GetMainFrame()->LoadURL(destination.toEncoded().toStdString());
+}
+
+// Whether the page is the answer to a form. Alloy doesn't send one again by itself.
+bool PageView::Private::hasSentForm() const
+{
+    const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    return entry && entry->HasPostData();
+}
+
+// The kid goes somewhere else, whatever is on its way.
+void PageView::Private::leave()
+{
     setStopped(false);
-    browser->GetMainFrame()->LoadURL(address.toEncoded().toStdString());
+    ownPages.cancel();
 }
 
 void PageView::Private::close()
@@ -227,6 +306,8 @@ void PageView::Private::forget()
 {
     release();
     clear();
+    ownPages.reset();
+    processGone = false;
     shownAddress.clear();
     title.clear();
     loading = {};
@@ -343,10 +424,20 @@ void PageView::setAddress(const QUrl &address)
         return;
     d->address = address;
     emit addressChanged();
-    if (d->browser && !address.isEmpty())
-        d->load();
+    d->go(address);
+}
+
+void PageView::open(const QUrl &address)
+{
+    if (d->address == address)
+        d->go(address);
     else
-        d->openWhenPossible();
+        setAddress(address);
+}
+
+void PageView::showNotAnAddress()
+{
+    d->go(OwnPages::notAnAddress());
 }
 
 bool PageView::isStopped() const
@@ -358,7 +449,7 @@ void PageView::reload()
 {
     if (!d->browser)
         return;
-    d->setStopped(false);
+    d->leave();
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
 }
@@ -374,7 +465,7 @@ void PageView::goBack()
 {
     if (!d->browser)
         return;
-    d->setStopped(false);
+    d->leave();
     d->browser->GoBack();
 }
 
@@ -382,7 +473,7 @@ void PageView::goForward()
 {
     if (!d->browser)
         return;
-    d->setStopped(false);
+    d->leave();
     d->browser->GoForward();
 }
 
@@ -418,6 +509,16 @@ void PageView::setMouseHeld(bool held)
 QString PageView::shownAddress() const
 {
     return d->shownAddress;
+}
+
+bool PageView::isOwnPage() const
+{
+    return d->ownPages.isShown();
+}
+
+bool PageView::isEngineMessage() const
+{
+    return d->ownPages.isEngineMessage();
 }
 
 QString PageView::title() const

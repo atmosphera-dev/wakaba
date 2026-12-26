@@ -20,10 +20,19 @@ QString toQString(const CefString &text)
     return QString::fromStdU16String(text.ToString16());
 }
 
+OwnPages::Source sourceOf(CefRequest::TransitionType transition, bool isRedirect)
+{
+    if (isRedirect)
+        return OwnPages::Source::Redirect;
+    const bool isAskedFor = transition & (TT_DIRECT_LOAD_FLAG | TT_FORWARD_BACK_FLAG);
+    const bool isReload = (transition & TT_SOURCE_MASK) == TT_RELOAD;
+    return isAskedFor || isReload ? OwnPages::Source::Wakaba : OwnPages::Source::Page;
+}
+
 } // namespace
 
-PageClient::PageClient(Callbacks callbacks, OpenPages *pages)
-    : m_callbacks(std::move(callbacks)), m_pages(pages)
+PageClient::PageClient(Callbacks callbacks, OpenPages *pages, CefRefPtr<OwnPageAnswers> answers)
+    : m_callbacks(std::move(callbacks)), m_pages(pages), m_answers(std::move(answers))
 {
 }
 
@@ -129,6 +138,19 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
         m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
 }
 
+void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType)
+{
+    if (!m_released && frame->IsMain())
+        m_callbacks.arrived();
+}
+
+void PageClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode problem,
+                             const CefString &, const CefString &url)
+{
+    if (!m_released && frame->IsMain())
+        m_callbacks.failed(problem, QUrl(toQString(url)));
+}
+
 void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)
 {
     if (!m_released)
@@ -185,6 +207,26 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 {
     if (!m_released)
         m_callbacks.textInputChanged(mode != CEF_TEXT_INPUT_MODE_NONE);
+}
+
+// True cancels it.
+bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefRequest> request, bool, bool isRedirect)
+{
+    if (m_released || !frame->IsMain())
+        return false;
+    return !m_callbacks.mayGo(QUrl(toQString(request->GetURL())),
+                              sourceOf(request->GetTransitionType(), isRedirect));
+}
+
+CefRefPtr<CefResourceRequestHandler>
+PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                      CefRefPtr<CefRequest> request, bool isNavigation, bool,
+                                      const CefString &, bool &)
+{
+    if (!isNavigation || request->GetResourceType() != RT_MAIN_FRAME)
+        return nullptr;
+    return m_answers->handlerFor(QUrl(toQString(request->GetURL())));
 }
 
 // Links opened with Ctrl or the middle button, which would need a tab.

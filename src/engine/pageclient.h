@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "ownpages.h"
+
 #include "include/cef_client.h"
 
 #include <QCursor>
@@ -53,12 +55,16 @@ public:
         std::function<void(const QString &title)> titleChanged;
         std::function<void(const QString &address)> addressChanged;
         std::function<void(const Loading &state)> loadingChanged;
+        // These three are about the page itself, not its frames; see OwnPages.
+        std::function<bool(const QUrl &address, OwnPages::Source source)> mayGo;
+        std::function<void()> arrived;
+        std::function<void(cef_errorcode_t problem, const QUrl &address)> failed;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
     };
 
-    PageClient(Callbacks callbacks, OpenPages *pages);
+    PageClient(Callbacks callbacks, OpenPages *pages, CefRefPtr<OwnPageAnswers> answers);
 
     // No callback is called after this. The page itself may live on until Alloy
     // has closed it.
@@ -112,6 +118,10 @@ public:
 
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool canGoBack,
                               bool canGoForward) override;
+    void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                     TransitionType transition) override;
+    void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode problem,
+                     const CefString &text, const CefString &url) override;
 
     void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect &rect) override;
     bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo &info) override;
@@ -123,6 +133,13 @@ public:
                                       const RectList &characters) override;
     void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser> browser, TextInputMode mode) override;
 
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect) override;
+    // Called on Alloy's IO thread.
+    CefRefPtr<CefResourceRequestHandler>
+    GetResourceRequestHandler(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                              CefRefPtr<CefRequest> request, bool isNavigation, bool isDownload,
+                              const CefString &initiator, bool &disableDefault) override;
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           const CefString &url, cef_window_open_disposition_t disposition,
                           bool userGesture) override;
@@ -132,6 +149,7 @@ public:
 private:
     Callbacks m_callbacks;
     OpenPages *m_pages;
+    const CefRefPtr<OwnPageAnswers> m_answers;
     bool m_released = false;
     // Kept so the page can still be laid out while it closes.
     QSize m_lastSize{1, 1};

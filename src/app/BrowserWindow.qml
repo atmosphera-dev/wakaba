@@ -61,6 +61,7 @@ Window {
         onExplanationToggled: explained = !explained
 
         hasPage: window.address.toString() !== ""
+        ownPage: page.view.ownPage
         darkPage: window.livePage?.dark ?? false
         glimpse: window.livePage?.glimpse ?? ""
         pointedBox: window.livePage?.pointedBox ?? Qt.rect(0, 0, 0, 0)

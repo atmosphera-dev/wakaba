@@ -135,6 +135,30 @@ private slots:
         QCOMPARE(changed.count(), 1);
     }
 
+    void engineMessages()
+    {
+        // The next page is the engine's.
+        const auto message = [this](const QJsonObject &) {
+            QJsonObject document = m_html->document();
+            QJsonObject root = document.value("root"_L1).toObject();
+            root.insert(u"documentURL"_s, u"chrome-error://chromewebdata/"_s);
+            document.insert(u"root"_s, root);
+            return ScriptedPage::Answer{document};
+        };
+        m_browser->scripts.insert(u"DOM.getDocument"_s, message);
+        m_browser->event(u"Runtime.executionContextsCleared"_s);
+        m_browser->event(u"DOM.documentUpdated"_s);
+        settle();
+        QCOMPARE(rows(), 0);
+        QCOMPARE(m_page->glimpse(), QString());
+        // It stays, so it is shown like any page.
+        m_page->setEngineMessageShown(true);
+        settle();
+        QCOMPARE(rows(), 6);
+        m_page->setEngineMessageShown(false);
+        QCOMPARE(rows(), 6);
+    }
+
     void missingChildrenAreAskedFor()
     {
         m_browser->event(u"DOM.childNodeInserted"_s,
