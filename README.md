@@ -31,10 +31,10 @@ build/bin/wakaba wikipedia.org
 The `browserwindow`, `dialogs`, `downloads`, `openbook` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` the `openssl`
 command; `program` needs the niri desktop and is skipped elsewhere.
-`clipboardbridge` is skipped without a Wayland desktop with an X server, `wl-
-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers of
-their own with `Xvfb`, one of them with `openbox`, and are skipped without these;
-the second one also needs `xclip`. `downloads` tries out a full disk only when
+`clipboardbridge` is skipped without a Wayland desktop with an X server,
+`wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
+of their own with `Xvfb`, one of them with `openbox`, and are skipped without
+these; the second one also needs `xclip`. `downloads` tries out a full disk only when
 `WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
 
 `profiles` checks password profiles with the real engine, without a screen. It takes
