@@ -65,9 +65,31 @@ Item {
                     width: Theme.swatch
                     height: Theme.swatch
                     radius: 2
-                    color: row.swatch
-                    border.width: 1
-                    border.color: Theme.swatchBorder
+                    color: "white"
+
+                    // Squares show through a color that lets things show through.
+                    Repeater {
+                        model: row.swatch.a < 1 ? 2 : 0
+
+                        Rectangle {
+                            required property int index
+
+                            readonly property int side: Math.floor(Theme.swatch / 2)
+
+                            x: index * side
+                            y: index * side
+                            width: side + 1
+                            height: side + 1
+                            color: Theme.swatchSquare
+                        }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 2
+                        color: row.swatch
+                        border.width: 1
+                        border.color: Theme.swatchBorder
+                    }
                 }
             }
             CodeText {

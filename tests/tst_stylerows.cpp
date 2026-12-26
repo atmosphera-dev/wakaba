@@ -76,6 +76,17 @@ private slots:
         QCOMPARE(value.unit, unit);
     }
 
+    void transparent()
+    {
+        for (const char16_t *computed : {u"rgba(0, 0, 0, 0)", u"rgba(255, 0, 0, 0)"}) {
+            const StyleValue color = readStyleValue(computed);
+            QCOMPARE(color.kind, Kind::Color);
+            QCOMPARE(color.text, u"transparent"_s);
+        }
+        QCOMPARE(readStyleValue(u"rgba(0, 0, 0, 0)").color, u"#00000000"_s);
+        QCOMPARE(readStyleValue(u"rgba(0, 0, 0, 0.01)").text, u"#00000003"_s);
+    }
+
     void otherKinds()
     {
         const StyleValue color = readStyleValue(u"rgba(38, 54, 83, 0.5)");
@@ -95,7 +106,7 @@ private slots:
         const QList<StyleRow> rows = styleRows(plain(), {}, {});
         QCOMPARE(rows[0].value, numberValue(16, u"px"_s));
         QCOMPARE(rows[1].value.kind, Kind::Color);
-        QCOMPARE(rows[2].value.text, u"#00000000"_s);
+        QCOMPARE(rows[2].value.text, u"transparent"_s);
         QCOMPARE(rows[2].value.kind, Kind::Color);
         // A changed property stays visible at zero.
         QCOMPARE(names(styleRows(plain(), {u"width"_s}, {u"padding"_s})),

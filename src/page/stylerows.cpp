@@ -95,7 +95,9 @@ StyleValue numberValue(double number, const QString &unit)
 
 StyleValue colorValue(const CssColor &color)
 {
-    return {.text = cssHex(color), .kind = StyleValue::Kind::Color, .color = qtHex(color)};
+    // The word says what #00000000 only hides.
+    const QString text = color.alpha == 0 ? u"transparent"_s : cssHex(color);
+    return {.text = text, .kind = StyleValue::Kind::Color, .color = qtHex(color)};
 }
 
 StyleValue readStyleValue(QStringView computed)

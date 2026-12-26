@@ -42,6 +42,18 @@ Item {
             return styles.data(styles.index(0, 0), Qt.UserRole + 4)
         }
 
+        function test_transparentSwatch() {
+            const row = Finder.all(view, (item) => item instanceof StyleRow
+                                                   && item.kind === "color")[0]
+            const squares = () => Finder.all(row, (item) => item instanceof Rectangle
+                                       && Qt.colorEqual(item.color, Theme.swatchSquare)).length
+            compare(squares(), 0)
+            styles.setColor(1, "#80ff0000")
+            compare(squares(), 2)
+            styles.setColor(1, "#ff0000")
+            tryVerify(() => squares() === 0)
+        }
+
         function init() {
             styles.page = ""
             styles.page = "volcanoes"

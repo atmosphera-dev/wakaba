@@ -634,6 +634,22 @@ private slots:
         QCOMPARE(value(FontSize), u"20.12px"_s);
     }
 
+    void colorInPlaceOfTransparent()
+    {
+        pointAt(H1);
+        QCOMPARE(value(Background), u"transparent"_s);
+        QCOMPARE(value(Background, StyleModel::KindRole), u"color"_s);
+        m_model->setColor(Background, u"#336699"_s);
+        QCOMPARE(value(Background), u"#336699"_s);
+        QCOMPARE(value(Background, StyleModel::PreviousRole), u"transparent"_s);
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"background-color: #336699;"_s);
+
+        // And back again, as a value of its own.
+        m_model->setColor(Background, u"#00000000"_s);
+        QCOMPARE(value(Background), u"transparent"_s);
+    }
+
     void transparentColors()
     {
         pointAt(H1);

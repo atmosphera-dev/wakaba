@@ -72,6 +72,7 @@ QtObject {
     readonly property color changed: "#893500"
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
+    readonly property color swatchSquare: "#a9b9b2"
     readonly property color scrollHandle: "#8aa59a"
 
     // Sizes
