@@ -174,7 +174,7 @@ Rectangle {
             elide: Text.ElideMiddle
             Layout.fillWidth: true
             Layout.minimumWidth: 60
-            Layout.maximumWidth: strip.saving ? Math.min(implicitWidth, strip.width / 2) : -1
+            Layout.maximumWidth: strip.saving ? Math.min(Math.ceil(implicitWidth), strip.width / 2) : -1
         }
         Rectangle {
             id: bar
