@@ -68,6 +68,10 @@ add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
 )
 
+add_test(NAME commit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_commit.py ${CMAKE_COMMAND}
+)
+
 if(WAKABA_BUILD_UI)
     add_subdirectory(ui)
 endif()

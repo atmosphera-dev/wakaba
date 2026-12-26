@@ -73,6 +73,9 @@ tools/fetch_deps.py
 
 It prints the `ALLOY_SDK_DIR` value to use.
 
+The commit shown in "About Wakaba" comes from git. Source without its history needs
+`-DWAKABA_COMMIT=<commit>`.
+
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under

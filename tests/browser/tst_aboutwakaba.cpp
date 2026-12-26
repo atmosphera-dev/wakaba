@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "aboutwakaba.h"
+
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+class TestAboutWakaba : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void version()
+    {
+        QCOMPARE(shownVersion(u""_s), u"Not released yet"_s);
+        QCOMPARE(shownVersion(u"0.1.0"_s), u"0.1.0"_s);
+    }
+
+    void commit()
+    {
+        QCOMPARE(shownCommit(u""_s), u"Unknown"_s);
+        QCOMPARE(shownCommit(u"9ec46c4abc"_s), u"9ec46c4abc"_s);
+        QCOMPARE(shownCommit(u"9ec46c4abc+"_s), u"9ec46c4abc, with changes"_s);
+    }
+
+    void emptyLines()
+    {
+        QCOMPARE(withoutEmptyLines(u"\n  \n    Title\n\ntext \n\n"_s), u"    Title\n\ntext"_s);
+        QCOMPARE(withoutEmptyLines(u"  Title"_s), u"  Title"_s);
+        QCOMPARE(withoutEmptyLines(u""_s), u""_s);
+    }
+
+    void facts()
+    {
+        QStringList names;
+        const QVariantList facts = AboutWakaba().facts();
+        for (const QVariant &fact : facts) {
+            names << fact.toMap().value(u"name"_s).toString();
+            QVERIFY2(!fact.toMap().value(u"value"_s).toString().isEmpty(),
+                     qPrintable(names.last()));
+        }
+        QCOMPARE(names,
+                 (QStringList{u"Version"_s, u"Commit"_s, u"Alloy"_s, u"Chromium"_s, u"Qt"_s}));
+    }
+
+    // The text belongs to the license that is named.
+    void licenses()
+    {
+        const QHash<QString, QString> titles{
+                {u"GPL-3.0-or-later"_s, u"GNU GENERAL PUBLIC LICENSE"_s},
+                {u"LGPL-3.0-or-later"_s, u"GNU LESSER GENERAL PUBLIC LICENSE"_s},
+                {u"LGPL-3.0-only"_s, u"GNU LESSER GENERAL PUBLIC LICENSE"_s},
+                {u"BSD-3-Clause"_s, u"Redistribution and use in source and binary forms"_s},
+                {u"MPL-2.0"_s, u"Mozilla Public License Version 2.0"_s},
+                {u"OFL-1.1"_s, u"SIL OPEN FONT LICENSE Version 1.1"_s},
+        };
+        const AboutWakaba about;
+        const QVariantList licenses = about.licenses();
+        QCOMPARE(licenses.size(), 9);
+        for (int row = 0; row < licenses.size(); ++row) {
+            const QString license = licenses.at(row).toMap().value(u"license"_s).toString();
+            QVERIFY2(titles.contains(license), qPrintable(license));
+            QVERIFY2(about.licenseText(row).contains(titles.value(license)), qPrintable(license));
+        }
+        // Not only the notes that Alloy has about its own.
+        QVERIFY(about.licenseText(1).contains(u"Alloy License"_s));
+        QCOMPARE(about.licenseText(-1), QString());
+        QCOMPARE(about.licenseText(int(licenses.size())), QString());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestAboutWakaba)
+#include "tst_aboutwakaba.moc"
