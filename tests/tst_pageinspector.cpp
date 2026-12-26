@@ -8,10 +8,12 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <chrono>
 #include <memory>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 class TestPageInspector : public QObject
 {
@@ -23,7 +25,7 @@ private:
 
     // What the private script says. Element n has node id 100 + n.
     void report(int element, const QRectF &box = {40, 40, 600, 120}, QPointF scroll = {},
-                double pixelRatio = 1)
+                double pixelRatio = 1, double pointedAt = 0)
     {
         const QJsonObject payload{
                 {u"element"_s, element},
@@ -32,9 +34,29 @@ private:
                 {u"view"_s, QJsonArray{800, 600}},
                 {u"page"_s, QJsonArray{800, 3000}},
                 {u"pixelRatio"_s, pixelRatio},
+                {u"pointedAt"_s, pointedAt},
         };
         binding(u"wakabaReport"_s,
                 QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+    }
+    // Since then the page's clock runs.
+    void startClock(std::chrono::duration<double> ago)
+    {
+        const std::chrono::duration<double> now =
+                std::chrono::steady_clock::now().time_since_epoch();
+        m_page->scripts[u"Performance.getMetrics"_s] = [start = (now - ago).count()](
+                                                               const QJsonObject &) {
+            const QJsonObject other{{u"name"_s, u"Timestamp"_s}, {u"value"_s, 1}};
+            const QJsonObject metric{{u"name"_s, u"NavigationStart"_s}, {u"value"_s, start}};
+            return ScriptedPage::Answer{{{u"metrics"_s, QJsonArray{other, metric}}}};
+        };
+    }
+    // When the page was told that something was chosen. Null when it takes its own time.
+    QJsonValue toldTime() const
+    {
+        const auto calls = m_page->sentParams(u"Runtime.callFunctionOn"_s);
+        return calls.isEmpty() ? QJsonValue(QJsonValue::Undefined)
+                               : calls.last()["arguments"_L1][0]["value"_L1];
     }
     void binding(const QString &name, const QString &payload, int world = 9)
     {
@@ -79,7 +101,7 @@ private slots:
     {
         QCOMPARE(m_page->sentMethods(),
                  QStringList({u"DOM.enable"_s, u"CSS.enable"_s, u"Page.enable"_s,
-                              u"Runtime.enable"_s, u"Runtime.addBinding"_s,
+                              u"Runtime.enable"_s, u"Runtime.addBinding"_s, u"Performance.enable"_s,
                               u"Page.addScriptToEvaluateOnNewDocument"_s,
                               u"Page.getLayoutMetrics"_s, u"DOM.getDocument"_s}));
         const QJsonObject script =
@@ -156,6 +178,7 @@ private slots:
         QCOMPARE(m_inspector->nodeId(), 101);
         // The same element elsewhere is no new question.
         const qsizetype asked = m_page->sent.size();
+        QCOMPARE(m_page->sentMethods().count(u"Performance.getMetrics"_s), 1);
         report(1, {40, 10, 600, 120}, {0, 30});
         QCOMPARE(m_page->sent.size(), asked);
         QCOMPARE(m_inspector->box(), QRectF(40, 10, 600, 120));
@@ -179,6 +202,164 @@ private slots:
         m_page->answerAll();
         QCOMPARE(m_inspector->nodeId(), 103);
         QCOMPARE(nodes.count(), 1);
+    }
+
+    // Choices are told in the time of the page, and what came before them is ignored.
+    void choices()
+    {
+        m_page->scripts[u"DOM.resolveNode"_s] = [](const QJsonObject &params) {
+            const QString id = QString::number(params.value("nodeId"_L1).toInt() - 100);
+            return ScriptedPage::Answer{{{u"object"_s, QJsonObject{{u"objectId"_s, id}}}}};
+        };
+        startClock(100s);
+        m_page->answerAll();
+        report(1, {0, 0, 1, 1}, {}, 1, 50000);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+
+        m_inspector->pointAt(102);
+        m_page->answerAll();
+        const double chosenAt = toldTime().toDouble();
+        QVERIFY(chosenAt > 100000);
+        // The mouse moved before. Only the element is out of date, not the rest.
+        QSignalSpy nodes(m_inspector.get(), &PageInspector::nodeIdentified);
+        report(2, {5, 5, 5, 5}, {0, 70}, 1, chosenAt - 1);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        QCOMPARE(m_inspector->box(), QRectF(0, 0, 1, 1));
+        QCOMPARE(m_inspector->scroll(), QPointF(0, 70));
+        QCOMPARE(nodes.count(), 0);
+        // The answer to the choice, and then again something older.
+        report(3, {9, 9, 9, 9}, {}, 1, chosenAt);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 103);
+        report(4, {5, 5, 5, 5}, {}, 1, chosenAt - 1);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 103);
+        QCOMPARE(m_inspector->box(), QRectF(9, 9, 9, 9));
+        // The page has it wrong, so it hears again what was chosen, and when.
+        QCOMPARE(toldTime().toDouble(), chosenAt);
+        QCOMPARE(m_page->sentParams(u"Runtime.callFunctionOn"_s).last().value("objectId"_L1),
+                 u"3"_s);
+        report(5, {9, 9, 9, 9}, {}, 1, chosenAt);
+        m_page->answerAll();
+        // The chosen element moves on the page.
+        report(5, {9, 1, 9, 9}, {}, 1, chosenAt);
+        QCOMPARE(m_inspector->box(), QRectF(9, 1, 9, 9));
+        // The mouse moves on.
+        report(6, {5, 5, 5, 5}, {}, 1, chosenAt + 1);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 106);
+    }
+
+    // The document is read again before the page has answered to the choice. What was
+    // pointed at before doesn't come back.
+    void choiceLostWithItsNode()
+    {
+        startClock(100s);
+        m_page->answerAll();
+        report(1, {0, 0, 1, 1}, {}, 1, 50000);
+        m_page->answerAll();
+        m_inspector->pointAt(102);
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_inspector->box(), QRectF());
+        report(2, {0, 0, 1, 1}, {}, 1, 200000);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 102);
+    }
+
+    // The page took the chosen element away: what the page points at counts again, and no box
+    // stays around nothing.
+    void chosenElementGone_data()
+    {
+        QTest::addColumn<int>("chosen");
+        QTest::newRow("the pointed one") << 101;
+        QTest::newRow("another one") << 105;
+    }
+
+    void chosenElementGone()
+    {
+        QFETCH(int, chosen);
+        m_page->scripts[u"DOM.resolveNode"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{.refusal = u"Could not find node with given id"_s};
+        };
+        startClock(100s);
+        m_page->answerAll();
+        report(1, {0, 0, 1, 1}, {}, 1, 50000);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        m_inspector->pointAt(chosen);
+        QSignalSpy identified(m_inspector.get(), &PageInspector::nodeIdentified);
+        // Under the mouse that rests.
+        report(2, {5, 5, 5, 5}, {}, 1, 50000);
+        m_page->answerAll();
+        QVERIFY(identified.count() > 0);
+        QCOMPARE(m_inspector->nodeId(), 102);
+        QCOMPARE(m_inspector->box(), QRectF(5, 5, 5, 5));
+        // Or nothing is.
+        m_inspector->pointAt(102);
+        report(0, {}, {}, 1, 50000);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 0);
+        QCOMPARE(m_inspector->box(), QRectF());
+    }
+
+    // The document changes while the page's clock is being asked for.
+    void clockIsAskedAgain()
+    {
+        m_page->scripts[u"DOM.resolveNode"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{{{u"object"_s, QJsonObject{{u"objectId"_s, u"1"_s}}}}};
+        };
+        startClock(1000s);
+        m_page->answerAll();
+        report(1);
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        m_inspector->pointAt(105);
+        m_page->answerAll();
+        QVERIFY(toldTime().toDouble() > 1000000);
+    }
+
+    // Each page has a clock of its own. Without one, the page takes the time itself.
+    void clocks()
+    {
+        m_page->scripts[u"DOM.resolveNode"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{{{u"object"_s, QJsonObject{{u"objectId"_s, u"1"_s}}}}};
+        };
+        startClock(1000s);
+        m_page->answerAll();
+        report(1);
+        m_page->answerAll();
+        m_inspector->pointAt(105);
+        m_page->answerAll();
+        QVERIFY(toldTime().toDouble() > 1000000);
+
+        m_page->event(u"Runtime.executionContextsCleared"_s);
+        startClock(10s);
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        // An early time in the new page is not from before a choice in the last one.
+        report(1, {0, 0, 1, 1}, {}, 1, 5);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        m_inspector->pointAt(105);
+        m_page->answerAll();
+        QVERIFY(toldTime().toDouble() < 1000000);
+
+        m_page->event(u"Runtime.executionContextsCleared"_s);
+        m_page->scripts.remove(u"Performance.getMetrics"_s);
+        m_page->event(u"DOM.documentUpdated"_s);
+        m_page->answerAll();
+        report(1);
+        m_page->answerAll();
+        m_inspector->pointAt(105);
+        m_page->answerAll();
+        QVERIFY(toldTime().isNull());
+        report(2, {0, 0, 1, 1}, {}, 1, 7);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 102);
     }
 
     void elementBeforeTheDocument()

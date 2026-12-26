@@ -9,7 +9,6 @@
 #include "stylemodel.h"
 
 #include <QAbstractItemModel>
-#include <QList>
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
@@ -53,7 +52,9 @@ public:
     // The user moved the mouse, clicked, scrolled or typed on one side.
     Q_INVOKABLE void touchPage();
     Q_INVOKABLE void touchSource();
-    // The mouse or the keyboard is on a line of this element in the source.
+    // The mouse or the keyboard is on a line of this element in the source. This and all
+    // that follows are choices: they count from this moment on, and nothing the mouse did
+    // on the page before can take them back.
     Q_INVOKABLE void pointFromSource(int nodeId);
     // The user wants to see this element of the source on the page.
     Q_INVOKABLE void showOnPage(int nodeId);
@@ -68,6 +69,8 @@ signals:
     void pointedNodeChanged();
     void pointedBoxChanged();
     void darkChanged();
+    // The user chose an element outside of the page.
+    void chosen();
     // The source should show where the pointed element starts.
     void revealWanted();
     // The source should show the pointed element and keep to it.
@@ -85,6 +88,7 @@ private:
     void onNodeIdentified();
     void onViewChanged();
     void setPointed(int nodeId);
+    void choose(int nodeId);
     void updateDark();
     void follow();
     void findPlace();
@@ -97,8 +101,6 @@ private:
 
     Side m_lead = Side::Page;
     int m_pointed = 0;
-    // Elements pointed at in the source that the page has not confirmed yet.
-    QList<int> m_unconfirmed;
     QPointF m_scroll;
     bool m_dark = false;
     // The place noted last, and what is there, 0 until the page has said it.

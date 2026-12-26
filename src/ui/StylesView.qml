@@ -9,7 +9,8 @@ import QtQuick.Templates as T
 // The styles of the pointed element, written as a CSS rule. The model has the
 // roles property, value, kind, number, unit, color, previous and, where a page can
 // refuse, insists, the methods
-// setNumber(row, value) and undo(row), and the property label.
+// setNumber(row, value) and undo(row), choose() for the moment when the kid starts to work
+// with the element, and the property label.
 Item {
     id: view
 
@@ -91,6 +92,18 @@ Item {
                 height: Theme.codeLine
                 text: "}"
             }
+        }
+    }
+
+    // Whatever is pressed here is meant for the element whose styles are seen. Only listens,
+    // and lies above the rest because it would hear of nothing below.
+    Item {
+        anchors.fill: parent
+
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active)
+                view.model?.choose()
         }
     }
 }

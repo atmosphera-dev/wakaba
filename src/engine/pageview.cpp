@@ -94,6 +94,8 @@ struct PageView::Private
     };
     bool mouseHeld = false;
     std::optional<Movement> heldMovement;
+    // From forgetMovement() until the mouse moves.
+    bool mouseForgotten = false;
 
     QSize viewSize() const
     {
@@ -490,6 +492,12 @@ void PageView::setMouseHeld(bool held)
         d->moveMouse(movement->position, movement->modifiers, Qt::NoButton);
 }
 
+void PageView::forgetMovement()
+{
+    d->heldMovement.reset();
+    d->mouseForgotten = true;
+}
+
 QString PageView::shownAddress() const
 {
     return d->shownAddress;
@@ -653,6 +661,11 @@ void PageView::hoverMoveEvent(QHoverEvent *event)
     // a text cursor blinks. Nor does the user touch the page then.
     if (std::exchange(d->lastHover, event->position()) == event->position())
         return;
+    // Nor when something that was above the page is gone, like a menu. Qt then tells where the
+    // mouse is without a time, because it didn't move.
+    if (d->mouseForgotten && event->timestamp() == 0)
+        return;
+    d->mouseForgotten = false;
     emit touched();
     emit mouseMoving(event->scenePosition());
     if (d->mouseHeld)

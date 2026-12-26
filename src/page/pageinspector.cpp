@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QJsonArray>
 
+#include <chrono>
 #include <memory>
 #include <utility>
 
@@ -23,6 +24,9 @@ const QString BindingName = u"wakabaReport"_s;
 
 // DevTools can't put a deeper page into one message.
 constexpr int StepDepth = 50;
+
+// Pages get the time of an event rounded, by less than this many milliseconds.
+constexpr double PageClockRounding = 0.5;
 
 QString watcherScript()
 {
@@ -54,6 +58,8 @@ void PageInspector::start()
     setUp(u"Runtime.enable"_s);
     setUp(u"Runtime.addBinding"_s,
           {{u"name"_s, BindingName}, {u"executionContextName"_s, WorldName}});
+    // For readClock(). Before the script, whose first report leads there.
+    setUp(u"Performance.enable"_s);
     setUp(u"Page.addScriptToEvaluateOnNewDocument"_s,
           {{u"source"_s, watcherScript()},
            {u"worldName"_s, WorldName},
@@ -63,7 +69,33 @@ void PageInspector::start()
 
 void PageInspector::pointAt(int nodeId)
 {
-    callInPage(nodeId, u"function() { wakaba.watch(this); }"_s);
+    m_chosenAt = pageTime();
+    // The page needn't hear that the user works with the element it points at anyway, for
+    // example at each step of a drag. If it wasn't there yet, its next report shows it.
+    const bool isPointedAt = nodeId == m_nodeId && m_nodeId != 0 && !m_choiceUnderWay
+            && m_identified == m_report.element;
+    if (!isPointedAt || !m_chosenAt)
+        tellChoice(nodeId);
+}
+
+void PageInspector::tellChoice(int nodeId)
+{
+    m_choiceUnderWay = m_chosenAt.has_value();
+    callInPage(nodeId, u"function(chosenAt) { wakaba.watch(this, chosenAt); }"_s,
+               {QJsonObject{{u"value"_s, m_chosenAt ? QJsonValue(*m_chosenAt) : QJsonValue()}}},
+               [this, chosenAt = m_chosenAt] {
+                   if (chosenAt == m_chosenAt)
+                       giveUpChoice();
+               });
+}
+
+// The page has no such node any more, so what it points at counts again.
+void PageInspector::giveUpChoice()
+{
+    m_chosenAt.reset();
+    m_choiceUnderWay = false;
+    onReport(PageReport(m_lastReport));
+    identifyPointedElement();
 }
 
 void PageInspector::scrollTo(int nodeId)
@@ -177,7 +209,7 @@ void PageInspector::automaticProperties(
         int nodeId, const QStringList &properties, const QObject *context,
         std::function<void(const std::optional<QStringList> &)> callback)
 {
-    privateObject(nodeId, context, [=, this](const QString &objectId) {
+    privateObject(nodeId, context, [=, this](const QString &objectId, auto) {
         if (objectId.isEmpty()) {
             callback(std::nullopt);
             return;
@@ -230,7 +262,9 @@ void PageInspector::onEvent(const QString &method, const QJsonObject &params)
         const auto report = parsePageReport(params.value("payload"_L1).toString());
         if (!report)
             return;
-        m_world = params.value("executionContextId"_L1).toInt();
+        const int world = params.value("executionContextId"_L1).toInt();
+        if (std::exchange(m_world, world) != world)
+            readClock();
         onReport(*report);
     } else if (method == "Runtime.executionContextsCleared"_L1
                || method == "Inspector.targetCrashed"_L1) {
@@ -246,9 +280,23 @@ void PageInspector::onEvent(const QString &method, const QJsonObject &params)
     }
 }
 
-void PageInspector::onReport(const PageReport &report)
+void PageInspector::onReport(const PageReport &newReport)
 {
-    const PageReport before = std::exchange(m_report, report);
+    m_lastReport = newReport;
+    PageReport report = newReport;
+    const PageReport before = m_report;
+    if (!m_chosenAt || report.pointedAt >= *m_chosenAt) {
+        m_choiceUnderWay = false;
+    } else if (report.element != before.element) {
+        // From before the choice. The rest of the report is as good as any.
+        report.element = before.element;
+        report.byMouse = before.byMouse;
+        report.pointedAt = before.pointedAt;
+        report.box = before.box;
+        if (!m_choiceUnderWay)
+            tellChoice(m_nodeId);
+    }
+    m_report = report;
     if (report.pixelRatio != before.pixelRatio)
         readZoom();
     updateBox();
@@ -258,7 +306,8 @@ void PageInspector::onReport(const PageReport &report)
     }
     if (report.background != before.background)
         emit backgroundChanged();
-    if (report.element != before.element)
+    // The same element again, but at another time: maybe another node was chosen meanwhile.
+    if (report.element != before.element || report.pointedAt != before.pointedAt)
         identifyPointedElement();
 }
 
@@ -268,6 +317,10 @@ void PageInspector::leavePage()
     m_world = 0;
     m_documentRead = false;
     m_report.element = 0;
+    m_report.pointedAt = 0;
+    m_clockStart.reset();
+    m_chosenAt.reset();
+    m_choiceUnderWay = false;
     updateBox();
     setNodeId(0);
     emit pageLeft();
@@ -277,9 +330,16 @@ void PageInspector::expireIds()
 {
     m_client.dropPageRequests();
     m_documentRead = false;
+    if (m_choiceUnderWay) {
+        // It may never get there. What was pointed at before doesn't come back.
+        m_report.element = 0;
+        updateBox();
+    }
     setNodeId(0);
     // The page stays, but everything around it starts again.
     if (m_world != 0) {
+        if (!m_clockStart)
+            readClock();
         m_client.send(u"Runtime.evaluate"_s,
                       {{u"expression"_s, u"wakaba.leaveAll()"_s}, {u"contextId"_s, m_world}});
     }
@@ -342,6 +402,30 @@ void PageInspector::readZoom()
     });
 }
 
+// The engine stamps mouse events with the ticks that std::chrono::steady_clock has too. A page
+// only counts them from another moment.
+//
+// The browser lets this question overtake all others. So it is only asked when the page has
+// said something, or the answer could be about the page before it.
+void PageInspector::readClock()
+{
+    m_client.request(u"Performance.getMetrics"_s, {}, this, [this](const ProtocolReply &reply) {
+        for (const QJsonValue &metric : reply.result.value("metrics"_L1).toArray()) {
+            if (metric["name"_L1] == "NavigationStart"_L1)
+                m_clockStart = metric["value"_L1].toDouble() * 1000;
+        }
+    });
+}
+
+std::optional<double> PageInspector::pageTime() const
+{
+    if (!m_clockStart)
+        return std::nullopt;
+    const std::chrono::duration<double, std::milli> now =
+            std::chrono::steady_clock::now().time_since_epoch();
+    return now.count() - *m_clockStart + PageClockRounding;
+}
+
 void PageInspector::requestChildren(int nodeId)
 {
     if (m_childrenUnderWay.contains(nodeId))
@@ -379,6 +463,9 @@ void PageInspector::readAttributes(int nodeId)
 
 void PageInspector::identifyPointedElement()
 {
+    // The page is about to say what was chosen.
+    if (m_choiceUnderWay)
+        return;
     const int element = m_report.element;
     if (element == 0) {
         setNodeId(0);
@@ -388,23 +475,25 @@ void PageInspector::identifyPointedElement()
     if (!m_documentRead)
         return;
 
-    m_client.request(
-            u"Runtime.evaluate"_s,
-            {{u"expression"_s, u"wakaba.element(%1)"_s.arg(element)},
-             {u"contextId"_s, m_world},
-             {u"silent"_s, true}},
-            this, [this, element](const ProtocolReply &reply) {
-                const QString objectId = reply.result["result"_L1]["objectId"_L1].toString();
-                // No object: the mouse is already somewhere else, and a report about it follows.
-                if (objectId.isEmpty())
-                    return;
-                m_client.request(u"DOM.requestNode"_s, {{u"objectId"_s, objectId}}, this,
-                                 [this, element](const ProtocolReply &reply) {
-                                     if (element == m_report.element)
-                                         setNodeId(reply.result.value("nodeId"_L1).toInt());
-                                 });
-                release(objectId);
-            });
+    m_client.request(u"Runtime.evaluate"_s,
+                     {{u"expression"_s, u"wakaba.element(%1)"_s.arg(element)},
+                      {u"contextId"_s, m_world},
+                      {u"silent"_s, true}},
+                     this, [this, element](const ProtocolReply &reply) {
+                         const QString objectId =
+                                 reply.result["result"_L1]["objectId"_L1].toString();
+                         // No object: the mouse is already somewhere else, and a report about it follows.
+                         if (objectId.isEmpty())
+                             return;
+                         m_client.request(u"DOM.requestNode"_s, {{u"objectId"_s, objectId}}, this,
+                                          [this, element](const ProtocolReply &reply) {
+                                              if (element != m_report.element || m_choiceUnderWay)
+                                                  return;
+                                              m_identified = element;
+                                              setNodeId(reply.result.value("nodeId"_L1).toInt());
+                                          });
+                         release(objectId);
+                     });
 }
 
 void PageInspector::setNodeId(int nodeId)
@@ -424,9 +513,12 @@ void PageInspector::updateBox()
 }
 
 // Calls a function of the private world with the node as this.
-void PageInspector::callInPage(int nodeId, const QString &function, const QJsonArray &arguments)
+void PageInspector::callInPage(int nodeId, const QString &function, const QJsonArray &arguments,
+                               const std::function<void()> &nodeGone)
 {
-    privateObject(nodeId, this, [=, this](const QString &objectId) {
+    privateObject(nodeId, this, [=, this](const QString &objectId, ProtocolReply::Outcome outcome) {
+        if (outcome == ProtocolReply::Outcome::Refused && nodeGone)
+            nodeGone();
         if (objectId.isEmpty())
             return;
         m_client.send(u"Runtime.callFunctionOn"_s,
@@ -442,14 +534,14 @@ void PageInspector::callInPage(int nodeId, const QString &function, const QJsonA
 void PageInspector::privateObject(int nodeId, const QObject *context, ObjectCallback callback)
 {
     if (m_world == 0) {
-        callback({});
+        callback({}, ProtocolReply::Outcome::PageGone);
         return;
     }
-    m_client.request(u"DOM.resolveNode"_s,
-                     {{u"nodeId"_s, nodeId}, {u"executionContextId"_s, m_world}}, context,
-                     [callback = std::move(callback)](const ProtocolReply &reply) {
-                         callback(reply.result["object"_L1]["objectId"_L1].toString());
-                     });
+    m_client.request(
+            u"DOM.resolveNode"_s, {{u"nodeId"_s, nodeId}, {u"executionContextId"_s, m_world}},
+            context, [callback = std::move(callback)](const ProtocolReply &reply) {
+                callback(reply.result["object"_L1]["objectId"_L1].toString(), reply.outcome);
+            });
 }
 
 void PageInspector::release(const QString &objectId)

@@ -25,6 +25,9 @@ Item {
         model: styles
     }
 
+    SignalSpy { id: chosen; target: styles; signalName: "chosen" }
+    SignalSpy { id: moved; target: styles; signalName: "dataChanged" }
+
     TestCase {
         name: "StylesView"
         when: windowShown
@@ -87,6 +90,23 @@ Item {
             mouseRelease(number, 5, y)
             mouseMove(number, 40, y)
             compare(size(), 48)
+        }
+
+        // The press alone already says which element is meant, before anything changes.
+        function test_pressIsAChoice_data() {
+            return [{ tag: "number", place: () => scrubber() },
+                    { tag: "text", place: () => Finder.all(view, (item) => item.text === "color: ")[0] }]
+        }
+        function test_pressIsAChoice(data) {
+            const place = data.place()
+            chosen.clear()
+            moved.clear()
+            mousePress(place, 3, place.height / 2)
+            compare(chosen.count, 1)
+            compare(moved.count, 0)
+            mouseMove(place, 13, place.height / 2)
+            compare(chosen.count, 1)
+            mouseRelease(place, 13, place.height / 2)
         }
 
         function test_draggingBesideTheNumber() {

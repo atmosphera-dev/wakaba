@@ -452,6 +452,9 @@ private slots:
         // The mouse is somewhere else by the time it is chosen.
         QVERIFY(window->choose(u"Show in source"_s));
         QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+        // The mouse stays where the menu was, and now something else is under it.
+        QTest::qWait(1500);
+        QCOMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
 
         // On the way to the source it crosses other elements.
         for (int y = 60; y < 230; y += 10)
@@ -462,6 +465,99 @@ private slots:
         window->moveOnPage(60, 90);
         QTRY_VERIFY(window->pointedText().contains(u"id=\"link\""_s)
                     || window->pointedText().contains(u">link<"_s));
+    }
+
+    // The mouse crosses another element, then the user chooses the heading. The page is busy
+    // and tells about the mouse only afterwards.
+    void lateMouse_data()
+    {
+        QTest::addColumn<QString>("choice");
+        for (const char *choice : {"menu", "line", "number"})
+            QTest::newRow(choice) << QString::fromLatin1(choice);
+    }
+
+    void lateMouse()
+    {
+        QFETCH(QString, choice);
+        const auto window = open();
+        QVERIFY(window);
+        window->moveOnPage(60, 40);
+        QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+        QTRY_VERIFY(window->itemWith("label", u"Drag font size"_s));
+        const int heading = window->live()->pointedNode();
+        if (choice == u"menu")
+            QVERIFY(window->openMenu(60, 40));
+        QQuickItem *line = window->itemWith("nodeId", heading);
+        QVERIFY(line);
+        QPointer<QQuickItem> number(window->itemWith("label", u"Drag font size"_s));
+
+        const QString work =
+                u"for (const end = performance.now() + 1500; performance.now() < end;);"
+                " say('free')"_s;
+        if (choice == u"menu") {
+            // Below the menu the page hears nothing of the mouse until something is chosen.
+            run(window->view, work);
+            window->moveOnPage(60, 90);
+        } else {
+            QVERIFY(prepare(*window,
+                            u"addEventListener('pointermove', () => { say('heard'); %1 },"
+                            " { once: true })"_s.arg(work)));
+            window->moveOnPage(60, 90);
+            QVERIFY(said(u"heard"_s));
+        }
+        QList<int> others;
+        if (choice == u"menu") {
+            QVERIFY(window->choose(u"Show in source"_s));
+        } else if (choice == u"line") {
+            window->click(line);
+        } else {
+            const QPoint place = number->mapToScene(number->boundingRect().center()).toPoint();
+            QTest::mousePress(window->window, Qt::LeftButton, {}, place);
+        }
+        QVERIFY(!m_server.said().contains(u"free"_s));
+        QCOMPARE(window->live()->pointedNode(), heading);
+        connect(window->live(), &LivePage::pointedNodeChanged, this,
+                [&] { others << window->live()->pointedNode(); });
+        QVERIFY(said(u"free"_s));
+        // Also when the mouse stays where it is, as long as it likes.
+        QTest::qWait(1500);
+        QCOMPARE(others, QList<int>());
+        QCOMPARE(window->live()->pointedNode(), heading);
+        if (choice == u"number") {
+            // It is still the same drag.
+            QVERIFY(number);
+            const QPoint place = number->mapToScene(number->boundingRect().center()).toPoint();
+            QTest::mouseMove(window->window, place + QPoint(12, 0));
+            QTest::mouseRelease(window->window, Qt::LeftButton, {}, place + QPoint(12, 0));
+            QTRY_COMPARE(window->pointedText(), u"<h1 style=\"font-size: 40px;\">Lava</h1>"_s);
+        }
+        disconnect(window->live(), nullptr, this, nullptr);
+        // And then it counts again.
+        window->moveOnPage(62, 92);
+        QTRY_VERIFY(window->live()->pointedNode() != heading);
+    }
+
+    // On the way to the source the page doesn't hear of the mouse. When the user has chosen a
+    // line meanwhile, it doesn't hear afterwards where the mouse was before.
+    void movementFromBeforeAChoice()
+    {
+        const auto window = open();
+        QVERIFY(window);
+        QVERIFY(window->openMenu(60, 40));
+        QVERIFY(window->choose(u"Show in source"_s));
+        QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
+        const int heading = window->live()->pointedNode();
+        QTRY_VERIFY(window->window->property("goingToSource").toBool());
+        window->moveOnPage(60, 90);
+        QVERIFY(window->view->isMouseHeld());
+
+        window->live()->pointFromSource(heading);
+        QTRY_VERIFY(!window->view->isMouseHeld());
+        QVERIFY(prepare(*window, u""_s));
+        QTest::qWait(500);
+        QCOMPARE(window->live()->pointedNode(), heading);
+        window->moveOnPage(64, 94);
+        QTRY_VERIFY(window->live()->pointedNode() != heading);
     }
 
     // Its lines were behind a fold.

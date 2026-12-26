@@ -27,6 +27,9 @@ struct PageReport
     // Whether the element was found by moving the mouse. Otherwise the page moved, or it was
     // pointed at from outside.
     bool byMouse = false;
+    // When the mouse moved, or somebody chose from outside, so that this element was found.
+    // In milliseconds of the page's clock.
+    double pointedAt = 0;
     // The color the page is painted on, as a computed color.
     QString background = {};
 };

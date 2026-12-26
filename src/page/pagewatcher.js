@@ -29,12 +29,20 @@
     const localName = getter(Element, 'localName');
     const rectOf = element => Element.prototype.getBoundingClientRect.call(element);
 
-    let pointer = null; // where the mouse is and in which frame, null when it isn't over the page
+    // Where the mouse is and in which frame. Null when it isn't over the page, or when the
+    // other side has pointed at something since.
+    let pointer = null;
     let pointerIsNew = false;
+    let place = null; // where the mouse is on the screen, also when that doesn't count
     let mouseMoved = false;
     let watched = null;
     let foundByMouse = false; // and not because the page moved under it
     let count = 0;
+    // The mouse and the other side take different ways to here, so what happened first can
+    // arrive last. What counts is when it happened, in milliseconds of this page's clock.
+    let newest = 0;
+    let pointedAt = 0; // the same for the watched element
+    let menuPlace = null; // where a menu was asked for last, and the element there
     let frame = 0;
     let lastReport = '';
 
@@ -72,9 +80,8 @@
             const view = found.contentDocument?.defaultView;
             if (!view)
                 break;
-            const outer = boxOf(view.document.documentElement);
-            const root = rectOf(view.document.documentElement);
-            const inner = elementAt({ x: x - outer.x + root.x, y: y - outer.y + root.y, view });
+            const corner = cornerOf(view);
+            const inner = elementAt({ x: x - corner.x, y: y - corner.y, view });
             if (!inner)
                 break;
             found = inner;
@@ -106,11 +113,21 @@
         return box;
     }
 
-    function watch(element, byMouse) {
+    // Where a frame begins in the view of the whole page.
+    function cornerOf(view) {
+        if (view === window)
+            return { x: 0, y: 0 };
+        const outer = boxOf(view.document.documentElement);
+        const inner = rectOf(view.document.documentElement);
+        return { x: outer.x - inner.x, y: outer.y - inner.y };
+    }
+
+    function watch(element, byMouse, when) {
         if (element === watched)
             return;
         watched = element;
         foundByMouse = byMouse;
+        pointedAt = when;
         if (element)
             ++count;
     }
@@ -198,6 +215,7 @@
         const text = JSON.stringify({
             element: watched ? count : 0,
             byMouse: foundByMouse,
+            pointedAt,
             box: box ? [box.x, box.y, box.width, box.height] : [0, 0, 0, 0],
             scroll: [scrollX, scrollY],
             view: [innerWidth, innerHeight],
@@ -228,7 +246,7 @@
         // Only after the mouse or the page moved. A value being changed must not make
         // another element slip under a mouse that stands still.
         if (pointer && pointerIsNew)
-            watch(elementAt(pointer) ?? watched, mouseMoved);
+            watch(elementAt(pointer) ?? watched, mouseMoved, newest);
         pointerIsNew = false;
         mouseMoved = false;
         report();
@@ -243,8 +261,15 @@
 
     function pointerMoved(event, view) {
         // The same place again is not the mouse: the page moved under it. See tick().
-        if (pointer?.view === view && pointer.x === event.clientX && pointer.y === event.clientY)
+        const { screenX: x, screenY: y } = event;
+        if (place?.x === x && place.y === y)
             return;
+        place = { x, y, view };
+        // Each frame has a clock of its own.
+        const when = view.performance.timeOrigin - performance.timeOrigin + event.timeStamp;
+        if (when < newest)
+            return;
+        newest = when;
         pointer = { x: event.clientX, y: event.clientY, view };
         pointerIsNew = true;
         mouseMoved = true;
@@ -255,6 +280,26 @@
     function pointerLeft(view) {
         if (pointer?.view === view)
             pointer = null;
+        if (place?.view === view)
+            place = null;
+    }
+
+    // Right when it happens: until somebody asks, something else can be there.
+    function menuAsked(event, view) {
+        const corner = cornerOf(view);
+        menuPlace = {
+            x: corner.x + event.clientX,
+            y: corner.y + event.clientY,
+            element: elementAt({ x: event.clientX, y: event.clientY, view }),
+        };
+    }
+
+    // The element at a place in the view. For the place of a menu it is the one that was
+    // there then, as long as the page has it. The place is told in whole pixels.
+    function elementForMenu(x, y) {
+        const known = menuPlace?.element && isConnected(menuPlace.element)
+            && Math.abs(menuPlace.x - x) < 2 && Math.abs(menuPlace.y - y) < 2;
+        return known ? menuPlace.element : elementInFrames(x, y);
     }
 
     function scrolled() {
@@ -276,6 +321,10 @@
             if (event.isTrusted && !event.relatedTarget)
                 listener()?.pointerLeft(window);
         }, options);
+        addEventListener('contextmenu', event => {
+            if (event.isTrusted)
+                listener()?.menuAsked(event, window);
+        }, options);
         addEventListener('scroll', () => listener()?.scrolled(), options);
     }
 
@@ -292,7 +341,7 @@
         });
     }
 
-    const listener = { pointerMoved, pointerLeft, scrolled };
+    const listener = { pointerMoved, pointerLeft, menuAsked, scrolled };
     listen(() => listener);
     const options = { capture: true, passive: true };
     addEventListener('resize', schedule, options);
@@ -317,7 +366,7 @@
             entered = new WeakSet();
         },
         middle: middleElement,
-        at: elementInFrames,
+        at: elementForMenu,
         // How much of an element, from 0 to 1, is above the middle of the view.
         partAboveMiddle(element) {
             const box = rectOf(element);
@@ -325,12 +374,23 @@
         },
         // The element with this number, as long as it is the pointed one.
         element: number => (number === count ? watched : null),
-        // Points at a node without the mouse.
-        watch(node) {
-            pointer = null;
-            watch(nodeType(node) === Node.ELEMENT_NODE
-                ? node
-                : parentElement(node) ?? Node.prototype.getRootNode.call(node).host ?? null, false);
+        // Points at a node without the mouse. It was chosen at this time, or just now when
+        // that isn't known.
+        watch(node, chosenAt) {
+            const when = chosenAt ?? performance.now();
+            if (when < newest) {
+                // The mouse has moved since. The other side has to hear that it stays.
+                pointedAt = newest;
+            } else {
+                newest = when;
+                pointer = null;
+                watch(nodeType(node) === Node.ELEMENT_NODE
+                    ? node
+                    : parentElement(node) ?? Node.prototype.getRootNode.call(node).host ?? null,
+                      false, when);
+                foundByMouse = false;
+                pointedAt = when;
+            }
             schedule();
         },
     };
