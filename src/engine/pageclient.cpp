@@ -6,6 +6,9 @@
 #include "inputmapping.h"
 #include "openpages.h"
 
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
+
 namespace wakaba {
 
 namespace {
@@ -31,6 +34,30 @@ void PageClient::release()
 {
     // The callbacks stay: this can be called from inside one of them.
     m_released = true;
+}
+
+void PageClient::close(CefRefPtr<CefBrowser> browser)
+{
+    m_downloads.closeForNew();
+    // Once told to close, Alloy can't be made to wait.
+    m_keptForDownload = m_downloads.needPage();
+    if (m_keptForDownload)
+        endPage(browser);
+    else
+        browser->GetHost()->CloseBrowser(false);
+}
+
+void PageClient::endPage(CefRefPtr<CefBrowser> browser)
+{
+    browser->GetHost()->WasHidden(true);
+    browser->GetHost()->SetAudioMuted(true);
+    // Ends its scripts and connections, but not a download.
+    browser->GetMainFrame()->LoadURL("about:blank");
+}
+
+void PageClient::setDownloads(DownloadList *list)
+{
+    m_downloads.setList(list);
 }
 
 // An empty menu isn't shown. This also removes the engine's own "View page
@@ -80,7 +107,31 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle, cef_curs
 
 bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &)
 {
-    return false;
+    return mayDownload();
+}
+
+bool PageClient::mayDownload() const
+{
+    return !m_released && m_downloads.canAsk() && m_callbacks.inUse();
+}
+
+bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                                  const CefString &suggestedName,
+                                  CefRefPtr<CefBeforeDownloadCallback> callback)
+{
+    return m_downloads.begin(item, toQString(suggestedName), callback);
+}
+
+void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                                   CefRefPtr<CefDownloadItemCallback> callback)
+{
+    m_downloads.update(item, callback);
+    if (m_keptForDownload && !m_downloads.needPage()) {
+        m_keptForDownload = false;
+        // Not from inside of Alloy's own work on the download.
+        CefPostTask(TID_UI,
+                    base::BindOnce(&CefBrowserHost::CloseBrowser, browser->GetHost(), false));
+    }
 }
 
 bool PageClient::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &, JSDialogType,
@@ -115,8 +166,22 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
         m_callbacks.created(browser);
 }
 
+// Asked when a page closes itself, too.
+bool PageClient::DoClose(CefRefPtr<CefBrowser> browser)
+{
+    if (m_released || !m_downloads.needPage())
+        return false;
+    m_callbacks.closed();
+    m_released = true;
+    m_keptForDownload = true;
+    // Not while the page is still running the script that closes it.
+    CefPostTask(TID_UI, base::BindOnce(&PageClient::endPage, CefRefPtr<PageClient>(this), browser));
+    return true;
+}
+
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser)
 {
+    m_downloads.pageGone();
     m_pages->closed(browser);
     if (!m_released)
         m_callbacks.closed();
@@ -127,6 +192,18 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
 {
     if (!m_released)
         m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
+}
+
+// Nobody is asked about permissions yet, and unanswered they aren't given. One is not
+// needed: more than one download at a time. The user is asked about each of them anyway.
+bool PageClient::OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString &,
+                                        uint32_t permissions,
+                                        CefRefPtr<CefPermissionPromptCallback> callback)
+{
+    if (permissions != CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS || !mayDownload())
+        return false;
+    callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+    return true;
 }
 
 void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)

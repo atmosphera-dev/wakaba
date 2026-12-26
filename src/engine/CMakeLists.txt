@@ -15,12 +15,14 @@ qt_add_qml_module(wakaba_engine
         clipboardrules.cpp clipboardrules.h
         contexts.cpp contexts.h contexts_p.h
         devtoolstransport.cpp devtoolstransport.h
+        downloadtypes.h
         engine.cpp engine.h
         framesource.cpp framesource.h
         inputmapping.cpp inputmapping.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
         pageclient.cpp pageclient.h
+        pagedownloads.cpp pagedownloads.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
         pumpschedule.cpp pumpschedule.h
@@ -29,6 +31,6 @@ qt_add_qml_module(wakaba_engine
 target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine
-    PUBLIC Qt6::Quick wakaba_page
+    PUBLIC Qt6::Quick wakaba_core wakaba_page
     PRIVATE Alloy::wrapper PkgConfig::GLIB PkgConfig::XCB
 )

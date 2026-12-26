@@ -18,3 +18,5 @@ add_library(wakaba_core STATIC
 
 target_include_directories(wakaba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_core PUBLIC Qt6::Core)
+# So that the window can use these classes in QML.
+qt_extract_metatypes(wakaba_core)

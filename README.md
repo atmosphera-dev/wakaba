@@ -25,9 +25,11 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow` and `openbook` tests open windows and need a desktop session;
-`program` needs the niri desktop and is skipped elsewhere. `clipboardbridge` is
-skipped without a Wayland desktop with an X server, `wl-clipboard` and `xclip`.
+The `browserwindow`, `downloads` and `openbook` tests open windows and need a
+desktop session; `program` needs the niri desktop and is skipped elsewhere.
+`clipboardbridge` is skipped without a Wayland desktop with an X server,
+`wl-clipboard` and `xclip`. `downloads` tries out a full disk only when
+`WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

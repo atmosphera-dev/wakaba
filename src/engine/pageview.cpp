@@ -44,6 +44,7 @@ struct PageView::Private
     PageView *q;
     QPointer<BrowsingContext> context;
     QUrl address;
+    QPointer<DownloadList> downloads;
     bool stopped = false;
 
     CefRefPtr<PageClient> client;
@@ -94,6 +95,7 @@ struct PageView::Private
     void close();
     void release();
     void clear();
+    bool isShown() const;
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
@@ -120,6 +122,7 @@ void PageView::Private::openWhenPossible()
     // global context.
     const BrowsingContext::Native &native = context->native();
     client = new PageClient(callbacks(), native.pages);
+    client->setDownloads(downloads);
     loadedAddress = address;
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, address.toEncoded().toStdString(), settings,
@@ -170,6 +173,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->loadingChanged();
     };
     result.processGone = [this] { setStopped(true); };
+    result.inUse = [this] { return isShown(); };
     result.closed = [this] {
         release();
         clear();
@@ -207,9 +211,10 @@ void PageView::Private::load()
 void PageView::Private::close()
 {
     const auto closing = browser;
+    const auto closingClient = client;
     release();
     if (closing)
-        closing->GetHost()->CloseBrowser(false);
+        closingClient->close(closing);
 }
 
 void PageView::Private::release()
@@ -230,14 +235,17 @@ void PageView::Private::clear()
     q->update();
 }
 
+bool PageView::Private::isShown() const
+{
+    const QQuickWindow *window = q->window();
+    return window && q->isVisible() && window->isVisible()
+            && window->visibility() != QWindow::Minimized;
+}
+
 void PageView::Private::updateHidden()
 {
-    if (!browser)
-        return;
-    const QQuickWindow *window = q->window();
-    const bool shown = window && q->isVisible() && window->isVisible()
-            && window->visibility() != QWindow::Minimized;
-    browser->GetHost()->WasHidden(!shown);
+    if (browser)
+        browser->GetHost()->WasHidden(!isShown());
 }
 
 void PageView::Private::updateScale()
@@ -338,6 +346,21 @@ void PageView::setAddress(const QUrl &address)
         d->load();
     else
         d->openWhenPossible();
+}
+
+DownloadList *PageView::downloads() const
+{
+    return d->downloads;
+}
+
+void PageView::setDownloads(DownloadList *downloads)
+{
+    if (d->downloads == downloads)
+        return;
+    d->downloads = downloads;
+    if (d->client)
+        d->client->setDownloads(downloads);
+    emit downloadsChanged();
 }
 
 bool PageView::isStopped() const

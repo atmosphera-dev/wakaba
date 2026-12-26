@@ -21,6 +21,7 @@ wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(startaddress)
@@ -36,12 +37,14 @@ target_link_libraries(wakaba_browserfortests
 )
 qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     BareWindow.qml
+    DownloadsWindow.qml
     pages/animation.html
     pages/clipboard.html
     pages/closing.html
     pages/colors.html
     pages/cookies.html
     pages/deep.html
+    pages/downloads.html
     pages/input.html
     pages/insisting.html
     pages/long.html
@@ -65,6 +68,14 @@ foreach(name IN ITEMS browserwindow openbook)
         )
     endforeach()
 endforeach()
+
+# Downloads look the same at every scale.
+qt_add_executable(tst_downloads tst_downloads.cpp)
+target_include_directories(tst_downloads PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_downloads PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_downloads)
+add_test(NAME downloads COMMAND tst_downloads)
+set_tests_properties(downloads PROPERTIES RUN_SERIAL ON TIMEOUT 1500)
 
 # Where there is no graphics card, Qt draws by itself.
 foreach(name IN ITEMS browserwindow openbook)

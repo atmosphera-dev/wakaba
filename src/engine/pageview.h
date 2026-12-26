@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "downloadlist.h"
 
 #include <QQuickItem>
 #include <QUrl>
@@ -24,6 +25,10 @@ class PageView : public QQuickItem
     Q_PROPERTY(wakaba::BrowsingContext *context READ context WRITE setContext NOTIFY contextChanged)
     // The address asked for; following links doesn't change it.
     Q_PROPERTY(QUrl address READ address WRITE setAddress NOTIFY addressChanged)
+    // Where the page can offer downloads while the user is on it. Without it they are
+    // refused.
+    Q_PROPERTY(wakaba::DownloadList *downloads READ downloads WRITE setDownloads NOTIFY
+                       downloadsChanged)
     // The page's process ended by itself, and there is nothing to show until
     // reload() is called.
     Q_PROPERTY(bool stopped READ isStopped NOTIFY stoppedChanged)
@@ -46,6 +51,9 @@ public:
 
     QUrl address() const;
     void setAddress(const QUrl &address);
+
+    DownloadList *downloads() const;
+    void setDownloads(DownloadList *downloads);
 
     bool isStopped() const;
 
@@ -74,6 +82,7 @@ public:
 signals:
     void contextChanged();
     void addressChanged();
+    void downloadsChanged();
     void stoppedChanged();
     void mouseHeldChanged();
     void shownAddressChanged();
