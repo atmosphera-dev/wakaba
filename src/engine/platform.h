@@ -28,6 +28,9 @@ QByteArray displayBackend(const QProcessEnvironment &environment);
 // clipboard.
 void prepareProcess();
 
+// Where the engine and Qt put temporary files from now on.
+void setTemporaryFolder(const QString &path);
+
 // Handles what the system sent to the engine, like another program asking for
 // copied text. Does not wait.
 void handleEngineEvents();

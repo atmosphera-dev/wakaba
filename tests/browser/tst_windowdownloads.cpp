@@ -146,6 +146,26 @@ private slots:
         QCOMPARE(files(), {u"lava.bin"_s});
     }
 
+    // Much of the file can be there before the kid says where it belongs.
+    void arrivingWhileAsked()
+    {
+        const auto inside = [] {
+            return QDir(QDir::tempPath())
+                    .entryList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+        };
+        const QStringList before = inside();
+        const auto window = open(u"link"_s, u"/large"_s);
+        QVERIFY(window);
+        QVERIFY(window->start());
+        QVERIFY(window->isAsked());
+        QVERIFY(QFileInfo(QDir::tempPath()).fileName().startsWith(u"wakaba-"));
+        QTRY_VERIFY(inside().size() > before.size());
+        window->window->grabWindow();
+        window->click(window->button(u"Cancel"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(inside(), before, patience);
+        QVERIFY(files().isEmpty());
+    }
+
     void anotherFolder()
     {
         QTemporaryDir other;

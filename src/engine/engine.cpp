@@ -10,11 +10,13 @@
 #include "messagepump.h"
 #include "openpages.h"
 #include "platform.h"
+#include "privatefolder.h"
 #include "profilepreferences.h"
 
 #include "include/cef_api_hash.h"
 #include "include/cef_app.h"
 
+#include <QDir>
 #include <QEventLoop>
 #include <QTimer>
 
@@ -112,6 +114,9 @@ struct Engine::Private
     CefRefPtr<App> app;
     std::unique_ptr<ClipboardBridge> clipboard;
     std::unique_ptr<ClipboardWait> clipboardWait;
+    // What arrives while the user is asked where to save it, for example.
+    std::unique_ptr<PrivateFolder> temporary;
+    QString usualTemporary;
     bool running = false;
     bool initialized = false;
 };
@@ -153,6 +158,11 @@ Engine::~Engine()
 
 bool Engine::start(int argc, char **argv)
 {
+    d->usualTemporary = QDir::tempPath();
+    d->temporary = std::make_unique<PrivateFolder>(d->usualTemporary);
+    if (d->temporary->path().isEmpty())
+        return false;
+    platform::setTemporaryFolder(d->temporary->path());
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
     if (d->running) {
         d->clipboard = ClipboardBridge::create(
@@ -184,6 +194,8 @@ void Engine::stop()
     d->pump.stopWatching();
     d->clipboardWait.reset();
     CefShutdown();
+    platform::setTemporaryFolder(d->usualTemporary);
+    d->temporary.reset();
 }
 
 AlloyProfileBackend *Engine::profiles() const

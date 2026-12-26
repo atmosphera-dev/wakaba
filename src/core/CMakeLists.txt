@@ -11,6 +11,7 @@ add_library(wakaba_core STATIC
     jsonfile.cpp jsonfile.h
     password.cpp password.h
     popuppolicy.cpp popuppolicy.h
+    privatefolder.cpp privatefolder.h
     savefolders.cpp savefolders.h
     saveproblem.cpp saveproblem.h
     savetarget.cpp savetarget.h
