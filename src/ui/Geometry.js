@@ -45,6 +45,19 @@ function scrolledToShow(offset, shown, start, length) {
     return Math.max(offset, start + length - shown)
 }
 
+// Where to scroll from offset so that something long can be read: all of it if it fits,
+// otherwise from a quarter down. What is well in view already stays where it is. The
+// content reaches from first to last.
+function scrolledToRead(offset, shown, start, length, first, last) {
+    const quarter = shown / 4
+    const fits = length <= shown
+    const startsInView = start >= offset && start <= offset + shown
+    if (startsInView && (fits ? start + length <= offset + shown : start <= offset + quarter))
+        return offset
+    const above = fits ? Math.min(quarter, shown - length) : quarter
+    return Math.max(first, Math.min(last - shown, start - above))
+}
+
 // The row that is this part, from 0 to 1, of the way through the rows from first to
 // last, and which part of that row it is.
 function rowAt(first, last, part) {

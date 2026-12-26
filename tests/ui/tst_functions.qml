@@ -73,6 +73,29 @@ TestCase {
         compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
     }
 
+    function test_scrolledToRead_data() {
+        return [
+            // 100 are shown, from 200 on; the content reaches from -10 to 1000.
+            { tag: "in view", start: 250, length: 50, expected: 200 },
+            { tag: "long, starts high", start: 220, length: 500, expected: 200 },
+            { tag: "long, starts low", start: 290, length: 500, expected: 265 },
+            { tag: "endless", start: 600, length: Infinity, expected: 575 },
+            { tag: "end out of view", start: 270, length: 40, expected: 245 },
+            { tag: "just fits", start: 270, length: 90, expected: 260 },
+            { tag: "above", start: 100, length: 20, expected: 75 },
+            { tag: "below", start: 500, length: 20, expected: 475 },
+            { tag: "at the very start", start: 0, length: 20, expected: -10 },
+            { tag: "at the very end", start: 980, length: 20, expected: 900 }
+        ]
+    }
+    function test_scrolledToRead(data) {
+        const read = (offset) => Geometry.scrolledToRead(offset, 100, data.start, data.length,
+                                                         -10, 1000)
+        compare(read(200), data.expected)
+        // Once it is in view, it stays.
+        compare(read(data.expected), data.expected)
+    }
+
     function test_rowAt() {
         compare(Geometry.rowAt(5, 5, 0.25), { row: 5, part: 0.25 })
         compare(Geometry.rowAt(10, 13, 0.5), { row: 12, part: 0 })

@@ -167,6 +167,33 @@ Item {
             compare(view.matchBox.y + view.matchBox.height, view.height)
         }
 
+        function test_longElementComesUpToBeRead() {
+            source.addLines(200)
+            for (let i = 0; i < 60; ++i)
+                source.addLine(77, 0, [{ kind: "text", text: "Line " + i }])
+            const list = row(0).ListView.view
+            const top = () => view.firstRow.y - list.contentY
+            view.pointedNode = 77
+            view.revealMatch()
+            fuzzyCompare(top(), view.height / 4, 1)
+            fuzzyCompare(view.matchBox.height, view.height * 3 / 4, 2)
+            const offset = list.contentY
+            view.revealMatch()
+            compare(list.contentY, offset)
+
+            // The CSS part takes room away; the mouse is not here.
+            view.height = 280
+            mouseMove(root, 300, 400)
+            view.height = 240
+            fuzzyCompare(top(), 240 / 4, 1)
+            compare(view.matchBox.y + view.matchBox.height, view.height)
+
+            // One line moves as little as possible.
+            view.pointedNode = 150
+            view.revealMatch()
+            fuzzyCompare(view.matchBox.y, 0, 1)
+        }
+
         // The lines move under a mouse that stands still: that is not pointing.
         function test_follow() {
             view.height = 120

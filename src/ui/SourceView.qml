@@ -52,10 +52,36 @@ FocusScope {
     property SourceRow lastRow: null
     property int rowsInMatch: 0
 
-    // Scrolls as little as needed to show where the pointed element starts.
+    // Shows the pointed element: one line with as little scrolling as possible, more
+    // lines so that they can be read.
     function revealMatch() {
-        if (matchedRows.first >= 0)
-            list.positionViewAtIndex(matchedRows.first, ListView.Contain)
+        const first = matchedRows.first
+        const last = matchedRows.last
+        if (first < 0)
+            return
+        if (first === last) {
+            list.positionViewAtIndex(first, ListView.Contain)
+            return
+        }
+        let offset = list.contentY
+        if (!list.itemAtIndex(first)) {
+            offset = -Infinity
+            list.positionViewAtIndex(first, ListView.Beginning)
+        }
+        // Only rows near the view exist. The end may turn up on the way there.
+        for (let i = 0; i < 2; ++i) {
+            const start = list.itemAtIndex(first)
+            const end = list.itemAtIndex(last)
+            if (!start)
+                return
+            list.contentY = Geometry.scrolledToRead(offset, list.height, start.y,
+                                                    end ? end.y + end.height - start.y : Infinity,
+                                                    list.originY - list.topMargin,
+                                                    list.originY + list.contentHeight
+                                                    + list.bottomMargin)
+            list.forceLayout()
+            offset = list.contentY
+        }
     }
 
     // Puts an element in the middle, or the place in it that is this part of its
@@ -173,11 +199,16 @@ FocusScope {
             room = height
             const start = view.firstRow
             if (height >= before || !start || start.y < contentY
-                || start.y + start.height <= contentY + height
                 || start.y >= contentY + before)
                 return
-            view.led = true
-            view.revealMatch()
+            if (!mouse.hovered) {
+                view.led = true
+                view.revealMatch()
+            } else if (start.y + start.height > contentY + height) {
+                // Whoever points at a line here wants it to stay where it is, if possible.
+                view.led = true
+                positionViewAtIndex(start.index, ListView.Contain)
+            }
         }
 
         anchors.fill: parent
