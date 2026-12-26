@@ -10,6 +10,8 @@ qt_add_qml_module(wakaba_app
     SOURCES
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
+        browserwindows.cpp browserwindows.h
+        openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
         startaddress.cpp startaddress.h
     QML_FILES

@@ -18,13 +18,29 @@ Item {
 
     // Nobody has anything against it any more.
     property bool agreed: false
+    // Whether the window was told to close and the user hasn't answered no.
+    property bool waiting: false
+    readonly property bool pageAsks: waiting && view.dialogs.kind === PageDialogs.Close
 
     // The window should close now.
     signal closeWanted()
+    // A question about it is there and has to be seen.
+    signal asking()
+    // The user keeps the window open.
+    signal stayed()
 
     function ask() {
+        waiting = true
+        if (question.opened || pageAsks)
+            asking()
         if (!question.opened)
             view.askToClose()
+    }
+    function stay() {
+        if (!waiting)
+            return
+        waiting = false
+        stayed()
     }
     function agree() {
         agreed = true
@@ -33,6 +49,15 @@ Item {
         closeWanted()
     }
 
+    onPageAsksChanged: if (pageAsks)
+        asking()
+    Connections {
+        target: closing.view.dialogs
+
+        function onStayed() {
+            closing.stay()
+        }
+    }
     Connections {
         target: closing.view
 
@@ -64,7 +89,10 @@ Item {
         modal: true
         focus: true
         closePolicy: T.Popup.NoAutoClose
-        onOpened: card.takeFocus()
+        onOpened: {
+            closing.asking()
+            card.takeFocus()
+        }
 
         contentItem: QuestionCard {
             id: card
@@ -80,6 +108,7 @@ Item {
             onDismissed: {
                 question.close()
                 closing.view.stay()
+                closing.stay()
             }
         }
     }

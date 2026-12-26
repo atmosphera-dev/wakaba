@@ -9,8 +9,8 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-It is at its very beginning: one window that shows one page beside its source
-and stores nothing. Where a site can't be shown, a page of Wakaba's own says
+It is at its very beginning: windows that show one page each beside its source
+and store nothing. Where a site can't be shown, a page of Wakaba's own says
 why. Pointing at something marks it on both sides, and its numbers can be
 dragged to see what changes. Profiles can be made, locked and unlocked in a
 preview. Their encryption is there too, but not connected to it yet. Linux only
@@ -28,7 +28,7 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow`, `dialogs`, `downloads`, `openbook` and `windowdownloads`
+The `browserwindow`, `dialogs`, `downloads`, `openbook`, `quitting` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` the `openssl`
 command; `program` needs the niri desktop and is skipped elsewhere.
 `clipboardbridge` is skipped without a Wayland desktop with an X server, `wl-
@@ -36,6 +36,7 @@ clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers of
 their own with `Xvfb`, one of them with `openbox`, and are skipped without these;
 the second one also needs `xclip`. `downloads` tries out a full disk only when
 `WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
+`quit` needs a Wayland desktop and `wtype`, and is skipped otherwise.
 
 `profiles` checks password profiles with the real engine, without a screen. It takes
 about ten minutes; its test of a full disk needs `sudo` without a password and is
