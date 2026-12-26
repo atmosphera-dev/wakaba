@@ -11,7 +11,8 @@ qt_add_library(wakaba_ui STATIC)
 qt_add_qml_module(wakaba_ui
     URI Wakaba.Ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
-    DEPENDENCIES QtQuick
+    IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
+    DEPENDENCIES QtQuick InterActive
     SOURCES
         codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
@@ -24,6 +25,7 @@ qt_add_qml_module(wakaba_ui
         rowview.cpp rowview.h
         secrettext.cpp secrettext.h
         sourcemeasure.cpp sourcemeasure.h
+        wheelsteps.cpp wheelsteps.h
     QML_FILES
         AddressField.qml
         AddressRow.qml
@@ -77,6 +79,7 @@ qt_add_qml_module(wakaba_ui
         Records.js
         RecordSource.qml
         ScrollArea.qml
+        Scrolling.qml
         SettingLink.qml
         SettingsPage.qml
         SettingSwitch.qml
@@ -110,4 +113,6 @@ qt_add_qml_module(wakaba_ui
         fonts/WakabaSerif.ttf
 )
 target_include_directories(wakaba_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_ui PUBLIC wakaba_core Qt6::Quick)
+target_link_libraries(wakaba_ui PUBLIC
+    wakaba_core interactive_scrolling interactive_scrollingplugin Qt6::Quick
+)

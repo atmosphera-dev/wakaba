@@ -70,7 +70,7 @@ foreach(name controls functions matchedrows sourceview stylesview book lockpage 
 endforeach()
 
 foreach(name codewrap fonts passwordinput pointeraim roundedpicture rowheights
-        rowview secrettext)
+        rowview secrettext wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)
     wakaba_add_ui_test(${name} tst_${name})
