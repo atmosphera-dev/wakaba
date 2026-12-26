@@ -11,12 +11,16 @@
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <thread>
+#include <utility>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 namespace {
 
@@ -93,6 +97,20 @@ public:
     {
         const QQuickItem *number = itemWith("label", u"Drag font size"_s);
         return number && list->mapToScene({0, list->height()}).y() <= number->mapToScene({}).y();
+    }
+
+    // Where the number of the font size is, once it doesn't move any more.
+    QPointF fontSizePlace() const
+    {
+        QPointF place;
+        (void)QTest::qWaitFor([&] {
+            QTest::qWait(100);
+            const QQuickItem *number = itemWith("label", u"Drag font size"_s);
+            const QPointF now = number ? number->mapToScene(number->boundingRect().center())
+                                       : QPointF();
+            return std::exchange(place, now) == now && !now.isNull();
+        });
+        return place;
     }
 
     // Scrolls the source, if needed, until this row can be seen.
@@ -233,8 +251,7 @@ private:
     {
         if (!QTest::qWaitFor([&] { return book.hasRoomForStyles(); }))
             return {};
-        QQuickItem *number = book.itemWith("label", u"Drag font size"_s);
-        const QPoint place = number->mapToScene(number->boundingRect().center()).toPoint();
+        const QPoint place = book.fontSizePlace().toPoint();
         QTest::mouseMove(book.window, place);
         QTest::mousePress(book.window, Qt::LeftButton, {}, place);
         return place;
@@ -259,23 +276,67 @@ private:
         return book.pointAtPage({100, 40}, [&] { return book.styles()->label() == u"h1"_s; });
     }
 
-    // As a hand does it: without stopping, at 1000 pixels a second, and also while this
-    // thread is busy drawing.
-    static void moveTo(const Book &book, QPointF from, QPointF to)
+    // Moves the mouse as a hand does: without stopping, at 1000 pixels a second, and also
+    // while this thread is busy drawing. False when the computer was too busy for that, so
+    // that the hand did stop somewhere.
+    static bool moveTo(const Book &book, QPointF from, QPointF to)
     {
+        using Clock = std::chrono::steady_clock;
+        struct Way
+        {
+            int arrived = 0;
+            Clock::duration longestDelay{};
+        };
+        const auto way = std::make_shared<Way>();
+        std::atomic<Clock::duration> longestPause{};
         const int steps = int(QLineF(from, to).length() / 8);
-        const auto arrived = std::make_shared<int>(0);
-        const std::jthread hand([=, window = book.window] {
-            for (int step = 1; step <= steps; ++step) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(8));
-                const QPoint place = (from + (to - from) * step / steps).toPoint();
-                QMetaObject::invokeMethod(qApp, [arrived, window, place] {
-                    QTest::mouseMove(window, place);
-                    ++*arrived;
-                });
-            }
+        {
+            const std::jthread hand([&, way, window = book.window] {
+                auto last = Clock::now();
+                for (int step = 1; step <= steps; ++step) {
+                    std::this_thread::sleep_for(8ms);
+                    const auto now = Clock::now();
+                    longestPause = std::max(longestPause.load(), now - std::exchange(last, now));
+                    const QPoint place = (from + (to - from) * step / steps).toPoint();
+                    QMetaObject::invokeMethod(qApp, [way, window, place, now] {
+                        way->longestDelay = std::max(way->longestDelay, Clock::now() - now);
+                        QTest::mouseMove(window, place);
+                        ++way->arrived;
+                    });
+                }
+            });
+            if (!QTest::qWaitFor([&] { return way->arrived == steps; }, 20000))
+                return false;
+        }
+        return longestPause.load() < 80ms && way->longestDelay < 500ms;
+    }
+
+    // What is pointed at one after the other, from pointing at the title until the mouse
+    // has been still for a while after its way.
+    static QStringList pointedOnTheWay(const Book &book, const QList<QPointF> &places)
+    {
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            if (!pointAtTitle(book))
+                break;
+            QStringList pointed;
+            const auto noted = connect(book.live(), &LivePage::pointedNodeChanged, book.window,
+                                       [&] { pointed << book.pointedText(); });
+            bool smooth = true;
+            for (int i = 1; i < places.size(); ++i)
+                smooth = moveTo(book, places.at(i - 1), places.at(i)) && smooth;
+            QTest::qWait(1000);
+            disconnect(noted);
+            if (smooth)
+                return pointed;
+        }
+        return {u"the way was never smooth"_s};
+    }
+    static bool pointAtTitle(const Book &book)
+    {
+        // The styles follow a moment later, and may still be those of an earlier title.
+        return book.pointAtPage({100, 110}, [&] {
+            return book.pointedText().startsWith(u"<h1") && book.styles()->label() == u"h1"_s;
         });
-        QVERIFY(QTest::qWaitFor([&] { return *arrived == steps; }, 20000));
     }
 
 private slots:
@@ -561,45 +622,40 @@ private slots:
         QFETCH(QSize, size);
         const auto book = open(u"volcano.html"_s, u"</body>"_s, size);
         QVERIFY(book);
-        const auto pointAtTitle = [&] {
-            return book->pointAtPage({100, 110},
-                                     [&] { return book->styles()->label() == u"h1"_s; });
-        };
-        QVERIFY(pointAtTitle());
+        QVERIFY(pointAtTitle(*book));
         QTRY_VERIFY(book->hasRoomForStyles());
         const int heading = book->live()->pointedNode();
-        QQuickItem *number = book->itemWith("label", u"Drag font size"_s);
         const QPointF start = book->scenePoint({101, 110});
-        const QPointF end = number->mapToScene(number->boundingRect().center());
+        const QPointF end = book->fontSizePlace();
 
         // Across the paragraph, the picture and lines of the source.
-        QStringList crossed;
-        const auto noted = connect(book->live(), &LivePage::pointedNodeChanged, this,
-                                   [&] { crossed << book->pointedText(); });
-        moveTo(*book, start, end);
-        QTest::qWait(500);
-        disconnect(noted);
-        QCOMPARE(crossed.join(u' '), QString());
+        QCOMPARE(pointedOnTheWay(*book, {start, end}), QStringList());
         QCOMPARE(book->live()->pointedNode(), heading);
         QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Stopping on the picture means the picture, and nothing before it.
+        const QRectF titleBox = book->live()->pointedBox();
+        // The line lights up at once, but the box comes from the page.
+        QVERIFY(book->pointAtRow(book->rowWith(u"<svg>"_s), [&] {
+            const QRectF box = book->live()->pointedBox();
+            return box.top() > titleBox.bottom() && box.height() > 100;
+        }));
+        const QRectF box = book->live()->pointedBox();
+        const double height = book->scenePoint({0, box.top() + box.height() / 4}).y();
+        const QPointF picture =
+                start + (end - start) * (height - start.y()) / (end.y() - start.y());
+        QVERIFY(box.contains(book->page->mapFromScene(picture)));
+        const QStringList onlyPicture{u"[+ Show <svg> picture code]"_s};
+        QCOMPARE(pointedOnTheWay(*book, {start, picture}), onlyPicture);
+        // So does turning away there.
+        QCOMPARE(pointedOnTheWay(*book, {start, picture, picture - QPointF(150, 0)}), onlyPicture);
+
+        // The number at the end of the way does what it should.
+        QCOMPARE(pointedOnTheWay(*book, {start, end}), QStringList());
         const QPoint place = pressFontSize(*book);
         drag(*book, place, 5);
         QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(5, 0));
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
-
-        // Stopping on the picture means the picture.
-        QVERIFY(pointAtTitle());
-        const QPointF picture = start + (end - start) * 0.45;
-        QVERIFY(book->page->mapFromScene(picture).x() < book->page->width());
-        moveTo(*book, start, picture);
-        QCOMPARE(book->live()->pointedNode(), heading);
-        QTRY_VERIFY(book->pointedText().contains(u"<svg>"_s));
-
-        // Turning away means whatever is there.
-        QVERIFY(pointAtTitle());
-        moveTo(*book, start, picture);
-        moveTo(*book, picture, picture - QPointF(150, 0));
-        QTRY_VERIFY(book->pointedText().contains(u"<svg>"_s));
     }
 
     void clickedLineIsKept()
