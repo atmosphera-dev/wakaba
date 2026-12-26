@@ -9,6 +9,7 @@ qt_add_qml_module(wakaba_engine
     URI Wakaba.Engine
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Engine"
     SOURCES
+        activitywatcher.cpp activitywatcher.h
         contexts.cpp contexts.h contexts_p.h
         engine.cpp engine.h
         framesource.cpp framesource.h
