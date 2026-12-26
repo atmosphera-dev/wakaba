@@ -21,13 +21,19 @@ namespace wakaba {
 // own message.
 std::optional<LocalPage> pageAbout(cef_errorcode_t problem);
 
+// Whether no connection was possible there, although this computer is online. The same
+// place may still answer to http instead of https, or the other way round.
+bool isWorthAnotherScheme(cef_errorcode_t problem);
+
 // Answers Alloy's requests for Wakaba's own pages, so that they never reach the network.
 class OwnPageAnswers : public CefBaseRefCounted
 {
 public:
     // A page is about to be requested. With html, the answer is that and not the site's.
     void expect(const QString &html = {});
-    // Whether that request was answered here.
+    // A page is about to be requested, and the answer is to look at another address.
+    void expectRedirect(const QUrl &destination);
+    // Whether that request was answered here with a page.
     bool wasAnswered() const;
 
     // Null when the site itself should answer. Called on Alloy's IO thread.
@@ -36,6 +42,7 @@ public:
 private:
     mutable QMutex m_mutex;
     QByteArray m_html;
+    QUrl m_redirect;
     bool m_answered = false;
 
     IMPLEMENT_REFCOUNTING(OwnPageAnswers);
@@ -75,6 +82,10 @@ public:
     // Whether one is on its way. What the view has meanwhile is not worth seeing.
     bool isComing() const { return m_coming; }
 
+    // The view is about to go to the first address. If no connection is possible there, it
+    // goes to the other one, as if it had been asked for in the first place.
+    void setAttempts(const QUrl &first, const QUrl &otherwise);
+
     // The page at this address ended by itself. False when there is nothing to show
     // instead, for example because that was Wakaba's own page.
     bool showStopped(const QUrl &address);
@@ -95,6 +106,7 @@ public:
 
 private:
     void show(LocalPage page, const QUrl &address);
+    bool isOtherAttempt(const QUrl &address) const;
     void setShown(bool ownPage, bool engineMessage);
 
     const Callbacks m_callbacks;
@@ -102,6 +114,12 @@ private:
     // What the shown page, or the one that is coming, is about.
     QUrl m_address;
     QString m_html;
+    // Where else to look when the first can't be reached. Kept while there is no page, so
+    // that trying again tries both again.
+    QUrl m_first;
+    QUrl m_otherwise;
+    // Whether the other one is on its way.
+    bool m_redirecting = false;
     bool m_shown = false;
     bool m_engineMessage = false;
     bool m_coming = false;

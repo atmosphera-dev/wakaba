@@ -51,6 +51,28 @@ private:
     IMPLEMENT_REFCOUNTING(Answer);
 };
 
+// Says that the page is somewhere else. For the history, the first address was never there.
+class Redirect : public CefResourceRequestHandler
+{
+public:
+    explicit Redirect(const QUrl &destination) : m_destination(destination) { }
+
+    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                     CefRefPtr<CefRequest>) override
+    {
+        const auto nothing = CefStreamReader::CreateForData(const_cast<char *>(""), 0);
+        return new CefStreamResourceHandler(307, "Temporary Redirect", "text/html",
+                                            {{"Location", m_destination.toEncoded().toStdString()},
+                                             {"Cache-Control", "no-store"}},
+                                            nothing);
+    }
+
+private:
+    const QUrl m_destination;
+
+    IMPLEMENT_REFCOUNTING(Redirect);
+};
+
 } // namespace
 
 std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
@@ -78,10 +100,38 @@ std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
     return std::nullopt;
 }
 
+bool isWorthAnotherScheme(cef_errorcode_t problem)
+{
+    switch (problem) {
+    case ERR_CONNECTION_CLOSED:
+    case ERR_CONNECTION_RESET:
+    case ERR_CONNECTION_REFUSED:
+    case ERR_CONNECTION_ABORTED:
+    case ERR_CONNECTION_FAILED:
+    case ERR_CONNECTION_TIMED_OUT:
+    case ERR_TIMED_OUT:
+    case ERR_ADDRESS_UNREACHABLE:
+    // Something else than https is spoken there.
+    case ERR_SSL_PROTOCOL_ERROR:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void OwnPageAnswers::expect(const QString &html)
 {
     const QMutexLocker lock(&m_mutex);
     m_html = html.toUtf8();
+    m_redirect.clear();
+    m_answered = false;
+}
+
+void OwnPageAnswers::expectRedirect(const QUrl &destination)
+{
+    const QMutexLocker lock(&m_mutex);
+    m_html.clear();
+    m_redirect = destination;
     m_answered = false;
 }
 
@@ -94,6 +144,8 @@ bool OwnPageAnswers::wasAnswered() const
 CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &address)
 {
     const QMutexLocker lock(&m_mutex);
+    if (!m_redirect.isEmpty())
+        return new Redirect(std::exchange(m_redirect, {}));
     // Always answered here, also when the kid comes back to it.
     if (m_html.isEmpty() && isSameDocument(address, OwnPages::notAnAddress()))
         m_html = localPage(LocalPage::NotAnAddress).toUtf8();
@@ -111,6 +163,18 @@ QUrl OwnPages::notAnAddress()
     return QUrl(u"https://not-an-address.invalid/"_s);
 }
 
+void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
+{
+    m_first = first;
+    m_otherwise = otherwise;
+}
+
+// Whether this address is the first, and there is another one to try.
+bool OwnPages::isOtherAttempt(const QUrl &address) const
+{
+    return !m_otherwise.isEmpty() && isSameDocument(address, m_first);
+}
+
 bool OwnPages::showStopped(const QUrl &address)
 {
     if (m_shown || m_coming || linkTarget(address).isEmpty())
@@ -122,11 +186,13 @@ bool OwnPages::showStopped(const QUrl &address)
 void OwnPages::cancel()
 {
     m_coming = false;
+    m_redirecting = false;
 }
 
 void OwnPages::reset()
 {
-    m_coming = false;
+    cancel();
+    setAttempts({}, {});
     m_underWay = false;
     setShown(false, false);
 }
@@ -152,14 +218,24 @@ bool OwnPages::allows(const QUrl &address, Source source)
     if (isSameDocument(address, notAnAddress()))
         m_address.clear();
     m_underWay = true;
-    m_answers->expect(m_coming ? m_html : QString());
+    // Neither could be reached: trying again starts with the first.
+    const bool startsAgain =
+            m_shown && !m_coming && !m_otherwise.isEmpty() && isSameDocument(address, m_otherwise);
+    if (m_redirecting)
+        m_answers->expectRedirect(m_otherwise);
+    else if (startsAgain)
+        m_answers->expectRedirect(m_first);
+    else
+        m_answers->expect(m_coming ? m_html : QString());
     return true;
 }
 
 void OwnPages::arrived()
 {
     m_underWay = false;
-    m_coming = false;
+    cancel();
+    if (!m_answers->wasAnswered())
+        setAttempts({}, {});
     setShown(m_answers->wasAnswered(), false);
 }
 
@@ -170,10 +246,17 @@ bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
         return true;
     m_underWay = false;
     // Never in a circle.
-    if (m_coming || m_answers->wasAnswered()) {
+    if ((m_coming && !m_redirecting) || m_answers->wasAnswered()) {
         reset();
         return false;
     }
+    if (!m_redirecting && isOtherAttempt(address) && isWorthAnotherScheme(problem)) {
+        m_coming = true;
+        m_redirecting = true;
+        m_callbacks.load(address);
+        return true;
+    }
+    cancel();
     const auto page = pageAbout(problem);
     if (page && !linkTarget(address).isEmpty())
         show(*page, address);

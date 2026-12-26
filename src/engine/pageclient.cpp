@@ -5,6 +5,7 @@
 
 #include "inputmapping.h"
 #include "openpages.h"
+#include "popuprequest_p.h"
 
 namespace wakaba {
 
@@ -27,6 +28,26 @@ OwnPages::Source sourceOf(CefRequest::TransitionType transition, bool isRedirect
     const bool isAskedFor = transition & (TT_DIRECT_LOAD_FLAG | TT_FORWARD_BACK_FLAG);
     const bool isReload = (transition & TT_SOURCE_MASK) == TT_RELOAD;
     return isAskedFor || isReload ? OwnPages::Source::Wakaba : OwnPages::Source::Page;
+}
+
+bool isInBackground(cef_window_open_disposition_t disposition)
+{
+    return disposition == CEF_WOD_NEW_BACKGROUND_TAB;
+}
+
+// The others are about saving, or about windows Wakaba doesn't have.
+bool isAnotherPage(cef_window_open_disposition_t disposition)
+{
+    switch (disposition) {
+    case CEF_WOD_SINGLETON_TAB:
+    case CEF_WOD_NEW_FOREGROUND_TAB:
+    case CEF_WOD_NEW_BACKGROUND_TAB:
+    case CEF_WOD_NEW_POPUP:
+    case CEF_WOD_NEW_WINDOW:
+        return true;
+    default:
+        return false;
+    }
 }
 
 } // namespace
@@ -107,16 +128,56 @@ bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, 
     return true;
 }
 
-bool PageClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &,
-                               const CefString &, cef_window_open_disposition_t, bool,
-                               const CefPopupFeatures &, CefWindowInfo &, CefRefPtr<CefClient> &,
-                               CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *)
+// True cancels it.
+bool PageClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int popupId,
+                               const CefString &url, const CefString &,
+                               cef_window_open_disposition_t disposition, bool userGesture,
+                               const CefPopupFeatures &features, CefWindowInfo &window,
+                               CefRefPtr<CefClient> &client, CefBrowserSettings &,
+                               CefRefPtr<CefDictionaryValue> &, bool *)
 {
-    return true;
+    if (m_released)
+        return true;
+    std::erase_if(m_popups, [](const auto &popup) { return popup.second->m_created; });
+
+    PopupRequest::Native native;
+    PopupRequest request{
+            .address = QUrl(toQString(url)),
+            .byUser = userGesture,
+            .sized = features.widthSet || features.heightSet,
+            .background = isInBackground(disposition),
+            .native = &native,
+    };
+    m_callbacks.popupAsked(request);
+    if (!native.client)
+        return true;
+    client = native.client;
+    // Otherwise Alloy opens a window of its own.
+    window.SetAsWindowless(0);
+    m_popups.emplace(popupId, native.client);
+    return false;
+}
+
+void PageClient::OnBeforePopupAborted(CefRefPtr<CefBrowser>, int popupId)
+{
+    const auto popup = m_popups.find(popupId);
+    if (popup == m_popups.end())
+        return;
+    const CefRefPtr<PageClient> client = popup->second;
+    m_popups.erase(popup);
+    client->notCreated();
+}
+
+void PageClient::notCreated()
+{
+    m_pages->notCreated();
+    if (!m_released)
+        m_callbacks.closed();
 }
 
 void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
 {
+    m_created = true;
     m_pages->created(browser);
     if (m_released)
         browser->GetHost()->CloseBrowser(false);
@@ -229,11 +290,21 @@ PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>
     return m_answers->handlerFor(QUrl(toQString(request->GetURL())));
 }
 
-// Links opened with Ctrl or the middle button, which would need a tab.
-bool PageClient::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &,
-                                  cef_window_open_disposition_t disposition, bool)
+// Links opened with Ctrl, Shift or the middle button. True cancels it here.
+bool PageClient::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &url,
+                                  cef_window_open_disposition_t disposition, bool userGesture)
 {
-    return disposition != CEF_WOD_CURRENT_TAB;
+    if (disposition == CEF_WOD_CURRENT_TAB)
+        return false;
+    if (m_released || !isAnotherPage(disposition))
+        return true;
+    PopupRequest request{
+            .address = QUrl(toQString(url)),
+            .byUser = userGesture,
+            .background = isInBackground(disposition),
+    };
+    m_callbacks.popupAsked(request);
+    return true;
 }
 
 void PageClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus, int,

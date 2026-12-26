@@ -27,6 +27,7 @@ qt_add_qml_module(wakaba_engine
         pageclient.cpp pageclient.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
+        popuprequest.h popuprequest_p.h
         profilepreferences.cpp profilepreferences.h
         pumpschedule.cpp pumpschedule.h
         siteaddress.cpp siteaddress.h

@@ -10,12 +10,14 @@
 #include "openpages.h"
 #include "ownpages.h"
 #include "pageclient.h"
+#include "popuprequest_p.h"
 
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -24,8 +26,12 @@
 
 namespace wakaba {
 
+using namespace std::chrono_literals;
+
 namespace {
 
+// A page that doesn't close by itself is closed anyway after this.
+constexpr auto closingPatience = 3s;
 constexpr int framesPerSecond = 60;
 constexpr cef_color_t white = 0xffffffff;
 
@@ -40,13 +46,28 @@ ClickCounter clickCounter()
 
 struct PageView::Private
 {
-    explicit Private(PageView *item) : q(item) { }
+    explicit Private(PageView *item) : q(item)
+    {
+        closingTime.setSingleShot(true);
+        QObject::connect(&closingTime, &QTimer::timeout, q, [this] {
+            if (browser)
+                browser->GetHost()->CloseBrowser(true);
+        });
+    }
 
     PageView *q;
     QPointer<BrowsingContext> context;
     QUrl address;
     // The address asked for, or that of an own page.
     QUrl wanted;
+    // Where to go when no connection to that is possible.
+    QUrl otherwise;
+    // Whether a page was asked for and didn't arrive yet, and whether there is one.
+    bool expecting = false;
+    bool hasPage = false;
+    bool empty = true;
+    // Whether the user clicked or typed something since the page last opened another one.
+    bool mayOpenAnother = false;
     bool stopped = false;
     bool awake = false;
     // Since the page's process ended, until another page arrives.
@@ -54,6 +75,7 @@ struct PageView::Private
 
     CefRefPtr<PageClient> client;
     CefRefPtr<CefBrowser> browser;
+    QTimer closingTime;
     QUrl loadedAddress;
     const std::shared_ptr<DevToolsTransport> transport = std::make_shared<DevToolsTransport>();
 
@@ -71,7 +93,11 @@ struct PageView::Private
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
                     },
-            .changed = [this] { emit q->ownPageChanged(); },
+            .changed =
+                    [this] {
+                        emit q->ownPageChanged();
+                        updateEmpty();
+                    },
     }};
 
     CpuFrameSource frames;
@@ -109,7 +135,9 @@ struct PageView::Private
     void openWhenPossible();
     PageClient::Callbacks callbacks();
     void created(CefRefPtr<CefBrowser> newBrowser);
-    void go(const QUrl &destination);
+    void go(const QUrl &destination, const QUrl &alternative = {});
+    void setPage(bool isExpected, bool isThere);
+    void updateEmpty();
     void load();
     void navigate(const QUrl &destination);
     bool hasSentForm() const;
@@ -145,6 +173,7 @@ void PageView::Private::openWhenPossible()
     const BrowsingContext::Native &native = context->native();
     client = new PageClient(callbacks(), native.pages, ownPages.answers());
     loadedAddress = wanted;
+    ownPages.setAttempts(wanted, otherwise);
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, wanted.toEncoded().toStdString(), settings,
                                        nullptr, native.context)) {
@@ -195,7 +224,10 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->titleChanged();
     };
     result.loadingChanged = [this](const PageClient::Loading &state) {
-        loading = state;
+        const bool ended = std::exchange(loading, state).loading && !state.loading;
+        // Without a page it was given up, or it was no page but a file.
+        if (ended && !ownPages.isComing())
+            setPage(false, hasPage);
         emit q->loadingChanged();
     };
     result.mayGo = [this](const QUrl &destination, OwnPages::Source source) {
@@ -204,6 +236,13 @@ PageClient::Callbacks PageView::Private::callbacks()
     result.arrived = [this] {
         processGone = false;
         ownPages.arrived();
+        setPage(false, true);
+        emit q->arrived();
+    };
+    result.popupAsked = [this](PopupRequest &request) {
+        // One for each click: for Alloy, a click counts for as many as the page likes.
+        request.byUser = request.byUser && std::exchange(mayOpenAnother, false);
+        emit q->popupAsked(&request);
     };
     result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
         if (!ownPages.failed(problem, destination))
@@ -234,19 +273,37 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
         load();
 }
 
-void PageView::Private::go(const QUrl &destination)
+void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
+    otherwise = alternative;
+    setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
     else
         openWhenPossible();
 }
 
+void PageView::Private::setPage(bool isExpected, bool isThere)
+{
+    expecting = isExpected;
+    hasPage = isThere;
+    updateEmpty();
+}
+
+void PageView::Private::updateEmpty()
+{
+    // A message in place of a page is something to see.
+    const bool isEmpty = !expecting && !hasPage && !stopped && !ownPages.isEngineMessage();
+    if (std::exchange(empty, isEmpty) != isEmpty)
+        emit q->emptyChanged();
+}
+
 void PageView::Private::load()
 {
     loadedAddress = wanted;
     leave();
+    ownPages.setAttempts(wanted, otherwise);
     navigate(wanted);
 }
 
@@ -289,6 +346,7 @@ void PageView::Private::release()
         client->release();
     client = nullptr;
     browser = nullptr;
+    closingTime.stop();
     transport->disconnect();
 }
 
@@ -311,6 +369,7 @@ void PageView::Private::forget()
     shownAddress.clear();
     title.clear();
     loading = {};
+    setPage(false, false);
     emit q->shownAddressChanged();
     emit q->titleChanged();
     emit q->loadingChanged();
@@ -343,6 +402,7 @@ void PageView::Private::setStopped(bool value)
     if (stopped)
         clear();
     emit q->stoppedChanged();
+    updateEmpty();
 }
 
 void PageView::Private::setTakesText(bool value)
@@ -427,17 +487,33 @@ void PageView::setAddress(const QUrl &address)
     d->go(address);
 }
 
-void PageView::open(const QUrl &address)
+void PageView::open(const QUrl &address, const QUrl &otherwise)
 {
-    if (d->address == address)
-        d->go(address);
-    else
-        setAddress(address);
+    if (std::exchange(d->address, address) != address)
+        emit addressChanged();
+    d->go(address, otherwise);
+}
+
+void PageView::adopt(const PopupRequest &request)
+{
+    if (d->client || !request.native || !d->context || !d->context->isReady())
+        return;
+    const BrowsingContext::Native &native = d->context->native();
+    d->client = new PageClient(d->callbacks(), native.pages, d->ownPages.answers());
+    native.pages->creating();
+    request.native->client = d->client;
+    // Even an empty one, which the other page can write into.
+    d->setPage(false, true);
 }
 
 void PageView::showNotAnAddress()
 {
     d->go(OwnPages::notAnAddress());
+}
+
+bool PageView::isEmpty() const
+{
+    return d->empty;
 }
 
 bool PageView::isStopped() const
@@ -452,6 +528,25 @@ void PageView::reload()
     d->leave();
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
+}
+
+void PageView::stop()
+{
+    // Wakaba's own page is not worth stopping, and what it is about is gone.
+    if (d->browser && !d->ownPages.isComing())
+        d->browser->StopLoad();
+}
+
+bool PageView::requestClose()
+{
+    if (!d->browser)
+        return false;
+    if (d->closingTime.isActive())
+        return true;
+    d->closingTime.start(closingPatience);
+    // A page that has nothing to say is gone at once.
+    d->browser->GetHost()->CloseBrowser(false);
+    return d->browser != nullptr;
 }
 
 void PageView::setZoom(double zoom)
@@ -616,6 +711,7 @@ void PageView::mousePressEvent(QMouseEvent *event)
         event->ignore();
         return;
     }
+    d->mayOpenAnother = true;
     if (!d->composing)
         d->textCursor = QRectF(event->position(), QSizeF(1, 1));
     const int count = d->clicks.press(event->button(), event->position(),
@@ -691,6 +787,11 @@ void PageView::wheelEvent(QWheelEvent *event)
 void PageView::keyPressEvent(QKeyEvent *event)
 {
     emit touched();
+    // The page gets it, too: it may have something of its own to close.
+    if (event->key() == Qt::Key_Escape && isLoading())
+        stop();
+    if (!event->isAutoRepeat())
+        d->mayOpenAnother = true;
     d->sendKey(*event);
 }
 

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "popuprequest.h"
 
 #include <QQuickItem>
 #include <QUrl>
@@ -24,6 +25,8 @@ class PageView : public QQuickItem
     Q_PROPERTY(wakaba::BrowsingContext *context READ context WRITE setContext NOTIFY contextChanged)
     // The address asked for; following links doesn't change it.
     Q_PROPERTY(QUrl address READ address WRITE setAddress NOTIFY addressChanged)
+    // Whether there is no page and none on its way, as in a new tab.
+    Q_PROPERTY(bool empty READ isEmpty NOTIFY emptyChanged)
     // The page's process ended by itself, and there is nothing to show until reload()
     // is called. Only when Wakaba's own page about that can't be shown either.
     Q_PROPERTY(bool stopped READ isStopped NOTIFY stoppedChanged)
@@ -56,6 +59,7 @@ public:
     QUrl address() const;
     void setAddress(const QUrl &address);
 
+    bool isEmpty() const;
     bool isStopped() const;
 
     bool isAwake() const;
@@ -75,13 +79,23 @@ public:
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);
 
-    // Goes to this address, also when it is the one that was asked for last.
-    Q_INVOKABLE void open(const QUrl &address);
+    // Goes to this address, also when it is the one that was asked for last. When no
+    // connection to it is possible, it goes to the other one.
+    Q_INVOKABLE void open(const QUrl &address, const QUrl &otherwise = {});
+    // Takes the page that another one wants to open; see popupAsked(). It keeps its link to
+    // that page. Only for a view that never had a page, in the same context.
+    void adopt(const PopupRequest &request);
     // Shows that what was typed is not an address.
     Q_INVOKABLE void showNotAnAddress();
     Q_INVOKABLE void reload();
+    // Stops loading. What is there already stays.
+    Q_INVOKABLE void stop();
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void goForward();
+
+    // Closes the page, which may ask the user first. True when it is still open: then
+    // closed() follows.
+    Q_INVOKABLE bool requestClose();
 
     // DevTools messages to and from the page; works between opened() and closed().
     // It may be kept longer than the item, and then leads nowhere.
@@ -92,6 +106,7 @@ public:
 signals:
     void contextChanged();
     void addressChanged();
+    void emptyChanged();
     void stoppedChanged();
     void awakeChanged();
     void mouseHeldChanged();
@@ -101,6 +116,10 @@ signals:
     void loadingChanged();
     void opened();
     void closed();
+    // Another page took the place of the last one.
+    void arrived();
+    // The page wants to open another one. It isn't opened unless a view adopts it at once.
+    void popupAsked(wakaba::PopupRequest *request);
     // The user moved the mouse over the page, clicked, scrolled or pressed a key in it.
     void touched();
     // The mouse is about to move over the page. Sent before the page knows.

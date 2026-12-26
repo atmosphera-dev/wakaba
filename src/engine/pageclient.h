@@ -13,10 +13,12 @@
 #include <QString>
 
 #include <functional>
+#include <map>
 
 namespace wakaba {
 
 class OpenPages;
+struct PopupRequest;
 
 // Answers Alloy's questions about one page and passes on what happens in it.
 // Whatever Wakaba doesn't offer yet is refused here.
@@ -59,6 +61,8 @@ public:
         std::function<bool(const QUrl &address, OwnPages::Source source)> mayGo;
         std::function<void()> arrived;
         std::function<void(cef_errorcode_t problem, const QUrl &address)> failed;
+        // The page wants to open another page; see PopupRequest.
+        std::function<void(PopupRequest &)> popupAsked;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
@@ -113,6 +117,7 @@ public:
                        const CefPopupFeatures &features, CefWindowInfo &windowInfo,
                        CefRefPtr<CefClient> &client, CefBrowserSettings &settings,
                        CefRefPtr<CefDictionaryValue> &extraInfo, bool *noOpener) override;
+    void OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popupId) override;
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
@@ -147,10 +152,15 @@ public:
                                    int errorCode, const CefString &error) override;
 
 private:
+    void notCreated();
+
     Callbacks m_callbacks;
     OpenPages *m_pages;
     const CefRefPtr<OwnPageAnswers> m_answers;
     bool m_released = false;
+    bool m_created = false;
+    // The popups of this page that Alloy is still creating.
+    std::map<int, CefRefPtr<PageClient>> m_popups;
     // Kept so the page can still be laid out while it closes.
     QSize m_lastSize{1, 1};
     qreal m_lastScale = 1;

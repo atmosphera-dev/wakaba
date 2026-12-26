@@ -99,6 +99,114 @@ private slots:
         QVERIFY(!setup.pages.isShown());
     }
 
+    void worthAnotherScheme_data()
+    {
+        QTest::addColumn<cef_errorcode_t>("problem");
+        QTest::addColumn<bool>("worth");
+
+        const auto row = [](const char *name, cef_errorcode_t problem, bool worth) {
+            QTest::newRow(name) << problem << worth;
+        };
+        row("refused", ERR_CONNECTION_REFUSED, true);
+        row("reset", ERR_CONNECTION_RESET, true);
+        row("closed", ERR_CONNECTION_CLOSED, true);
+        row("too slow", ERR_CONNECTION_TIMED_OUT, true);
+        row("no way there", ERR_ADDRESS_UNREACHABLE, true);
+        row("no encryption there", ERR_SSL_PROTOCOL_ERROR, true);
+        // The same name and the same network would be asked again.
+        row("no such name", ERR_NAME_NOT_RESOLVED, false);
+        row("no network", ERR_INTERNET_DISCONNECTED, false);
+        // Something answered.
+        row("empty answer", ERR_EMPTY_RESPONSE, false);
+        row("in a circle", ERR_TOO_MANY_REDIRECTS, false);
+        row("another name", ERR_CERT_COMMON_NAME_INVALID, false);
+        row("too old", ERR_CERT_DATE_INVALID, false);
+        row("signed by nobody", ERR_CERT_AUTHORITY_INVALID, false);
+        row("another key", ERR_SSL_PINNED_KEY_NOT_IN_CERT_CHAIN, false);
+        row("old encryption", ERR_SSL_VERSION_OR_CIPHER_MISMATCH, false);
+        row("given up", ERR_ABORTED, false);
+    }
+    void worthAnotherScheme()
+    {
+        QFETCH(cef_errorcode_t, problem);
+        QTEST(isWorthAnotherScheme(problem), "worth");
+    }
+
+    void triesTheOtherAddress()
+    {
+        const QUrl other(u"http://site.example/a"_s);
+        Setup setup;
+        setup.pages.setAttempts(m_site, other);
+        setup.failAt(m_site, ERR_CONNECTION_REFUSED);
+        // Loaded once more, to be sent on to the other one.
+        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        QVERIFY(setup.pages.isComing());
+        QVERIFY(setup.request(m_site));
+        QVERIFY(setup.pages.allows(other, Source::Redirect));
+        QVERIFY(!setup.pages.answers()->handlerFor(other));
+        setup.pages.arrived();
+        QVERIFY(!setup.pages.isComing());
+        QVERIFY(!setup.pages.isShown());
+
+        // A page was there, so a problem with its address is one like all others.
+        setup.failAt(m_site, ERR_CONNECTION_REFUSED);
+        QVERIFY(setup.request(m_site));
+        setup.pages.arrived();
+        QVERIFY(setup.pages.isShown());
+    }
+
+    void neitherAddressAnswers()
+    {
+        const QUrl other(u"http://site.example/a"_s);
+        Setup setup;
+        setup.pages.setAttempts(m_site, other);
+        const auto failBoth = [&] {
+            setup.loaded.clear();
+            setup.pages.failed(ERR_CONNECTION_REFUSED, m_site);
+            setup.request(m_site);
+            setup.pages.allows(other, Source::Redirect);
+            setup.pages.failed(ERR_CONNECTION_REFUSED, other);
+            QCOMPARE(setup.loaded, QList<QUrl>({m_site, other}));
+            QVERIFY(setup.pages.isComing());
+            QVERIFY(setup.request(other));
+            setup.pages.arrived();
+            QVERIFY(setup.pages.isShown());
+        };
+        setup.request(m_site);
+        failBoth();
+
+        // Trying again asks both again, in the same order.
+        QVERIFY(!setup.pages.allows(other, Source::Page));
+        QCOMPARE(setup.followed, QList<QUrl>{other});
+        QVERIFY(setup.request(other));
+        QVERIFY(setup.pages.allows(m_site, Source::Redirect));
+        failBoth();
+    }
+
+    void noOtherAddress_data()
+    {
+        QTest::addColumn<cef_errorcode_t>("problem");
+        QTest::addColumn<QUrl>("failed");
+
+        QTest::newRow("bad certificate") << ERR_CERT_AUTHORITY_INVALID << m_site;
+        // The site sent the kid there, and it must be that one.
+        QTest::newRow("somewhere else")
+                << ERR_CONNECTION_REFUSED << QUrl(u"https://elsewhere.example/"_s);
+    }
+    void noOtherAddress()
+    {
+        QFETCH(cef_errorcode_t, problem);
+        QFETCH(QUrl, failed);
+        Setup setup;
+        setup.pages.setAttempts(m_site, QUrl(u"http://site.example/a"_s));
+        setup.request(m_site);
+        setup.pages.failed(problem, failed);
+        QCOMPARE(setup.loaded, QList<QUrl>{failed});
+        QVERIFY(setup.request(failed));
+        setup.pages.arrived();
+        QVERIFY(setup.pages.isShown());
+    }
+
     void otherProblemsStayWithTheEngine()
     {
         Setup setup;
