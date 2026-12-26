@@ -28,6 +28,9 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
+With libwayland-client, wayland-scanner and wayland-protocols, fingers that rest on a
+touchpad stop what still scrolls; without them everything else works.
+
 The `browserwindow`, `dialogs`, `downloads`, `openbook` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` the `openssl`
 command; `program` needs the niri desktop and is skipped elsewhere.
@@ -77,4 +80,6 @@ It prints the `ALLOY_SDK_DIR` value to use.
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under
 the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
-made them from DM Sans, Source Serif 4 and JetBrains Mono.
+made them from DM Sans, Source Serif 4 and JetBrains Mono. The files in
+`src/thirdparty/interactive` are InterActive's, under LGPL-3.0-or-later; see the README
+there.
