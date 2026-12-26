@@ -86,10 +86,19 @@ Window {
         activeTab: 1
         canAddTabs: false
         canCloseTabs: false
-        strips: DownloadStrips {
-            downloads: window.downloads
-            actionFill: windowView.deep
-        }
+        strips: [
+            InfoBar {
+                objectName: "unprotectedNotice"
+                width: parent?.width ?? 0
+                visible: window.context?.unprotected ?? false
+                color: Theme.notice
+                text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
+            },
+            DownloadStrips {
+                downloads: window.downloads
+                actionFill: windowView.deep
+            }
+        ]
         onTabTitleChanged: tabs.setProperty(0, "title", tabTitle)
 
         address: notAnAddress ? window.typed

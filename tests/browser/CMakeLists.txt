@@ -26,6 +26,7 @@ wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(filerequest)
 wakaba_add_browser_test(inputmapping)
+wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(ownpages)
 target_link_libraries(tst_ownpages PRIVATE wakaba_local)
@@ -157,3 +158,14 @@ add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )
 set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
+
+# The filter lists with the real Alloy. The script gives the program a network of its own,
+# with names that lead back to it, so nobody else is contacted.
+qt_add_executable(listsprobe listsprobe.cpp)
+target_include_directories(listsprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(listsprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(listsprobe)
+add_test(NAME lists
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_lists.py $<TARGET_FILE:listsprobe>
+)
+set_tests_properties(lists PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)

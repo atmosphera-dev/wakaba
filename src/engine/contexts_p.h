@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "listswatcher.h"
 
 #include "include/cef_request_context.h"
 
@@ -24,6 +25,8 @@ struct BrowsingContext::Native
     OpenPages *pages = nullptr;
     // Empty where nobody needs to know.
     std::function<void()> activity;
+    // Once there is a context.
+    std::unique_ptr<ListsWatcher> lists;
 };
 
 } // namespace wakaba
