@@ -55,10 +55,6 @@ private:
             node->setFiltering(QSGTexture::Linear);
             layer.changed = true;
         }
-        if (node->parent())
-            removeChildNode(node);
-        appendChildNode(node);
-
         if (std::exchange(layer.changed, false))
             node->setTexture(
                     window->createTextureFromImage(layer.image, QQuickWindow::TextureIsOpaque));
@@ -66,6 +62,11 @@ private:
         node->setRect(visible);
         node->setSourceRect(
                 QRectF((visible.topLeft() - layer.area.topLeft()) * scale, visible.size() * scale));
+        // Only now: where there is no graphics card, Qt looks at the picture of a node
+        // as soon as the node is added.
+        if (node->parent())
+            removeChildNode(node);
+        appendChildNode(node);
     }
 
     QSGRectangleNode *m_background;
