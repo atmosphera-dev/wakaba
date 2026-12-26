@@ -106,8 +106,8 @@ public:
         (void)QTest::qWaitFor([&] {
             QTest::qWait(100);
             const QQuickItem *number = itemWith("label", u"Drag font size"_s);
-            const QPointF now = number ? number->mapToScene(number->boundingRect().center())
-                                       : QPointF();
+            const QPointF now =
+                    number ? number->mapToScene(number->boundingRect().center()) : QPointF();
             return std::exchange(place, now) == now && !now.isNull();
         });
         return place;
@@ -819,6 +819,38 @@ private slots:
         QTRY_VERIFY(reset.count() >= 2);
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
         QVERIFY(pointAtHeading(*book));
+    }
+
+    // The page moves, the mouse doesn't: nobody touches anything then.
+    void restingMouse()
+    {
+        const auto book = open(u"animation.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QVERIFY(book->pointAtPage({200, 200}, [&] { return book->live()->pointedNode() != 0; }));
+        QTest::qWait(500);
+        QSignalSpy touched(book->page, &PageView::touched);
+        QSignalSpy moving(book->page, &PageView::mouseMoving);
+        QSignalSpy pictures(book->window, &QQuickWindow::frameSwapped);
+        QTRY_VERIFY(pictures.count() > 20);
+        QCOMPARE(touched.count(), 0);
+        QCOMPARE(moving.count(), 0);
+        QTest::mouseMove(book->window, book->scenePoint({210, 200}).toPoint());
+        QTRY_COMPARE(touched.count(), 1);
+    }
+
+    void pageThatClosesItself()
+    {
+        const auto book = open(u"closing.html"_s, u"Goodbye"_s);
+        QVERIFY(book);
+        QVERIFY(book->pointAtPage({60, 40}, [&] { return book->styles()->label() == u"h1"_s; }));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->scenePoint({60, 40}).toPoint());
+        QTest::keyClick(book->window, Qt::Key_C);
+        // Nothing of it is left, and the window goes on.
+        QTRY_VERIFY(!book->live());
+        QCOMPARE(book->page->title(), QString());
+        QVERIFY(!book->page->canGoBack());
+        QTRY_VERIFY(!book->joiningLine());
+        QVERIFY(open(u"strict.html"_s, u"Strict"_s));
     }
 
     // A window that is closed in the middle of something takes everything with it.

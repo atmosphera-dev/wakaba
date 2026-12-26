@@ -33,6 +33,7 @@ target_link_libraries(wakaba_browserfortests
 qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     BareWindow.qml
     pages/animation.html
+    pages/closing.html
     pages/colors.html
     pages/cookies.html
     pages/deep.html
@@ -58,6 +59,16 @@ foreach(name IN ITEMS browserwindow openbook)
             TIMEOUT 400
         )
     endforeach()
+endforeach()
+
+# Where there is no graphics card, Qt draws by itself.
+foreach(name IN ITEMS browserwindow openbook)
+    add_test(NAME ${name}_software COMMAND tst_${name})
+    set_tests_properties(${name}_software PROPERTIES
+        ENVIRONMENT "QT_QUICK_BACKEND=software"
+        RUN_SERIAL ON
+        TIMEOUT 400
+    )
 endforeach()
 
 # The program itself. Closing its window needs a compositor that can be told to.
