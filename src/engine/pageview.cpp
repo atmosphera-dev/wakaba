@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <utility>
 
 namespace wakaba {
 
@@ -54,6 +56,8 @@ struct PageView::Private
     bool takesText = false;
     bool composing = false;
     QRectF textCursor;
+    // Where the mouse was last, while it is over the page.
+    std::optional<QPointF> lastHover;
 
     QSize viewSize() const
     {
@@ -419,11 +423,17 @@ void PageView::mouseUngrabEvent()
 
 void PageView::hoverMoveEvent(QHoverEvent *event)
 {
+    // Qt tells the same place again after every new picture, even if nobody touches the
+    // mouse. To Alloy that would be use, and a profile would never lock by itself while
+    // a text cursor blinks.
+    if (std::exchange(d->lastHover, event->position()) == event->position())
+        return;
     d->moveMouse(event->position(), event->modifiers(), Qt::NoButton);
 }
 
 void PageView::hoverLeaveEvent(QHoverEvent *event)
 {
+    d->lastHover.reset();
     d->moveMouse(event->position(), event->modifiers(), Qt::NoButton, true);
 }
 
