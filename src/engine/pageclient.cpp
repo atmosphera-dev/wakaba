@@ -29,8 +29,8 @@ PageClient::PageClient(Callbacks callbacks, OpenPages *pages)
 
 void PageClient::release()
 {
+    // The callbacks stay: this can be called from inside one of them.
     m_released = true;
-    m_callbacks = {};
 }
 
 // An empty menu isn't shown. This also removes the engine's own "View page
