@@ -521,6 +521,46 @@ private slots:
         QTRY_COMPARE(files(), QStringList());
     }
 
+    void lockWhileSaving_data()
+    {
+        QTest::addColumn<bool>("tabCloses");
+        QTest::newRow("tab open") << false;
+        QTest::newRow("tab closed") << true;
+    }
+
+    // Nobody waits for a download then: the profile is locked, and nothing is left of it.
+    void lockWhileSaving()
+    {
+        QFETCH(bool, tabCloses);
+        QTemporaryDir folder;
+        CefRefPtr<AlloyProfile> profile =
+                AlloyCreateProfile(folder.filePath(u"profile"_s).toStdU16String(), "correct horse");
+        QVERIFY(profile);
+        CefRefPtr<ContextReady> ready = new ContextReady;
+        QVERIFY(AlloyCreateEncryptedRequestContext(profile, nullptr, ready));
+        QTRY_VERIFY_WITH_TIMEOUT(ready->context, firstPagePatience);
+        auto *context =
+                new BrowsingContext(m_contexts.value(u"no profile"_s)->native().pages, &m_engine);
+        const_cast<BrowsingContext::Native &>(context->native()).context = ready->context;
+        m_contexts[u"locked"_s] = context;
+        const auto opened = startSlow(u"locked"_s);
+        QVERIFY(opened);
+        if (tabCloses) {
+            opened->closeTab();
+            QTest::qWait(500);
+        }
+        QCOMPARE(opened->phase(), DownloadList::Saving);
+
+        delete context;
+        ready = nullptr;
+        CefRefPtr<ProfileLocked> locked = new ProfileLocked;
+        QVERIFY(profile->LockAsync(locked));
+        QTRY_VERIFY_WITH_TIMEOUT(locked->done, filePatience);
+        QTRY_COMPARE_WITH_TIMEOUT(opened->phase(), DownloadList::Failed, filePatience);
+        QTRY_COMPARE(files(), QStringList());
+        QTRY_VERIFY_WITH_TIMEOUT(noPageIsOpen(), filePatience);
+    }
+
     // As when the program ends without going through close().
     void losingTheListFirst()
     {
