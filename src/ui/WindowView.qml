@@ -37,6 +37,7 @@ FocusScope {
     property alias canGoBack: addressRow.canGoBack
     property alias canGoForward: addressRow.canGoForward
     property alias canReload: addressRow.canReload
+    property alias loading: addressRow.loading
     property alias addressEditable: addressRow.addressEditable
 
     // The page goes here; see Book.
@@ -88,12 +89,16 @@ FocusScope {
     signal noProfileWindowRequested()
     signal tabChosen(int tabId)
     signal tabCloseRequested(int tabId)
+    // The tab was dragged to this place among the others.
+    signal tabMoved(int tabId, int row)
     signal newTabRequested()
     signal explanationToggled()
     signal backRequested()
     signal forwardRequested()
     signal reloadRequested()
+    signal stopRequested()
     signal addressEntered(string text)
+    signal addressLeft()
     signal lockRequested()
     signal recordsRequested()
     signal settingsRequested()
@@ -107,6 +112,23 @@ FocusScope {
 
     function focusAddress(reason: int) {
         addressRow.focusAddress(reason)
+    }
+    // See AddressField.
+    function addressDraft(): var {
+        return addressRow.addressDraft()
+    }
+    function putAddressDraft(draft: var) {
+        addressRow.putAddressDraft(draft)
+    }
+    function showAddress() {
+        addressRow.showAddress()
+    }
+    // See SourceView.
+    function sourcePlace(): var {
+        return book.sourcePlace()
+    }
+    function goToSourcePlace(place: var) {
+        book.goToSourcePlace(place)
     }
     function focusMode(reason: int) {
         modeButton.forceActiveFocus(reason)
@@ -256,6 +278,7 @@ FocusScope {
                         Layout.fillWidth: true
                         onTabChosen: (tabId) => view.tabChosen(tabId)
                         onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
+                        onTabMoved: (tabId, row) => view.tabMoved(tabId, row)
                         onNewTabRequested: view.newTabRequested()
                     }
                     FlatButton {
@@ -286,7 +309,9 @@ FocusScope {
                 onBackRequested: view.backRequested()
                 onForwardRequested: view.forwardRequested()
                 onReloadRequested: view.reloadRequested()
+                onStopRequested: view.stopRequested()
                 onAddressEntered: (text) => view.addressEntered(text)
+                onAddressLeft: view.addressLeft()
                 onLockRequested: view.lockRequested()
                 onRecordsRequested: view.recordsRequested()
                 onSettingsRequested: view.settingsRequested()

@@ -78,6 +78,14 @@ Item {
         sourcePane.follow(nodeId, part)
     }
 
+    // See SourceView.
+    function sourcePlace(): var {
+        return sourcePane.place()
+    }
+    function goToSourcePlace(place: var) {
+        sourcePane.goToPlace(place)
+    }
+
     readonly property real available: width - spine.implicitWidth
     readonly property real pageWidth: Geometry.pageWidth(available, ratio, Theme.paneMinimum)
 

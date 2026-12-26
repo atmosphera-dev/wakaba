@@ -127,6 +127,38 @@ Item {
             compare(bars().length, 0)
         }
 
+        function test_movingTabs() {
+            strip.width = 900
+            fill(4)
+            waitForPolish(root.Window.window)
+            const order = () => {
+                const ids = []
+                for (let row = 0; row < tabs.count; ++row)
+                    ids.push(tabs.get(row).tabId)
+                return ids.join("")
+            }
+            const move = (tabId, row) => {
+                for (let from = 0; from < tabs.count; ++from) {
+                    if (tabs.get(from).tabId === tabId)
+                        return tabs.move(from, row, 1)
+                }
+            }
+            strip.tabMoved.connect(move)
+            const y = strip.height / 2
+            mousePress(strip, 60, y)
+            for (let x = 60; x <= 480; x += 12)
+                mouseMove(strip, x, y)
+            compare(order(), "2314")
+            // The dragged tab is the one that counts now.
+            verify(chosen.count > 0)
+            compare(chosen.signalArguments[0][0], 1)
+            for (let x = 480; x > -40; x -= 12)
+                mouseMove(strip, x, y)
+            compare(order(), "1234")
+            mouseRelease(strip, -40, y)
+            strip.tabMoved.disconnect(move)
+        }
+
         function test_closingTabs() {
             strip.activeTab = 8
             tryVerify(() => inView(item(8)))
@@ -162,7 +194,12 @@ Item {
         }
 
         function test_dragging() {
-            mouseDrag(strip, 300, 18, -200, 0, Qt.LeftButton, Qt.NoModifier, 50)
+            // With a finger; the mouse moves the tab.
+            const finger = touchEvent(strip)
+            finger.press(0, strip, 300, 18).commit()
+            for (let x = 300; x >= 100; x -= 10)
+                finger.move(0, strip, x, 18).commit()
+            finger.release(0, strip, 100, 18).commit()
             tryVerify(() => area().offset > 50)
             compare(chosen.count, 0)
         }

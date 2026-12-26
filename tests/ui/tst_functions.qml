@@ -110,6 +110,27 @@ TestCase {
         compare(Geometry.centered(80, 200, -14, 100), -14)
     }
 
+    function test_rowForDrag_data() {
+        // Middles at 50, 204 and 358.
+        return [
+            { tag: "stays", pointer: 60, from: 0, to: 0 },
+            { tag: "not far enough", pointer: 200, from: 0, to: 0 },
+            { tag: "past the next", pointer: 210, from: 0, to: 1 },
+            { tag: "past two", pointer: 400, from: 0, to: 2 },
+            { tag: "past the end", pointer: 9000, from: 1, to: 2 },
+            { tag: "back", pointer: 190, from: 2, to: 1 },
+            { tag: "before the start", pointer: -20, from: 2, to: 0 }
+        ]
+    }
+    function test_rowForDrag(data) {
+        compare(Geometry.rowForDrag(data.pointer, data.from, [100, 200, 100], 4), data.to)
+    }
+    // A thing that has changed places must not go back at once.
+    function test_rowForDragSettles() {
+        compare(Geometry.rowForDrag(160, 0, [50, 200], 4), 1)
+        compare(Geometry.rowForDrag(160, 1, [200, 50], 4), 1)
+    }
+
     function test_sharedGap() {
         compare(Geometry.sharedGap(100, 0, 4, 14), 4)
         compare(Geometry.sharedGap(55, 5, 4, 14), 11)

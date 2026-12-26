@@ -49,6 +49,12 @@ Rectangle {
     function follow(nodeId: int, part: real) {
         lines.follow(nodeId, part)
     }
+    function place(): var {
+        return lines.place()
+    }
+    function goToPlace(place: var) {
+        lines.goToPlace(place)
+    }
 
     color: Theme.source
 

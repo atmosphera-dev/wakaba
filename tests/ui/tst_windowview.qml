@@ -381,9 +381,54 @@ Item {
             compare(spy.signalArguments[0][0], "moon")
             keyClick(Qt.Key_Escape)
             compare(field.text, "https://fieldbook.example/earth/volcanoes")
-            keyClick("a")
             window.address = "https://skyclub.example/"
             compare(field.text, "https://skyclub.example/")
+
+            // What is being typed stays when the page goes somewhere.
+            field.selectAll()
+            keyClick("a")
+            window.address = "https://fieldbook.example/"
+            window.showAddress()
+            compare(field.text, "a")
+            compare(window.addressDraft(), "a")
+            keyClick(Qt.Key_Escape)
+            compare(field.text, "https://fieldbook.example/")
+            compare(window.addressDraft(), undefined)
+            const left = createTemporaryObject(spyComponent, root, { target: window,
+                                                                    signalName: "addressLeft" })
+            keyClick(Qt.Key_Escape)
+            compare(left.count, 1)
+
+            // Entered, but the page is still where it was.
+            field.selectAll()
+            keyClick("b")
+            keyClick(Qt.Key_Return)
+            compare(field.text, "b")
+            window.showAddress()
+            compare(field.text, "https://fieldbook.example/")
+
+            window.putAddressDraft("half an addr")
+            compare(field.text, "half an addr")
+            window.putAddressDraft(undefined)
+            compare(field.text, "https://fieldbook.example/")
+        }
+
+        function test_stop() {
+            open(1)
+            const stop = createTemporaryObject(spyComponent, root, { target: window,
+                                                                    signalName: "stopRequested" })
+            const reload = createTemporaryObject(spyComponent, root,
+                                                 { target: window, signalName: "reloadRequested" })
+            const hasButton = (name) => Finder.all(window, (item) => nameOf(item) === name).length > 0
+            window.loading = true
+            verify(!hasButton("Reload"))
+            mouseClick(named("Stop"))
+            compare(stop.count, 1)
+            window.loading = false
+            verify(!hasButton("Stop"))
+            mouseClick(named("Reload"))
+            compare(reload.count, 1)
+            compare(stop.count, 1)
         }
 
         function test_explanation() {

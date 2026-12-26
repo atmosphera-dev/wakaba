@@ -37,6 +37,22 @@ function rowLength(count, width, gap) {
     return count === 0 ? 0 : count * (width + gap) - gap
 }
 
+// Where a thing in a row belongs while it is dragged along: past every neighbor whose
+// middle the pointer has passed. The lengths are those of all things, in their order.
+function rowForDrag(pointer, from, lengths, gap) {
+    let start = 0
+    let to = from
+    for (let row = 0; row < lengths.length; ++row) {
+        const middle = start + lengths[row] / 2
+        if (row < from && pointer < middle)
+            return row
+        if (row > from && pointer > middle)
+            to = row
+        start += lengths[row] + gap
+    }
+    return to
+}
+
 // The gap between things that share the room left over, between least and most.
 function sharedGap(room, count, least, most) {
     if (count === 0)

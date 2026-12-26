@@ -236,6 +236,30 @@ Item {
             verify(pointed.count > 0)
         }
 
+        function test_place() {
+            source.addLines(100)
+            waitForPolish(root.Window.window)
+            view.goToPlace(undefined)
+            const list = Finder.all(view, (item) => item instanceof ListView)[0]
+            compare(list.contentY, -list.topMargin)
+            list.contentY += 217
+            const place = view.place()
+            const before = list.contentY
+            // Something else was shown meanwhile.
+            view.model = null
+            view.model = source
+            verify(list.contentY < before)
+            view.goToPlace(place)
+            fuzzyCompare(list.contentY, before, 1)
+            const again = view.place()
+            compare(again.nodeId, place.nodeId)
+            compare(again.below, place.below)
+
+            // Its element is gone.
+            view.goToPlace({ nodeId: 99999, below: 3, hidden: 5 })
+            verify(list.contentY <= 0)
+        }
+
         function test_foldWithMouse() {
             mouseClick(foldButton(4))
             compare(source.rowCount(), 11)

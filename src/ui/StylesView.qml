@@ -28,6 +28,8 @@ Item {
     }
 
     onMixedRowChanged: mixedRow ? mixer.open() : mixer.close()
+    // Another page has other colors.
+    onModelChanged: mixedRow = null
     // The mixer is above the window and would stay.
     onVisibleChanged: if (!visible)
         mixedRow = null

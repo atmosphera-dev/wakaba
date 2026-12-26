@@ -102,6 +102,40 @@ FocusScope {
                                               + list.bottomMargin)
     }
 
+    // Which line is at the top: how far it is below the first line of its element, and how
+    // much of it is above the view. Another model can be shown meanwhile, and lines of this
+    // one can come and go. Nothing when it is the beginning.
+    function place(): var {
+        const item = list.itemAt(0, list.contentY) as SourceRow
+        if (!item)
+            return undefined
+        return {
+            nodeId: item.nodeId,
+            below: item.index - model.firstRow(item.nodeId),
+            hidden: list.contentY - item.y
+        }
+    }
+    // Goes back there. The mouse doesn't point at what passes under it then.
+    function goToPlace(place: var) {
+        led = true
+        kept = false
+        const first = place ? model?.firstRow(place.nodeId) ?? -1 : -1
+        if (first < 0) {
+            list.positionViewAtBeginning()
+            // With the room above the first line.
+            list.contentY = list.originY - list.topMargin
+            return
+        }
+        const row = Math.min(first + place.below, list.count - 1)
+        list.positionViewAtIndex(row, ListView.Beginning)
+        const item = list.itemAtIndex(row)
+        if (item)
+            list.contentY = Math.min(item.y + place.hidden,
+                                     Math.max(list.originY - list.topMargin,
+                                              list.originY + list.contentHeight
+                                              + list.bottomMargin - list.height))
+    }
+
     // While the mouse only passes over the lines on its way somewhere else, it points at
     // nothing here.
     property bool held: false

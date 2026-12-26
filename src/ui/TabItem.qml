@@ -17,6 +17,8 @@ Item {
 
     signal chosen()
     signal closeRequested()
+    // The mouse drags the tab and is here now.
+    signal dragged(point scenePosition)
 
     readonly property color ink: active ? Theme.activeTabInk : Theme.ink
 
@@ -27,6 +29,22 @@ Item {
 
     implicitWidth: Theme.tab
     implicitHeight: Theme.control
+    opacity: mover.active ? 0.75 : 1
+
+    DragHandler {
+        id: mover
+
+        // The tab goes from place to place in the row and not freely.
+        target: null
+        yAxis.enabled: false
+        // Fingers scroll the row where it is too long. For the mouse there is the wheel.
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+        onCentroidChanged: if (active)
+            tab.dragged(centroid.scenePosition)
+        onActiveChanged: if (active)
+            tab.chosen()
+    }
 
     MultiEffect {
         anchors.fill: plate

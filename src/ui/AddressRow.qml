@@ -12,6 +12,8 @@ Rectangle {
     property alias canGoBack: back.enabled
     property alias canGoForward: forward.enabled
     property alias canReload: reload.enabled
+    // While the page is loading, the button to reload it stops that instead.
+    property bool loading: false
     property alias addressEditable: field.editable
     property alias showLock: buttons.showLock
     property alias showRecords: buttons.showRecords
@@ -22,13 +24,27 @@ Rectangle {
     signal backRequested()
     signal forwardRequested()
     signal reloadRequested()
+    signal stopRequested()
     signal addressEntered(string text)
+    // The kid is done with the address field.
+    signal addressLeft()
     signal lockRequested()
     signal recordsRequested()
     signal settingsRequested()
 
     function focusAddress(reason: int) {
         field.forceActiveFocus(reason)
+        field.selectAll()
+    }
+    // See AddressField.
+    function addressDraft(): var {
+        return field.draft()
+    }
+    function putAddressDraft(draft: var) {
+        field.putDraft(draft)
+    }
+    function showAddress() {
+        field.showAddress()
     }
 
     implicitHeight: content.implicitHeight + 19
@@ -63,9 +79,9 @@ Rectangle {
         FlatButton {
             id: reload
 
-            glyph: "reload"
-            label: qsTr("Reload")
-            onClicked: row.reloadRequested()
+            glyph: row.loading ? "close" : "reload"
+            label: row.loading ? qsTr("Stop") : qsTr("Reload")
+            onClicked: row.loading ? row.stopRequested() : row.reloadRequested()
         }
         AddressField {
             id: field
@@ -75,6 +91,7 @@ Rectangle {
             Layout.leftMargin: 9
             Layout.rightMargin: 9
             onEntered: (text) => row.addressEntered(text)
+            onEscaped: row.addressLeft()
         }
         PlaceButtons {
             id: buttons

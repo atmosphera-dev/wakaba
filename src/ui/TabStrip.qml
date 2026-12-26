@@ -24,6 +24,8 @@ Item {
 
     signal tabChosen(int tabId)
     signal tabCloseRequested(int tabId)
+    // A tab was dragged to this place among the others.
+    signal tabMoved(int tabId, int row)
     signal newTabRequested()
 
     // Compact tabs share the room that is left between them, up to a point.
@@ -40,6 +42,13 @@ Item {
     function widthOf(row: int): real {
         const tab = repeater.itemAt(row) as TabItem
         return !tab ? 0 : compact ? Math.min(Theme.tab, tab.naturalWidth) : tabWidth
+    }
+    // The mouse drags this tab, and is this far from the start of the first one.
+    function drag(tabId: int, row: int, pointer: real) {
+        const lengths = Array.from({ length: repeater.count }, (_, index) => widthOf(index))
+        const to = Geometry.rowForDrag(pointer, row, lengths, gap)
+        if (to !== row)
+            tabMoved(tabId, to)
     }
     function measure() {
         let sum = 0
@@ -79,6 +88,8 @@ Item {
                        : Geometry.rowLength(repeater.count, strip.tabWidth, strip.gap)
 
         Row {
+            id: row
+
             spacing: strip.gap
 
             Repeater {
@@ -103,6 +114,8 @@ Item {
                     canClose: strip.canClose
                     onChosen: strip.tabChosen(tabId)
                     onCloseRequested: strip.tabCloseRequested(tabId)
+                    onDragged: (scenePosition) =>
+                        strip.drag(tabId, index, row.mapFromItem(null, scenePosition).x)
                     onIndexChanged: Qt.callLater(strip.showActive)
                     onActiveChanged: Qt.callLater(strip.showActive)
                     onKeyboardInsideChanged: if (keyboardInside)

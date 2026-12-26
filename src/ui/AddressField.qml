@@ -5,14 +5,33 @@ import QtQuick
 import QtQuick.Templates as T
 
 // Shows the address of the page and takes a new one, unless it only shows it. Escape
-// brings the page's address back.
+// brings the page's address back. What is being typed stays, whatever the page does.
 T.TextField {
     id: field
 
     property string address
     property bool editable: true
+    // Whether the text is something the kid is typing and not the address of the page.
+    property bool edited: false
 
     signal entered(string text)
+    // Escape was pressed although there was nothing to bring back.
+    signal escaped()
+
+    // What is being typed, or nothing.
+    function draft(): var {
+        return edited ? text : undefined
+    }
+    // Puts it back, or shows the address of the page.
+    function putDraft(draft: var) {
+        edited = draft !== undefined
+        text = edited ? draft : address
+    }
+    // The page has not gone to what was entered. Its address counts again.
+    function showAddress() {
+        if (!edited)
+            text = address
+    }
 
     implicitWidth: 400
     implicitHeight: Theme.addressHeight
@@ -31,9 +50,18 @@ T.TextField {
     z: activeFocus ? 1 : 0
 
     Accessible.name: qsTr("Address")
-    onAddressChanged: text = address
-    onAccepted: entered(text)
-    Keys.onEscapePressed: text = address
+    onAddressChanged: showAddress()
+    onTextEdited: edited = true
+    onAccepted: {
+        edited = false
+        entered(text)
+    }
+    Keys.onEscapePressed: {
+        const wasAddress = text === address
+        putDraft(undefined)
+        if (wasAddress)
+            escaped()
+    }
 
     background: Rectangle {
         radius: Theme.tabRadius
