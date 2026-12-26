@@ -64,10 +64,14 @@ public:
                                patience);
     }
     QQuickItem *closingQuestion() const { return itemWith("text", u"Close this window?"_s); }
+    // Asked again, because the page may still be arriving.
     bool pageSays(const QString &title) const
     {
-        run(view, u"document.title = '%1'"_s.arg(title));
-        return QTest::qWaitFor([&] { return view->title() == title; }, patience);
+        const auto says = [&] {
+            run(view, u"document.title = '%1'"_s.arg(title));
+            return QTest::qWaitFor([&] { return view->title() == title; }, 300);
+        };
+        return QTest::qWaitFor(says, patience);
     }
 
     DownloadList list;
@@ -212,6 +216,40 @@ private slots:
         };
         QCOMPARE(colorAt(103), colorAt(52));
         QVERIFY(window->view->height() > 180);
+    }
+
+    void pageThatKeepsAsking()
+    {
+        const auto window = open(u"link"_s);
+        QVERIFY(window);
+        const auto stop = [&] { return window->button(u"Stop asking for this page"_s); };
+        for (int refused = 0; refused < 2; ++refused) {
+            QVERIFY(window->start());
+            QVERIFY(window->isAsked());
+            window->window->grabWindow();
+            QVERIFY(!stop());
+            window->click(window->button(u"Cancel"_s));
+            QTRY_COMPARE(window->list.rowCount(), 0);
+            window->window->grabWindow();
+        }
+        QVERIFY(window->start());
+        QTRY_VERIFY(stop());
+        window->window->grabWindow();
+        window->click(stop());
+        QTRY_COMPARE(window->list.rowCount(), 0);
+        window->window->grabWindow();
+        // The page can offer what it likes now.
+        QVERIFY(window->start());
+        QTest::qWait(1000);
+        QCOMPARE(window->list.rowCount(), 0);
+
+        // Whoever comes back wants to be asked.
+        window->view->reload();
+        QTest::qWait(300);
+        QTRY_VERIFY(!window->view->isLoading());
+        QVERIFY(window->start());
+        QVERIFY(window->isAsked());
+        QVERIFY(!stop());
     }
 
     void closingWhileSaving()

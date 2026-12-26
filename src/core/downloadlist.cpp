@@ -13,6 +13,9 @@
 
 namespace wakaba {
 
+// A page that asks once more after this many may be told to stop.
+constexpr int refusalsBeforeStop = 2;
+
 DownloadList::DownloadList(QObject *parent) : DownloadList(usualSaveFolders(), parent) { }
 
 DownloadList::DownloadList(QStringList folders, QObject *parent)
@@ -64,6 +67,9 @@ QVariant DownloadList::data(const QModelIndex &index, int role) const
         return shownPath(entry.path, QDir::homePath());
     case ProblemRole:
         return entry.problem;
+    case CanStopRole:
+        return entry.phase == Asking && entry.offer.source
+                && entry.offer.source->refused >= refusalsBeforeStop;
     default:
         return {};
     }
@@ -75,6 +81,7 @@ QHash<int, QByteArray> DownloadList::roleNames() const
             {IdRole, "downloadId"},     {PhaseRole, "phase"},   {FileNameRole, "fileName"},
             {FoldersRole, "folders"},   {FolderRole, "folder"}, {SizeRole, "size"},
             {ProgressRole, "progress"}, {PathRole, "path"},     {ProblemRole, "problem"},
+            {CanStopRole, "canStop"},
     };
 }
 
@@ -94,6 +101,8 @@ void DownloadList::save(qint64 id, const QString &fileName, int folder)
     // is gone.
     if (path == m_folders.value(0))
         QDir().mkpath(path);
+    if (entry.offer.source)
+        entry.offer.source->refused = 0;
 
     const auto result = entry.offer.save(path, safeFileName(fileName));
     if (const auto *problem = std::get_if<SaveProblem>(&result)) {
@@ -122,6 +131,8 @@ void DownloadList::addFolder(qint64 id, const QUrl &folder)
 void DownloadList::cancel(qint64 id)
 {
     int row = rowOf(id, Asking);
+    if (row >= 0 && m_entries.at(row).offer.source)
+        ++m_entries.at(row).offer.source->refused;
     if (row < 0)
         row = rowOf(id, Saving);
     if (row >= 0) {
@@ -137,6 +148,25 @@ void DownloadList::cancel(qint64 id)
         m_waiting.erase(waiting);
         end();
     }
+}
+
+void DownloadList::stopAsking(qint64 id)
+{
+    const int row = rowOf(id, Asking);
+    if (row < 0)
+        return;
+    if (const auto source = m_entries.at(row).offer.source) {
+        source->stopped = true;
+        // The waiting ones first, so that none of them is asked about now.
+        QList<Id> ids;
+        for (const Entry &entry : std::as_const(m_waiting)) {
+            if (entry.offer.source == source)
+                ids << entry.id;
+        }
+        for (const Id waiting : std::as_const(ids))
+            cancel(waiting);
+    }
+    cancel(id);
 }
 
 void DownloadList::dismiss(qint64 id)
@@ -228,8 +258,11 @@ void DownloadList::change(int row, Phase phase)
     m_entries[row].phase = phase;
     // Its page may be gone long before the user takes the row away.
     if (phase == Saved || phase == Failed)
-        m_entries[row].offer = {
-                .fileName = {}, .size = m_entries.at(row).offer.size, .save = {}, .cancel = {}};
+        m_entries[row].offer = {.fileName = {},
+                                .size = m_entries.at(row).offer.size,
+                                .save = {},
+                                .cancel = {},
+                                .source = {}};
     emit dataChanged(index(row), index(row));
     if (saving() != before)
         emit savingChanged();

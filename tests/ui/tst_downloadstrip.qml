@@ -41,6 +41,12 @@ Item {
         signalName: "cancelRequested"
     }
     SignalSpy {
+        id: stops
+
+        target: strip
+        signalName: "stopRequested"
+    }
+    SignalSpy {
         id: dismissals
 
         target: strip
@@ -73,6 +79,25 @@ Item {
             for (const spy of [saves, others, cancels, dismissals])
                 spy.clear()
             waitForPolish(root.Window.window)
+        }
+
+        function test_stop() {
+            const height = strip.height
+            verify(!named("Stop asking for this page"))
+            strip.canStop = true
+            waitForPolish(root.Window.window)
+            compare(strip.height, height + 46)
+            const centers = ["Save", "Cancel"].map((name) => Finder.centerY(named(name), strip))
+            compare(centers, [28, 28])
+            stops.clear()
+            mouseClick(named("Stop asking for this page"))
+            compare(stops.count, 1)
+            compare(cancels.count, 0)
+            // Only a question can be stopped.
+            strip.phase = DownloadStrip.Phase.Saving
+            waitForPolish(root.Window.window)
+            compare(strip.height, height)
+            strip.canStop = false
         }
 
         function test_saving() {

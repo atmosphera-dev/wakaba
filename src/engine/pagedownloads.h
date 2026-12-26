@@ -30,6 +30,8 @@ public:
     // Without a list, every download is refused.
     void setList(DownloadList *list);
     bool canAsk() const;
+    // The user went somewhere, so what they said about asking doesn't count any more.
+    void startOver();
 
     // For CefDownloadHandler.
     bool begin(CefRefPtr<CefDownloadItem> item, const QString &suggestedName,
@@ -49,6 +51,7 @@ private:
 
     std::map<uint32_t, std::shared_ptr<Transfer>> m_transfers;
     QPointer<DownloadList> m_list;
+    std::shared_ptr<DownloadList::Source> m_source = std::make_shared<DownloadList::Source>();
     bool m_closedForNew = false;
 };
 

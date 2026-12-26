@@ -56,6 +56,15 @@ private slots:
         QVERIFY(!downloads.canAsk());
     }
 
+    void startingOver()
+    {
+        PageDownloads downloads;
+        DownloadList list(QStringList{});
+        downloads.setList(&list);
+        downloads.startOver();
+        QVERIFY(downloads.canAsk());
+    }
+
     void closedForNew()
     {
         PageDownloads downloads;

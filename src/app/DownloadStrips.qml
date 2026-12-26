@@ -29,6 +29,7 @@ Item {
         progress: model.progress
         path: model.path
         problem: model.problem
+        canStop: model.canStop
         // Not a binding, which would end when a folder is chosen in the strip.
         Component.onCompleted: folder = model.folder
     }
@@ -76,6 +77,7 @@ Item {
                         strips.downloads.save(model.downloadId, fileName, folder)
                     onOtherFolderRequested: strips.choosing = strip
                     onCancelRequested: strips.downloads.cancel(model.downloadId)
+                    onStopRequested: strips.downloads.stopAsking(model.downloadId)
                     onDismissed: strips.downloads.dismiss(model.downloadId)
                 }
             }

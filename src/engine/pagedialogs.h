@@ -108,6 +108,9 @@ public:
 
 signals:
     void changed();
+    // The kid went somewhere: what they said about the questions of the last page doesn't
+    // count any more.
+    void startedOver();
     // The kid stays on the page after asking to close it.
     void stayed();
     // The script that asks has to end: it asks again and again without a pause although

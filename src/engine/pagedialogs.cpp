@@ -159,6 +159,7 @@ void PageDialogs::pageStarted()
     if (std::exchange(m_startsOver, false)) {
         m_asked = 0;
         m_silenced = false;
+        emit startedOver();
     }
 }
 

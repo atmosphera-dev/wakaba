@@ -61,6 +61,10 @@ struct PageView::Private
             closingTime.stop();
             onlyAsking = false;
         });
+        QObject::connect(&dialogs, &PageDialogs::startedOver, q, [this] {
+            if (client)
+                client->startOver();
+        });
         QObject::connect(&closingTime, &QTimer::timeout, q, [this] { closeAnyway(); });
         // After the menu, once it is clear where the keyboard went.
         QObject::connect(

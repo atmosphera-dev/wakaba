@@ -89,6 +89,8 @@ public:
 
     // Where to ask about downloads; without it they are refused.
     void setDownloads(DownloadList *list);
+    // The user went somewhere else.
+    void startOver();
 
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return m_handlers.menus; }
     CefRefPtr<CefDialogHandler> GetDialogHandler() override { return m_handlers.files; }

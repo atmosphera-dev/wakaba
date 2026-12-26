@@ -252,6 +252,51 @@ private slots:
         QCOMPARE(takeCalls(), {u"cancel b.pdf"_s});
     }
 
+    // After saying no twice, and only for the page that asks.
+    void pageThatKeepsAsking()
+    {
+        const auto source = std::make_shared<DownloadList::Source>();
+        const auto offer = [&](const QString &name,
+                               const std::shared_ptr<DownloadList::Source> &from) {
+            return m_list->add({name, -1,
+                                [](const QString &, const QString &safeName)
+                                        -> std::variant<QString, SaveProblem> { return safeName; },
+                                [this, name] { m_calls << u"cancel "_s + name; }, from});
+        };
+        const auto canStop = [&] { return value(0, DownloadList::CanStopRole).toBool(); };
+        m_list->cancel(offer(u"1"_s, source));
+        const auto second = offer(u"2"_s, source);
+        QVERIFY(!canStop());
+        // Saying yes makes up for it. Changing one's mind later is no refusal.
+        m_list->save(second, u"2"_s, 0);
+        m_list->cancel(second);
+        m_list->cancel(offer(u"3"_s, source));
+        const auto fourth = offer(u"4"_s, source);
+        const auto fifth = offer(u"5"_s, source);
+        QVERIFY(!canStop());
+        m_list->cancel(fourth);
+        QVERIFY(canStop());
+        const auto other = std::make_shared<DownloadList::Source>();
+        const auto sixth = offer(u"6"_s, source);
+        const auto seventh = offer(u"7"_s, other);
+        m_calls.clear();
+        m_list->stopAsking(fifth);
+        QCOMPARE(takeCalls(), QStringList({u"cancel 6"_s, u"cancel 5"_s}));
+        QVERIFY(source->stopped);
+        QVERIFY(!m_list->isWaiting(sixth));
+        // Another page is asked about as before.
+        QCOMPARE(rows(), {std::pair(u"7"_s, DownloadList::Asking)});
+        QVERIFY(!canStop());
+        m_list->cancel(seventh);
+        QVERIFY(!other->stopped);
+
+        // One without a page can't be stopped, only cancelled.
+        const auto single = add(u"a.pdf"_s);
+        QVERIFY(!canStop());
+        m_list->stopAsking(single);
+        QCOMPARE(m_list->rowCount(), 0);
+    }
+
     void cancellingAll()
     {
         const auto a = add(u"a.pdf"_s);

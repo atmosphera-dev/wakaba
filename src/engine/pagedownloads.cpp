@@ -91,7 +91,12 @@ void PageDownloads::setList(DownloadList *list)
 
 bool PageDownloads::canAsk() const
 {
-    return m_list && !m_closedForNew;
+    return m_list && !m_closedForNew && !m_source->stopped;
+}
+
+void PageDownloads::startOver()
+{
+    m_source = std::make_shared<DownloadList::Source>();
 }
 
 bool PageDownloads::begin(CefRefPtr<CefDownloadItem> item, const QString &suggestedName,
@@ -111,6 +116,7 @@ bool PageDownloads::begin(CefRefPtr<CefDownloadItem> item, const QString &sugges
                 return transfer->save(folder, name);
             },
             [transfer] { transfer->end(); },
+            m_source,
     });
     return true;
 }

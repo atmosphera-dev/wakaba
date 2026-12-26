@@ -12,6 +12,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <memory>
 #include <variant>
 
 namespace wakaba {
@@ -55,8 +56,19 @@ public:
         // Where the file is saved, as shown.
         PathRole,
         ProblemRole,
+        // Whether the page asks although the user keeps saying no.
+        CanStopRole,
     };
     Q_ENUM(Role)
+
+    // One page that offers downloads, for as long as the user is on it.
+    struct Source
+    {
+        // How often the user said no since they saved something from it.
+        int refused = 0;
+        // It is not asked about any more.
+        bool stopped = false;
+    };
 
     // A download as its page offers it. Neither function calls the list back.
     struct Offer
@@ -71,6 +83,8 @@ public:
                 save;
         // Ends the download and removes what was saved of it.
         std::function<void()> cancel;
+        // Missing when nobody has to know.
+        std::shared_ptr<Source> source = {};
     };
 
     explicit DownloadList(QObject *parent = nullptr);
@@ -89,6 +103,8 @@ public:
     // Adds a folder to one question and chooses it.
     Q_INVOKABLE void addFolder(qint64 id, const QUrl &folder);
     Q_INVOKABLE void cancel(qint64 id);
+    // Cancels one question and all later ones of its page, until the user goes somewhere.
+    Q_INVOKABLE void stopAsking(qint64 id);
     // Takes an ended download out of the list. The file stays.
     Q_INVOKABLE void dismiss(qint64 id);
     // Cancels all that aren't finished.

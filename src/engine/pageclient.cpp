@@ -78,6 +78,11 @@ void PageClient::setDownloads(DownloadList *list)
     m_downloads.setList(list);
 }
 
+void PageClient::startOver()
+{
+    m_downloads.startOver();
+}
+
 void PageClient::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                  const CefString &url)
 {
