@@ -1,0 +1,262 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "downloadlist.h"
+
+#include "filename.h"
+#include "savefolders.h"
+
+#include <QDir>
+
+#include <algorithm>
+#include <utility>
+
+namespace wakaba {
+
+DownloadList::DownloadList(QObject *parent) : DownloadList(usualSaveFolders(), parent) { }
+
+DownloadList::DownloadList(QStringList folders, QObject *parent)
+    : QAbstractListModel(parent), m_folders(std::move(folders))
+{
+}
+
+DownloadList::~DownloadList()
+{
+    for (const auto &entries : {std::exchange(m_waiting, {}), std::exchange(m_entries, {})}) {
+        for (const Entry &entry : entries) {
+            if (entry.phase == Asking || entry.phase == Saving)
+                entry.offer.cancel();
+        }
+    }
+}
+
+int DownloadList::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_entries.size());
+}
+
+QVariant DownloadList::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return {};
+    const Entry &entry = m_entries.at(index.row());
+    switch (role) {
+    case IdRole:
+        return entry.id;
+    case PhaseRole:
+        return entry.phase;
+    case Qt::DisplayRole:
+    case FileNameRole:
+        return entry.fileName;
+    case FoldersRole: {
+        QStringList shown;
+        for (const QString &folder : entry.folders)
+            shown << shownPath(folder, QDir::homePath());
+        return shown;
+    }
+    case FolderRole:
+        return entry.folder;
+    case SizeRole:
+        return entry.offer.size;
+    case ProgressRole:
+        return entry.progress;
+    case PathRole:
+        return shownPath(entry.path, QDir::homePath());
+    case ProblemRole:
+        return entry.problem;
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> DownloadList::roleNames() const
+{
+    return {
+            {IdRole, "downloadId"},     {PhaseRole, "phase"},   {FileNameRole, "fileName"},
+            {FoldersRole, "folders"},   {FolderRole, "folder"}, {SizeRole, "size"},
+            {ProgressRole, "progress"}, {PathRole, "path"},     {ProblemRole, "problem"},
+    };
+}
+
+int DownloadList::saving() const
+{
+    return int(std::ranges::count(m_entries, Saving, &Entry::phase));
+}
+
+void DownloadList::save(qint64 id, const QString &fileName, int folder)
+{
+    const int row = rowOf(id, Asking);
+    if (row < 0 || folder < 0 || folder >= m_entries.at(row).folders.size())
+        return;
+    Entry &entry = m_entries[row];
+    const QString path = entry.folders.at(folder);
+    // Only this one: a folder of the user's own that is gone may have been on a disk that
+    // is gone.
+    if (path == m_folders.value(0))
+        QDir().mkpath(path);
+
+    const auto result = entry.offer.save(path, safeFileName(fileName));
+    if (const auto *problem = std::get_if<SaveProblem>(&result)) {
+        entry.problem = describe(*problem);
+        change(row, Failed);
+    } else {
+        entry.path = std::get<QString>(result);
+        change(row, Saving);
+    }
+    askNext();
+}
+
+void DownloadList::addFolder(qint64 id, const QUrl &folder)
+{
+    const int row = rowOf(id, Asking);
+    if (row < 0 || !folder.isLocalFile())
+        return;
+    Entry &entry = m_entries[row];
+    const QString path = QDir::cleanPath(folder.toLocalFile());
+    if (!entry.folders.contains(path))
+        entry.folders << path;
+    entry.folder = int(entry.folders.indexOf(path));
+    emit dataChanged(index(row), index(row), {FoldersRole, FolderRole});
+}
+
+void DownloadList::cancel(qint64 id)
+{
+    int row = rowOf(id, Asking);
+    if (row < 0)
+        row = rowOf(id, Saving);
+    if (row >= 0) {
+        const auto end = m_entries.at(row).offer.cancel;
+        remove(row);
+        end();
+        askNext();
+        return;
+    }
+    const auto waiting = std::ranges::find(m_waiting, id, &Entry::id);
+    if (waiting != m_waiting.end()) {
+        const auto end = waiting->offer.cancel;
+        m_waiting.erase(waiting);
+        end();
+    }
+}
+
+void DownloadList::dismiss(qint64 id)
+{
+    const int row = std::max(rowOf(id, Saved), rowOf(id, Failed));
+    if (row >= 0)
+        remove(row);
+}
+
+void DownloadList::cancelAll()
+{
+    // The waiting ones first, so that none of them is asked about now.
+    QList<Id> ids;
+    for (const auto &entries : {m_waiting, m_entries}) {
+        for (const Entry &entry : entries)
+            ids << entry.id;
+    }
+    for (const Id id : std::as_const(ids))
+        cancel(id);
+}
+
+DownloadList::Id DownloadList::add(Offer offer)
+{
+    Entry entry;
+    entry.id = ++m_lastId;
+    entry.fileName = safeFileName(offer.fileName);
+    entry.folders = m_folders;
+    entry.offer = std::move(offer);
+    m_waiting << std::move(entry);
+    askNext();
+    return m_lastId;
+}
+
+bool DownloadList::isWaiting(Id id) const
+{
+    return std::ranges::find(m_waiting, id, &Entry::id) != m_waiting.end();
+}
+
+void DownloadList::setProgress(Id id, qint64 received, qint64 total)
+{
+    const int row = rowOf(id, Saving);
+    if (row < 0)
+        return;
+    // What a site says about the size doesn't have to be true.
+    const double progress = total > 0 ? std::clamp(double(received) / double(total), 0., 1.) : -1;
+    if (std::exchange(m_entries[row].progress, progress) != progress)
+        emit dataChanged(index(row), index(row), {ProgressRole});
+}
+
+void DownloadList::setSaved(Id id, const QString &path)
+{
+    const int row = rowOf(id, Saving);
+    if (row < 0)
+        return;
+    m_entries[row].path = path;
+    m_entries[row].progress = 1;
+    change(row, Saved);
+}
+
+void DownloadList::setFailed(Id id, SaveProblem problem)
+{
+    // The user didn't see this one yet, but did start it.
+    const auto waiting = std::ranges::find(m_waiting, id, &Entry::id);
+    if (waiting != m_waiting.end()) {
+        Entry entry = *waiting;
+        m_waiting.erase(waiting);
+        entry.phase = Failed;
+        entry.problem = describe(problem);
+        append(std::move(entry));
+        return;
+    }
+    const int row = std::max(rowOf(id, Asking), rowOf(id, Saving));
+    if (row < 0)
+        return;
+    m_entries[row].problem = describe(problem);
+    change(row, Failed);
+    askNext();
+}
+
+int DownloadList::rowOf(Id id, Phase phase) const
+{
+    const auto entry = std::ranges::find(m_entries, id, &Entry::id);
+    return entry != m_entries.end() && entry->phase == phase ? int(entry - m_entries.begin()) : -1;
+}
+
+void DownloadList::change(int row, Phase phase)
+{
+    const int before = saving();
+    m_entries[row].phase = phase;
+    // Its page may be gone long before the user takes the row away.
+    if (phase == Saved || phase == Failed)
+        m_entries[row].offer = {
+                .fileName = {}, .size = m_entries.at(row).offer.size, .save = {}, .cancel = {}};
+    emit dataChanged(index(row), index(row));
+    if (saving() != before)
+        emit savingChanged();
+}
+
+void DownloadList::remove(int row)
+{
+    const int before = saving();
+    beginRemoveRows({}, row, row);
+    m_entries.removeAt(row);
+    endRemoveRows();
+    if (saving() != before)
+        emit savingChanged();
+}
+
+void DownloadList::append(Entry entry)
+{
+    beginInsertRows({}, int(m_entries.size()), int(m_entries.size()));
+    m_entries << std::move(entry);
+    endInsertRows();
+}
+
+void DownloadList::askNext()
+{
+    if (!m_waiting.isEmpty()
+        && std::ranges::find(m_entries, Asking, &Entry::phase) == m_entries.end())
+        append(m_waiting.takeFirst());
+}
+
+} // namespace wakaba

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "ownpages.h"
+#include "pagedownloads.h"
 
 #include "include/cef_client.h"
 
@@ -25,6 +26,7 @@ class PageClient : public CefClient,
                    public CefDownloadHandler,
                    public CefLifeSpanHandler,
                    public CefLoadHandler,
+                   public CefPermissionHandler,
                    public CefRenderHandler,
                    public CefRequestHandler
 {
@@ -60,6 +62,8 @@ public:
         // The page is about to go to this address because the user clicked something in it.
         std::function<void(const QUrl &address)> linkFollowed;
         std::function<void()> processGone;
+        // Whether the user is on this page. Only then it may offer a download.
+        std::function<bool()> inUse;
         // The page closed itself.
         std::function<void()> closed;
     };
@@ -79,6 +83,13 @@ public:
     // has closed it.
     void release();
 
+    // Closes the page after release(). While a download from it goes on, it stays open
+    // where nobody sees or hears it.
+    void close(CefRefPtr<CefBrowser> browser);
+
+    // Where to ask about downloads; without it they are refused.
+    void setDownloads(DownloadList *list);
+
     CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return m_handlers.menus; }
     CefRefPtr<CefDialogHandler> GetDialogHandler() override { return m_handlers.files; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -86,6 +97,7 @@ public:
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return m_handlers.dialogs; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+    CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
 
@@ -99,6 +111,11 @@ public:
 
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString &url,
                      const CefString &method) override;
+    bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                          const CefString &suggestedName,
+                          CefRefPtr<CefBeforeDownloadCallback> callback) override;
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                           CefRefPtr<CefDownloadItemCallback> callback) override;
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popupId,
                        const CefString &url, const CefString &frameName,
@@ -107,6 +124,7 @@ public:
                        CefRefPtr<CefClient> &client, CefBrowserSettings &settings,
                        CefRefPtr<CefDictionaryValue> &extraInfo, bool *noOpener) override;
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+    bool DoClose(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool canGoBack,
@@ -115,6 +133,10 @@ public:
                      TransitionType transition) override;
     void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode problem,
                      const CefString &text, const CefString &url) override;
+
+    bool OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t promptId,
+                                const CefString &origin, uint32_t permissions,
+                                CefRefPtr<CefPermissionPromptCallback> callback) override;
 
     void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect &rect) override;
     bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo &info) override;
@@ -140,11 +162,18 @@ public:
                                    int errorCode, const CefString &error) override;
 
 private:
+    bool mayDownload() const;
+    // Leaves nothing of the page but its downloads.
+    void endPage(CefRefPtr<CefBrowser> browser);
+
     Callbacks m_callbacks;
     Handlers m_handlers;
     OpenPages *m_pages;
     const CefRefPtr<OwnPageAnswers> m_answers;
+    PageDownloads m_downloads;
     bool m_released = false;
+    // The page is closed for the user, but still needed for a download.
+    bool m_keptForDownload = false;
     // Kept so the page can still be laid out while it closes.
     QSize m_lastSize{1, 1};
     qreal m_lastScale = 1;

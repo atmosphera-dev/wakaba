@@ -61,12 +61,15 @@ void OpenPages::created(CefRefPtr<CefBrowser> browser)
 void OpenPages::closed(CefRefPtr<CefBrowser> browser)
 {
     std::erase_if(m_browsers, [&](const auto &open) { return open->IsSame(browser); });
-    if (isEmpty())
+    if (isEmpty()) {
+        m_closingNow = false;
         emit allClosed();
+    }
 }
 
 void OpenPages::closeNow()
 {
+    m_closingNow = !isEmpty();
     const auto browsers = m_browsers;
     for (const auto &browser : browsers)
         closeAtOnce(browser);

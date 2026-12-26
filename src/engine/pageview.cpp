@@ -63,6 +63,7 @@ struct PageView::Private
     QUrl address;
     // The address asked for, or that of an own page.
     QUrl wanted;
+    QPointer<DownloadList> downloads;
     bool stopped = false;
     bool awake = false;
     // Since the page's process ended, until another page arrives.
@@ -142,6 +143,8 @@ struct PageView::Private
     void endRequests();
     void closeAnyway();
     void checkFocus();
+    // Whether the user is on this page.
+    bool isShown() const;
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
@@ -170,6 +173,7 @@ void PageView::Private::openWhenPossible()
     client = new PageClient(callbacks(),
                             {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
                             native.pages, ownPages.answers());
+    client->setDownloads(downloads);
     loadedAddress = wanted;
     native.pages->creating();
     if (!CefBrowserHost::CreateBrowser(window, client, wanted.toEncoded().toStdString(), settings,
@@ -256,6 +260,7 @@ PageClient::Callbacks PageView::Private::callbacks()
             setStopped(true);
         }
     };
+    result.inUse = [this] { return isShown(); };
     result.closed = [this] { forget(); };
     return result;
 }
@@ -321,9 +326,10 @@ void PageView::Private::leave()
 void PageView::Private::close()
 {
     const auto closing = browser;
+    const auto closingClient = client;
     release();
     if (closing)
-        closing->GetHost()->CloseBrowser(false);
+        closingClient->close(closing);
 }
 
 void PageView::Private::release()
@@ -385,14 +391,17 @@ void PageView::Private::checkFocus()
         browser->GetHost()->SetFocus(false);
 }
 
+bool PageView::Private::isShown() const
+{
+    const QQuickWindow *window = q->window();
+    return window && (q->isVisible() || awake) && window->isVisible()
+            && window->visibility() != QWindow::Minimized;
+}
+
 void PageView::Private::updateHidden()
 {
-    if (!browser)
-        return;
-    const QQuickWindow *window = q->window();
-    const bool shown = window && (q->isVisible() || awake) && window->isVisible()
-            && window->visibility() != QWindow::Minimized;
-    browser->GetHost()->WasHidden(!shown);
+    if (browser)
+        browser->GetHost()->WasHidden(!isShown());
 }
 
 void PageView::Private::updateScale()
@@ -508,6 +517,21 @@ void PageView::open(const QUrl &address)
 void PageView::showNotAnAddress()
 {
     d->go(OwnPages::notAnAddress());
+}
+
+DownloadList *PageView::downloads() const
+{
+    return d->downloads;
+}
+
+void PageView::setDownloads(DownloadList *downloads)
+{
+    if (d->downloads == downloads)
+        return;
+    d->downloads = downloads;
+    if (d->client)
+        d->client->setDownloads(downloads);
+    emit downloadsChanged();
 }
 
 bool PageView::isStopped() const

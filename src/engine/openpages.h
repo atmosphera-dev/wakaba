@@ -29,14 +29,16 @@ public:
     void created(CefRefPtr<CefBrowser> browser);
     void closed(CefRefPtr<CefBrowser> browser);
 
-    // Closes without asking the pages.
+    // Closes without asking the pages, also those that are only kept for a download.
     void closeNow();
+    bool isClosingNow() const { return m_closingNow; }
 
 signals:
     void allClosed();
 
 private:
     int m_creating = 0;
+    bool m_closingNow = false;
     std::vector<CefRefPtr<CefBrowser>> m_browsers;
 };
 
