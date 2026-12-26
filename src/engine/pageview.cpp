@@ -526,6 +526,12 @@ void PageView::mouseUngrabEvent()
         page->SendCaptureLostEvent();
 }
 
+// The mouse may jump right to where it stays.
+void PageView::hoverEnterEvent(QHoverEvent *event)
+{
+    hoverMoveEvent(event);
+}
+
 void PageView::hoverMoveEvent(QHoverEvent *event)
 {
     // Qt tells the same place again when something moved under the mouse.
