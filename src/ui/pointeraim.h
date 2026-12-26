@@ -26,9 +26,11 @@ namespace aim {
 
 // A pointer that did not move for this long rests.
 constexpr std::chrono::milliseconds restAfter{150};
-// When the program was busy, it hears of a rest too late, and before the movements that
-// are already waiting. It gives them this long.
+// The last part of that time is for movements that are already waiting because the program
+// was busy. While even this part ends that much too late, they get it again.
 constexpr std::chrono::milliseconds catchUp{50};
+// But a pointer that did not move for this long rests in any case.
+constexpr std::chrono::milliseconds restAtLast{1000};
 // The direction is taken over this time, so that a shaking hand doesn't matter.
 constexpr std::chrono::milliseconds directionOver{80};
 // A shorter way than this, in pixels, has no direction yet.
@@ -71,6 +73,7 @@ signals:
     void aimingChanged();
 
 private:
+    void waitForRest(std::chrono::milliseconds time);
     void rest();
     void update();
 
@@ -78,6 +81,8 @@ private:
     QList<PointerStep> m_steps;
     QTimer m_rest;
     bool m_catchingUp = false;
+    // When m_rest should end.
+    std::chrono::milliseconds m_restEnd{0};
     bool m_aiming = false;
 };
 

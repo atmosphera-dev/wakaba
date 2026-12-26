@@ -6,7 +6,6 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
-#include <QTimer>
 
 #include <algorithm>
 
@@ -71,16 +70,16 @@ private slots:
         QTest::addColumn<QRectF>("target");
         QTest::addColumn<QPointF>("from");
         QTest::addColumn<QPointF>("to");
-        QTest::newRow("usual window") << QRectF(739, 678, 701, 222) << QPointF(460, 265)
-                                      << QPointF(896, 757);
-        QTest::newRow("from far left") << QRectF(739, 678, 701, 222) << QPointF(60, 265)
-                                       << QPointF(896, 757);
-        QTest::newRow("from the right") << QRectF(739, 678, 701, 222) << QPointF(700, 265)
-                                        << QPointF(896, 757);
+        QTest::newRow("usual window")
+                << QRectF(739, 678, 701, 222) << QPointF(460, 265) << QPointF(896, 757);
+        QTest::newRow("from far left")
+                << QRectF(739, 678, 701, 222) << QPointF(60, 265) << QPointF(896, 757);
+        QTest::newRow("from the right")
+                << QRectF(739, 678, 701, 222) << QPointF(700, 265) << QPointF(896, 757);
         QTest::newRow("to undo") << QRectF(739, 678, 701, 222) << QPointF(460, 265)
                                  << QPointF(1050, 757);
-        QTest::newRow("small window") << QRectF(617, 478, 583, 222) << QPointF(101, 261)
-                                      << QPointF(775, 557);
+        QTest::newRow("small window")
+                << QRectF(617, 478, 583, 222) << QPointF(101, 261) << QPointF(775, 557);
     }
     void wholeWay()
     {
@@ -149,25 +148,32 @@ private slots:
         QVERIFY(!aim.isAiming());
     }
 
-    // The program was busy for a while, and the next movement is already waiting.
+    // The program was busy, and the next movement is already waiting.
+    void busyIsNoRest_data()
+    {
+        QTest::addColumn<std::chrono::milliseconds>("busy");
+        // Some of them end just after the pointer would have rested.
+        for (const int part : {60, 80, 101, 110, 130, 200, 400}) {
+            QTest::addRow("%d%% of the time of a rest", part)
+                    << std::chrono::milliseconds(aim::restAfter * part / 100);
+        }
+    }
     void busyIsNoRest()
     {
+        QFETCH(std::chrono::milliseconds, busy);
         PointerAim aim;
         aim.setProperty("target", target);
         aim.moveTo({400, 260});
-        aim.moveTo({420, 288});
-        QVERIFY(aim.isAiming());
         QSignalSpy changed(&aim, &PointerAim::aimingChanged);
-        bool moved = false;
-        // Due after the rest, so it is delivered after it.
-        QTimer::singleShot(aim::restAfter + 10ms, Qt::PreciseTimer, &aim, [&] {
-            aim.moveTo({440, 316});
-            moved = true;
-        });
-        QThread::sleep(aim::restAfter * 2);
-        QTRY_VERIFY(moved);
-        QCOMPARE(changed.count(), 0);
-        QVERIFY(aim.isAiming());
+        // Twice in a row, as with a large window that is slow to draw.
+        for (int step = 1; step <= 3; ++step) {
+            aim.moveTo(QPointF(400, 260) + step * QPointF(20, 28));
+            QThread::sleep(busy);
+            // The movement comes a bit later than the timers.
+            QTest::qWait(5);
+            QVERIFY(aim.isAiming());
+        }
+        QCOMPARE(changed.count(), 1);
         QTRY_VERIFY(!aim.isAiming());
     }
 };

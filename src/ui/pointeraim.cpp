@@ -73,19 +73,27 @@ void PointerAim::moveTo(QPointF place)
         m_steps.removeFirst();
     m_steps.append({place, now});
     m_catchingUp = false;
-    m_rest.start(aim::restAfter);
+    waitForRest(aim::restAfter - aim::catchUp);
     update();
+}
+
+void PointerAim::waitForRest(std::chrono::milliseconds time)
+{
+    m_restEnd = currentTime() + time;
+    m_rest.start(time);
 }
 
 void PointerAim::rest()
 {
-    const auto since = currentTime() - m_steps.last().time;
-    if (!m_catchingUp && since > aim::restAfter + aim::catchUp) {
+    const auto now = currentTime();
+    const bool isLate = now - m_restEnd > aim::catchUp;
+    const bool mayWait = now - m_steps.last().time < aim::restAtLast;
+    if ((!m_catchingUp || isLate) && mayWait) {
         m_catchingUp = true;
-        m_rest.start(aim::catchUp);
-        return;
+        waitForRest(aim::catchUp);
+    } else {
+        update();
     }
-    update();
 }
 
 void PointerAim::update()
