@@ -27,6 +27,15 @@
     const nextSibling = getter(Node, 'nextSibling');
     const children = getter(Element, 'children');
     const localName = getter(Element, 'localName');
+    const namespaceURI = getter(Element, 'namespaceURI');
+    const assignedSlot = getter(Element, 'assignedSlot');
+    const clientLeft = getter(Element, 'clientLeft');
+    const clientTop = getter(Element, 'clientTop');
+    const clientWidth = getter(Element, 'clientWidth');
+    const clientHeight = getter(Element, 'clientHeight');
+    const offsetWidth = getter(HTMLElement, 'offsetWidth');
+    const offsetHeight = getter(HTMLElement, 'offsetHeight');
+    const rootOf = node => Node.prototype.getRootNode.call(node);
     const rectOf = element => Element.prototype.getBoundingClientRect.call(element);
 
     // Where the mouse is and in which frame. Null when it isn't over the page, or when the
@@ -36,6 +45,7 @@
     let place = null; // where the mouse is on the screen, also when that doesn't count
     let mouseMoved = false;
     let watched = null;
+    let isPlaceUnknown = false; // although the element is there to be seen
     let foundByMouse = false; // and not because the page moved under it
     let count = 0;
     // The mouse and the other side take different ways to here, so what happened first can
@@ -49,11 +59,41 @@
     // Pictures and frames whose code is shown. Others are one element of the page.
     let entered = new WeakSet();
 
+    // Whether an element reaches further than its box, to be clicked there: sites stretch an
+    // empty ::before or ::after of a link over a whole card.
+    function isStretched(element) {
+        return ['::before', '::after'].some(part => {
+            const style = getComputedStyle(element, part);
+            return style.content !== 'none' && ['absolute', 'fixed'].includes(style.position)
+                && opacityOf(style.backgroundColor) < 0.5 && style.backgroundImage === 'none';
+        });
+    }
+
+    // Whether an element that the mouse finds at a place in the view of its frame lies there
+    // without being seen.
+    function isOnlyForTheMouse(element, x, y) {
+        const rects = Array.from(Element.prototype.getClientRects.call(element));
+        if (rects.length > 0 && !isPainted(element, { visibilityProperty: true }))
+            return true;
+        return isStretched(element) && !rects.some(rect =>
+            x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+    }
+
+    // What the mouse points at in a document or shadow root: what is in front, unless that
+    // isn't seen there and something behind it is.
+    function frontmost(root, x, y) {
+        const all = elementsAt(root, x, y).filter(element => rootOf(element) === root);
+        if (all.length === 0 || !isOnlyForTheMouse(all[0], x, y))
+            return all[0] ?? null;
+        return all.find(element => !isInside(all[0], element) && !isOnlyForTheMouse(element, x, y))
+            ?? all[0];
+    }
+
     function elementAt({ x, y, view }) {
-        let found = view.document.elementFromPoint(x, y);
+        let found = frontmost(view.document, x, y);
         for (let root; found && (root = shadowRoot(found));) {
-            const inner = root.elementFromPoint(x, y);
-            if (!inner || Node.prototype.getRootNode.call(inner) !== root)
+            const inner = frontmost(root, x, y);
+            if (!inner)
                 break;
             found = inner;
         }
@@ -100,17 +140,21 @@
         return frames;
     }
 
+    // A box in the view of a frame, as a box in the view around it.
+    function outOfFrame({ x, y, width, height }, frame) {
+        const outer = rectOf(frame);
+        const style = getComputedStyle(frame);
+        return {
+            x: x + outer.x + clientLeft(frame) + parseFloat(style.paddingLeft),
+            y: y + outer.y + clientTop(frame) + parseFloat(style.paddingTop),
+            width, height,
+        };
+    }
+
     // Where an element is in the view of the whole page.
     function boxOf(element) {
         const { x, y, width, height } = rectOf(element);
-        const box = { x, y, width, height };
-        for (const frame of framesAround(element)) {
-            const outer = rectOf(frame);
-            const style = getComputedStyle(frame);
-            box.x += outer.x + frame.clientLeft + parseFloat(style.paddingLeft);
-            box.y += outer.y + frame.clientTop + parseFloat(style.paddingTop);
-        }
-        return box;
+        return framesAround(element).reduce(outOfFrame, { x, y, width, height });
     }
 
     // Where a frame begins in the view of the whole page.
@@ -122,14 +166,225 @@
         return { x: outer.x - inner.x, y: outer.y - inner.y };
     }
 
+    // The element around another one as the page is drawn, also out of a shadow root.
+    function around(element) {
+        return assignedSlot(element) ?? parentElement(element) ?? rootOf(element).host ?? null;
+    }
+
+    function isInside(element, outer) {
+        for (let above = element; above; above = around(above)) {
+            if (above === outer)
+                return true;
+        }
+        return false;
+    }
+
+    const isEmpty = box => !(box.width > 0 && box.height > 0);
+
+    function intersection(a, b) {
+        const x = Math.max(a.x, b.x);
+        const y = Math.max(a.y, b.y);
+        return {
+            x, y,
+            width: Math.min(a.x + a.width, b.x + b.width) - x,
+            height: Math.min(a.y + a.height, b.y + b.height) - y,
+        };
+    }
+
+    function union(a, b) {
+        const x = Math.min(a.x, b.x);
+        const y = Math.min(a.y, b.y);
+        return {
+            x, y,
+            width: Math.max(a.x + a.width, b.x + b.width) - x,
+            height: Math.max(a.y + a.height, b.y + b.height) - y,
+        };
+    }
+
+    // Whether an element has a box and is not transparent, and neither is anything around it.
+    function isPainted(element, more = {}) {
+        return Element.prototype.checkVisibility.call(element, {
+            opacityProperty: true, contentVisibilityAuto: true, ...more,
+        });
+    }
+
+    // Everything at a place in the view of a document or shadow root, the frontmost first.
+    function elementsAt(root, x, y) {
+        const type = nodeType(root) === Node.DOCUMENT_NODE ? Document : ShadowRoot;
+        return type.prototype.elementsFromPoint.call(root, x, y);
+    }
+
+    // Whether an element with this position is placed inside one around it, and so is also
+    // cut off by it.
+    function isPlacedIn(style, position) {
+        if (position !== 'absolute' && position !== 'fixed')
+            return true;
+        return position === 'absolute' && style.position !== 'static'
+            || [style.transform, style.translate, style.rotate, style.scale, style.perspective,
+                style.filter, style.backdropFilter].some(value => value !== 'none')
+            || /paint|layout|strict|content/.test(style.contain)
+            || /transform|translate|rotate|scale|perspective|filter/.test(style.willChange);
+    }
+
+    // The part of an element's own box where things in it can be seen. Unlimited in a
+    // direction in which it cuts nothing off.
+    function openingOf(element, style) {
+        const box = rectOf(element);
+        const opening = { x: -1e6, y: -1e6, width: 2e6, height: 2e6 };
+        if (style.display === 'inline' || style.display === 'contents')
+            return opening;
+        const isHtml = namespaceURI(element) === 'http://www.w3.org/1999/xhtml';
+        // The page may show it larger or smaller than it is.
+        const scaleX = isHtml && offsetWidth(element) ? box.width / offsetWidth(element) : 1;
+        const scaleY = isHtml && offsetHeight(element) ? box.height / offsetHeight(element) : 1;
+        if (style.overflowX !== 'visible') {
+            opening.x = box.x + clientLeft(element) * scaleX;
+            opening.width = isHtml ? clientWidth(element) * scaleX : box.width;
+        }
+        if (style.overflowY !== 'visible') {
+            opening.y = box.y + clientTop(element) * scaleY;
+            opening.height = isHtml ? clientHeight(element) * scaleY : box.height;
+        }
+        return opening;
+    }
+
+    // What the elements around leave of the box of an element, in the view of its frame.
+    function cutOff(box, element) {
+        const root = ownerDocument(element).documentElement;
+        let { position } = getComputedStyle(element);
+        for (let above = around(element); above && above !== root; above = around(above)) {
+            const style = getComputedStyle(above);
+            if (!isPlacedIn(style, position))
+                continue;
+            position = style.position;
+            // What <body> cuts off is cut off by the whole view, unless <html> does that.
+            const isForView = parentElement(above) === root
+                && getComputedStyle(root).overflowX === 'visible';
+            if (!isForView)
+                box = intersection(box, openingOf(above, style));
+        }
+        return box;
+    }
+
+    // How much an element covers what is behind it, from 0 to 1. Its text doesn't count.
+    function coverOf(element) {
+        const solid = ['img', 'video', 'canvas', 'iframe', 'embed', 'object'];
+        let cover = solid.includes(localName(element))
+            ? 1 : opacityOf(getComputedStyle(element).backgroundColor);
+        for (let above = element; above && cover > 0; above = around(above))
+            cover *= Number(getComputedStyle(above).opacity);
+        return cover;
+    }
+
+    // Whether an element can be seen at a place in the view of its frame: 'seen', 'covered',
+    // or 'missing' when the mouse wouldn't find it there at all.
+    function findAt(element, x, y) {
+        const root = rootOf(element);
+        let covered = false;
+        for (const found of elementsAt(root, x, y)) {
+            if (isInside(found, element)) {
+                if (covered)
+                    return 'covered';
+                return root.host ? findAt(root.host, x, y) : 'seen';
+            }
+            covered ||= coverOf(found) > 0.9 && !isOnlyForTheMouse(found, x, y);
+        }
+        return 'missing';
+    }
+
+    // Whether something else lies over all of this part of an element.
+    function isCovered(element, part) {
+        const rects = Array.from(Element.prototype.getClientRects.call(element))
+            .map(rect => intersection(rect, part)).filter(rect => !isEmpty(rect)).slice(0, 6);
+        const places = rects.map(rect => [rect.x + rect.width / 2, rect.y + rect.height / 2]);
+        for (const [across, down] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]])
+            places.push([part.x + part.width * across, part.y + part.height * down]);
+        let covered = false;
+        for (const [x, y] of places) {
+            const found = findAt(element, x, y);
+            if (found === 'seen')
+                return false;
+            covered ||= found === 'covered';
+        }
+        if (covered)
+            return true;
+        // The mouse doesn't find what is cut out by a shape, but also not what lets it through.
+        return getComputedStyle(element).pointerEvents !== 'none' && hasShape(element);
+    }
+
+    function hasShape(element) {
+        for (let above = element; above; above = around(above)) {
+            const { clip, clipPath } = getComputedStyle(above);
+            if (clip !== 'auto' || clipPath !== 'none')
+                return true;
+        }
+        return false;
+    }
+
+    // The part of an element's own box that can be seen, in the view of the whole page. Null
+    // when it isn't painted, the elements around it cut all of it off, or something else
+    // covers it. What only the whole view cuts off still belongs to the part, unless that is
+    // all of it.
+    function seenPartOfBox(element) {
+        let part = rectOf(element);
+        let inner = element;
+        for (const frame of [...framesAround(element), null]) {
+            if (!isPainted(inner, { visibilityProperty: true }))
+                return null;
+            part = cutOff(part, inner);
+            const { innerWidth: width, innerHeight: height } = ownerDocument(inner).defaultView;
+            const inView = intersection(part, { x: 0, y: 0, width, height });
+            if (isEmpty(inView) || isCovered(inner, inView))
+                return null;
+            if (frame)
+                part = outOfFrame(inView, frame);
+            inner = frame;
+        }
+        const { x, y, width, height } = part;
+        return { x, y, width, height };
+    }
+
+    // The part of an element that can be seen, in the view of the whole page, or null. When
+    // its own box can't be, that is where the elements in it are: some have no box, or none
+    // with a size, and what is in a hidden one can be visible.
+    function seenPart(element) {
+        // So that a large menu that is closed doesn't take long.
+        let left = 60;
+        const find = element => {
+            const part = seenPartOfBox(element);
+            const isContents = getComputedStyle(element).display === 'contents';
+            if (part || localName(element) === 'svg' || !isContents && !isPainted(element))
+                return part;
+            let whole = null;
+            for (const child of children(element)) {
+                if (--left < 0)
+                    break;
+                const inner = find(child);
+                whole = whole && inner ? union(whole, inner) : whole ?? inner;
+            }
+            return whole;
+        };
+        return find(element);
+    }
+
     function watch(element, byMouse, when) {
         if (element === watched)
             return;
         watched = element;
+        isPlaceUnknown = Boolean(element) && isUnknown(element);
         foundByMouse = byMouse;
         pointedAt = when;
         if (element)
             ++count;
+    }
+
+    // The same for what the mouse is on. That can be seen, even if its place can't be found
+    // out: a site can hide from everybody what is in an element.
+    function watchFound(element, byMouse, when) {
+        if (element === watched)
+            return;
+        watch(element, byMouse, when);
+        isPlaceUnknown ||= Boolean(element) && !seenPart(element);
     }
 
     // How much a color covers what is behind it, from 0 to 1.
@@ -209,14 +464,21 @@
         return element;
     }
 
+    // Whether an element has no box, and the page doesn't tell where the things in it are.
+    function isUnknown(element) {
+        const outer = around(element);
+        return getComputedStyle(element).display === 'contents' && (!outer || isPainted(outer));
+    }
+
     function report() {
-        const box = watched && boxOf(watched);
+        const part = watched && seenPart(watched);
         const page = document.scrollingElement ?? document.documentElement;
         const text = JSON.stringify({
             element: watched ? count : 0,
             byMouse: foundByMouse,
             pointedAt,
-            box: box ? [box.x, box.y, box.width, box.height] : [0, 0, 0, 0],
+            seen: Boolean(part) || isPlaceUnknown,
+            box: part ? [part.x, part.y, part.width, part.height] : [0, 0, 0, 0],
             scroll: [scrollX, scrollY],
             view: [innerWidth, innerHeight],
             page: [page?.scrollWidth ?? 0, page?.scrollHeight ?? 0],
@@ -246,7 +508,7 @@
         // Only after the mouse or the page moved. A value being changed must not make
         // another element slip under a mouse that stands still.
         if (pointer && pointerIsNew)
-            watch(elementAt(pointer) ?? watched, mouseMoved, newest);
+            watchFound(elementAt(pointer) ?? watched, mouseMoved, newest);
         pointerIsNew = false;
         mouseMoved = false;
         report();

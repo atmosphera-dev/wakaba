@@ -136,24 +136,29 @@ public:
     QPoint rowPoint(int row) const { return rowItem(row)->mapToScene(QPointF(60, 10)).toPoint(); }
 
     QPointF scenePoint(const QPointF &onPage) const { return page->mapToScene(onPage); }
-    // Points at the page until the condition holds. The desktop's own mouse may be over the
-    // window as well.
+    // Long enough for a mouse that rests on its way, also when the computer is busy.
+    static constexpr int rest = 800;
+
+    // Points at the page and rests there, until the condition holds. The desktop's own mouse
+    // may be over the window as well.
     template <typename Condition>
     bool pointAtPage(const QPointF &place, Condition condition) const
     {
         const QPoint point = scenePoint(place).toPoint();
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    // The page may hear only of the last place, so that is another one each time.
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
     template <typename Condition>
     bool pointAtRow(int row, Condition condition) const
     {
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
                     showRow(row);
@@ -161,10 +166,9 @@ public:
                     if (!rowItem(row))
                         return false;
                     const QPoint point = rowPoint(row);
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
@@ -718,6 +722,38 @@ private slots:
         drag(*book, place, 5);
         QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(5, 0));
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
+    }
+
+    // As the table of contents of a Wikipedia article: it has a place, but isn't shown.
+    void hiddenElement()
+    {
+        const auto book = open(u"menu.html"_s, u"Etymology"_s);
+        QVERIFY(book);
+        const auto note = [&] {
+            return book->itemWith("text", u"Not visible on the page right now"_s);
+        };
+        const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
+        const int entry = book->rowWith(u"Etymology"_s);
+        QVERIFY(book->pointAtRow(entry, [&] { return note() != nullptr; }));
+        QVERIFY(book->pointedText().contains(u"Etymology"_s));
+        QVERIFY(!book->joiningLine());
+        QVERIFY(!isOutlined());
+        // A click tries to show it, which doesn't help here.
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(entry));
+        QTest::qWait(500);
+        QVERIFY(note());
+        QVERIFY(!book->joiningLine());
+
+        // What is only further down gets the same note, until it is clicked. The clicked line
+        // is kept until the mouse leaves the source.
+        QVERIFY(book->pointAtPage({100, 30}, [&] { return book->styles()->label() == u"h1"_s; }));
+        const int last = book->rowWith(u"Further down"_s);
+        QVERIFY(book->pointAtRow(
+                last, [&] { return book->pointedText().contains(u"Further down"_s) && note(); }));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(last));
+        QTRY_VERIFY(!note());
+        QTRY_VERIFY(book->joiningLine());
+        QTRY_VERIFY(isOutlined());
     }
 
     void foldedSource()

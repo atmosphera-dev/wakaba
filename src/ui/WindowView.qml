@@ -46,6 +46,7 @@ FocusScope {
     // Whether it is one of Wakaba's own pages and not a site's.
     property alias ownPage: book.ownPage
     property alias pointedBox: book.pointedBox
+    property alias pointedHidden: book.pointedHidden
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel

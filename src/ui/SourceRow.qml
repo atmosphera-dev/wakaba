@@ -36,6 +36,11 @@ Item {
                                     && index >= matched.first && index <= matched.last
     readonly property bool foldOnly: SourceMarkup.isFoldOnly(spans)
 
+    // Where the text ends. When it takes several lines, they count as full.
+    readonly property real textEnd: foldOnly ? fold.x + fold.width
+                                  : code.lineCount > 1 ? code.x + code.width
+                                                       : code.x + code.contentWidth
+
     // Lines are not whole pixels high, but their edges are drawn on whole ones.
     readonly property real topEdge: Math.round(y) - y
     readonly property real bottomEdge: Math.round(y + height) - y

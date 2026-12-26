@@ -14,6 +14,8 @@ Item {
     // The page goes here; see PagePane.
     default property alias page: pagePane.page
     property alias pointedBox: pagePane.pointedBox
+    // Whether the pointed element can't be seen on the page. It has no box then.
+    property bool pointedHidden: false
     property alias darkPage: pagePane.darkPage
     property alias sourceModel: sourcePane.sourceModel
     property alias stylesModel: sourcePane.stylesModel
@@ -154,5 +156,19 @@ Item {
         end: Qt.point(sourcePane.x + to.x + 1, sourcePane.y + to.y + to.height / 2)
         rimColor: book.darkPage ? Theme.outlineOnDark : "transparent"
         startColor: pagePane.outlineColor
+    }
+
+    HiddenNote {
+        readonly property rect lines: Geometry.placed(sourcePane.matchBox, sourcePane)
+        readonly property point place: Geometry.notePlace(
+                                           lines, sourcePane.x + sourcePane.matchTextEnd,
+                                           Theme.codeLine + 4, Qt.size(width, height),
+                                           sourcePane.stylesBox.width > 0
+                                           ? sourcePane.y + sourcePane.stylesBox.y
+                                           : book.height)
+
+        x: place.x
+        y: place.y
+        visible: sourcePane.visible && book.pointedHidden && lines.width > 0
     }
 }

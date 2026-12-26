@@ -47,6 +47,7 @@ private:
         std::optional<double> pointedAt = {};
         QPointF scroll = {};
         QString background = u"rgb(255, 255, 255)"_s;
+        bool seen = true;
     };
     void report(const Report &report)
     {
@@ -54,7 +55,8 @@ private:
                 {u"element"_s, report.element},
                 {u"byMouse"_s, report.byMouse},
                 {u"pointedAt"_s, report.pointedAt.value_or(pageTime() + 1)},
-                {u"box"_s, QJsonArray{40, 40, 600, 120}},
+                {u"seen"_s, report.seen},
+                {u"box"_s, report.seen ? QJsonArray{40, 40, 600, 120} : QJsonArray{0, 0, 0, 0}},
                 {u"scroll"_s, QJsonArray{report.scroll.x(), report.scroll.y()}},
                 {u"view"_s, QJsonArray{800, 600}},
                 {u"page"_s, QJsonArray{800, 3000}},
@@ -275,6 +277,38 @@ private slots:
         settle();
         QCOMPARE(m_page->pointedNode(), heading);
         QCOMPARE(reveal.count(), 1);
+    }
+
+    void elementThatCannotBeSeen()
+    {
+        const int heading = m_html->find(u"h1"_s);
+        const int paragraph = m_html->find(u"p"_s);
+        report({.element = heading});
+        settle();
+        QVERIFY(!m_page->isPointedHidden());
+        QSignalSpy hidden(m_page.get(), &LivePage::pointedHiddenChanged);
+
+        m_page->pointFromSource(paragraph);
+        settle();
+        // The page hasn't said anything about it yet.
+        QVERIFY(!m_page->isPointedHidden());
+        const double chosenAt = pageTime() + 1;
+        report({.element = paragraph, .byMouse = false, .pointedAt = chosenAt, .seen = false});
+        settle();
+        QCOMPARE(m_page->pointedNode(), paragraph);
+        QVERIFY(m_page->isPointedHidden());
+        QCOMPARE(m_page->pointedBox(), QRectF());
+        // The page shows it, for example because a menu opens.
+        report({.element = paragraph, .byMouse = false, .pointedAt = chosenAt});
+        QVERIFY(!m_page->isPointedHidden());
+        QCOMPARE(m_page->pointedBox(), QRectF(40, 40, 600, 120));
+
+        report({.element = paragraph, .byMouse = false, .pointedAt = chosenAt, .seen = false});
+        QVERIFY(m_page->isPointedHidden());
+        // The next one is not known to be hidden.
+        m_page->pointFromSource(heading);
+        QVERIFY(!m_page->isPointedHidden());
+        QCOMPARE(hidden.count(), 4);
     }
 
     // The mouse only brushes the source. The page answers when it is back already.

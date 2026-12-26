@@ -40,6 +40,9 @@ Rectangle {
              : Qt.rect(0, 0, 0, 0)
     }
 
+    // Where the text of the first highlighted line ends in this item's coordinates.
+    readonly property real matchTextEnd: content.x + lines.x + lines.matchTextEnd
+
     function focusClose(reason: int) {
         close.forceActiveFocus(reason)
     }

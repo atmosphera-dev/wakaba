@@ -109,6 +109,7 @@ Window {
         glimpse: window.livePage?.glimpse ?? ""
         // Nothing is pointed at on a page that waits for an answer.
         pointedBox: !page.asking && window.livePage?.pointedBox || Qt.rect(0, 0, 0, 0)
+        pointedHidden: !page.asking && (window.livePage?.pointedHidden ?? false)
         pointedNode: window.livePage?.pointedNode ?? 0
         sourceModel: window.livePage?.sourceModel ?? null
         stylesModel: window.livePage?.stylesModel ?? null

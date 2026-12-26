@@ -26,6 +26,7 @@ std::optional<PageReport> parsePageReport(const QString &json)
 
     return PageReport{
             .element = report.value("element"_L1).toInt(),
+            .seen = report.value("seen"_L1).toBool(true),
             .box = {box[0].toDouble(), box[1].toDouble(), box[2].toDouble(), box[3].toDouble()},
             .scroll = {scroll[0].toDouble(), scroll[1].toDouble()},
             .viewSize = {view[0].toDouble(), view[1].toDouble()},

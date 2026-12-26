@@ -45,6 +45,11 @@ FocusScope {
                                     list.width, list.height)
     }
 
+    // Where the text of the first highlighted row ends in this item's coordinates, as far
+    // right as possible when that row isn't there.
+    readonly property real matchTextEnd: firstRow && firstRow.y >= list.contentY ? firstRow.textEnd
+                                                                                 : width
+
     // The rows where the highlight starts and ends, while they exist, and how many
     // of its rows exist. The rows say so themselves, because only they know when
     // their place has changed.

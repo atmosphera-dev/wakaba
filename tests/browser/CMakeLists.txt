@@ -63,6 +63,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/input.html
     pages/insisting.html
     pages/long.html
+    pages/menu.html
     pages/nagging.html
     pages/pointing.html
     pages/refused.html

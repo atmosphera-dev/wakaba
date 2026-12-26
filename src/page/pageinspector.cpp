@@ -295,6 +295,7 @@ void PageInspector::onReport(const PageReport &newReport)
         report.byMouse = before.byMouse;
         report.pointedAt = before.pointedAt;
         report.box = before.box;
+        report.seen = before.seen;
         if (!m_choiceUnderWay)
             tellChoice(m_nodeId);
     }
@@ -306,6 +307,8 @@ void PageInspector::onReport(const PageReport &newReport)
         || report.pageSize != before.pageSize) {
         emit viewChanged();
     }
+    if (report.seen != before.seen)
+        emit seenChanged();
     if (report.background != before.background)
         emit backgroundChanged();
     // The same element again, but at another time: maybe another node was chosen meanwhile.

@@ -73,7 +73,28 @@ Item {
             source.page = "volcanoes"
             book.pointedNode = 3
             book.pointedBox = heading
+            book.pointedHidden = false
             waitForPolish(root.Window.window)
+        }
+        function note() {
+            return Finder.all(book, (item) => item instanceof HiddenNote)[0]
+        }
+
+        function test_hiddenElement() {
+            verify(!note())
+            book.pointedBox = Qt.rect(0, 0, 0, 0)
+            book.pointedHidden = true
+            verify(!line())
+            verify(note())
+            waitForPolish(root.Window.window)
+            // In the lines that are lit, at the right.
+            const lit = Finder.all(book, (item) => item instanceof SourceRow && item.inMatch)[0]
+            const row = Finder.placeIn(lit, book)
+            const place = Finder.placeIn(note(), book)
+            fuzzyCompare(place.y + place.height / 2, row.y + row.height / 2, 1)
+            compare(place.x + place.width, row.x + row.width - 18 - 8)
+            book.pointedHidden = false
+            verify(!note())
         }
 
         function test_sides() {
