@@ -45,6 +45,7 @@ struct PageView::Private
     QPointer<BrowsingContext> context;
     QUrl address;
     bool stopped = false;
+    bool awake = false;
 
     CefRefPtr<PageClient> client;
     CefRefPtr<CefBrowser> browser;
@@ -240,7 +241,7 @@ void PageView::Private::updateHidden()
     if (!browser)
         return;
     const QQuickWindow *window = q->window();
-    const bool shown = window && q->isVisible() && window->isVisible()
+    const bool shown = window && (q->isVisible() || awake) && window->isVisible()
             && window->visibility() != QWindow::Minimized;
     browser->GetHost()->WasHidden(!shown);
 }
@@ -383,6 +384,20 @@ void PageView::goForward()
         return;
     d->setStopped(false);
     d->browser->GoForward();
+}
+
+bool PageView::isAwake() const
+{
+    return d->awake;
+}
+
+void PageView::setAwake(bool awake)
+{
+    if (d->awake == awake)
+        return;
+    d->awake = awake;
+    emit awakeChanged();
+    d->updateHidden();
 }
 
 bool PageView::isMouseHeld() const

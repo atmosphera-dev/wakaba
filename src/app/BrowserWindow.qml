@@ -46,7 +46,6 @@ Window {
         activeTab: 1
         canAddTabs: false
         canCloseTabs: false
-        canCloseSource: false
         onTabTitleChanged: tabs.setProperty(0, "title", tabTitle)
 
         address: page.view.shownAddress || window.address.toString()
@@ -61,6 +60,7 @@ Window {
 
         hasPage: window.address.toString() !== ""
         darkPage: window.livePage?.dark ?? false
+        glimpse: window.livePage?.glimpse ?? ""
         pointedBox: window.livePage?.pointedBox ?? Qt.rect(0, 0, 0, 0)
         pointedNode: window.livePage?.pointedNode ?? 0
         sourceModel: window.livePage?.sourceModel ?? null
@@ -79,6 +79,12 @@ Window {
         }
     }
 
+    Binding {
+        target: page.view
+        property: "awake"
+        // In a narrow window the source can be there without the page.
+        value: windowView.sides.source
+    }
     Binding {
         target: page.view
         property: "mouseHeld"

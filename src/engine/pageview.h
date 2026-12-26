@@ -27,6 +27,9 @@ class PageView : public QQuickItem
     // The page's process ended by itself, and there is nothing to show until
     // reload() is called.
     Q_PROPERTY(bool stopped READ isStopped NOTIFY stoppedChanged)
+    // Whether the page goes on when the item isn't visible, because something else shows
+    // what happens in it. Otherwise it rests then.
+    Q_PROPERTY(bool awake READ isAwake WRITE setAwake NOTIFY awakeChanged)
     // While this is on, the page doesn't notice the mouse moving over it. Afterwards it
     // learns at once where the mouse is.
     Q_PROPERTY(bool mouseHeld READ isMouseHeld WRITE setMouseHeld NOTIFY mouseHeldChanged)
@@ -48,6 +51,9 @@ public:
     void setAddress(const QUrl &address);
 
     bool isStopped() const;
+
+    bool isAwake() const;
+    void setAwake(bool awake);
 
     bool isMouseHeld() const;
     void setMouseHeld(bool held);
@@ -75,6 +81,7 @@ signals:
     void contextChanged();
     void addressChanged();
     void stoppedChanged();
+    void awakeChanged();
     void mouseHeldChanged();
     void shownAddressChanged();
     void titleChanged();

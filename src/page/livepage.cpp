@@ -4,10 +4,15 @@
 #include "livepage.h"
 
 #include "csscolor.h"
+#include "firstheading.h"
 
+#include <chrono>
 #include <utility>
 
 namespace wakaba {
+
+// Pages can change at every frame. Nobody reads that fast.
+constexpr std::chrono::milliseconds GlimpseInterval{200};
 
 LivePage::LivePage(ProtocolTransport *transport, QObject *parent)
     : QObject(parent), m_inspector(transport), m_source(&m_tree), m_styles(&m_inspector)
@@ -33,6 +38,17 @@ void LivePage::connectTree()
     connect(&m_tree, &DomTree::childrenNeeded, &m_inspector, &PageInspector::requestChildren);
     connect(&m_tree, &DomTree::inlineStylesInvalidated, &m_inspector,
             &PageInspector::requestAttributes);
+
+    m_nextGlimpse.setSingleShot(true);
+    m_nextGlimpse.setInterval(GlimpseInterval);
+    connect(&m_nextGlimpse, &QTimer::timeout, this, &LivePage::updateGlimpse);
+    connect(&m_tree, &DomTree::documentReset, this, &LivePage::updateGlimpse);
+    const auto updateSoon = [this] {
+        if (!m_nextGlimpse.isActive())
+            m_nextGlimpse.start();
+    };
+    connect(&m_tree, &DomTree::childChanged, this, updateSoon);
+    connect(&m_tree, &DomTree::childrenReplaced, this, updateSoon);
 
     connect(&m_styles, &StyleModel::elementChanged, &m_source, &SourceModel::setChanged);
     connect(&m_source, &SourceModel::contentsShown, &m_inspector, &PageInspector::setEntered);
@@ -114,6 +130,13 @@ void LivePage::updateDark()
     const bool dark = background && wakaba::isDark(*background);
     if (std::exchange(m_dark, dark) != dark)
         emit darkChanged();
+}
+
+void LivePage::updateGlimpse()
+{
+    const QString glimpse = firstHeading(m_tree);
+    if (std::exchange(m_glimpse, glimpse) != glimpse)
+        emit glimpseChanged();
 }
 
 void LivePage::onViewChanged()

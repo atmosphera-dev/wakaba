@@ -13,6 +13,8 @@
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
+#include <QString>
+#include <QTimer>
 
 namespace wakaba {
 
@@ -34,6 +36,8 @@ class LivePage : public QObject
     Q_PROPERTY(QRectF pointedBox READ pointedBox NOTIFY pointedBoxChanged)
     // Whether the page is painted on something dark.
     Q_PROPERTY(bool dark READ isDark NOTIFY darkChanged)
+    // A bit of the source to look at while the rest is folded away; see firstHeading().
+    Q_PROPERTY(QString glimpse READ glimpse NOTIFY glimpseChanged)
 
 public:
     // The transport must outlive this object.
@@ -47,6 +51,7 @@ public:
     int pointedNode() const { return m_pointed; }
     QRectF pointedBox() const { return m_inspector.box(); }
     bool isDark() const { return m_dark; }
+    QString glimpse() const { return m_glimpse; }
     // How far the page is scrolled, in CSS pixels.
     QPointF pageScroll() const { return m_inspector.scroll(); }
 
@@ -62,6 +67,7 @@ signals:
     void pointedNodeChanged();
     void pointedBoxChanged();
     void darkChanged();
+    void glimpseChanged();
     // The source should show where the pointed element starts.
     void revealWanted();
     // The source should have this element in its middle. part is how much of the
@@ -78,6 +84,7 @@ private:
     void onViewChanged();
     void setPointed(int nodeId);
     void updateDark();
+    void updateGlimpse();
     void follow();
 
     PageInspector m_inspector;
@@ -91,6 +98,8 @@ private:
     QList<int> m_unconfirmed;
     QPointF m_scroll;
     bool m_dark = false;
+    QString m_glimpse;
+    QTimer m_nextGlimpse;
     bool m_followUnderWay = false;
     bool m_followAgain = false;
 };

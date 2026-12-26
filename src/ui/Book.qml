@@ -124,6 +124,7 @@ Item {
     FoldedSource {
         id: folded
 
+        objectName: "foldedSource"
         anchors.right: parent.right
         visible: !book.showSource
         width: Math.min(implicitWidth, book.width * 0.6)

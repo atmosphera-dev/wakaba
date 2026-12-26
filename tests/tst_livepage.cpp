@@ -124,6 +124,17 @@ private slots:
         QCOMPARE(rows(), 5);
     }
 
+    void glimpseFollowsThePage()
+    {
+        QCOMPARE(m_page->glimpse(), u"<h1>One</h1>"_s);
+        QSignalSpy changed(m_page.get(), &LivePage::glimpseChanged);
+        m_browser->event(u"DOM.childNodeRemoved"_s,
+                         {{u"parentNodeId"_s, m_html->find(u"body"_s)},
+                          {u"nodeId"_s, m_html->find(u"h1"_s)}});
+        QTRY_COMPARE(m_page->glimpse(), QString());
+        QCOMPARE(changed.count(), 1);
+    }
+
     void missingChildrenAreAskedFor()
     {
         m_browser->event(u"DOM.childNodeInserted"_s,

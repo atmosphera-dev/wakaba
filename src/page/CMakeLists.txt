@@ -6,6 +6,7 @@ add_library(wakaba_page STATIC
     csscolor.cpp csscolor.h
     domnodes.cpp domnodes.h
     domtree.cpp domtree.h
+    firstheading.cpp firstheading.h
     inlinestyle.cpp inlinestyle.h
     livepage.cpp livepage.h
     pageinspector.cpp pageinspector.h

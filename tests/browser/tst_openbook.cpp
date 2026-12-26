@@ -84,6 +84,8 @@ public:
     }
     // The line between the element and its source, if it is shown.
     QQuickItem *joiningLine() const { return itemWith("objectName", u"joiningLine"_s); }
+    // The strip that is left of the source while it is folded away.
+    QQuickItem *foldedSource() const { return itemWith("objectName", u"foldedSource"_s); }
     // The item that shows this row of the source, if it is on screen.
     QQuickItem *rowItem(int row) const
     {
@@ -143,6 +145,9 @@ public:
         return QTest::qWaitFor(
                 [&] {
                     showRow(row);
+                    // A source that was just opened has no rows on screen yet.
+                    if (!rowItem(row))
+                        return false;
                     const QPoint point = rowPoint(row);
                     QTest::mouseMove(window, point);
                     QTest::mouseMove(window, point + QPoint(1, 0));
@@ -663,6 +668,68 @@ private slots:
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
     }
 
+    void foldedSource()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->joiningLine());
+        const double width = book->page->width();
+        const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
+        QTRY_VERIFY(isOutlined());
+
+        QQuickItem *close = book->itemWith("label", u"Close source"_s);
+        QVERIFY(close);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(close));
+        const QQuickItem *strip = nullptr;
+        QTRY_VERIFY(strip = book->foldedSource());
+        QCOMPARE(strip->property("glimpse"), u"<h1>How volcanoes form</h1>"_s);
+        // The page has the whole width, and is an ordinary page.
+        QTRY_COMPARE(book->page->width(), book->window->width());
+        QVERIFY(!book->joiningLine());
+        QVERIFY(!isOutlined());
+
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(strip));
+        QTRY_COMPARE(book->page->width(), width);
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->joiningLine());
+        QTRY_VERIFY(isOutlined());
+    }
+
+    // There, the page and its source take turns.
+    void narrowWindow()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {900, 600});
+        QVERIFY(book);
+        QTRY_COMPARE(book->page->width(), 900);
+        QVERIFY(pointAtTitle(*book));
+        const QQuickItem *strip = book->foldedSource();
+        QVERIFY(strip);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(strip));
+        QTRY_VERIFY(!book->page->isVisible() && book->list->isVisible());
+
+        // The source does everything it does beside the page.
+        const int row = book->rowWith(u"<h2>"_s);
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+        const QPoint place = pressFontSize(*book);
+        QVERIFY(!place.isNull());
+        drag(*book, place, 10);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, place + QPoint(10, 0));
+        QTRY_VERIFY2(book->rowWith(u"<h2 style=\"font-size: "_s) >= 0,
+                     qPrintable(book->sourceTextNow()));
+
+        const QImage before = book->window->grabWindow();
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(book->itemWith("label", u"Close source"_s)));
+        QTRY_VERIFY(book->page->isVisible() && !book->list->isVisible());
+        QTRY_VERIFY(book->window->grabWindow() != before);
+        QVERIFY(pointAtTitle(*book));
+
+        // With room for both, both are there.
+        book->resize({1200, 700});
+        QTRY_VERIFY(book->page->isVisible() && book->list->isVisible());
+    }
+
     void clickedLineIsKept()
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
@@ -860,8 +927,7 @@ private slots:
                               button->mapToScene(button->boundingRect().center()).toPoint());
         };
         QVERIFY(!book->itemWith("label", u"Back"_s)->isEnabled());
-        for (const char *off : {"Add tab", "Close source"})
-            QVERIFY2(!book->itemWith("label", QString::fromLatin1(off))->isEnabled(), off);
+        QVERIFY(!book->itemWith("label", u"Add tab"_s)->isEnabled());
 
         book->window->setProperty("address", m_server.address(u"strict.html"_s));
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
