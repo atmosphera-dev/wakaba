@@ -9,8 +9,9 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-It is at its very beginning: one window that shows one page beside its source
-and stores nothing. Where a site can't be shown, a page of Wakaba's own says
+It is at its very beginning: one window with tabs, which shows a page beside its
+source and stores nothing. A site can open another tab only when it was clicked.
+Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
 why. Pointing at something marks it on both sides, and its numbers can be
 dragged to see what changes. Profiles can be made, locked and unlocked in a
 preview. Their encryption is there too, but not connected to it yet. Linux only
@@ -28,7 +29,7 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow` and `openbook` tests open windows and need a desktop session,
+The `browserwindow`, `openbook` and `tabs` tests open windows and need a desktop session,
 and `openbook` the `openssl` command;
 `program` needs the niri desktop and is skipped elsewhere. `clipboardbridge` is
 skipped without a Wayland desktop with an X server, `wl-clipboard` and `xclip`.

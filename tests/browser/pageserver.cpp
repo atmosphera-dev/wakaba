@@ -43,6 +43,11 @@ void PageServer::clear()
 
 void PageServer::answer(QTcpSocket *socket)
 {
+    // It speaks no TLS, whose first byte is this one. Real servers hang up as well.
+    if (socket->peek(1) == "\x16") {
+        socket->abort();
+        return;
+    }
     // Requests of these pages are small and have no body.
     if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n"))
         return;

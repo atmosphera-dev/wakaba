@@ -7,10 +7,10 @@
 
 namespace wakaba {
 
-std::optional<QUrl> startAddress(const QStringList &arguments)
+std::optional<AddressAttempts> startAddress(const QStringList &arguments)
 {
     if (arguments.isEmpty())
-        return QUrl();
+        return AddressAttempts();
     if (arguments.size() > 1)
         return std::nullopt;
     return webAddress(arguments.front());

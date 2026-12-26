@@ -7,7 +7,7 @@
 
 namespace wakaba {
 
-std::optional<QUrl> webAddress(const QString &text)
+std::optional<AddressAttempts> webAddress(const QString &text)
 {
     const AddressResult result = parseAddress(text);
     const auto *address = std::get_if<Address>(&result);
@@ -16,12 +16,15 @@ std::optional<QUrl> webAddress(const QString &text)
     const QString scheme = address->url.scheme();
     if (scheme != u"http" && scheme != u"https")
         return std::nullopt;
-    return address->url;
+    return addressesToTry(*address);
 }
 
-QUrl AddressEntry::read(const QString &text) const
+bool AddressEntry::open(const QString &text, PageView *view) const
 {
-    return webAddress(text).value_or(QUrl());
+    const auto address = webAddress(text);
+    if (address)
+        view->open(address->first, address->otherwise);
+    return address.has_value();
 }
 
 } // namespace wakaba

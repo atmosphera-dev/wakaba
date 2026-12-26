@@ -3,8 +3,9 @@
 
 #pragma once
 
+#include "addressattempts.h"
+
 #include <QStringList>
-#include <QUrl>
 
 #include <optional>
 
@@ -13,6 +14,6 @@ namespace wakaba {
 // The page to open first, from the program's arguments without its name. The
 // address is empty when none was given; nothing is returned when the arguments
 // can't be used.
-std::optional<QUrl> startAddress(const QStringList &arguments);
+std::optional<AddressAttempts> startAddress(const QStringList &arguments);
 
 } // namespace wakaba

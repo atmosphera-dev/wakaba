@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "popuprequest.h"
+#include "windowtabs.h"
+
+#include <QSignalSpy>
+#include <QTest>
+
+#include <map>
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+// The tabs with page views that never get an engine.
+class TestWindowTabs : public QObject
+{
+    Q_OBJECT
+
+private:
+    struct Setup
+    {
+        Setup()
+        {
+            // As the window does it.
+            QObject::connect(&tabs, &WindowTabs::rowsInserted, &tabs,
+                             [this](const QModelIndex &, int row) {
+                                 const TabId id = idAt(row);
+                                 views[id] = std::make_unique<PageView>();
+                                 tabs.setView(id, views[id].get());
+                             });
+            tabs.add();
+            first = tabs.activeTab();
+        }
+
+        TabId idAt(int row) const
+        {
+            return tabs.index(row).data(TabListModel::IdRole).toLongLong();
+        }
+        QList<TabId> ids() const
+        {
+            QList<TabId> result;
+            for (int row = 0; row < tabs.rowCount(); ++row)
+                result << idAt(row);
+            return result;
+        }
+        QUrl address(TabId tab) const { return views.at(tab)->address(); }
+        QString title(int row) const
+        {
+            return tabs.index(row).data(TabListModel::TitleRole).toString();
+        }
+
+        void ask(TabId tab, PopupRequest request) { emit views.at(tab)->popupAsked(&request); }
+
+        std::map<TabId, std::unique_ptr<PageView>> views;
+        WindowTabs tabs;
+        TabId first = TabListModel::NoTab;
+    };
+
+    const QUrl m_a{u"https://a.example/"_s};
+    const QUrl m_b{u"https://b.example/"_s};
+
+private slots:
+    void newTabs()
+    {
+        Setup setup;
+        QCOMPARE(setup.title(0), u"New tab"_s);
+        setup.tabs.add();
+        QCOMPARE(setup.tabs.rowCount(), 2);
+        QCOMPARE(setup.tabs.activeTab(), setup.idAt(1));
+        setup.views.at(setup.first)->open(m_a);
+        QCOMPARE(setup.title(0), m_a.toDisplayString());
+        QCOMPARE(setup.title(1), u"New tab"_s);
+    }
+
+    void choosingTheNext()
+    {
+        Setup setup;
+        setup.tabs.add();
+        setup.tabs.add();
+        const QList<TabId> ids = setup.ids();
+        setup.tabs.chooseNext(1);
+        QCOMPARE(setup.tabs.activeTab(), ids[0]);
+        setup.tabs.chooseNext(1);
+        QCOMPARE(setup.tabs.activeTab(), ids[1]);
+        setup.tabs.chooseNext(-1);
+        setup.tabs.chooseNext(-1);
+        QCOMPARE(setup.tabs.activeTab(), ids[2]);
+    }
+
+    void closing()
+    {
+        Setup setup;
+        setup.tabs.add();
+        QSignalSpy emptied(&setup.tabs, &WindowTabs::emptied);
+        setup.tabs.requestClose(setup.first);
+        setup.tabs.requestClose(setup.first);
+        QCOMPARE(setup.tabs.rowCount(), 1);
+        QCOMPARE(emptied.count(), 0);
+        // One that closes itself.
+        emit setup.views.at(setup.tabs.activeTab())->closed();
+        QCOMPARE(setup.tabs.rowCount(), 0);
+        QCOMPARE(emptied.count(), 1);
+    }
+
+    void linksInNewTabs()
+    {
+        Setup setup;
+        setup.tabs.add();
+        setup.tabs.choose(setup.first);
+        const TabId last = setup.idAt(1);
+        setup.ask(setup.first, {.address = m_a, .byUser = true, .background = true});
+        setup.ask(setup.first, {.address = m_b, .byUser = true, .background = true});
+        QCOMPARE(setup.tabs.rowCount(), 4);
+        QCOMPARE(setup.idAt(3), last);
+        QCOMPARE(setup.address(setup.idAt(1)), m_a);
+        QCOMPARE(setup.address(setup.idAt(2)), m_b);
+        QCOMPARE(setup.tabs.activeTab(), setup.first);
+
+        setup.ask(setup.first, {.address = m_b, .byUser = true});
+        QCOMPARE(setup.tabs.activeTab(), setup.idAt(3));
+        // A tab in the background doesn't take the kid away.
+        setup.ask(setup.first, {.address = m_b, .byUser = true});
+        QCOMPARE(setup.tabs.rowCount(), 6);
+        QCOMPARE(setup.tabs.activeTab(), setup.idAt(3));
+    }
+
+    void windowsGoBackToTheirOpener()
+    {
+        Setup setup;
+        setup.tabs.add();
+        setup.tabs.choose(setup.first);
+        setup.ask(setup.first, {.address = m_a, .byUser = true, .sized = true});
+        const TabId window = setup.tabs.activeTab();
+        QCOMPARE(window, setup.idAt(1));
+        setup.tabs.requestClose(window);
+        QCOMPARE(setup.tabs.activeTab(), setup.first);
+    }
+
+    void blockedPopup()
+    {
+        Setup setup;
+        QSignalSpy changed(&setup.tabs, &WindowTabs::popupBlockedChanged);
+        for (int i = 0; i < 100; ++i)
+            setup.ask(setup.first, {.address = i == 0 ? m_a : m_b});
+        QVERIFY(setup.tabs.isPopupBlocked());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(setup.tabs.rowCount(), 1);
+
+        // It belongs to its tab.
+        setup.tabs.add();
+        QVERIFY(!setup.tabs.isPopupBlocked());
+        setup.tabs.openBlockedPopup();
+        QCOMPARE(setup.tabs.rowCount(), 2);
+        setup.tabs.choose(setup.first);
+        QVERIFY(setup.tabs.isPopupBlocked());
+
+        setup.tabs.openBlockedPopup();
+        QCOMPARE(setup.tabs.activeTab(), setup.idAt(1));
+        QCOMPARE(setup.address(setup.idAt(1)), m_a);
+        setup.tabs.choose(setup.first);
+        QVERIFY(!setup.tabs.isPopupBlocked());
+    }
+
+    void forgettingABlockedPopup()
+    {
+        Setup setup;
+        setup.ask(setup.first, {.address = m_a});
+        setup.tabs.dismissBlockedPopup();
+        QVERIFY(!setup.tabs.isPopupBlocked());
+        QCOMPARE(setup.tabs.rowCount(), 1);
+        // The page goes on trying, and nobody hears of it.
+        setup.ask(setup.first, {.address = m_a});
+        QVERIFY(!setup.tabs.isPopupBlocked());
+
+        // Another page has nothing to do with it.
+        emit setup.views.at(setup.first)->arrived();
+        setup.ask(setup.first, {.address = m_a});
+        QVERIFY(setup.tabs.isPopupBlocked());
+        emit setup.views.at(setup.first)->arrived();
+        QVERIFY(!setup.tabs.isPopupBlocked());
+    }
+
+    void addressesThatAreNotOpened_data()
+    {
+        QTest::addColumn<QString>("address");
+        for (const char *address : {"", "about:blank", "file:///etc/passwd", "chrome://version",
+                                    "mailto:a@b.example", "javascript:alert(1)"})
+            QTest::newRow(address) << QString::fromLatin1(address);
+    }
+    void addressesThatAreNotOpened()
+    {
+        QFETCH(QString, address);
+        Setup setup;
+        for (const bool byUser : {true, false})
+            setup.ask(setup.first, {.address = QUrl(address), .byUser = byUser});
+        QCOMPARE(setup.tabs.rowCount(), 1);
+        QVERIFY(!setup.tabs.isPopupBlocked());
+    }
+};
+
+QTEST_MAIN(TestWindowTabs)
+#include "tst_windowtabs.moc"

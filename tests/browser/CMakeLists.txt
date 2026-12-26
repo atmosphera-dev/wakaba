@@ -31,6 +31,7 @@ wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
+wakaba_add_browser_test(windowtabs)
 
 # Real pages in real windows. These need a desktop session.
 qt_add_library(wakaba_browserfortests STATIC
@@ -53,13 +54,15 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/input.html
     pages/insisting.html
     pages/long.html
+    pages/opened.html
     pages/pointing.html
+    pages/popups.html
     pages/refused.html
     pages/strict.css
     pages/strict.html
     pages/volcano.html
 )
-foreach(name IN ITEMS browserwindow openbook)
+foreach(name IN ITEMS browserwindow openbook tabs)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests)
@@ -75,7 +78,7 @@ foreach(name IN ITEMS browserwindow openbook)
 endforeach()
 
 # Where there is no graphics card, Qt draws by itself.
-foreach(name IN ITEMS browserwindow openbook)
+foreach(name IN ITEMS browserwindow openbook tabs)
     add_test(NAME ${name}_software COMMAND tst_${name})
     set_tests_properties(${name}_software PROPERTIES
         ENVIRONMENT "QT_QUICK_BACKEND=software"

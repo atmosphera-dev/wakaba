@@ -13,12 +13,13 @@ class TestAddressEntry : public QObject
     Q_OBJECT
 
 private slots:
-    void read_data()
+    void open_data()
     {
         QTest::addColumn<QString>("text");
         QTest::addColumn<QUrl>("address");
 
-        QTest::newRow("name") << u"wikipedia.org"_s << QUrl(u"http://wikipedia.org"_s);
+        QTest::newRow("name") << u"wikipedia.org"_s << QUrl(u"https://wikipedia.org"_s);
+        QTest::newRow("at home") << u"printer"_s << QUrl(u"http://printer"_s);
         QTest::newRow("whole address")
                 << u"https://wikipedia.org/a?b#c"_s << QUrl(u"https://wikipedia.org/a?b#c"_s);
         QTest::newRow("question") << u"how do volcanoes work"_s << QUrl();
@@ -27,13 +28,15 @@ private slots:
         QTest::newRow("file") << u"file:///etc/passwd"_s << QUrl();
         QTest::newRow("script") << u"javascript:alert(1)"_s << QUrl();
     }
-    void read()
+    void open()
     {
         QFETCH(QString, text);
-        QTEST(AddressEntry().read(text), "address");
-        QCOMPARE(webAddress(text).has_value(), !AddressEntry().read(text).isEmpty());
+        QFETCH(QUrl, address);
+        PageView view;
+        QCOMPARE(AddressEntry().open(text, &view), !address.isEmpty());
+        QCOMPARE(view.address(), address);
     }
 };
 
-QTEST_GUILESS_MAIN(TestAddressEntry)
+QTEST_MAIN(TestAddressEntry)
 #include "tst_addressentry.moc"

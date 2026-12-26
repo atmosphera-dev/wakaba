@@ -43,7 +43,8 @@ int main(int argc, char **argv)
         QQmlApplicationEngine qml;
         qml.setInitialProperties({
                 {QStringLiteral("context"), QVariant::fromValue(engine.createNoProfileContext())},
-                {QStringLiteral("address"), *address},
+                {QStringLiteral("address"), address->first},
+                {QStringLiteral("otherAddress"), address->otherwise},
         });
         qml.loadFromModule("Wakaba", "BrowserWindow");
         if (!qml.rootObjects().isEmpty())

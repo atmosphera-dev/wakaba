@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include "addressattempts.h"
+#include "pageview.h"
+
 #include <QObject>
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -11,9 +14,9 @@
 
 namespace wakaba {
 
-// The web page that a text typed by the user names, or nothing. Other schemes would reach
-// the engine's internal pages and local files.
-std::optional<QUrl> webAddress(const QString &text);
+// Where to look for the web page that a text typed by the user names, or nothing. Other
+// schemes would reach the engine's internal pages and local files.
+std::optional<AddressAttempts> webAddress(const QString &text);
 
 // The same for QML.
 class AddressEntry : public QObject
@@ -25,8 +28,8 @@ class AddressEntry : public QObject
 public:
     using QObject::QObject;
 
-    // Empty for nothing.
-    Q_INVOKABLE QUrl read(const QString &text) const;
+    // Opens that page in the view. False when the text names none; then nothing happens.
+    Q_INVOKABLE bool open(const QString &text, wakaba::PageView *view) const;
 };
 
 } // namespace wakaba

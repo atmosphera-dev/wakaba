@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "pageview.h"
+#include "tablistmodel.h"
+
+#include <QHash>
+#include <QPointer>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+#include <optional>
+
+namespace wakaba {
+
+struct TabListModelForQml
+{
+    Q_GADGET
+    QML_FOREIGN(wakaba::TabListModel)
+    QML_ANONYMOUS
+};
+
+// The tabs of a browser window with their pages. Who shows the tabs makes a page view for
+// each as soon as it appears in the list; the rest happens here.
+class WindowTabs : public TabListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    // Whether the page in the active tab wanted to open another one without being asked to.
+    Q_PROPERTY(bool popupBlocked READ isPopupBlocked NOTIFY popupBlockedChanged)
+
+public:
+    using TabListModel::TabListModel;
+
+    // Tells which view belongs to a tab.
+    Q_INVOKABLE void setView(qint64 tab, wakaba::PageView *view);
+
+    // Opens an empty tab at the end and makes it the active one.
+    Q_INVOKABLE void add();
+    Q_INVOKABLE void choose(qint64 tab);
+    // Goes to the tab this many places further, in a circle.
+    Q_INVOKABLE void chooseNext(int distance);
+    Q_INVOKABLE void moveTo(qint64 tab, int row);
+    // The page may ask before it closes, and the tab stays as long as the page does.
+    Q_INVOKABLE void requestClose(qint64 tab);
+
+    bool isPopupBlocked() const;
+    // Opens what was blocked in the active tab after all.
+    Q_INVOKABLE void openBlockedPopup();
+    Q_INVOKABLE void dismissBlockedPopup();
+
+signals:
+    void popupBlockedChanged();
+    // The last tab is gone.
+    void emptied();
+
+private:
+    struct Popup
+    {
+        QUrl address;
+        bool sized = false;
+    };
+    struct Page
+    {
+        QPointer<PageView> view;
+        // Only the first one, however often the page tries.
+        std::optional<Popup> blocked;
+        // Whether the kid has answered that. Then this page isn't worth another word.
+        bool answered = false;
+    };
+
+    void answerPopup(TabId tab, const PopupRequest &request);
+    TabId openPopup(TabId opener, const Popup &popup);
+    void setBlocked(TabId tab, const std::optional<Popup> &popup, bool answered = false);
+    void updateLabel(TabId tab);
+    void remove(TabId tab);
+
+    QHash<TabId, Page> m_pages;
+};
+
+} // namespace wakaba

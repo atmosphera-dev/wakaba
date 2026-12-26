@@ -17,13 +17,15 @@ private slots:
     {
         const auto address = startAddress({});
         QVERIFY(address);
-        QVERIFY(address->isEmpty());
+        QCOMPARE(*address, AddressAttempts());
     }
 
     void addresses()
     {
-        QCOMPARE(startAddress({u"wikipedia.org"_s}), QUrl(u"http://wikipedia.org"_s));
-        QCOMPARE(startAddress({u"https://wikipedia.org/x"_s}), QUrl(u"https://wikipedia.org/x"_s));
+        const QUrl site(u"https://wikipedia.org"_s);
+        QCOMPARE(startAddress({u"wikipedia.org"_s}),
+                 AddressAttempts(site, QUrl(u"http://wikipedia.org"_s)));
+        QCOMPARE(startAddress({u"https://wikipedia.org"_s}), AddressAttempts(site));
     }
 
     void refused_data()

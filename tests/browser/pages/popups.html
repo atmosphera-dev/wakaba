@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: Copyright 2026 Alex Indigo -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Popups</title>
+<style>
+body { margin: 0 }
+a, button { position: absolute; left: 0; width: 200px; height: 40px; display: block }
+</style>
+</head>
+<body>
+<a id="link" style="top: 0" href="cookies.html?link">Link</a>
+<a style="top: 50px" href="cookies.html?blank" target="_blank">New tab</a>
+<button style="top: 100px" onclick="opened = window.open('opened.html', '', 'width=300,height=200')">Window</button>
+<button style="top: 150px" onclick="for (let i = 0; i < 100; ++i) window.open('opened.html?' + i)">Many</button>
+<button style="top: 200px" onclick="opened = window.open(); opened.document.title = 'Written'">Empty</button>
+<button style="top: 250px" onclick="setInterval(() => window.open('opened.html?loop'), 5)">Loop</button>
+<script>
+let opened = null
+addEventListener("message", (event) => document.title = "Heard " + event.data)
+if (location.search === "?loop") {
+    for (let i = 0; i < 200; ++i)
+        open("opened.html?" + i)
+    fetch("/say?tried")
+}
+</script>
+</body>
+</html>

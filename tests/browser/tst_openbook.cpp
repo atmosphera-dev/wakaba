@@ -1008,7 +1008,6 @@ private slots:
                               button->mapToScene(button->boundingRect().center()).toPoint());
         };
         QVERIFY(!book->itemWith("label", u"Back"_s)->isEnabled());
-        QVERIFY(!book->itemWith("label", u"Add tab"_s)->isEnabled());
 
         book->window->setProperty("address", m_server.address(u"strict.html"_s));
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
@@ -1053,11 +1052,9 @@ private slots:
         QVERIFY(book->pointAtPage({60, 40}, [&] { return book->styles()->label() == u"h1"_s; }));
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->scenePoint({60, 40}).toPoint());
         QTest::keyClick(book->window, Qt::Key_C);
-        // Nothing of it is left, and the window goes on.
+        // It was the only one in the window.
         QTRY_VERIFY(!book->live());
-        QCOMPARE(book->page->title(), QString());
-        QVERIFY(!book->page->canGoBack());
-        QTRY_VERIFY(!book->joiningLine());
+        QTRY_VERIFY(!book->window->isVisible());
         QVERIFY(open(u"strict.html"_s, u"Strict"_s));
     }
 
