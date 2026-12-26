@@ -229,8 +229,9 @@ private slots:
         QVERIFY(window->press(u"Stop these messages"_s));
 
         // The loop is ended, so the page works again. It still can't ask.
+        // The engine looks only every 500 rounds or so whether a loop has to end.
         run(window->view, u"say('alive ' + confirm('And now?'))"_s);
-        QVERIFY(said(u"alive false"_s));
+        QVERIFY(said(u"alive false"_s, 4 * patience));
         QCOMPARE(window->dialogs()->kind(), Kind::None);
 
         // After a reload by the kid it can.
