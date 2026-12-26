@@ -82,6 +82,12 @@ Item {
 
             onOriginYChanged: Qt.callLater(stayAtStart)
             onMovementEnded: scrolled = !atYBeginning
+            Scrolling {
+                target: list
+                onUsed: list.scrolled = moving || !list.atYBeginning
+                onMovingChanged: if (!moving)
+                    list.scrolled = !list.atYBeginning
+            }
 
             clip: true
             pixelAligned: true

@@ -55,6 +55,8 @@ T.Menu {
 
     background: CardPlate {}
     contentItem: ListView {
+        id: list
+
         implicitHeight: contentHeight
         model: menu.contentModel
         currentIndex: menu.currentIndex
@@ -62,6 +64,10 @@ T.Menu {
         clip: interactive
         Accessible.role: Accessible.PopupMenu
         Accessible.name: qsTr("Page menu")
+
+        Scrolling {
+            target: list
+        }
     }
 
     PageMenuEntry {

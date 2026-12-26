@@ -197,6 +197,10 @@ FocusScope {
                 Layout.preferredHeight: Math.min(words.implicitHeight, Math.max(48, room))
                 T.ScrollBar.vertical: ThinScrollBar {}
 
+                Scrolling {
+                    target: scroller
+                }
+
                 UiText {
                     id: words
 

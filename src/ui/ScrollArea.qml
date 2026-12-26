@@ -8,7 +8,7 @@ import "Geometry.js" as Geometry
 
 // Shows a part of a long row or column. Focus rings around what is in it are not
 // cut off, and a slim scroll bar beside it says that there is more. The mouse wheel
-// moves a row sideways.
+// and fingers on a touchpad move a row sideways.
 Item {
     id: area
 
@@ -62,14 +62,8 @@ Item {
         }
     }
 
-    WheelHandler {
-        enabled: !area.vertical && flickable.interactive
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        orientation: Qt.Vertical
-        target: null
-        onWheel: (event) => {
-            const distance = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y
-            area.scrollTo(area.offset - distance)
-        }
+    Scrolling {
+        target: flickable
+        sideways: !area.vertical
     }
 }

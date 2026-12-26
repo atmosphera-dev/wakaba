@@ -60,6 +60,9 @@ Item {
         pixelAligned: true
         T.ScrollBar.vertical: ThinScrollBar {}
 
+        Scrolling {
+            target: area
+        }
         Column {
             id: column
 

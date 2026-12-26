@@ -53,6 +53,12 @@ Item {
         pixelAligned: true
         T.ScrollBar.vertical: ThinScrollBar {}
 
+        Scrolling {
+            id: scrolling
+
+            target: scroller
+        }
+
         // Not a layout, which would round the height of every line.
         Column {
             id: content
@@ -120,7 +126,7 @@ Item {
 
         readonly property point corner: {
             // Where the view is in the swatch changes with these.
-            const moves = [scroller.contentY, view.width, view.height]
+            const moves = [scroller.contentY, scrolling.shift, view.width, view.height]
             return moves && parent ? parent.mapFromItem(view, 23, -9) : Qt.point(0, 0)
         }
 

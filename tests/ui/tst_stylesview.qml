@@ -71,6 +71,17 @@ Item {
             compare(texts().slice(1, 6), ["p", " {", "font-size: ", "18", "px"])
         }
 
+        // One step goes as far as everywhere else.
+        function test_wheel() {
+            view.height = 70
+            const area = Finder.all(view, (item) => item instanceof Flickable)[0]
+            mouseWheel(view, 100, 40, 0, -120)
+            tryCompare(area, "contentY", 48)
+            mouseWheel(view, 100, 40, 0, 120)
+            tryCompare(area, "contentY", 0)
+            view.height = Qt.binding(() => root.height)
+        }
+
         function test_dragging() {
             const number = scrubber()
             const y = number.height / 2
