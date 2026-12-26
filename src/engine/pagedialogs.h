@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <QElapsedTimer>
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QUrl>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+#include <functional>
+#include <optional>
+
+namespace wakaba {
+
+// How a site is named to the kid: its host as the address field writes it, with the
+// port when it is an unusual one. Empty for an address that names no site.
+QString siteName(const QUrl &address);
+
+// One of the frames of a page, the page itself included.
+struct PageFrame
+{
+    QUrl address;
+    // The place of the frame around it in the list, or -1.
+    qsizetype parent = -1;
+};
+
+// The site behind a dialog that the frame with this address asked for. A frame without
+// a site of its own, like about:srcdoc, can only have been filled by one of those around
+// it. When these are of several sites, nobody is named rather than the wrong one.
+QString askingSite(const QUrl &asking, const QList<PageFrame> &frames);
+
+// What a page wrote, made safe to show: not endless, and without characters that
+// reorder the text around them.
+QString shownMessage(const QString &message);
+
+// The questions one page asks with alert, confirm and prompt, and whether to leave it.
+// One at a time; the page stands still until it is answered.
+class PageDialogs : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a page view")
+    Q_PROPERTY(Kind kind READ kind NOTIFY changed)
+    // Who asks; see askingSite(). Empty when that isn't known.
+    Q_PROPERTY(QString site READ site NOTIFY changed)
+    Q_PROPERTY(QString message READ message NOTIFY changed)
+    // What a prompt suggests as its answer.
+    Q_PROPERTY(QString suggestion READ suggestion NOTIFY changed)
+    // Whether the page asked before, so that silence() can be offered.
+    Q_PROPERTY(bool canSilence READ canSilence NOTIFY changed)
+
+public:
+    enum class Kind {
+        None,
+        Alert,
+        Confirm,
+        Prompt,
+        // The page may lose what was typed.
+        Leave,
+        Reload,
+        Close,
+    };
+    Q_ENUM(Kind)
+
+    // Called at most once.
+    using Answer = std::function<void(bool accepted, const QString &text)>;
+
+    explicit PageDialogs(QObject *parent = nullptr);
+    // Dismisses an open question.
+    ~PageDialogs() override;
+
+    Kind kind() const { return m_question ? m_question->kind : Kind::None; }
+    QString site() const { return m_question ? m_question->site : QString(); }
+    QString message() const { return m_question ? m_question->message : QString(); }
+    QString suggestion() const { return m_question ? m_question->suggestion : QString(); }
+    bool canSilence() const;
+
+    Q_INVOKABLE void accept(const QString &text = {});
+    Q_INVOKABLE void dismiss();
+    // Dismisses this question and all later ones until the kid goes somewhere. A page
+    // that sends itself elsewhere stays silent.
+    Q_INVOKABLE void silence();
+
+    // The page asks. False when it isn't shown and answer won't be called: the page
+    // has to go on as if it was dismissed.
+    bool ask(Kind kind, const QString &site, const QString &message, const QString &suggestion,
+             Answer answer);
+    // The page wants to be asked before it is left. Always shown, because it can't trap
+    // anybody: leaving ends it. The engine doesn't tell which frame wants it.
+    void askToLeave(bool isReload, Answer answer);
+    // The engine doesn't need an answer any more.
+    void withdraw();
+
+    // The kid wants to go somewhere else, reload or close the page. Whatever the page
+    // asks from now on doesn't hold that up.
+    void leave(bool closing = false);
+    // The kid followed a link to another site.
+    void followLink();
+    // A new page is there.
+    void pageStarted();
+    // Nothing is on its way any more, whether or not there is a new page.
+    void loadingEnded();
+
+signals:
+    void changed();
+    // The kid stays on the page after asking to close it.
+    void stayed();
+    // The script that asks has to end: it asks again and again without a pause although
+    // nobody listens, or it asked something when the kid left. A loop would hold up what
+    // comes next. Sent before the question is answered.
+    void endScriptWanted();
+
+private:
+    struct Question
+    {
+        Kind kind = Kind::None;
+        QString site;
+        QString message;
+        QString suggestion;
+        Answer answer;
+    };
+
+    void show(Question question);
+    void finish(bool accepted, const QString &text = {});
+    void noteRefusal();
+
+    std::optional<Question> m_question;
+    // Questions since the kid last went somewhere.
+    int m_asked = 0;
+    bool m_silenced = false;
+    bool m_leaving = false;
+    bool m_closing = false;
+    bool m_startsOver = false;
+
+    // Since the last question that was refused.
+    QElapsedTimer m_refusing;
+    int m_refused = 0;
+};
+
+} // namespace wakaba

@@ -31,8 +31,12 @@ OwnPages::Source sourceOf(CefRequest::TransitionType transition, bool isRedirect
 
 } // namespace
 
-PageClient::PageClient(Callbacks callbacks, OpenPages *pages, CefRefPtr<OwnPageAnswers> answers)
-    : m_callbacks(std::move(callbacks)), m_pages(pages), m_answers(std::move(answers))
+PageClient::PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages,
+                       CefRefPtr<OwnPageAnswers> answers)
+    : m_callbacks(std::move(callbacks)),
+      m_handlers(std::move(handlers)),
+      m_pages(pages),
+      m_answers(std::move(answers))
 {
 }
 
@@ -40,23 +44,6 @@ void PageClient::release()
 {
     // The callbacks stay: this can be called from inside one of them.
     m_released = true;
-}
-
-// An empty menu isn't shown. This also removes the engine's own "View page
-// source", which writes the page to /tmp.
-void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                     CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model)
-{
-    model->Clear();
-}
-
-bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString &,
-                              const CefString &, const std::vector<CefString> &,
-                              const std::vector<CefString> &, const std::vector<CefString> &,
-                              CefRefPtr<CefFileDialogCallback> callback)
-{
-    callback->Cancel();
-    return true;
 }
 
 void PageClient::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
@@ -92,21 +79,6 @@ bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const Cef
     return false;
 }
 
-bool PageClient::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &, JSDialogType,
-                            const CefString &, const CefString &, CefRefPtr<CefJSDialogCallback>,
-                            bool &suppress)
-{
-    suppress = true;
-    return false;
-}
-
-bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, bool,
-                                      CefRefPtr<CefJSDialogCallback> callback)
-{
-    callback->Continue(true, CefString());
-    return true;
-}
-
 bool PageClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &,
                                const CefString &, cef_window_open_disposition_t, bool,
                                const CefPopupFeatures &, CefWindowInfo &, CefRefPtr<CefClient> &,
@@ -138,9 +110,15 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
         m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
 }
 
-void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType)
+void PageClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             TransitionType)
 {
-    if (!m_released && frame->IsMain())
+    if (!frame->IsMain())
+        return;
+    // It was on its way when the last page was closed.
+    if (m_released)
+        closeAtOnce(browser);
+    else
         m_callbacks.arrived();
 }
 
@@ -211,12 +189,16 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 
 // True cancels it.
 bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                                CefRefPtr<CefRequest> request, bool, bool isRedirect)
+                                CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect)
 {
     if (m_released || !frame->IsMain())
         return false;
-    return !m_callbacks.mayGo(QUrl(toQString(request->GetURL())),
-                              sourceOf(request->GetTransitionType(), isRedirect));
+    const QUrl address(toQString(request->GetURL()));
+    if (!m_callbacks.mayGo(address, sourceOf(request->GetTransitionType(), isRedirect)))
+        return true;
+    if (userGesture && !isRedirect)
+        m_callbacks.linkFollowed(address);
+    return false;
 }
 
 CefRefPtr<CefResourceRequestHandler>

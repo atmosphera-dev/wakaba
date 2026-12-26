@@ -318,6 +318,32 @@ private slots:
         QVERIFY(f.text().contains(u"+ Show <div> around this"_s));
     }
 
+    void openAround()
+    {
+        Followed f(Followed::bodyOf(u"<div id='a'><div><p>a</p></div></div><h1>b</h1>"
+                                    "<svg><g><path/></g></svg>"_s));
+        const QString closed = f.text();
+        // These have lines of their own.
+        f.model.openAround(f.id(u"h1"_s));
+        f.model.openAround(f.id(u"p"_s));
+        f.model.openAround(f.id(u"svg"_s));
+        f.model.openAround(0);
+        f.model.openAround(99999);
+        QCOMPARE(f.text(), closed);
+
+        const int inner = f.page.find(u"div"_s);
+        f.model.openAround(inner);
+        QVERIFY(f.text().contains(u"- Hide 2 <div> around this"_s));
+        QVERIFY(f.model.firstRow(inner) >= 0);
+        f.model.openAround(f.id(u"path"_s));
+        QVERIFY(f.text().contains(u"<path"_s));
+        const QString open = f.text();
+        f.model.openAround(inner);
+        f.model.openAround(f.id(u"path"_s));
+        QCOMPARE(f.text(), open);
+        QVERIFY(f.isCurrent() && f.mirror.isCurrent());
+    }
+
     void closingWrappersClosesAllOfThem()
     {
         Followed f(Followed::bodyOf(u"<div><div><p>a</p></div></div>"_s));

@@ -7,27 +7,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <style>
 body { margin: 0; background: #ffffff }
 body > * { position: absolute; left: 20px; width: 200px; height: 30px; box-sizing: border-box }
-#file { top: 20px }
 #download { top: 60px }
 #popup { top: 100px }
-#menu { top: 140px; background: #ffff00 }
+#mark { top: 140px; background: #ffff00 }
 #tab { top: 180px }
 </style>
-<input id="file" type="file">
 <a id="download" href="/download">download</a>
 <button id="popup">popup</button>
-<div id="menu"></div>
+<div id="mark"></div>
 <a id="tab" href="/colors.html">link</a>
 <script>
 const say = what => fetch('/say?' + encodeURIComponent(what));
 const on = (id, type, handler) => document.getElementById(id).addEventListener(type, handler);
-on('file', 'cancel', () => say('file cancelled'));
 on('popup', 'click', () => say('popup ' + window.open('/colors.html', '', 'width=300')));
-on('menu', 'contextmenu', () => say('menu asked for'));
 addEventListener('load', () => {
-    alert('hello');
-    say('confirmed ' + confirm('sure?'));
     say('script popup ' + window.open('/colors.html'));
 });
-addEventListener('beforeunload', event => event.preventDefault());
 </script>

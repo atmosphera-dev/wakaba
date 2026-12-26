@@ -21,11 +21,8 @@ class OpenPages;
 // Answers Alloy's questions about one page and passes on what happens in it.
 // Whatever Wakaba doesn't offer yet is refused here.
 class PageClient : public CefClient,
-                   public CefContextMenuHandler,
-                   public CefDialogHandler,
                    public CefDisplayHandler,
                    public CefDownloadHandler,
-                   public CefJSDialogHandler,
                    public CefLifeSpanHandler,
                    public CefLoadHandler,
                    public CefRenderHandler,
@@ -57,38 +54,40 @@ public:
         std::function<void(const Loading &state)> loadingChanged;
         // These three are about the page itself, not its frames; see OwnPages.
         std::function<bool(const QUrl &address, OwnPages::Source source)> mayGo;
+        // A new page took the place of the last one.
         std::function<void()> arrived;
         std::function<void(cef_errorcode_t problem, const QUrl &address)> failed;
+        // The page is about to go to this address because the user clicked something in it.
+        std::function<void(const QUrl &address)> linkFollowed;
         std::function<void()> processGone;
         // The page closed itself.
         std::function<void()> closed;
     };
 
-    PageClient(Callbacks callbacks, OpenPages *pages, CefRefPtr<OwnPageAnswers> answers);
+    // Parts that answer for themselves; see pagehandlers.h.
+    struct Handlers
+    {
+        CefRefPtr<CefJSDialogHandler> dialogs;
+        CefRefPtr<CefContextMenuHandler> menus;
+        CefRefPtr<CefDialogHandler> files;
+    };
+
+    PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages,
+               CefRefPtr<OwnPageAnswers> answers);
 
     // No callback is called after this. The page itself may live on until Alloy
     // has closed it.
     void release();
 
-    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
-    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return m_handlers.menus; }
+    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return m_handlers.files; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
-    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return m_handlers.dialogs; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-
-    void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                             CefRefPtr<CefContextMenuParams> params,
-                             CefRefPtr<CefMenuModel> model) override;
-
-    bool OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString &title,
-                      const CefString &defaultPath, const std::vector<CefString> &filters,
-                      const std::vector<CefString> &extensions,
-                      const std::vector<CefString> &descriptions,
-                      CefRefPtr<CefFileDialogCallback> callback) override;
 
     void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                          const CefString &url) override;
@@ -100,12 +99,6 @@ public:
 
     bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString &url,
                      const CefString &method) override;
-
-    bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString &origin, JSDialogType type,
-                    const CefString &message, const CefString &defaultText,
-                    CefRefPtr<CefJSDialogCallback> callback, bool &suppress) override;
-    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString &message,
-                              bool isReload, CefRefPtr<CefJSDialogCallback> callback) override;
 
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popupId,
                        const CefString &url, const CefString &frameName,
@@ -148,6 +141,7 @@ public:
 
 private:
     Callbacks m_callbacks;
+    Handlers m_handlers;
     OpenPages *m_pages;
     const CefRefPtr<OwnPageAnswers> m_answers;
     bool m_released = false;

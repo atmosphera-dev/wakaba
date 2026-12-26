@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates as T
+
+// One entry of PageMenu.
+T.MenuItem {
+    id: entry
+
+    // An entry that isn't offered takes no room.
+    property bool offered: true
+    property string glyph
+    property color fill: "transparent"
+    property color ink: Theme.ink
+
+    implicitWidth: Theme.menuWidth
+    implicitHeight: Theme.control
+    visible: offered
+    height: offered ? implicitHeight : 0
+    leftPadding: 13
+    rightPadding: 13
+    font: Theme.controlFont
+    Accessible.name: text
+
+    contentItem: RowLayout {
+        spacing: 11
+
+        Icon {
+            name: entry.glyph
+            size: 18
+            color: entry.enabled ? entry.ink : Theme.dimInk
+            opacity: entry.enabled ? 1 : 0.6
+        }
+        UiText {
+            text: entry.text
+            font: entry.font
+            color: entry.enabled ? entry.ink : Theme.dimInk
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+    }
+    background: Rectangle {
+        radius: Theme.controlRadius - 2
+        color: entry.highlighted && entry.enabled ? Theme.menuCurrent : entry.fill
+        border.width: entry.highlighted && entry.enabled && entry.fill.a > 0 ? 2 : 0
+        border.color: Theme.outline
+    }
+}

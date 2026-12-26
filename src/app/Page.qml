@@ -3,20 +3,44 @@
 
 import QtQuick
 import Wakaba.Engine
+import Wakaba.Ui
 
-// A web page, or a message when it stopped working.
+// A web page with what it asks, or a message when it stopped working.
 FocusScope {
     id: page
 
     property alias context: pageView.context
     property alias address: pageView.address
     readonly property alias view: pageView
+    property alias actionFill: question.actionFill
+    // Whether the page waits for an answer.
+    readonly property alias asking: question.shown
+
+    // The page was clicked, scrolled, or got a key.
+    signal used()
 
     PageView {
         id: pageView
 
         anchors.fill: parent
         focus: !pageView.stopped
+        Keys.onPressed: (event) => {
+            page.used()
+            event.accepted = false
+        }
+
+        // These only listen.
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active)
+                page.used()
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            target: null
+            blocking: false
+            onWheel: page.used()
+        }
     }
 
     Rectangle {
@@ -71,5 +95,35 @@ FocusScope {
                 }
             }
         }
+    }
+
+    QuestionCard {
+        id: question
+
+        anchors.fill: parent
+        onAccepted: (text) => pageView.dialogs.accept(text)
+        onDismissed: pageView.dialogs.dismiss()
+        onSilenced: pageView.dialogs.silence()
+        // Only from the page: whoever types an address or drags a number goes on with that.
+        onShownChanged: {
+            if (shown && page.activeFocus)
+                takeFocus()
+            else if (!shown && hadFocus)
+                pageView.forceActiveFocus(Qt.OtherFocusReason)
+        }
+    }
+
+    Connections {
+        target: pageView.dialogs
+
+        function onChanged() {
+            const asked = pageView.dialogs
+            question.show(asked.kind, asked.site, asked.message, asked.suggestion,
+                          asked.canSilence)
+        }
+    }
+
+    FileChooser {
+        request: pageView.files
     }
 }

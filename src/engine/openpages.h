@@ -11,6 +11,9 @@
 
 namespace wakaba {
 
+// Closes a page without asking it, and also when it was asked before and doesn't answer.
+void closeAtOnce(const CefRefPtr<CefBrowser> &browser);
+
 // The pages Alloy still has open. Closing one takes a while, and Alloy can only
 // be shut down when all are gone.
 class OpenPages : public QObject

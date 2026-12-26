@@ -73,6 +73,10 @@ Item {
     function revealMatch() {
         sourcePane.revealMatch()
     }
+    // The same, and the element stays pointed at; see SourceView.
+    function showMatch() {
+        sourcePane.showMatch()
+    }
     // Shows this part, from 0 to 1, of an element's source in the middle.
     function followSource(nodeId: int, part: real) {
         sourcePane.follow(nodeId, part)

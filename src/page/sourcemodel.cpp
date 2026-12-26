@@ -194,6 +194,21 @@ int SourceModel::lastRow(int nodeId) const
     return rangeOf(nodeId).second;
 }
 
+void SourceModel::openAround(int nodeId)
+{
+    // From the outside in: what is in a closed fold shows its own folds only afterwards.
+    QList<int> around;
+    for (int id = m_tree->parentOf(nodeId); id != 0; id = m_tree->parentOf(id))
+        around.prepend(id);
+    for (const int id : std::as_const(around)) {
+        if (foldsAtFirst(*m_tree->node(id)) && !m_writer.isOpen(id, FoldKind::Contents))
+            toggleFold(foldIdOf(id, FoldKind::Contents));
+    }
+    if (m_tree->node(nodeId) && m_writer.isWrapper(nodeId)
+        && !m_writer.isOpen(nodeId, FoldKind::Wrapper))
+        toggleFold(foldIdOf(nodeId, FoldKind::Wrapper));
+}
+
 void SourceModel::setChanged(int nodeId, bool changed)
 {
     const DomNode *node = m_tree->node(nodeId);

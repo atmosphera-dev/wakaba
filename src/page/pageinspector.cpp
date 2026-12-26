@@ -110,6 +110,29 @@ void PageInspector::middleOfView(const QObject *context,
             });
 }
 
+void PageInspector::elementAt(QPointF view, const QObject *context,
+                              std::function<void(int nodeId)> callback)
+{
+    const QPointF place = view / m_zoom;
+    m_client.request(
+            u"Runtime.evaluate"_s,
+            {{u"expression"_s, u"wakaba.at(%1, %2)"_s.arg(place.x()).arg(place.y())},
+             {u"contextId"_s, m_world},
+             {u"silent"_s, true}},
+            context, [this, context, callback = std::move(callback)](const ProtocolReply &reply) {
+                const QString objectId = reply.result["result"_L1]["objectId"_L1].toString();
+                if (objectId.isEmpty()) {
+                    callback(0);
+                    return;
+                }
+                m_client.request(u"DOM.requestNode"_s, {{u"objectId"_s, objectId}}, context,
+                                 [callback](const ProtocolReply &reply) {
+                                     callback(reply.result.value("nodeId"_L1).toInt());
+                                 });
+                release(objectId);
+            });
+}
+
 void PageInspector::nodeAt(QPointF view, const QObject *context,
                            std::function<void(int nodeId)> callback)
 {

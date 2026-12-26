@@ -64,6 +64,24 @@
         return closed ?? found;
     }
 
+    // The same, and also inside the frames whose code is shown.
+    function elementInFrames(x, y) {
+        const place = { x, y, view: window };
+        let found = elementAt(place);
+        while (found && localName(found) === 'iframe' && entered.has(found)) {
+            const view = found.contentDocument?.defaultView;
+            if (!view)
+                break;
+            const outer = boxOf(view.document.documentElement);
+            const root = rectOf(view.document.documentElement);
+            const inner = elementAt({ x: x - outer.x + root.x, y: y - outer.y + root.y, view });
+            if (!inner)
+                break;
+            found = inner;
+        }
+        return found;
+    }
+
     // The <iframe> elements an element is in, from the inside out.
     function framesAround(element) {
         const frames = [];
@@ -299,6 +317,7 @@
             entered = new WeakSet();
         },
         middle: middleElement,
+        at: elementInFrames,
         // How much of an element, from 0 to 1, is above the middle of the view.
         partAboveMiddle(element) {
             const box = rectOf(element);

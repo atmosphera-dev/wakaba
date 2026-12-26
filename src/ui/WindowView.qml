@@ -126,6 +126,9 @@ FocusScope {
     function revealMatch() {
         book.revealMatch()
     }
+    function showMatch() {
+        book.showMatch()
+    }
     function movePointer(scenePosition: point) {
         book.movePointer(scenePosition)
     }

@@ -46,6 +46,9 @@ Rectangle {
     function revealMatch() {
         lines.revealMatch()
     }
+    function showMatch() {
+        lines.showMatch()
+    }
     function follow(nodeId: int, part: real) {
         lines.follow(nodeId, part)
     }

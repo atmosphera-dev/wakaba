@@ -15,16 +15,21 @@ qt_add_qml_module(wakaba_engine
         alloyprofilebackend.cpp alloyprofilebackend.h
         clipboardbridge.h clipboardbridge_linux.cpp
         clipboardrules.cpp clipboardrules.h
+        clipboardwait.h clipboardwait_linux.cpp
         contexts.cpp contexts.h contexts_p.h
         devtoolstransport.cpp devtoolstransport.h
         encryptedprofile.cpp encryptedprofile.h
         engine.cpp engine.h
+        filerequest.cpp filerequest.h
         framesource.cpp framesource.h
         inputmapping.cpp inputmapping.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
         ownpages.cpp ownpages.h
         pageclient.cpp pageclient.h
+        pagedialogs.cpp pagedialogs.h
+        pagehandlers.cpp pagehandlers.h
+        pagetarget.cpp pagetarget.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
         profilepreferences.cpp profilepreferences.h

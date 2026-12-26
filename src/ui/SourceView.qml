@@ -84,6 +84,18 @@ FocusScope {
         }
     }
 
+    // Shows the pointed element like revealMatch(), and it stays the pointed one until the
+    // mouse comes here and leaves again. The keyboard goes on from its line.
+    function showMatch() {
+        const first = matchedRows.first
+        if (first < 0)
+            return
+        kept = true
+        led = true
+        list.currentIndex = first
+        revealMatch()
+    }
+
     // Puts an element in the middle, or the place in it that is this part of its
     // lines, from 0 to 1. The mouse doesn't point at what passes under it then.
     function follow(nodeId: int, part: real) {
