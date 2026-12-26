@@ -74,7 +74,7 @@ private:
     void connectTree();
     void connectPointing();
     void leavePage();
-    void onNodeIdChanged();
+    void onNodeIdentified();
     void onViewChanged();
     void setPointed(int nodeId);
     void updateDark();

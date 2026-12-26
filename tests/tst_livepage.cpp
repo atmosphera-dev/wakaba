@@ -188,6 +188,21 @@ private slots:
         QCOMPARE(reveal.count(), 1);
     }
 
+    // The mouse only brushes the source. The page answers when it is back already.
+    void quicklyBackToTheSameElement()
+    {
+        const int heading = m_html->find(u"h1"_s);
+        const int paragraph = m_html->find(u"p"_s);
+        report({.element = heading});
+        settle();
+        m_page->pointFromSource(paragraph);
+        QCOMPARE(m_page->pointedNode(), paragraph);
+        report({.element = paragraph, .byMouse = false});
+        report({.element = heading});
+        settle();
+        QCOMPARE(m_page->pointedNode(), heading);
+    }
+
     void pointingAtTextMarksItsElement()
     {
         const int heading = m_html->find(u"h1"_s);

@@ -117,6 +117,8 @@ signals:
     void pageLeft();
 
     void nodeIdChanged();
+    // The page said which node is pointed at, whether that is another one or not.
+    void nodeIdentified();
     void boxChanged();
     void viewChanged();
     void backgroundChanged();

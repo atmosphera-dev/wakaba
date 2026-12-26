@@ -386,10 +386,9 @@ void PageInspector::identifyPointedElement()
 
 void PageInspector::setNodeId(int nodeId)
 {
-    if (nodeId == m_nodeId)
-        return;
-    m_nodeId = nodeId;
-    emit nodeIdChanged();
+    if (std::exchange(m_nodeId, nodeId) != nodeId)
+        emit nodeIdChanged();
+    emit nodeIdentified();
 }
 
 void PageInspector::updateBox()

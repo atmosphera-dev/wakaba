@@ -40,7 +40,9 @@ void LivePage::connectTree()
 
 void LivePage::connectPointing()
 {
-    connect(&m_inspector, &PageInspector::nodeIdChanged, this, &LivePage::onNodeIdChanged);
+    // Also when the page names the same node again: here, another one may have been pointed
+    // at in the source since.
+    connect(&m_inspector, &PageInspector::nodeIdentified, this, &LivePage::onNodeIdentified);
     connect(&m_inspector, &PageInspector::boxChanged, this, &LivePage::pointedBoxChanged);
     connect(&m_inspector, &PageInspector::viewChanged, this, &LivePage::onViewChanged);
     connect(&m_inspector, &PageInspector::backgroundChanged, this, &LivePage::updateDark);
@@ -84,7 +86,7 @@ void LivePage::showOnPage(int nodeId)
     m_inspector.scrollTo(nodeId);
 }
 
-void LivePage::onNodeIdChanged()
+void LivePage::onNodeIdentified()
 {
     const int nodeId = m_inspector.nodeId();
     if (const auto asked = m_unconfirmed.indexOf(nodeId); asked >= 0) {
