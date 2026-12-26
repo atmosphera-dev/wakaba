@@ -59,3 +59,13 @@ set_tests_properties(program PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 600
 )
+
+# Password profiles with the real Alloy. The program has no screen of its own; the
+# script starts it, serves the pages, and searches its files and its memory.
+qt_add_executable(profileprobe profileprobe.cpp)
+target_link_libraries(profileprobe PRIVATE wakaba_engine Alloy::wrapper Qt6::Quick)
+wakaba_use_alloy_runtime(profileprobe)
+add_test(NAME profiles
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
+)
+set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)

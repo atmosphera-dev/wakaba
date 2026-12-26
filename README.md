@@ -27,6 +27,10 @@ build/bin/wakaba wikipedia.org
 The `browserwindow` tests open windows and need a desktop session; `program`
 needs the niri desktop and is skipped elsewhere.
 
+`profiles` checks password profiles with the real engine, without a screen. It takes
+about ten minutes; its test of a full disk needs `sudo` without a password and is
+skipped otherwise.
+
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and its tests are built. They need nothing but Qt's Core, Gui and Test.
 
