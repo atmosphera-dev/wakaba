@@ -7,16 +7,23 @@
 
 #include "include/cef_request_context.h"
 
+#include <functional>
+
 namespace wakaba {
 
 struct BrowsingContext::Native
 {
     class Handler;
 
+    Native();
+    ~Native();
+
     CefRefPtr<Handler> handler;
     // Null until the context is ready.
     CefRefPtr<CefRequestContext> context;
     OpenPages *pages = nullptr;
+    // Empty where nobody needs to know.
+    std::function<void()> activity;
 };
 
 } // namespace wakaba

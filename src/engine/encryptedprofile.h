@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "contexts.h"
+#include "openpages.h"
+#include "password.h"
+#include "profilebackend.h"
+#include "profilesession.h"
+#include "profilesettings.h"
+
+#include "include/alloy/alloy_profile.h"
+#include "include/cef_request_context.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QThreadPool>
+#include <QTimer>
+
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace wakaba {
+
+// The calls to Alloy that make things. Tests put their own in place.
+struct AlloyCalls
+{
+    using ContextReady = std::function<void(bool ok, CefRefPtr<CefRequestContext> context)>;
+
+    // These two take their time and run in a worker thread.
+    std::function<CefRefPtr<AlloyProfile>(const QString &folder, const CefString &password)> create;
+    std::function<CefRefPtr<AlloyProfile>(const QString &folder)> open;
+    // Answers later.
+    std::function<void(CefRefPtr<AlloyProfile> profile, ContextReady ready)> makeContext;
+
+    static AlloyCalls real();
+};
+
+// Times that only tests change.
+struct ProfileTimes
+{
+    // How long a site is remembered after the last visit.
+    std::chrono::seconds siteMemory = std::chrono::weeks(1);
+    // In place of the time the profile's setting says.
+    std::optional<std::chrono::milliseconds> idle;
+    // After this, locking is said to have failed. It goes on all the same: on a slow
+    // disk, writing what is left can take longer.
+    std::chrono::milliseconds lockPatience = std::chrono::seconds(10);
+    std::chrono::milliseconds lockRetry = std::chrono::milliseconds(20);
+};
+
+// One profile in Alloy, from its folder to the context its pages are opened in.
+//
+// It only counts as locked after Alloy said so while nothing was running that could
+// still open it: an unlock that has not started yet doesn't know that a lock came.
+class EncryptedProfile : public QObject
+{
+    Q_OBJECT
+
+public:
+    using Answer = ProfileBackend::Answer;
+
+    // The workers must outlive this object.
+    EncryptedProfile(QString folder, AlloyCalls alloy, ProfileTimes times, QThreadPool &workers,
+                     QObject *parent = nullptr);
+    // Nothing may be running any more; see release().
+    ~EncryptedProfile() override;
+
+    void create(Password password, Answer answer);
+    void unlock(Password password, Answer answer);
+    void lock(Answer answer);
+
+    bool isLocked() const { return m_phase == Phase::Locked; }
+    bool hasPages() const { return !m_pages.isEmpty(); }
+
+    // Null unless the profile is unlocked.
+    BrowsingContext *context() const { return m_context; }
+    // Null unless the profile is unlocked.
+    CefRefPtr<AlloyProfile> unlocked() const;
+
+    std::optional<ProfileSettings> settings() const;
+    bool setSettings(const ProfileSettings &settings);
+
+    // The kid does something, so the profile isn't idle.
+    void noteActivity();
+
+    // Lets go of Alloy's profile. To be called when it is locked, and before Alloy is
+    // shut down. The profile can't be used after that.
+    void release();
+
+signals:
+    void contextChanged();
+    // Alloy locked the profile without being asked. lock() can be called to learn when
+    // that is finished. The reason is None for a lock that was asked for, was said to
+    // have failed, and is finished after all.
+    void lockedByItself(wakaba::ProfileSession::LockReason reason);
+    // The last changes could not be written before the profile was locked.
+    void changesLost();
+    void locked();
+    void pagesClosed();
+
+private:
+    class LockHandler;
+
+    enum class Phase {
+        Locked,
+        Opening,
+        Open,
+        Locking,
+    };
+
+    struct Opened
+    {
+        CefRefPtr<AlloyProfile> profile;
+        // The profile was created, or the password was right.
+        bool ok = false;
+    };
+
+    void startOpening(bool creating, std::function<Opened()> work, Answer answer);
+    void finishOpening(bool creating, const Opened &opened, const Answer &answer);
+    void finishContext(int opening, bool creating, CefRefPtr<CefRequestContext> context, bool ok,
+                       const Answer &answer);
+    void answerLater(const Answer &answer, bool ok);
+
+    void startLocking();
+    void tryLock();
+    void retryLock();
+    void finishTry(alloy_site_settings_result_t result);
+    void finishLocking();
+    void giveLockAnswers(bool ok);
+    void onLocked(alloy_profile_lock_reason_t reason, alloy_site_settings_result_t result);
+
+    void dropContext();
+    void applyAutoLock(const AutoLock &autoLock);
+
+    const QString m_folder;
+    const AlloyCalls m_alloy;
+    const ProfileTimes m_times;
+    QThreadPool &m_workers;
+
+    CefRefPtr<AlloyProfile> m_profile;
+    CefRefPtr<LockHandler> m_handler;
+    // The pages of this profile. Alloy closes them when it locks.
+    OpenPages m_pages;
+    QPointer<BrowsingContext> m_context;
+
+    Phase m_phase = Phase::Locked;
+    // Which time it is opened, for answers that come after the next one began.
+    int m_opening = 0;
+    // A worker is creating or unlocking the profile.
+    bool m_working = false;
+    // Tells the worker that nobody wants the result any more.
+    std::shared_ptr<std::atomic<bool>> m_cancelled;
+    // Goes up with every try, so that only the answer to the last one counts.
+    int m_try = 0;
+    std::vector<Answer> m_lockAnswers;
+    // Somebody was told that locking failed, and nothing else since.
+    bool m_saidFailed = false;
+    QTimer m_patience;
+    QTimer m_retry;
+};
+
+} // namespace wakaba

@@ -280,8 +280,14 @@ void PageView::setContext(BrowsingContext *context)
     if (d->context)
         d->context->disconnect(this);
     d->context = context;
-    if (context)
+    if (context) {
         connect(context, &BrowsingContext::readyChanged, this, [this] { d->openWhenPossible(); });
+        // Its pages are closed with it. One that Alloy was still opening never says so.
+        connect(context, &QObject::destroyed, this, [this] {
+            d->release();
+            d->clear();
+        });
+    }
     emit contextChanged();
     d->openWhenPossible();
 }
@@ -460,6 +466,9 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     const auto page = d->host();
     if (!page)
         return;
+    // Alloy 0.1.0 doesn't count this as use, and would lock a profile in mid-sentence.
+    if (d->context)
+        d->context->noteActivity();
     const Composition input = composition(*event);
     if (!input.commit.isEmpty())
         d->enterText(input.commit);

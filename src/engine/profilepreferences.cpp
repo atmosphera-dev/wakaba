@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profilepreferences.h"
+
+#include <array>
+
+namespace wakaba::profilepreferences {
+
+namespace {
+
+constexpr auto autoLockTime = "wakaba.auto_lock_time";
+constexpr auto lockWithComputer = "wakaba.lock_with_computer";
+constexpr auto popupNotice = "wakaba.popup_notice";
+
+constexpr auto shown = "shown";
+constexpr auto hidden = "hidden";
+
+struct Preference
+{
+    const char *name;
+    QString value;
+};
+
+// All of them are texts, so that a value written by a later Wakaba can be told apart
+// from one that is missing.
+std::array<Preference, 3> toPreferences(const ProfileSettings &settings)
+{
+    return {{
+            {autoLockTime, autoLockTimeToText(settings.autoLock.time)},
+            {lockWithComputer, withComputerToText(settings.autoLock.withComputer)},
+            {popupNotice, QLatin1StringView(settings.popupNotice ? shown : hidden)},
+    }};
+}
+
+CefRefPtr<CefValue> toValue(const QString &text)
+{
+    CefRefPtr<CefValue> value = CefValue::Create();
+    value->SetString(text.toStdString());
+    return value;
+}
+
+std::optional<QString> textOf(CefRefPtr<CefPreferenceManager> preferences, const char *name)
+{
+    const CefRefPtr<CefValue> value = preferences->GetPreference(name);
+    if (!value || value->GetType() != VTYPE_STRING)
+        return std::nullopt;
+    return QString::fromStdString(value->GetString().ToString());
+}
+
+} // namespace
+
+void add(cef_preferences_type_t type, CefRawPtr<CefPreferenceRegistrar> registrar)
+{
+    if (type != CEF_PREFERENCES_TYPE_REQUEST_CONTEXT)
+        return;
+    for (const Preference &preference : toPreferences({}))
+        registrar->AddPreference(preference.name, toValue(preference.value));
+}
+
+std::optional<ProfileSettings> read(CefRefPtr<CefPreferenceManager> preferences)
+{
+    const auto time = textOf(preferences, autoLockTime);
+    const auto withComputer = textOf(preferences, lockWithComputer);
+    const auto notice = textOf(preferences, popupNotice);
+    if (!time || !withComputer || !notice)
+        return std::nullopt;
+
+    ProfileSettings settings;
+    settings.autoLock.time = autoLockTimeFromText(*time);
+    settings.autoLock.withComputer = withComputerFromText(*withComputer);
+    if (*notice == QLatin1StringView(hidden))
+        settings.popupNotice = false;
+    return settings;
+}
+
+bool write(CefRefPtr<CefPreferenceManager> preferences, const ProfileSettings &settings)
+{
+    const std::optional<ProfileSettings> before = read(preferences);
+    if (!before)
+        return false;
+    const auto writeAll = [&](const ProfileSettings &all) {
+        bool ok = true;
+        for (const Preference &preference : toPreferences(all)) {
+            CefString error;
+            ok = preferences->SetPreference(preference.name, toValue(preference.value), error)
+                    && ok;
+        }
+        return ok;
+    };
+    if (writeAll(settings))
+        return true;
+    writeAll(*before);
+    return false;
+}
+
+} // namespace wakaba::profilepreferences

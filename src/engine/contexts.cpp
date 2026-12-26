@@ -29,6 +29,10 @@ private:
     IMPLEMENT_REFCOUNTING(Handler);
 };
 
+// Here, because Handler is not known elsewhere.
+BrowsingContext::Native::Native() = default;
+BrowsingContext::Native::~Native() = default;
+
 BrowsingContext::BrowsingContext(OpenPages *pages, QObject *parent)
     : QObject(parent), d(std::make_unique<Native>())
 {
@@ -36,15 +40,36 @@ BrowsingContext::BrowsingContext(OpenPages *pages, QObject *parent)
     d->handler = new Native::Handler(this);
 }
 
+BrowsingContext::BrowsingContext(std::unique_ptr<Native> native, QObject *parent)
+    : QObject(parent), d(std::move(native))
+{
+}
+
 BrowsingContext::~BrowsingContext()
 {
-    d->handler->release();
+    if (d->handler)
+        d->handler->release();
 }
 
 void BrowsingContext::open()
 {
     // The handler gets the context when it can be used.
     AlloyCreateStatelessRequestContext(ALLOY_NETWORK_STATE_CUT, d->handler);
+}
+
+void BrowsingContext::close()
+{
+    if (!d->context)
+        return;
+    d->context = nullptr;
+    d->activity = {};
+    emit readyChanged();
+}
+
+void BrowsingContext::noteActivity()
+{
+    if (d->activity)
+        d->activity();
 }
 
 bool BrowsingContext::isReady() const
