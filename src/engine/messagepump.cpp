@@ -29,12 +29,44 @@ void MessagePump::scheduleWork(std::chrono::milliseconds delay)
             Qt::QueuedConnection);
 }
 
+void MessagePump::watch(int fileDescriptor)
+{
+    const auto &source = m_sources.emplace_back(
+            std::make_unique<QSocketNotifier>(fileDescriptor, QSocketNotifier::Read));
+    source->setEnabled(m_listening);
+    connect(source.get(), &QSocketNotifier::activated, this, &MessagePump::dataArrived);
+}
+
+void MessagePump::stopWatching()
+{
+    m_sources.clear();
+}
+
+// The data stays there until the work reads it, which can take until an event
+// loop inside the current run ends. Qt would report it all that time.
+void MessagePump::dataArrived()
+{
+    listen(false);
+    m_schedule.request(steady_clock::now(), std::chrono::milliseconds::zero());
+    startTimer();
+}
+
+void MessagePump::listen(bool enabled)
+{
+    if (m_listening == enabled)
+        return;
+    m_listening = enabled;
+    for (const auto &source : m_sources)
+        source->setEnabled(enabled);
+}
+
 void MessagePump::run()
 {
     if (!m_schedule.begin(steady_clock::now()))
         return;
     m_work();
     m_schedule.end(steady_clock::now());
+    listen(true);
     startTimer();
 }
 

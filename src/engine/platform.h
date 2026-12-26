@@ -7,6 +7,7 @@
 #include <QProcessEnvironment>
 
 #include <optional>
+#include <vector>
 
 // Everything that differs between operating systems. Each system has its own
 // platform_<name>.cpp.
@@ -22,13 +23,18 @@ enum class KeySide {
 QByteArray displayBackend(const QProcessEnvironment &environment);
 
 // To be called before the application object is made. Stops graphics drivers
-// from storing compiled shaders in the user's cache directory, and keeps Qt's
-// event loop apart from the one the engine expects.
+// from storing compiled shaders in the user's cache directory, keeps Qt's event
+// loop apart from the one the engine expects, and chooses how Qt reaches the
+// clipboard.
 void prepareProcess();
 
 // Handles what the system sent to the engine, like another program asking for
 // copied text. Does not wait.
 void handleEngineEvents();
+
+// Where these events arrive, as file descriptors that can be read then. Complete
+// once the engine is initialized.
+std::vector<int> engineEventSources();
 
 // The Windows key code of the character key at this place on a US keyboard.
 std::optional<int> windowsKeyCodeAt(quint32 nativeScanCode);

@@ -16,7 +16,7 @@ be dragged to see what changes. Linux only for now.
 ## Build and test
 
 Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and Svg),
-GLib and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
@@ -26,7 +26,8 @@ build/bin/wakaba wikipedia.org
 ```
 
 The `browserwindow` and `openbook` tests open windows and need a desktop session;
-`program` needs the niri desktop and is skipped elsewhere.
+`program` needs the niri desktop and is skipped elsewhere. `clipboardbridge` is
+skipped without a Wayland desktop with an X server, `wl-clipboard` and `xclip`.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

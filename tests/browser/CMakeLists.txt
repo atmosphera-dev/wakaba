@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(PkgConfig REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Network)
+pkg_check_modules(TESTGLIB REQUIRED IMPORTED_TARGET glib-2.0)
 
 # Tests of single parts of the browser. They show no window.
 function(wakaba_add_browser_test module)
@@ -14,7 +16,9 @@ function(wakaba_add_browser_test module)
     set_tests_properties(${module} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(engine)
+target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(platform)
@@ -33,6 +37,7 @@ target_link_libraries(wakaba_browserfortests
 qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     BareWindow.qml
     pages/animation.html
+    pages/clipboard.html
     pages/closing.html
     pages/colors.html
     pages/cookies.html
@@ -70,6 +75,13 @@ foreach(name IN ITEMS browserwindow openbook)
         TIMEOUT 400
     )
 endforeach()
+
+# Copying and pasting with other programs. Skipped without a Wayland desktop.
+qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
+target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests)
+wakaba_use_alloy_runtime(tst_clipboardbridge)
+add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
+set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 
 # The program itself. Closing its window needs a compositor that can be told to.
 add_test(NAME program
