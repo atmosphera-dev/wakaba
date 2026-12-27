@@ -54,8 +54,11 @@ private:
     bool use(const Window &window)
     {
         const QString used = u"used %1"_s.arg(++m_prepared);
-        if (!prepare(window,
-                     u"addEventListener('click', () => say('%1'), {once: true})"_s.arg(used)))
+        const QString drawn = u"drawn %1"_s.arg(m_prepared);
+        runWhenDrawn(window.view, u"say('%1')"_s.arg(drawn));
+        if (!said(drawn)
+            || !prepare(window,
+                        u"addEventListener('click', () => say('%1'), {once: true})"_s.arg(used)))
             return false;
         QTest::mouseClick(window.window, Qt::LeftButton, {}, window.place(150, 210));
         return said(used) && window.view->hasActiveFocus();
@@ -226,8 +229,9 @@ private slots:
         QVERIFY(window->press(u"Stop these messages"_s));
 
         // The loop is ended, so the page works again. It still can't ask.
+        // The engine looks only every 500 rounds or so whether a loop has to end.
         run(window->view, u"say('alive ' + confirm('And now?'))"_s);
-        QVERIFY(said(u"alive false"_s));
+        QVERIFY(said(u"alive false"_s, 4 * patience));
         QCOMPARE(window->dialogs()->kind(), Kind::None);
 
         // After a reload by the kid it can.
