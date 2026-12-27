@@ -25,6 +25,8 @@ QVariant TabListModel::data(const QModelIndex &index, int role) const
         return tab.address;
     case LoadingRole:
         return tab.loading;
+    case AskingRole:
+        return tab.asking;
     case OpenerRole:
         return tab.opener;
     }
@@ -34,8 +36,8 @@ QVariant TabListModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> TabListModel::roleNames() const
 {
     return {
-            {IdRole, "tabId"},        {TitleRole, "title"},     {AddressRole, "address"},
-            {LoadingRole, "loading"}, {OpenerRole, "openerId"},
+            {IdRole, "tabId"},        {TitleRole, "title"},   {AddressRole, "address"},
+            {LoadingRole, "loading"}, {AskingRole, "asking"}, {OpenerRole, "openerId"},
     };
 }
 
@@ -127,6 +129,11 @@ bool TabListModel::setAddress(TabId id, const QUrl &address)
 bool TabListModel::setLoading(TabId id, bool loading)
 {
     return setField(id, &Tab::loading, loading, LoadingRole);
+}
+
+bool TabListModel::setAsking(TabId id, bool asking)
+{
+    return setField(id, &Tab::asking, asking, AskingRole);
 }
 
 void TabListModel::closeAll()

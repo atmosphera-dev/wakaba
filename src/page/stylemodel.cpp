@@ -114,6 +114,15 @@ QHash<int, QByteArray> StyleModel::roleNames() const
     };
 }
 
+void StyleModel::choose()
+{
+    if (m_nodeId == 0)
+        return;
+    // Another element that is being read must not take its place.
+    ++m_selection;
+    emit chosen(m_nodeId);
+}
+
 void StyleModel::setNumber(int row, double value)
 {
     if (!isRow(row) || !std::isfinite(value))
@@ -141,6 +150,7 @@ void StyleModel::undo(int row)
     const auto previous = previousOf(shown.property);
     if (!previous)
         return;
+    choose();
     setValue(row, *previous);
     m_editor.undo(m_element, shown.property);
 }
@@ -163,6 +173,11 @@ void StyleModel::select()
     }
     if (!m_inspector->stylesReady())
         return;
+    // Back to it before another one was shown. Its rows stay, somebody may be dragging one.
+    if (nodeId == m_nodeId) {
+        refresh();
+        return;
+    }
 
     const auto reading = std::make_shared<Reading>();
     reading->selection = m_selection;
@@ -235,6 +250,7 @@ void StyleModel::changeTo(int row, const StyleValue &value)
     const StyleRow shown = m_rows.at(row);
     if (value == shown.value)
         return;
+    choose();
     setValue(row, value);
     // Dragged back to where it began: nothing is changed any more.
     if (value == previousOf(shown.property))

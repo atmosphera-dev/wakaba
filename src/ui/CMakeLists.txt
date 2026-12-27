@@ -25,6 +25,7 @@ qt_add_qml_module(wakaba_ui
         Book.qml
         Brand.qml
         BrandMark.qml
+        CardPlate.qml
         ChoiceList.qml
         CodeText.qml
         ColorMixer.qml
@@ -56,6 +57,8 @@ qt_add_qml_module(wakaba_ui
         LockPage.qml
         Numbers.js
         NumberScrubber.qml
+        PageMenu.qml
+        PageMenuEntry.qml
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
@@ -65,6 +68,7 @@ qt_add_qml_module(wakaba_ui
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
+        QuestionCard.qml
         Records.js
         RecordSource.qml
         ScrollArea.qml

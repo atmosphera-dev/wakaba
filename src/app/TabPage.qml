@@ -16,6 +16,9 @@ FocusScope {
 
     readonly property alias view: page.view
     readonly property alias livePage: reader.page
+    // See Page.
+    readonly property alias asking: page.asking
+    property alias actionFill: page.actionFill
     // The page "not an address" is the only one without an address.
     readonly property bool notAnAddress: view.ownPage && view.shownAddress === ""
     readonly property string address: notAnAddress ? typed
@@ -28,6 +31,13 @@ FocusScope {
     property var draft: undefined
     property var sourcePlace: undefined
 
+    // The page was clicked, scrolled, or got a key.
+    signal used()
+
+    function takeFocus() {
+        page.takeFocus()
+    }
+
     visible: shown
     focus: shown
     Component.onCompleted: list.setView(tabId, view)
@@ -37,6 +47,8 @@ FocusScope {
 
         anchors.fill: parent
         focus: true
+        shown: tab.shown
+        onUsed: tab.used()
     }
     PageReader {
         id: reader

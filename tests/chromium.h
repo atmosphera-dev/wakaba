@@ -5,6 +5,7 @@
 
 #include "protocoltransport.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHash>
@@ -19,6 +20,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -161,6 +163,31 @@ public:
              {{QStringLiteral("type"), QStringLiteral("mouseMoved")},
               {QStringLiteral("x"), x},
               {QStringLiteral("y"), y}});
+    }
+    // A movement that was made earlier and only arrives now.
+    void moveMouse(double x, double y, std::chrono::seconds ago)
+    {
+        moveMouseAt(x, y, QDateTime::currentMSecsSinceEpoch() / 1000.0 - double(ago.count()));
+    }
+    // In seconds since 1970.
+    void moveMouseAt(double x, double y, double when)
+    {
+        call(QStringLiteral("Input.dispatchMouseEvent"),
+             {{QStringLiteral("type"), QStringLiteral("mouseMoved")},
+              {QStringLiteral("x"), x},
+              {QStringLiteral("y"), y},
+              {QStringLiteral("timestamp"), when}});
+    }
+    void askForMenu(double x, double y)
+    {
+        for (const char *type : {"mousePressed", "mouseReleased"}) {
+            call(QStringLiteral("Input.dispatchMouseEvent"),
+                 {{QStringLiteral("type"), QLatin1StringView(type)},
+                  {QStringLiteral("x"), x},
+                  {QStringLiteral("y"), y},
+                  {QStringLiteral("button"), QStringLiteral("right")},
+                  {QStringLiteral("clickCount"), 1}});
+        }
     }
 
     PageTransport transport{this};

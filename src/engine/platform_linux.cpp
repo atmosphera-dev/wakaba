@@ -3,6 +3,8 @@
 
 #include "platform.h"
 
+#include <QFile>
+
 #include <glib.h>
 
 #include <algorithm>
@@ -34,6 +36,11 @@ void prepareProcess()
     // tells about these while no window of ours has the focus. Qt falls back to
     // the usual way where the compositor doesn't offer this one.
     qputenv("QT_WAYLAND_USE_DATA_CONTROL", "1");
+}
+
+void setTemporaryFolder(const QString &path)
+{
+    qputenv("TMPDIR", QFile::encodeName(path));
 }
 
 void handleEngineEvents()

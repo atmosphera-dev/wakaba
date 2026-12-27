@@ -6,6 +6,8 @@
 #include "popuppolicy.h"
 #include "popuprequest.h"
 
+#include <utility>
+
 namespace wakaba {
 
 using namespace Qt::StringLiterals;
@@ -37,7 +39,20 @@ void WindowTabs::setView(qint64 tab, PageView *view)
     connect(view, &PageView::addressChanged, this, update);
     connect(view, &PageView::loadingChanged, this,
             [this, tab, view] { setLoading(tab, view->isLoading()); });
-    connect(view, &PageView::arrived, this, [this, tab] { setBlocked(tab, std::nullopt); });
+    connect(view, &PageView::arrived, this, [this, tab] {
+        setBlocked(tab, std::nullopt);
+        // This one wasn't asked.
+        m_pages[tab].mayClose = false;
+    });
+    connect(view->dialogs(), &PageDialogs::changed, this, [this, tab] { updateAsking(tab); });
+    connect(view->files(), &FileRequest::changed, this, [this, tab] { updateAsking(tab); });
+    connect(view->dialogs(), &PageDialogs::stayed, this, [this, tab] {
+        if (tab == m_asked) {
+            stay();
+            emit stayed();
+        }
+    });
+    connect(view, &PageView::mayClose, this, [this, tab] { agreed(tab); });
     connect(view, &PageView::closed, this, [this, tab] { remove(tab); });
     connect(view, &PageView::popupAsked, this,
             [this, tab](PopupRequest *request) { answerPopup(tab, *request); });
@@ -74,6 +89,10 @@ void WindowTabs::requestClose(qint64 tab)
 {
     if (rowOf(tab) < 0)
         return;
+    if (rowCount() == 1) {
+        emit windowCloseWanted();
+        return;
+    }
     PageView *view = m_pages.value(tab).view;
     if (!view || !view->requestClose())
         remove(tab);
@@ -86,8 +105,74 @@ void WindowTabs::remove(TabId tab)
         return;
     m_pages.remove(tab);
     emit popupBlockedChanged();
-    if (rowCount() == 0)
-        emit emptied();
+    if (tab == m_asked)
+        askNext();
+    else if (rowCount() == 0)
+        emit windowCloseWanted();
+}
+
+void WindowTabs::askToClose()
+{
+    // The question that waits may be in another tab.
+    if (m_asked != NoTab) {
+        updateAsking(m_asked);
+        return;
+    }
+    for (Page &page : m_pages)
+        page.mayClose = false;
+    askNext();
+}
+
+void WindowTabs::askNext()
+{
+    // The kid sees the active one already.
+    QList<TabId> tabs{activeTab()};
+    for (int row = 0; row < rowCount(); ++row)
+        tabs << index(row).data(IdRole).toLongLong();
+    for (const TabId tab : tabs) {
+        const Page page = m_pages.value(tab);
+        if (!page.view || page.mayClose)
+            continue;
+        m_asked = tab;
+        page.view->askToClose();
+        return;
+    }
+    m_asked = NoTab;
+    emit mayClose();
+}
+
+void WindowTabs::agreed(TabId tab)
+{
+    const auto page = m_pages.find(tab);
+    if (tab != m_asked || page == m_pages.end())
+        return;
+    page->mayClose = true;
+    askNext();
+}
+
+void WindowTabs::stay()
+{
+    m_asked = NoTab;
+    for (Page &page : m_pages) {
+        if (std::exchange(page.mayClose, false) && page.view)
+            page.view->stay();
+    }
+}
+
+void WindowTabs::updateAsking(TabId tab)
+{
+    const PageView *view = m_pages.value(tab).view;
+    if (!view)
+        return;
+    const PageDialogs::Kind kind = view->dialogs()->kind();
+    setAsking(tab,
+              kind != PageDialogs::Kind::None || view->files()->kind() != FileRequest::Kind::None);
+    // It was the user who wanted to close it.
+    if (kind != PageDialogs::Kind::Close)
+        return;
+    choose(tab);
+    if (tab == m_asked)
+        emit closingAsked();
 }
 
 void WindowTabs::answerPopup(TabId tab, const PopupRequest &request)

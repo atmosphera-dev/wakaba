@@ -48,6 +48,9 @@ public:
     Q_INVOKABLE int firstRow(int nodeId) const;
     Q_INVOKABLE int lastRow(int nodeId) const;
 
+    // Opens the closed folds that hide the lines of this node.
+    void openAround(int nodeId);
+
     // Marks an element as changed by the kid, or no longer changed.
     Q_INVOKABLE void setChanged(int nodeId, bool changed);
 

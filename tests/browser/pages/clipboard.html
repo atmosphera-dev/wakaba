@@ -11,11 +11,15 @@ body > * { position: absolute; left: 20px; width: 200px; height: 40px; box-sizin
 #button { top: 80px }
 #rich { top: 140px }
 #large { top: 200px }
+#mixed { top: 260px; margin: 0 }
+#picture { top: 320px; width: 60px }
 </style>
 <textarea id="text"></textarea>
 <button id="button">Copy text</button>
 <button id="rich">Copy all kinds</button>
 <button id="large">Copy a lot</button>
+<p id="mixed">mol<b>ten</b></p>
+<img id="picture" alt="" src="/picture.png">
 <script>
 // Pastes are reported as kind, length in bytes and SHA-256, so that a large one fits.
 const say = what => fetch('/say?' + encodeURIComponent(what));

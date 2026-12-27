@@ -65,7 +65,7 @@ target_link_libraries(tst_ui PRIVATE
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn colormixer downloadstrip windowview words setup records
-        settings places profileswindow)
+        settings places profileswindow questioncard pagemenu)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 

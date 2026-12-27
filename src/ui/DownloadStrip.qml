@@ -33,11 +33,15 @@ Rectangle {
     property string path
     // Why it failed, in a sentence.
     property string problem
+    // Whether the page asks although the kid keeps saying no.
+    property bool canStop: false
     property color actionFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal saveRequested(string fileName, int folder)
     signal otherFolderRequested()
     signal cancelRequested()
+    // No to this download and to all later ones of the page.
+    signal stopRequested()
     signal dismissed()
 
     readonly property bool asking: phase === DownloadStrip.Phase.Asking
@@ -53,7 +57,7 @@ Rectangle {
             saveRequested(name, folder)
     }
 
-    implicitHeight: 57
+    implicitHeight: 57 + (again.visible ? again.height : 0)
     color: Theme.notice
     onPhaseChanged: if (ended)
         strip.Accessible.announce(ending.text + " " + place.text)
@@ -64,7 +68,8 @@ Rectangle {
     }
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 18; rightMargin: 18; bottomMargin: 1 }
+        anchors { left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 18 }
+        height: 56
         spacing: 12
 
         Icon {
@@ -169,7 +174,7 @@ Rectangle {
             elide: Text.ElideMiddle
             Layout.fillWidth: true
             Layout.minimumWidth: 60
-            Layout.maximumWidth: strip.saving ? Math.min(implicitWidth, strip.width / 2) : -1
+            Layout.maximumWidth: strip.saving ? Math.min(Math.ceil(implicitWidth), strip.width / 2) : -1
         }
         Rectangle {
             id: bar
@@ -215,6 +220,26 @@ Rectangle {
             glyph: "close"
             label: qsTr("Dismiss")
             onClicked: strip.dismissed()
+        }
+    }
+    RowLayout {
+        id: again
+
+        anchors { left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 18; top: parent.top; topMargin: 50 }
+        visible: strip.asking && strip.canStop
+        height: 46
+        spacing: 12
+
+        UiText {
+            text: qsTr("This page keeps asking.")
+            font: Theme.controlFont
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.icon + 12
+        }
+        FlatButton {
+            text: qsTr("Stop asking for this page")
+            onClicked: strip.stopRequested()
         }
     }
     Rectangle {

@@ -130,6 +130,28 @@ Item {
         }
 
         // The CSS part opens below and takes room away.
+        // Asked for from somewhere else, so the mouse isn't here yet.
+        function test_showMatch() {
+            view.height = 120
+            view.pointedNode = 4
+            const first = source.firstRow(4)
+            view.showMatch()
+            waitForPolish(root.Window.window)
+            verify(view.matchBox.height > 0)
+            // On its way in it crosses other lines.
+            pointed.clear()
+            mouseMove(view, 100, 20)
+            mouseMove(view, 100, 60)
+            compare(pointed.count, 0)
+            // The keyboard goes on from there.
+            view.forceActiveFocus()
+            keyClick(Qt.Key_Up)
+            compare(pointed.signalArguments[0][0], source.data(source.index(first - 1, 0), Qt.UserRole + 1))
+            view.release()
+            mouseMove(view, 100, 30)
+            verify(pointed.count > 1)
+        }
+
         function test_lessRoom() {
             const list = row(0).ListView.view
             const node = row(5).nodeId

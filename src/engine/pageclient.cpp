@@ -5,7 +5,11 @@
 
 #include "inputmapping.h"
 #include "openpages.h"
+#include "pagehandlers.h"
 #include "popuprequest_p.h"
+
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
 
 namespace wakaba {
 
@@ -52,8 +56,12 @@ bool isAnotherPage(cef_window_open_disposition_t disposition)
 
 } // namespace
 
-PageClient::PageClient(Callbacks callbacks, OpenPages *pages, CefRefPtr<OwnPageAnswers> answers)
-    : m_callbacks(std::move(callbacks)), m_pages(pages), m_answers(std::move(answers))
+PageClient::PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages,
+                       CefRefPtr<OwnPageAnswers> answers)
+    : m_callbacks(std::move(callbacks)),
+      m_handlers(std::move(handlers)),
+      m_pages(pages),
+      m_answers(std::move(answers))
 {
 }
 
@@ -61,23 +69,40 @@ void PageClient::release()
 {
     // The callbacks stay: this can be called from inside one of them.
     m_released = true;
+    // What the page asks from now on is nobody's business any more.
+    m_handlers = {handlerFor(static_cast<PageDialogs *>(nullptr)),
+                  handlerFor(static_cast<PageTarget *>(nullptr)),
+                  handlerFor(static_cast<FileRequest *>(nullptr))};
 }
 
-// An empty menu isn't shown. This also removes the engine's own "View page
-// source", which writes the page to /tmp.
-void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                     CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model)
+void PageClient::close(CefRefPtr<CefBrowser> browser)
 {
-    model->Clear();
+    m_downloads.closeForNew();
+    // Once told to close, Alloy can't be made to wait.
+    m_keptForDownload = m_downloads.needPage();
+    if (m_keptForDownload)
+        endPage(browser);
+    else
+        // The view is gone, so there is nobody left to ask.
+        closeAtOnce(browser);
 }
 
-bool PageClient::OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString &,
-                              const CefString &, const std::vector<CefString> &,
-                              const std::vector<CefString> &, const std::vector<CefString> &,
-                              CefRefPtr<CefFileDialogCallback> callback)
+void PageClient::endPage(CefRefPtr<CefBrowser> browser)
 {
-    callback->Cancel();
-    return true;
+    browser->GetHost()->WasHidden(true);
+    browser->GetHost()->SetAudioMuted(true);
+    // Ends its scripts and connections, but not a download.
+    browser->GetMainFrame()->LoadURL("about:blank");
+}
+
+void PageClient::setDownloads(DownloadList *list)
+{
+    m_downloads.setList(list);
+}
+
+void PageClient::startOver()
+{
+    m_downloads.startOver();
 }
 
 void PageClient::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
@@ -110,22 +135,31 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle, cef_curs
 
 bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &)
 {
-    return false;
+    return mayDownload();
 }
 
-bool PageClient::OnJSDialog(CefRefPtr<CefBrowser>, const CefString &, JSDialogType,
-                            const CefString &, const CefString &, CefRefPtr<CefJSDialogCallback>,
-                            bool &suppress)
+bool PageClient::mayDownload() const
 {
-    suppress = true;
-    return false;
+    return !m_released && m_downloads.canAsk() && m_callbacks.inUse();
 }
 
-bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, bool,
-                                      CefRefPtr<CefJSDialogCallback> callback)
+bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                                  const CefString &suggestedName,
+                                  CefRefPtr<CefBeforeDownloadCallback> callback)
 {
-    callback->Continue(true, CefString());
-    return true;
+    return m_downloads.begin(item, toQString(suggestedName), callback);
+}
+
+void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                                   CefRefPtr<CefDownloadItemCallback> callback)
+{
+    m_downloads.update(item, callback);
+    if (m_keptForDownload && !m_downloads.needPage()) {
+        m_keptForDownload = false;
+        // Not from inside of Alloy's own work on the download.
+        CefPostTask(TID_UI,
+                    base::BindOnce(&CefBrowserHost::CloseBrowser, browser->GetHost(), false));
+    }
 }
 
 // True cancels it.
@@ -180,13 +214,30 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
     m_created = true;
     m_pages->created(browser);
     if (m_released)
-        browser->GetHost()->CloseBrowser(false);
+        closeAtOnce(browser);
     else
         m_callbacks.created(browser);
 }
 
+// Asked when a page closes itself, too.
+bool PageClient::DoClose(CefRefPtr<CefBrowser> browser)
+{
+    // Alloy may be told more than once to close a page.
+    if (m_keptForDownload)
+        return !m_pages->isClosingNow();
+    if (m_released || !m_downloads.needPage())
+        return false;
+    m_callbacks.closed();
+    release();
+    m_keptForDownload = true;
+    // Not while the page is still running the script that closes it.
+    CefPostTask(TID_UI, base::BindOnce(&PageClient::endPage, CefRefPtr<PageClient>(this), browser));
+    return true;
+}
+
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser)
 {
+    m_downloads.pageGone();
     m_pages->closed(browser);
     if (!m_released)
         m_callbacks.closed();
@@ -199,10 +250,16 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
         m_callbacks.loadingChanged({loading, canGoBack, canGoForward});
 }
 
-void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType)
+void PageClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             TransitionType)
 {
-    if (!m_released && frame->IsMain())
+    if (!frame->IsMain())
+        return;
+    if (!m_released)
         m_callbacks.arrived();
+    // It was on its way when the last page was closed.
+    else if (!m_keptForDownload)
+        closeAtOnce(browser);
 }
 
 void PageClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode problem,
@@ -210,6 +267,18 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, E
 {
     if (!m_released && frame->IsMain())
         m_callbacks.failed(problem, QUrl(toQString(url)));
+}
+
+// Nobody is asked about permissions yet, and unanswered they aren't given. One is not
+// needed: more than one download at a time. The user is asked about each of them anyway.
+bool PageClient::OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString &,
+                                        uint32_t permissions,
+                                        CefRefPtr<CefPermissionPromptCallback> callback)
+{
+    if (permissions != CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS || !mayDownload())
+        return false;
+    callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+    return true;
 }
 
 void PageClient::GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect)
@@ -272,12 +341,16 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 
 // True cancels it.
 bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                                CefRefPtr<CefRequest> request, bool, bool isRedirect)
+                                CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect)
 {
     if (m_released || !frame->IsMain())
         return false;
-    return !m_callbacks.mayGo(QUrl(toQString(request->GetURL())),
-                              sourceOf(request->GetTransitionType(), isRedirect));
+    const QUrl address(toQString(request->GetURL()));
+    if (!m_callbacks.mayGo(address, sourceOf(request->GetTransitionType(), isRedirect)))
+        return true;
+    if (userGesture && !isRedirect)
+        m_callbacks.linkFollowed(address);
+    return false;
 }
 
 CefRefPtr<CefResourceRequestHandler>

@@ -3,7 +3,9 @@
 
 #include "pageserver.h"
 
+#include <QBuffer>
 #include <QFile>
+#include <QImage>
 #include <QTcpSocket>
 
 using namespace Qt::StringLiterals;
@@ -70,7 +72,13 @@ void PageServer::answer(QTcpSocket *socket)
         // The fonts of the look also serve the pages that show it.
         const bool isFont = target.path().startsWith(u"/fonts/");
         QFile file((isFont ? u":/qt/qml/Wakaba/Ui"_s : u":/pages"_s) + target.path());
-        if (target.path() == u"/download") {
+        if (target.path() == u"/picture.png") {
+            headers += "Content-Type: image/png\r\n";
+            QImage picture(60, 40, QImage::Format_RGB32);
+            picture.fill(QColor(0xc0, 0x10, 0x20));
+            QBuffer buffer(&body);
+            picture.save(&buffer, "PNG");
+        } else if (target.path() == u"/download") {
             headers += "Content-Disposition: attachment; filename=download.bin\r\n";
             body = "data";
         } else if (target.path() == u"/circle") {

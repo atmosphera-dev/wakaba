@@ -73,6 +73,12 @@ Item {
     function revealMatch() {
         sourcePane.revealMatch()
     }
+    // The same, and the element stays pointed at; see SourceView.
+    function showMatch() {
+        // A source that was just opened has no size yet.
+        halves.ensurePolished()
+        sourcePane.showMatch()
+    }
     // Shows this part, from 0 to 1, of an element's source in the middle.
     function followSource(nodeId: int, part: real) {
         sourcePane.follow(nodeId, part)
@@ -94,6 +100,8 @@ Item {
     }
 
     RowLayout {
+        id: halves
+
         anchors.fill: parent
         spacing: 0
 

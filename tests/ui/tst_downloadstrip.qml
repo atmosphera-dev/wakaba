@@ -41,6 +41,12 @@ Item {
         signalName: "cancelRequested"
     }
     SignalSpy {
+        id: stops
+
+        target: strip
+        signalName: "stopRequested"
+    }
+    SignalSpy {
         id: dismissals
 
         target: strip
@@ -73,6 +79,39 @@ Item {
             for (const spy of [saves, others, cancels, dismissals])
                 spy.clear()
             waitForPolish(root.Window.window)
+        }
+
+        function test_stop() {
+            const height = strip.height
+            verify(!named("Stop asking for this page"))
+            strip.canStop = true
+            waitForPolish(root.Window.window)
+            compare(strip.height, height + 46)
+            const centers = ["Save", "Cancel"].map((name) => Finder.centerY(named(name), strip))
+            compare(centers, [28, 28])
+            stops.clear()
+            mouseClick(named("Stop asking for this page"))
+            compare(stops.count, 1)
+            compare(cancels.count, 0)
+            // Only a question can be stopped.
+            strip.phase = DownloadStrip.Phase.Saving
+            waitForPolish(root.Window.window)
+            compare(strip.height, height)
+            strip.canStop = false
+        }
+
+        // A layout gives whole pixels only.
+        function test_nameIsNotCutOff() {
+            strip.phase = DownloadStrip.Phase.Saving
+            strip.progress = 0.5
+            for (const name of ["volcano.pdf", "eruption-0.mp4", "a.b", "lava.png", "minerals.zip"]) {
+                strip.path = "~/Downloads/" + name
+                waitForPolish(root.Window.window)
+                const shown = Finder.all(strip, (item) => item instanceof UiText
+                                                          && item.text === strip.path)[0]
+                verify(!shown.truncated, name)
+            }
+            strip.path = "~/Downloads/volcano.pdf"
         }
 
         function test_saving() {

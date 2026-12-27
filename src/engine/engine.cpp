@@ -5,15 +5,18 @@
 
 #include "alloyprofilebackend.h"
 #include "clipboardbridge.h"
+#include "clipboardwait.h"
 #include "contexts.h"
 #include "messagepump.h"
 #include "openpages.h"
 #include "platform.h"
+#include "privatefolder.h"
 #include "profilepreferences.h"
 
 #include "include/cef_api_hash.h"
 #include "include/cef_app.h"
 
+#include <QDir>
 #include <QEventLoop>
 #include <QTimer>
 
@@ -110,6 +113,10 @@ struct Engine::Private
     std::unique_ptr<AlloyProfileBackend> profiles;
     CefRefPtr<App> app;
     std::unique_ptr<ClipboardBridge> clipboard;
+    std::unique_ptr<ClipboardWait> clipboardWait;
+    // What arrives while the user is asked where to save it, for example.
+    std::unique_ptr<PrivateFolder> temporary;
+    QString usualTemporary;
     bool running = false;
     bool initialized = false;
 };
@@ -134,8 +141,10 @@ Engine::Engine(std::unique_ptr<AlloyProfileBackend> profiles, QObject *parent)
     d->profiles = std::move(profiles);
     d->app = new App(&d->pump, [this] {
         // Otherwise these events would wait for the pump's timer.
-        for (const int source : platform::engineEventSources())
+        const std::vector<int> sources = platform::engineEventSources();
+        for (const int source : sources)
             d->pump.watch(source);
+        d->clipboardWait = ClipboardWait::create(sources);
         d->initialized = true;
         d->profiles->start();
         emit initialized();
@@ -149,6 +158,11 @@ Engine::~Engine()
 
 bool Engine::start(int argc, char **argv)
 {
+    d->usualTemporary = QDir::tempPath();
+    d->temporary = std::make_unique<PrivateFolder>(d->usualTemporary);
+    if (d->temporary->path().isEmpty())
+        return false;
+    platform::setTemporaryFolder(d->temporary->path());
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
     if (d->running) {
         d->clipboard = ClipboardBridge::create(
@@ -178,7 +192,10 @@ void Engine::stop()
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
     d->pump.stopWatching();
+    d->clipboardWait.reset();
     CefShutdown();
+    platform::setTemporaryFolder(d->usualTemporary);
+    d->temporary.reset();
 }
 
 AlloyProfileBackend *Engine::profiles() const

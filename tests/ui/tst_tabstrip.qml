@@ -68,7 +68,7 @@ Item {
         function fill(count) {
             tabs.clear()
             for (let i = 0; i < count; ++i)
-                tabs.append({ tabId: i + 1, title: titles[i], loading: false })
+                tabs.append({ tabId: i + 1, title: titles[i], loading: false, asking: false })
         }
 
         function init() {
@@ -157,6 +157,22 @@ Item {
             compare(order(), "1234")
             mouseRelease(strip, -40, y)
             strip.tabMoved.disconnect(move)
+        }
+
+        // The tab that is shown shows its question itself.
+        function test_askingTab() {
+            fill(3)
+            tabs.setProperty(1, "asking", true)
+            tabs.setProperty(1, "loading", true)
+            waitForPolish(root.Window.window)
+            const glyphs = () => [1, 2, 3].map((id) => button(titles[id - 1]).glyph).join()
+            compare(glyphs(), "globe,question,globe")
+            compare(button(titles[1]).Accessible.description, "Asks you something")
+            strip.activeTab = 2
+            compare(glyphs(), "globe,loading,globe")
+            tabs.setProperty(1, "asking", false)
+            strip.activeTab = 1
+            compare(glyphs(), "globe,loading,globe")
         }
 
         function test_closingTabs() {

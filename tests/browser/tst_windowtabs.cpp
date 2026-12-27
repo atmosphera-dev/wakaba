@@ -93,15 +93,67 @@ private slots:
     {
         Setup setup;
         setup.tabs.add();
-        QSignalSpy emptied(&setup.tabs, &WindowTabs::emptied);
+        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
         setup.tabs.requestClose(setup.first);
         setup.tabs.requestClose(setup.first);
         QCOMPARE(setup.tabs.rowCount(), 1);
-        QCOMPARE(emptied.count(), 0);
+        QCOMPARE(closeWanted.count(), 0);
+        // The last one only goes with the window.
+        setup.tabs.requestClose(setup.tabs.activeTab());
+        QCOMPARE(closeWanted.count(), 1);
+        QCOMPARE(setup.tabs.rowCount(), 1);
         // One that closes itself.
         emit setup.views.at(setup.tabs.activeTab())->closed();
         QCOMPARE(setup.tabs.rowCount(), 0);
-        QCOMPARE(emptied.count(), 1);
+        QCOMPARE(closeWanted.count(), 2);
+    }
+
+    // Pages without an engine have nothing to say.
+    void closingTheWindow()
+    {
+        Setup setup;
+        setup.tabs.add();
+        setup.tabs.add();
+        QSignalSpy mayClose(&setup.tabs, &WindowTabs::mayClose);
+        QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
+        setup.tabs.askToClose();
+        QCOMPARE(mayClose.count(), 1);
+        QCOMPARE(setup.tabs.rowCount(), 3);
+        // Asked anew each time.
+        setup.tabs.stay();
+        setup.tabs.askToClose();
+        QCOMPARE(mayClose.count(), 2);
+        QCOMPARE(stayed.count(), 0);
+    }
+
+    void tabsThatAsk()
+    {
+        Setup setup;
+        const TabId other = setup.first;
+        setup.tabs.add();
+        const auto isMarked = [&](TabId tab) {
+            return setup.tabs.index(setup.tabs.rowOf(tab)).data(TabListModel::AskingRole).toBool();
+        };
+        PageDialogs *dialogs = setup.views.at(other)->dialogs();
+        dialogs->ask(PageDialogs::Kind::Alert, {}, u"Boo"_s, {}, [](bool, const QString &) { });
+        QVERIFY(isMarked(other));
+        // It waits there.
+        QVERIFY(setup.tabs.activeTab() != other);
+        dialogs->accept();
+        QVERIFY(!isMarked(other));
+
+        FileRequest *files = setup.views.at(other)->files();
+        files->ask(FileRequest::Kind::File, {}, [](const QStringList &) { });
+        QVERIFY(isMarked(other));
+        files->cancel();
+        QVERIFY(!isMarked(other));
+
+        // The kid closes it, so its question has to be seen.
+        dialogs->leave(true);
+        dialogs->askToLeave(false, [](bool, const QString &) { });
+        QCOMPARE(setup.tabs.activeTab(), other);
+        dialogs->dismiss();
+        QCOMPARE(setup.tabs.rowCount(), 2);
     }
 
     void linksInNewTabs()

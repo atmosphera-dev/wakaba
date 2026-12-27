@@ -23,7 +23,6 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr int patience = 15000;
 // For a page that asks the engine hundreds of times. How long that takes is up to the engine
 // and the machine; this only ends a test that hangs.
 constexpr int hanging = 120000;

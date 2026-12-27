@@ -24,6 +24,11 @@
 
 // What the tests with real pages in real windows share.
 
+namespace wakaba {
+// For what depends on pages and other programs.
+inline constexpr int patience = 15000;
+} // namespace wakaba
+
 // A window with a page, with a size of our choice.
 struct Browser
 {

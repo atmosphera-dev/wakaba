@@ -58,6 +58,10 @@ public:
 
     QString label() const { return m_label; }
 
+    // The user starts to work with the element that is shown here, even if the page is about
+    // to show another one. Every change does this as well.
+    Q_INVOKABLE void choose();
+
     // Cheap enough for every step of a drag. The row shows the new value at once and, when
     // the page has answered, the value the page really uses.
     // These do nothing for a row of another kind.
@@ -68,6 +72,8 @@ public:
 
 signals:
     void labelChanged();
+    // See choose().
+    void chosen(int nodeId);
     // An element got its first change, or its last one was undone. After the document was
     // read again, the changed elements are told again with their new node ids.
     void elementChanged(int nodeId, bool changed);

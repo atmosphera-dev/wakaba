@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Dialogs</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #ffffff; font: 16px sans-serif }
+body > * { position: absolute; left: 20px; margin: 0; box-sizing: border-box }
+h1 { top: 20px; width: 300px; height: 40px; font-size: 28px }
+#link { top: 80px; width: 100px; height: 30px; background: #ffff00 }
+#picture { top: 130px; width: 60px; height: 40px }
+#text { top: 190px; width: 200px; height: 40px }
+#file { top: 250px; width: 200px; height: 30px }
+#wrapped { top: 300px; width: 200px; height: 60px; background: #e0e0ff }
+#wrapped p { margin: 0; width: 60px; height: 20px }
+</style></head><body>
+<h1>Lava</h1>
+<a id="link" href="/colors.html?from=link">link</a>
+<img id="picture" alt="A red picture" src="/picture.png">
+<input id="text" value="obsidian">
+<input id="file" type="file">
+<div id="wrapped"><p>basalt</p></div>
+<script>
+const say = what => fetch('/say?' + encodeURIComponent(what));
+document.getElementById('file').addEventListener('change', event => {
+    say('files ' + [...event.target.files].map(file => file.webkitRelativePath || file.name));
+});
+document.getElementById('file').addEventListener('cancel', () => say('no files'));
+document.getElementById('text').addEventListener('input', event => {
+    say('text ' + event.target.value);
+});
+addEventListener('load', () => say('ready'));
+</script>
+</body></html>

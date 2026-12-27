@@ -11,6 +11,8 @@ Item {
     property string title
     property string glyph: "globe"
     property bool active: false
+    // Whether its page waits for an answer. The active one shows its question itself.
+    property bool asking: false
     property alias canClose: close.enabled
     // With less room around the icon and the title.
     property bool compact: false
@@ -73,12 +75,13 @@ Item {
         width: Math.min(implicitWidth, close.x - (tab.compact ? 0 : 4))
         horizontalPadding: tab.compact ? 4 : Theme.controlPadding
         gap: tab.compact ? 4 : Theme.controlGap
-        glyph: tab.glyph
+        glyph: tab.asking && !tab.active ? "question" : tab.glyph
         glyphSize: Theme.tabIcon
         text: tab.title
         ink: tab.ink
         Accessible.role: Accessible.PageTab
         Accessible.selected: tab.active
+        Accessible.description: tab.asking ? qsTr("Asks you something") : ""
         onClicked: tab.chosen()
     }
     FlatButton {

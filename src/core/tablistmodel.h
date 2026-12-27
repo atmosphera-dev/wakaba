@@ -28,6 +28,8 @@ public:
         TitleRole,
         AddressRole,
         LoadingRole,
+        // Whether its page waits for an answer of the user.
+        AskingRole,
         // NoTab when the tab has no opener, or the opener was closed.
         OpenerRole,
     };
@@ -55,6 +57,7 @@ public:
     bool setTitle(TabId id, const QString &title);
     bool setAddress(TabId id, const QUrl &address);
     bool setLoading(TabId id, bool loading);
+    bool setAsking(TabId id, bool asking);
 
     void closeAll();
 
@@ -72,6 +75,7 @@ private:
         QString title;
         QUrl address;
         bool loading = false;
+        bool asking = false;
         TabId opener = NoTab;
         // The tab it was opened beside, as long as it was not moved.
         TabId besideOf = NoTab;

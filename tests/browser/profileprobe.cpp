@@ -148,6 +148,8 @@ public:
                 QCoreApplication::sendEvent(m_views.last(), &key);
             }
         } else if (what == "input method"_L1) {
+            // Only what has the keyboard gets these from Qt.
+            m_views.last()->forceActiveFocus();
             QInputMethodEvent composing(u"x"_s, {});
             QCoreApplication::sendEvent(m_views.last(), &composing);
         } else if (what == "control"_L1) {

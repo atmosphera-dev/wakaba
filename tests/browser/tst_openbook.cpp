@@ -5,17 +5,12 @@
 
 #include "browserfortests.h"
 #include "sourcetext.h"
+#include "untrustedserver.h"
 
 #include "livepage.h"
 #include "pageview.h"
 #include "sourcemodel.h"
 #include "stylemodel.h"
-
-#include <QProcess>
-#include <QSslConfiguration>
-#include <QSslKey>
-#include <QSslServer>
-#include <QTemporaryDir>
 
 #include <algorithm>
 #include <atomic>
@@ -268,30 +263,6 @@ private:
     static QPoint centerOf(const QQuickItem *item)
     {
         return item->mapToScene(item->boundingRect().center()).toPoint();
-    }
-
-    // A server that nobody vouches for.
-    static std::unique_ptr<QSslServer> untrustedServer()
-    {
-        const QTemporaryDir folder;
-        const auto read = [&](const QString &name) {
-            QFile file(folder.filePath(name));
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        const int result = QProcess::execute(
-                u"openssl"_s,
-                {u"req"_s, u"-quiet"_s, u"-x509"_s, u"-newkey"_s, u"rsa:2048"_s, u"-nodes"_s,
-                 u"-subj"_s, u"/CN=127.0.0.1"_s, u"-addext"_s, u"subjectAltName=IP:127.0.0.1"_s,
-                 u"-days"_s, u"30"_s, u"-keyout"_s, folder.filePath(u"key"_s), u"-out"_s,
-                 folder.filePath(u"certificate"_s)});
-        auto server = std::make_unique<QSslServer>();
-        QSslConfiguration configuration = QSslConfiguration::defaultConfiguration();
-        configuration.setLocalCertificate(QSslCertificate(read(u"certificate"_s)));
-        configuration.setPrivateKey(QSslKey(read(u"key"_s), QSsl::Rsa));
-        server->setSslConfiguration(configuration);
-        if (result != 0 || !server->listen(QHostAddress::LocalHost))
-            qFatal("The server without a good certificate can't start");
-        return server;
     }
 
     // Clicks on what this part of the source shows on the page.

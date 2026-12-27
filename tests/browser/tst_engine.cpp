@@ -5,6 +5,8 @@
 #include "messagepump.h"
 #include "platform.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTest>
@@ -80,6 +82,7 @@ private slots:
     // Only possible once in a process.
     void startAndStop()
     {
+        const QString usual = QDir::tempPath();
         Engine engine;
         QSignalSpy initialized(&engine, &Engine::initialized);
         std::vector<int> sources;
@@ -89,8 +92,14 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(initialized.size(), 1, 15000);
         if (!qEnvironmentVariableIsEmpty("DISPLAY"))
             QVERIFY(std::ranges::any_of(sources, leadsToXServer));
+        // Nobody else can read what the engine puts on the disk for a while.
+        const QString temporary = QDir::tempPath();
+        QVERIFY(temporary != usual);
+        QCOMPARE(QFile::permissions(temporary) & (QFile::ReadGroup | QFile::ReadOther), 0);
         engine.stop();
         engine.stop();
+        QVERIFY(!QFileInfo::exists(temporary));
+        QCOMPARE(QDir::tempPath(), usual);
     }
 };
 

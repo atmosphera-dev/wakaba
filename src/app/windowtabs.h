@@ -42,8 +42,16 @@ public:
     // Goes to the tab this many places further, in a circle.
     Q_INVOKABLE void chooseNext(int distance);
     Q_INVOKABLE void moveTo(qint64 tab, int row);
-    // The page may ask before it closes, and the tab stays as long as the page does.
+    // The page may ask before it closes, and the tab stays as long as the page does. The
+    // last tab only closes with its window.
     Q_INVOKABLE void requestClose(qint64 tab);
+
+    // Asks all pages whether the window may be closed, one after the other, but closes
+    // nothing. mayClose() follows, unless the user stays at one of them; then the others
+    // aren't asked, and stayed() follows. Whoever keeps the window open after mayClose()
+    // has to call stay().
+    Q_INVOKABLE void askToClose();
+    Q_INVOKABLE void stay();
 
     bool isPopupBlocked() const;
     // Opens what was blocked in the active tab after all.
@@ -52,8 +60,13 @@ public:
 
 signals:
     void popupBlockedChanged();
-    // The last tab is gone.
-    void emptied();
+    // The last tab is gone, or the user wants to close it.
+    void windowCloseWanted();
+    // See askToClose().
+    void mayClose();
+    void stayed();
+    // A page asks something about that. Its tab is the active one now.
+    void closingAsked();
 
 private:
     struct Popup
@@ -68,15 +81,22 @@ private:
         std::optional<Popup> blocked;
         // Whether the kid has answered that. Then this page isn't worth another word.
         bool answered = false;
+        // Whether it has nothing against closing the window.
+        bool mayClose = false;
     };
 
     void answerPopup(TabId tab, const PopupRequest &request);
     TabId openPopup(TabId opener, const Popup &popup);
     void setBlocked(TabId tab, const std::optional<Popup> &popup, bool answered = false);
     void updateLabel(TabId tab);
+    void updateAsking(TabId tab);
+    void askNext();
+    void agreed(TabId tab);
     void remove(TabId tab);
 
     QHash<TabId, Page> m_pages;
+    // While the window should be closed: the tab whose page is being asked.
+    TabId m_asked = NoTab;
 };
 
 } // namespace wakaba

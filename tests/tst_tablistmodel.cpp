@@ -47,7 +47,7 @@ private slots:
         const QHash<int, QByteArray> expected{
                 {TabListModel::IdRole, "tabId"},        {TabListModel::TitleRole, "title"},
                 {TabListModel::AddressRole, "address"}, {TabListModel::LoadingRole, "loading"},
-                {TabListModel::OpenerRole, "openerId"},
+                {TabListModel::AskingRole, "asking"},   {TabListModel::OpenerRole, "openerId"},
         };
         QCOMPARE(model.roleNames(), expected);
     }

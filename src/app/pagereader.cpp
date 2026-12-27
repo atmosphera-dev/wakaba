@@ -42,6 +42,7 @@ void PageReader::open()
     m_transport = m_view->transport();
     m_page = std::make_unique<LivePage>(m_transport.get());
     connect(m_view, &PageView::touched, m_page.get(), &LivePage::touchPage);
+    connect(m_page.get(), &LivePage::chosen, m_view, &PageView::forgetMovement);
     const auto passOn = [this] { m_page->setEngineMessageShown(m_view->isEngineMessage()); };
     passOn();
     connect(m_view, &PageView::ownPageChanged, m_page.get(), passOn);

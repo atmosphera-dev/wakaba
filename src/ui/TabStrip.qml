@@ -8,7 +8,7 @@ import QtQuick
 import "Geometry.js" as Geometry
 
 // The tabs in a row, and a button for a new one. The model has the roles tabId,
-// title and loading. Tabs get narrower until their titles can just be told apart;
+// title and loading, and can have asking. Tabs get narrower until their titles can just be told apart;
 // after that the row scrolls, and the active tab is brought into view. A compact strip
 // keeps the whole titles instead and scrolls earlier.
 Item {
@@ -104,11 +104,14 @@ Item {
                     required property int index
                     required property int tabId
                     required property bool loading
+                    // A model can do without the role asking.
+                    required property var model
 
                     required title
                     compact: strip.compact
                     width: compact ? Math.min(Theme.tab, naturalWidth) : strip.tabWidth
                     onNaturalWidthChanged: Qt.callLater(strip.measure)
+                    asking: model.asking ?? false
                     glyph: loading ? "loading" : strip.glyphOf(tabId) // qmllint disable use-proper-function
                     active: tabId === strip.activeTab
                     canClose: strip.canClose

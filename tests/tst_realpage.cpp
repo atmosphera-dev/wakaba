@@ -10,6 +10,7 @@
 #include "chromium.h"
 
 #include "csscolor.h"
+#include "domtree.h"
 #include "pageinspector.h"
 #include "stylemodel.h"
 
@@ -18,8 +19,13 @@
 #include <QTest>
 #include <QUrl>
 
+#include <algorithm>
+#include <chrono>
+#include <functional>
+
 using namespace wakaba;
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 class TestRealPage : public QObject
 {
@@ -29,6 +35,7 @@ private:
     std::unique_ptr<Chromium> m_browser;
     std::unique_ptr<PageInspector> m_inspector;
     std::unique_ptr<StyleModel> m_styles;
+    std::unique_ptr<DomTree> m_tree;
     QTemporaryDir m_pages;
 
     static constexpr auto Volcano = R"(<!doctype html><title>Volcano</title><style>
@@ -52,6 +59,10 @@ private:
     {
         m_inspector = std::make_unique<PageInspector>(&m_browser->transport);
         m_styles = std::make_unique<StyleModel>(m_inspector.get());
+        m_tree = std::make_unique<DomTree>();
+        connect(m_inspector.get(), &PageInspector::documentRead, m_tree.get(),
+                &DomTree::setDocument);
+        connect(m_inspector.get(), &PageInspector::domEvent, m_tree.get(), &DomTree::handleEvent);
         m_inspector->start();
     }
 
@@ -91,6 +102,51 @@ private:
         for (const QJsonObject &message : std::as_const(m_browser->transport.received))
             count += message.value("method"_L1) == "Runtime.bindingCalled"_L1;
         return count;
+    }
+    // The first node with this name, or 0.
+    int nodeNamed(const QString &name) const
+    {
+        QList<int> waiting{m_tree->document()};
+        while (!waiting.isEmpty()) {
+            const DomNode *node = m_tree->node(waiting.takeLast());
+            if (!node)
+                continue;
+            if (node->name.compare(name, Qt::CaseInsensitive) == 0)
+                return node->id;
+            std::copy(node->children.crbegin(), node->children.crend(),
+                      std::back_inserter(waiting));
+        }
+        return 0;
+    }
+    // Shows a page and returns what finds the node ids in it by their names.
+    std::function<int(const QString &name)> showAndFind(const QString &html)
+    {
+        show(html);
+        // The page may be read before all of it is there; the rest comes bit by bit.
+        [&] {
+            QTRY_COMPARE(m_browser->run(u"document.readyState"_s).toString(), u"complete"_s);
+            QTRY_VERIFY(nodeNamed(u"body"_s) != 0
+                        && !m_tree->node(nodeNamed(u"body"_s))->children.isEmpty());
+        }();
+        return [this](const QString &name) { return nodeNamed(name); };
+    }
+    // Whether the page heard of a choice since the list of messages was cleared.
+    bool wasToldToWatch() const
+    {
+        return std::ranges::any_of(m_browser->transport.sent, [](const QJsonObject &message) {
+            return message["params"_L1]["functionDeclaration"_L1].toString().contains(
+                    "wakaba.watch"_L1);
+        });
+    }
+    // The watcher's own world in the page that is shown.
+    int world() const
+    {
+        int id = 0;
+        for (const QJsonObject &message : std::as_const(m_browser->transport.received)) {
+            if (message.value("method"_L1) == "Runtime.bindingCalled"_L1)
+                id = message["params"_L1]["executionContextId"_L1].toInt();
+        }
+        return id;
     }
     void waitForFrames(int count)
     {
@@ -339,24 +395,144 @@ private slots:
         QTRY_COMPARE(m_styles->label(), u"iframe"_s);
     }
 
+    // The mouse was here before the choice, but the page hears of it afterwards.
+    void lateMouse()
+    {
+        startCode();
+        const auto find = showAndFind(Volcano);
+        m_browser->moveMouse(60, 220);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+
+        QList<int> others;
+        const int heading = find(u"H1"_s);
+        m_inspector->pointAt(heading);
+        QTRY_COMPARE(m_inspector->nodeId(), heading);
+        const auto watch = [&] { others.append(m_inspector->nodeId()); };
+        connect(m_inspector.get(), &PageInspector::nodeIdChanged, this, watch);
+        m_browser->transport.sent.clear();
+        m_browser->moveMouse(65, 225, 10s);
+        waitForFrames(3);
+        // The page itself knows; it wasn't told again.
+        QVERIFY(!wasToldToWatch());
+        // Nor does the page moving under a mouse that rests count.
+        m_browser->run(u"scrollTo(0, 100)"_s);
+        QTRY_COMPARE(m_inspector->box(), QRectF(40, -60, 600, 120));
+        waitForFrames(3);
+        QCOMPARE(others, QList<int>());
+
+        // Where it goes afterwards counts again.
+        m_browser->moveMouse(66, 126);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+    }
+
+    // The same while the page wasn't told about the choice, since it was about the element
+    // that is pointed at anyway.
+    void lateMouseAfterAFreeChoice()
+    {
+        startCode();
+        const auto find = showAndFind(Volcano);
+        m_browser->moveMouse(60, 60);
+        QTRY_COMPARE(m_inspector->nodeId(), find(u"H1"_s));
+        m_browser->moveMouse(-10, -10);
+        m_browser->transport.sent.clear();
+        m_inspector->pointAt(find(u"H1"_s));
+        QVERIFY(m_browser->transport.sent.isEmpty());
+
+        // Newer than the last movement, and older than the choice.
+        const auto time = [this] {
+            return m_browser->run(u"performance.timeOrigin + performance.now()"_s).toDouble();
+        };
+        m_browser->run(u"scrollTo(0, 1)"_s);
+        const double before = time();
+        QTest::qSleep(3);
+        m_inspector->pointAt(find(u"H1"_s));
+        QSignalSpy nodes(m_inspector.get(), &PageInspector::nodeIdChanged);
+        m_browser->moveMouseAt(60, 220, before / 1000);
+        // The page followed the mouse, then it is told.
+        QTRY_VERIFY(wasToldToWatch());
+        waitForFrames(3);
+        QCOMPARE(m_inspector->box(), QRectF(40, 39, 600, 120));
+        QCOMPARE(nodes.count(), 0);
+        QCOMPARE(m_styles->label(), u"h1"_s);
+        // From now on the page knows.
+        m_browser->run(u"scrollTo(0, 20)"_s);
+        QTRY_COMPARE(m_inspector->box(), QRectF(40, 20, 600, 120));
+    }
+
+    // Each frame counts its time from its own beginning.
+    void lateMouseInAFrame()
+    {
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>body { margin: 0 } iframe { position: absolute; border: 0;"
+                " left: 0; top: 200px; width: 200px; height: 200px } h1 { margin: 0; height: 100px "
+                "}"
+                "</style><h1>Outside</h1>"_s);
+        // It begins later than the page around it.
+        QTest::qSleep(300);
+        m_browser->run(u"document.body.append(Object.assign(document.createElement('iframe'),"
+                       " {srcdoc: '<b>inside</b>'}))"_s);
+        m_browser->moveMouse(20, 220);
+        QTRY_COMPARE(m_styles->label(), u"iframe"_s);
+        m_inspector->pointAt(find(u"H1"_s));
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        m_browser->moveMouse(25, 225, 10s);
+        waitForFrames(3);
+        QCOMPARE(m_inspector->box().y(), 0);
+        QCOMPARE(m_styles->label(), u"h1"_s);
+        // Made after the choice.
+        m_browser->moveMouse(30, 230);
+        QTRY_COMPARE(m_styles->label(), u"iframe"_s);
+    }
+
+    // The choice took so long to get here that the mouse is somewhere else already.
+    void lateChoice()
+    {
+        startCode();
+        const auto find = showAndFind(Volcano);
+        m_browser->moveMouse(60, 220);
+        const int paragraph = find(u"P"_s);
+        QTRY_COMPARE(m_inspector->nodeId(), paragraph);
+        // Still the same element, so this is not worth a report.
+        m_browser->moveMouse(70, 230);
+        waitForFrames(3);
+        const auto before = reportCount();
+        const QJsonObject script{
+                {u"expression"_s, u"wakaba.watch(document.querySelector('h1'), 1)"_s},
+                {u"contextId"_s, world()}};
+        m_inspector->client()->send(u"Runtime.evaluate"_s, script);
+        // The page tells that it stays with the mouse.
+        QTRY_COMPARE(reportCount(), before + 1);
+        waitForFrames(3);
+        QCOMPARE(m_inspector->nodeId(), paragraph);
+        QCOMPARE(m_inspector->box(), realBox(u"p"_s));
+    }
+
+    // What was there when the menu was asked for, not what is there when it is chosen.
+    void elementOfAMenu()
+    {
+        startCode();
+        const auto find = showAndFind(Volcano);
+        QTRY_VERIFY(world() != 0);
+        const auto elementAt = [&](double x, double y) {
+            int found = -1;
+            m_inspector->elementAt({x, y}, this, [&](int nodeId) { found = nodeId; });
+            [&] { QTRY_VERIFY(found >= 0); }();
+            return found;
+        };
+        m_browser->askForMenu(60, 60);
+        m_browser->run(u"document.querySelector('h1').style.top = '500px'"_s);
+        QCOMPARE(elementAt(60, 60), find(u"H1"_s));
+        // Another place, or an element that is gone: what is there now.
+        QCOMPARE(elementAt(60, 220), find(u"P"_s));
+        m_browser->run(u"document.querySelector('h1').remove()"_s);
+        QCOMPARE(elementAt(60, 60), find(u"BODY"_s));
+    }
+
     void pointingFromTheOtherSide()
     {
         startCode();
-        QSignalSpy read(m_inspector.get(), &PageInspector::documentRead);
-        show(Volcano);
-        QTRY_VERIFY(read.count() > 0);
-        const auto find = [&](const QString &name) {
-            std::function<int(const QJsonObject &)> search = [&](const QJsonObject &node) {
-                if (node.value("nodeName"_L1) == name)
-                    return node.value("nodeId"_L1).toInt();
-                for (const auto &child : node.value("children"_L1).toArray()) {
-                    if (const int found = search(child.toObject()))
-                        return found;
-                }
-                return 0;
-            };
-            return search(read.last().first().toJsonObject().value("root"_L1).toObject());
-        };
+        const auto find = showAndFind(Volcano);
         m_browser->moveMouse(60, 220);
         QTRY_COMPARE(m_styles->label(), u"p"_s);
         m_browser->moveMouse(-10, -10);

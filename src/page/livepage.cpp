@@ -64,6 +64,7 @@ void LivePage::connectPointing()
     connect(&m_inspector, &PageInspector::boxChanged, this, &LivePage::pointedBoxChanged);
     connect(&m_inspector, &PageInspector::viewChanged, this, &LivePage::onViewChanged);
     connect(&m_inspector, &PageInspector::backgroundChanged, this, &LivePage::updateDark);
+    connect(&m_styles, &StyleModel::chosen, this, &LivePage::choose);
 }
 
 void LivePage::setEngineMessageShown(bool shown)
@@ -81,7 +82,8 @@ void LivePage::readDocument(const QJsonObject &document)
 
 void LivePage::leavePage()
 {
-    m_unconfirmed.clear();
+    m_placeNode = 0;
+    m_showWhenFound = false;
     setPointed(0);
     m_tree.setDocument({});
 }
@@ -99,16 +101,20 @@ void LivePage::touchSource()
 void LivePage::pointFromSource(int nodeId)
 {
     touchSource();
+    choose(nodeId);
+}
+
+void LivePage::choose(int nodeId)
+{
     const DomNode *node = m_tree.node(nodeId);
     if (!node)
         return;
     // The line lights up at once; the outline on the page needs a moment. What is
     // not an element is marked by the element around it, which the page finds.
-    if (node->type == DomNode::Element) {
-        m_unconfirmed.append(nodeId);
+    if (node->type == DomNode::Element)
         setPointed(nodeId);
-    }
     m_inspector.pointAt(nodeId);
+    emit chosen();
 }
 
 void LivePage::showOnPage(int nodeId)
@@ -117,17 +123,49 @@ void LivePage::showOnPage(int nodeId)
     m_inspector.scrollTo(nodeId);
 }
 
+void LivePage::notePlace(QPointF view)
+{
+    m_place = view;
+    m_showWhenFound = false;
+    findPlace();
+}
+
+void LivePage::findPlace()
+{
+    m_placeNode = 0;
+    m_inspector.elementAt(m_place, this, [this, asked = ++m_placesAsked](int nodeId) {
+        if (asked != m_placesAsked)
+            return;
+        m_placeNode = nodeId;
+        if (std::exchange(m_showWhenFound, false))
+            showInSource(nodeId);
+    });
+}
+
+void LivePage::showPlaceInSource()
+{
+    if (m_tree.node(m_placeNode)) {
+        showInSource(m_placeNode);
+        return;
+    }
+    // Not known yet, or the page has replaced it.
+    m_showWhenFound = true;
+    if (m_placeNode != 0)
+        findPlace();
+}
+
+void LivePage::showInSource(int nodeId)
+{
+    if (!m_tree.node(nodeId))
+        return;
+    m_source.openAround(nodeId);
+    pointFromSource(nodeId);
+    emit showWanted();
+}
+
 void LivePage::onNodeIdentified()
 {
     const int nodeId = m_inspector.nodeId();
-    if (const auto asked = m_unconfirmed.indexOf(nodeId); asked >= 0) {
-        // Answers come in the order of the questions. A newer one is on its way.
-        m_unconfirmed.remove(0, asked + 1);
-        if (!m_unconfirmed.isEmpty())
-            return;
-    } else {
-        m_unconfirmed.clear();
-    }
     setPointed(nodeId);
     if (nodeId != 0 && m_inspector.isPointedByMouse())
         emit revealWanted();

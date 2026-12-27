@@ -11,6 +11,9 @@
 
 namespace wakaba {
 
+// Closes a page without asking it, and also when it was asked before and doesn't answer.
+void closeAtOnce(const CefRefPtr<CefBrowser> &browser);
+
 // The pages Alloy still has open. Closing one takes a while, and Alloy can only
 // be shut down when all are gone.
 class OpenPages : public QObject
@@ -26,14 +29,16 @@ public:
     void created(CefRefPtr<CefBrowser> browser);
     void closed(CefRefPtr<CefBrowser> browser);
 
-    // Closes without asking the pages.
+    // Closes without asking the pages, also those that are only kept for a download.
     void closeNow();
+    bool isClosingNow() const { return m_closingNow; }
 
 signals:
     void allClosed();
 
 private:
     int m_creating = 0;
+    bool m_closingNow = false;
     std::vector<CefRefPtr<CefBrowser>> m_browsers;
 };
 
