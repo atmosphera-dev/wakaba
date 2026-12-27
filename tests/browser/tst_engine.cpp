@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "contexts.h"
 #include "engine.h"
 #include "messagepump.h"
 #include "platform.h"
@@ -8,6 +9,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -17,6 +19,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <memory>
 
 using namespace wakaba;
 
@@ -51,6 +54,29 @@ private slots:
     {
         Engine engine;
         engine.stop();
+    }
+
+    // Not earlier, and not in the middle of the user's own end.
+    void contextEndsWithItsUser()
+    {
+        const auto deleteNow = [] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        Engine engine;
+        const QPointer<BrowsingContext> context = engine.createNoProfileContext();
+        const QPointer<BrowsingContext> another = engine.createNoProfileContext();
+        auto user = std::make_unique<QObject>();
+        QObject anotherUser;
+        context->endWith(user.get());
+        another->endWith(&anotherUser);
+        deleteNow();
+        QVERIFY(context);
+        connect(user.get(), &QObject::destroyed, this, [&] { QVERIFY(context); });
+        user.reset();
+        QVERIFY(context);
+        deleteNow();
+        QVERIFY(!context);
+        QVERIFY(another);
     }
 
     // Through GLib, like the engine's own. Nobody asks for work, so there is no

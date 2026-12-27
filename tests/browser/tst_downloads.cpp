@@ -476,6 +476,52 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(noPageIsOpen(), filePatience);
     }
 
+    void contextEndsWithTheDownload_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("no profile") << u"no profile"_s;
+        QTest::newRow("guest") << u"guest"_s;
+    }
+
+    // The tab and then even its window are gone, but the page waits for the download, and
+    // the context for the page.
+    void contextEndsWithTheDownload()
+    {
+        QFETCH(QString, mode);
+        QPointer<BrowsingContext> context = m_engine.createNoProfileContext();
+        if (mode == u"guest"_s) {
+            CefRefPtr<ContextReady> ready = new ContextReady;
+            AlloyCreateMemoryRequestContext(ready);
+            QTRY_VERIFY_WITH_TIMEOUT(ready->context, filePatience);
+            auto native = std::make_unique<BrowsingContext::Native>();
+            native->context = std::exchange(ready->context, nullptr);
+            native->pages = context->native().pages;
+            delete context;
+            context = new BrowsingContext(std::move(native), &m_engine);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(context->isReady(), filePatience);
+        m_contexts[u"own"_s] = context;
+        const auto opened = startSlow(u"own"_s);
+        QVERIFY(opened);
+        context->endWith(opened->window);
+        // Has the last reference once nobody else needs the context.
+        const CefRefPtr<CefRequestContext> alloys = context->native().context;
+
+        opened->closeTab();
+        delete std::exchange(opened->window, nullptr);
+        QTRY_VERIFY(!context);
+        QTest::qWait(500);
+        QVERIFY(!alloys->HasOneRef());
+        QVERIFY(!noPageIsOpen());
+        QCOMPARE(opened->phase(), DownloadList::Saving);
+
+        m_server.sendRest();
+        QTRY_COMPARE_WITH_TIMEOUT(opened->phase(), DownloadList::Saved, filePatience);
+        QCOMPARE(saved(u"volcano.bin"_s), fileContent());
+        QTRY_VERIFY_WITH_TIMEOUT(noPageIsOpen(), filePatience);
+        QTRY_VERIFY_WITH_TIMEOUT(alloys->HasOneRef(), filePatience);
+    }
+
     void closingTheTabWhileAsking_data() { addModes(); }
 
     // The strip belongs to the window, so the question can still be answered.

@@ -41,13 +41,16 @@ int main(int argc, char **argv)
     int exitCode = 1;
     {
         QQmlApplicationEngine qml;
+        BrowsingContext *context = engine.createNoProfileContext();
         qml.setInitialProperties({
-                {QStringLiteral("context"), QVariant::fromValue(engine.createNoProfileContext())},
+                {QStringLiteral("context"), QVariant::fromValue(context)},
                 {QStringLiteral("address"), *address},
         });
         qml.loadFromModule("Wakaba", "BrowserWindow");
-        if (!qml.rootObjects().isEmpty())
+        if (!qml.rootObjects().isEmpty()) {
+            context->endWith(qml.rootObjects().front());
             exitCode = QGuiApplication::exec();
+        }
     }
     engine.stop();
     return exitCode;
