@@ -38,8 +38,8 @@ these; the second one also needs `xclip`. `downloads` tries out a full disk only
 `WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
 
 `profiles` checks password profiles with the real engine, without a screen. It takes
-about ten minutes; its test of a full disk needs `sudo` without a password and is
-skipped otherwise.
+about ten minutes; its tests of a full disk need `sudo` without a password and
+`e2fsprogs` for the ext4 fixture, and are skipped without permission to mount it.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
