@@ -61,10 +61,6 @@ public:
         commandLine->AppendSwitch("disable-gpu-compositing");
         // Alloy's own blocker would drop popups without telling us.
         commandLine->AppendSwitch("disable-popup-blocking");
-        // Replaces Chromium's downloader for AI models with one that does
-        // nothing. The real one asks for the free disk space without a pause
-        // when there is no user data directory, which takes a whole processor.
-        commandLine->AppendSwitch("optimization-guide-manifest-override");
     }
 
     void OnRegisterCustomPreferences(cef_preferences_type_t type,

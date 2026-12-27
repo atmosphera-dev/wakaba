@@ -134,6 +134,10 @@ public:
         return true;
     }
     bool DeleteAllSiteRecords(CefRefPtr<AlloyRecordDeletionCallback>) override { return false; }
+    bool GetSiteRecordDetails(const CefString &, CefRefPtr<AlloySiteRecordDetailsCallback>) override
+    {
+        return false;
+    }
 
     std::atomic<alloy_profile_state_t> state = ALLOY_PROFILE_LOCKED;
     std::atomic<const char16_t *> passwordMemory = nullptr;

@@ -389,10 +389,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(self.records(wakaba, "school"), visited)
         self.assertEqual(wakaba.stop(), 0)
 
-    # Alloy 0.1.0 and 0.1.1 keep what sites store in memory only, also for password
-    # profiles. As soon as a newer one saves it, these fail as "unexpected success",
-    # and the marks have to go.
-    @unittest.expectedFailure
+    # These were expected failures before Alloy 0.2.1 persisted site stores.
     def test_site_data_is_there_after_a_restart(self):
         wakaba = self.start()
         wakaba.create("school")
@@ -405,7 +402,6 @@ class Profiles(unittest.TestCase):
         self.assertEqual(wakaba.stop(), 0)
         self.assertEqual(found, FOUND)
 
-    @unittest.expectedFailure
     def test_site_data_is_there_after_locking(self):
         wakaba = self.start()
         wakaba.create("school")
