@@ -5,13 +5,15 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-// One entry of PageMenu.
+// One entry of a PlainMenu.
 T.MenuItem {
     id: entry
 
-    // An entry that isn't offered takes no room.
+    // An entry that isn't offered takes no room, and the keyboard passes it.
     property bool offered: true
     property string glyph
+    // The keys that do the same, only to be read here.
+    property string keys
     property color fill: "transparent"
     property color ink: Theme.ink
 
@@ -19,10 +21,13 @@ T.MenuItem {
     implicitHeight: Theme.control
     visible: offered
     height: offered ? implicitHeight : 0
+    activeFocusOnTab: offered
     leftPadding: 13
     rightPadding: 13
     font: Theme.controlFont
     Accessible.name: text
+    Accessible.description: keys
+    Accessible.onPressAction: click()
 
     contentItem: RowLayout {
         spacing: 11
@@ -39,6 +44,12 @@ T.MenuItem {
             color: entry.enabled ? entry.ink : Theme.dimInk
             elide: Text.ElideRight
             Layout.fillWidth: true
+        }
+        UiText {
+            visible: entry.keys !== ""
+            text: entry.keys
+            font: Theme.profileStateFont
+            color: Theme.dimInk
         }
     }
     background: Rectangle {

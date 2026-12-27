@@ -105,8 +105,9 @@ FocusScope {
         onDismissed: pageView.dialogs.dismiss()
         onSilenced: pageView.dialogs.silence()
         // Only from the page: whoever types an address or drags a number goes on with that.
+        // Whoever closes the page waits for the question.
         onShownChanged: {
-            if (shown && page.activeFocus)
+            if (shown && (page.activeFocus || kind === QuestionCard.Kind.Close))
                 takeFocus()
             else if (!shown && hadFocus)
                 pageView.forceActiveFocus(Qt.OtherFocusReason)

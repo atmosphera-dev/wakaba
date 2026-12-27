@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Templates as T
 
 // The menu of a page: first what only Wakaba has, then what fits the place that was
 // clicked, then moving through pages. It says what is wanted and closes.
-T.Menu {
+PlainMenu {
     id: menu
 
     property bool canGoBack: false
@@ -31,100 +30,63 @@ T.Menu {
     signal forwardRequested()
     signal reloadRequested()
 
-    component Line: T.MenuSeparator {
-        property bool offered: true
+    title: qsTr("Page menu")
 
-        implicitWidth: Theme.menuWidth
-        implicitHeight: 11
-        visible: offered
-        height: offered ? implicitHeight : 0
-        contentItem: Item {
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
-                height: 1
-                color: Theme.line
-            }
-        }
-    }
-
-    implicitWidth: Theme.menuWidth + leftPadding + rightPadding
-    implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
-    padding: 6
-    margins: 6
-    overlap: 0
-
-    background: CardPlate {}
-    contentItem: ListView {
-        id: list
-
-        implicitHeight: contentHeight
-        model: menu.contentModel
-        currentIndex: menu.currentIndex
-        interactive: contentHeight > height
-        clip: interactive
-        Accessible.role: Accessible.PopupMenu
-        Accessible.name: qsTr("Page menu")
-
-        Scrolling {
-            target: list
-        }
-    }
-
-    PageMenuEntry {
+    MenuEntry {
         text: qsTr("Show in source")
         glyph: "code"
         ink: Theme.matchTag
         fill: Theme.match
         onTriggered: menu.showSourceRequested()
     }
-    Line {
+    MenuLine {
         offered: menu.hasLink || menu.hasPicture || menu.canCopy || menu.takesText
     }
-    PageMenuEntry {
+    MenuEntry {
         offered: menu.hasLink && menu.canOpenTab
         text: qsTr("Open link in a new tab")
         glyph: "popup"
         onTriggered: menu.openLinkRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         offered: menu.hasLink
         text: qsTr("Copy link")
         glyph: "link"
         onTriggered: menu.copyLinkRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         offered: menu.hasPicture
         text: qsTr("Copy picture")
         glyph: "picture"
         onTriggered: menu.copyPictureRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         offered: menu.canCopy
         text: qsTr("Copy")
         glyph: "copy"
         onTriggered: menu.copyRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         offered: menu.takesText
         enabled: menu.canPaste
         text: qsTr("Paste")
         glyph: "paste"
         onTriggered: menu.pasteRequested()
     }
-    Line {}
-    PageMenuEntry {
+    MenuLine {}
+    MenuEntry {
         text: qsTr("Back")
         glyph: "back"
         enabled: menu.canGoBack
         onTriggered: menu.backRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         text: qsTr("Forward")
         glyph: "forward"
         enabled: menu.canGoForward
         onTriggered: menu.forwardRequested()
     }
-    PageMenuEntry {
+    MenuEntry {
         text: qsTr("Reload")
         glyph: "reload"
         enabled: menu.canReload

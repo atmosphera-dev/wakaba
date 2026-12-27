@@ -27,8 +27,10 @@ qt_add_qml_module(wakaba_ui
         sourcemeasure.cpp sourcemeasure.h
         wheelsteps.cpp wheelsteps.h
     QML_FILES
+        AboutCard.qml
         AddressField.qml
         AddressRow.qml
+        AppMenu.qml
         Book.qml
         Brand.qml
         BrandMark.qml
@@ -45,6 +47,7 @@ qt_add_qml_module(wakaba_ui
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml
+        FocusKeeper.qml
         FocusRing.qml
         FoldedSource.qml
         FolderChoice.qml
@@ -62,15 +65,18 @@ qt_add_qml_module(wakaba_ui
         LeafText.qml
         LockBar.qml
         LockPage.qml
+        MenuButton.qml
+        MenuEntry.qml
+        MenuLine.qml
         Numbers.js
         NumberScrubber.qml
         PageMenu.qml
-        PageMenuEntry.qml
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
         PlaceButtons.qml
         PlaceRow.qml
+        PlainMenu.qml
         PopupNotice.qml
         ProblemText.qml
         ProfileButton.qml

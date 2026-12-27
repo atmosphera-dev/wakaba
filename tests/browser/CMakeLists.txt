@@ -17,6 +17,7 @@ function(wakaba_add_browser_test module)
     set_tests_properties(${module} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
+wakaba_add_browser_test(aboutwakaba)
 wakaba_add_browser_test(activitywatcher)
 wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)
@@ -27,6 +28,7 @@ target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(filerequest)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(openwindows)
 wakaba_add_browser_test(ownpages)
 target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(pagedialogs)
@@ -70,7 +72,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/strict.html
     pages/volcano.html
 )
-foreach(name IN ITEMS browserwindow dialogs openbook)
+foreach(name IN ITEMS browserwindow dialogs openbook quitting)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests)
@@ -146,6 +148,16 @@ set_tests_properties(program PROPERTIES
     RUN_SERIAL ON
     SKIP_RETURN_CODE 77
     TIMEOUT 600
+)
+
+# Quitting it with real keys.
+add_test(NAME quit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_quit.py $<TARGET_FILE:wakaba>
+)
+set_tests_properties(quit PROPERTIES
+    RUN_SERIAL ON
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300
 )
 
 # Password profiles with the real Alloy. The program has no screen of its own; the

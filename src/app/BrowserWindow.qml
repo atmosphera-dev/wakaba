@@ -15,6 +15,14 @@ Window {
     property alias strips: windowView.strips
     property DownloadList downloads: DownloadList {}
 
+    // The user wants another window like this one, or the end of the program.
+    signal noProfileWindowRequested()
+    signal quitRequested()
+    // While the window is told to close: it asks something about that, or the user keeps it
+    // open after all.
+    signal closingAsked()
+    signal stayed()
+
     readonly property PageView view: page.view
     readonly property LivePage livePage: reader.page
     readonly property PageTarget target: page.view.target
@@ -48,9 +56,15 @@ Window {
     title: page.view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(page.view.title)
 
     onClosing: (close) => {
-        close.accepted = closer.agreed
-        if (!closer.agreed)
+        if (!closer.agreed) {
+            // The question comes in their place.
+            about.close()
+            menu.close()
+            windowView.closeMenu()
             closer.ask()
+        }
+        // Where there is nothing to ask, that is known at once.
+        close.accepted = closer.agreed
     }
     WindowClosing {
         id: closer
@@ -59,6 +73,8 @@ Window {
         downloads: window.downloads
         actionFill: windowView.deep
         onCloseWanted: window.close()
+        onAsking: window.closingAsked()
+        onStayed: window.stayed()
     }
 
     PageReader {
@@ -103,6 +119,11 @@ Window {
         onAddressEntered: (text) => window.go(text)
         onExplanationToggled: explained = !explained
 
+        canOpenGuestWindow: false
+        onNoProfileWindowRequested: window.noProfileWindowRequested()
+        onAboutRequested: (byKeyboard) => about.show(byKeyboard)
+        onQuitRequested: window.quitRequested()
+
         hasPage: page.view.address.toString() !== "" || ownPage
         ownPage: page.view.ownPage
         darkPage: window.livePage?.dark ?? false
@@ -133,6 +154,24 @@ Window {
             onAskingChanged: if (asking)
                 windowView.showPage()
         }
+    }
+
+    // Also works while the page has the keyboard.
+    Shortcut {
+        sequence: "F10"
+        autoRepeat: false
+        onActivated: windowView.toggleMenu()
+    }
+
+    AboutWakaba {
+        id: wakaba
+    }
+    AboutCard {
+        id: about
+
+        facts: wakaba.facts
+        licenses: wakaba.licenses
+        licenseTextOf: (row) => wakaba.licenseText(row)
     }
 
     PageMenu {
