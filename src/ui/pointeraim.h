@@ -103,6 +103,9 @@ public:
     Q_INVOKABLE void moveOnPage(QPointF place) { moveTo(place, PointerSide::Page); }
     Q_INVOKABLE void moveOnSource(QPointF place) { moveTo(place, PointerSide::Source); }
 
+    // While aimingChanged() is told: whether that is because the pointer rests.
+    Q_INVOKABLE bool hasJustRested() const { return m_justRested; }
+
 signals:
     void placesChanged();
     void aimingChanged();
@@ -125,6 +128,32 @@ private:
     // When m_rest should end.
     std::chrono::milliseconds m_restEnd{0};
     bool m_aiming = false;
+    bool m_justRested = false;
+};
+
+// Lets an element be pointed at only once the pointer has stayed on it for a moment, so that
+// crossing the lines of the source doesn't flicker.
+class SettlingNode : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+public:
+    explicit SettlingNode(QObject *parent = nullptr);
+
+    // The pointer is on this element now.
+    Q_INVOKABLE void offer(int nodeId);
+    // This one counts at once.
+    Q_INVOKABLE void choose(int nodeId);
+    // The pointer means nothing here any more.
+    Q_INVOKABLE void cancel();
+
+signals:
+    void settled(int nodeId);
+
+private:
+    QTimer m_wait;
+    int m_nodeId = 0;
 };
 
 } // namespace wakaba

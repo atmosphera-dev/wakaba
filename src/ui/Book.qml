@@ -45,6 +45,7 @@ Item {
 
     // The mouse moves over the page. The source tells about itself.
     function movePointer(scenePosition: point) {
+        settling.cancel()
         aim.moveOnPage(book.mapFromItem(null, scenePosition))
     }
 
@@ -63,6 +64,23 @@ Item {
         lineStart: joiningLine.start
         lineEnd: joiningLine.end
         styles: Geometry.placed(sourcePane.stylesBox, sourcePane)
+        onAimingChanged: if (aiming)
+            settling.cancel()
+    }
+    SettlingNode {
+        id: settling
+
+        onSettled: (nodeId) => book.pointed(nodeId)
+    }
+
+    // The mouse has to stay on a line of the source before that counts, unless nothing is
+    // pointed at yet or the mouse has rested already. The keyboard counts at once.
+    function pointInSource(nodeId: int) {
+        const byMouse = nodeId === sourcePane.hoveredNode
+        if (byMouse && pointedNode !== 0 && nodeId !== pointedNode && !aim.hasJustRested())
+            settling.offer(nodeId)
+        else
+            settling.choose(nodeId)
     }
 
     // Puts the keyboard on the button that closes the source, or the one that opens
@@ -124,8 +142,11 @@ Item {
             visible: book.showSource
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => book.pointed(nodeId)
-            onChosen: (nodeId) => book.sourceChosen(nodeId)
+            onPointed: (nodeId) => book.pointInSource(nodeId)
+            onChosen: (nodeId) => {
+                settling.cancel()
+                book.sourceChosen(nodeId)
+            }
             onTouched: book.sourceTouched()
             onMoving: (scenePosition) => aim.moveOnSource(book.mapFromItem(null, scenePosition))
             held: book.held

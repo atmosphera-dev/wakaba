@@ -881,8 +881,8 @@ private slots:
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
         QVERIFY(book);
         const int row = book->rowWith(u"<h2>"_s);
-        QVERIFY(book->pointAtRow(row, [&] { return book->hasRoomForStyles(); }));
-        QTRY_COMPARE(book->styles()->label(), u"h2"_s);
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
         book->showRow(row);
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
         const int heading = book->live()->pointedNode();

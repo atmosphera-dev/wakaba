@@ -114,6 +114,8 @@ Window {
         sourceModel: window.livePage?.sourceModel ?? null
         stylesModel: window.livePage?.stylesModel ?? null
         onPointed: (nodeId) => window.livePage?.pointFromSource(nodeId)
+        onHeldChanged: if (held)
+            window.livePage?.passBy()
         onSourceChosen: (nodeId) => window.livePage?.showOnPage(nodeId)
         onSourceTouched: {
             window.goingToSource = false

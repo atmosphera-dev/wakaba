@@ -254,7 +254,9 @@ void PointerAim::rest()
         waitForRest(pointing::catchUp);
         return;
     }
+    m_justRested = true;
     setWay(PointerWay::None);
+    m_justRested = false;
 }
 
 void PointerAim::setWay(PointerWay way)
@@ -265,6 +267,33 @@ void PointerAim::setWay(PointerWay way)
     const bool aiming = way != PointerWay::None;
     if (std::exchange(m_aiming, aiming) != aiming)
         emit aimingChanged();
+}
+
+SettlingNode::SettlingNode(QObject *parent) : QObject(parent)
+{
+    m_wait.setSingleShot(true);
+    m_wait.setInterval(pointing::settleAfter);
+    connect(&m_wait, &QTimer::timeout, this, [this] { emit settled(m_nodeId); });
+}
+
+void SettlingNode::offer(int nodeId)
+{
+    // Moving on the same element is staying there.
+    if (m_wait.isActive() && nodeId == m_nodeId)
+        return;
+    m_nodeId = nodeId;
+    m_wait.start();
+}
+
+void SettlingNode::choose(int nodeId)
+{
+    m_wait.stop();
+    emit settled(nodeId);
+}
+
+void SettlingNode::cancel()
+{
+    m_wait.stop();
 }
 
 } // namespace wakaba

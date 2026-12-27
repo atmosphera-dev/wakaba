@@ -18,6 +18,8 @@ Rectangle {
     property bool ownPage: false
     readonly property alias mixing: styles.mixing
     property alias held: lines.held
+    // The element of the line under the mouse, or 0.
+    readonly property alias hoveredNode: lines.hoveredNode
 
     signal pointed(int nodeId)
     signal chosen(int nodeId)

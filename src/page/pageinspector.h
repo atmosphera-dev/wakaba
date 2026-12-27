@@ -73,6 +73,10 @@ public:
     // about it. For text this is the element around it.
     Q_INVOKABLE void pointAt(int nodeId);
 
+    // The mouse is only passing by. The pointed element stays, also when the mouse was about
+    // to stay on another one.
+    void passBy();
+
     // Scrolls the page until the node can be seen.
     void scrollTo(int nodeId);
 

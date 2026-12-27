@@ -68,6 +68,8 @@ public:
     // that follows are choices: they count from this moment on, and nothing the mouse did
     // on the page before can take them back.
     Q_INVOKABLE void pointFromSource(int nodeId);
+    // The mouse is only passing by on its way somewhere else.
+    Q_INVOKABLE void passBy() { m_inspector.passBy(); }
     // The user wants to see this element of the source on the page.
     Q_INVOKABLE void showOnPage(int nodeId);
 

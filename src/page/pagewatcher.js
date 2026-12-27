@@ -4,7 +4,10 @@
 // Runs in a JavaScript world of its own, where the page can't see or change it.
 // Tells which element is pointed at, where it is, and how the page is scrolled:
 // at most once per frame, and only when something changed.
-(() => {
+//
+// settleAfter: for how many milliseconds the mouse has to stay on something else before that
+// is what it points at.
+(settleAfter => {
     if (Object.hasOwn(globalThis, 'wakaba'))
         return;
     if (window !== window.top) {
@@ -45,6 +48,9 @@
     let place = null; // where the mouse is on the screen, also when that doesn't count
     let mouseMoved = false;
     let watched = null;
+    // What the mouse is on now, as long as it hasn't stayed there: the element, since when,
+    // whether the mouse moved there, and when it did.
+    let next = null;
     let isPlaceUnknown = false; // although the element is there to be seen
     let foundByMouse = false; // and not because the page moved under it
     let count = 0;
@@ -52,6 +58,7 @@
     // arrive last. What counts is when it happened, in milliseconds of this page's clock.
     let newest = 0;
     let pointedAt = 0; // the same for the watched element
+    let passedBy = 0; // see passBy()
     let menuPlace = null; // where a menu was asked for last, and the element there
     let frame = 0;
     let lastReport = '';
@@ -368,6 +375,7 @@
     }
 
     function watch(element, byMouse, when) {
+        next = null;
         if (element === watched)
             return;
         watched = element;
@@ -385,6 +393,20 @@
             return;
         watch(element, byMouse, when);
         isPlaceUnknown ||= Boolean(element) && !seenPart(element);
+    }
+
+    // The mouse is on this element. It has to stay there before that counts, unless nothing
+    // is pointed at yet.
+    function settle(element, byMouse, when) {
+        if (!watched || element === watched) {
+            next = null;
+            watchFound(element, byMouse, when);
+        } else if (next?.element === element) {
+            next.byMouse ||= byMouse;
+            next.when = when;
+        } else {
+            next = { element, since: performance.now(), byMouse, when };
+        }
     }
 
     // How much a color covers what is behind it, from 0 to 1.
@@ -503,12 +525,19 @@
         }
         if (watched && !(isConnected(watched) && ownerDocument(watched).defaultView)) {
             watched = null;
+            next = null;
             pointerIsNew = true;
         }
         // Only after the mouse or the page moved. A value being changed must not make
         // another element slip under a mouse that stands still.
         if (pointer && pointerIsNew)
-            watchFound(elementAt(pointer) ?? watched, mouseMoved, newest);
+            settle(elementAt(pointer) ?? watched, mouseMoved, newest);
+        if (next && performance.now() - next.since >= settleAfter) {
+            const { element, byMouse, when } = next;
+            next = null;
+            if (isConnected(element))
+                watchFound(element, byMouse, when);
+        }
         pointerIsNew = false;
         mouseMoved = false;
         report();
@@ -529,7 +558,7 @@
         place = { x, y, view };
         // Each frame has a clock of its own.
         const when = view.performance.timeOrigin - performance.timeOrigin + event.timeStamp;
-        if (when < newest)
+        if (when < newest || when < passedBy)
             return;
         newest = when;
         pointer = { x: event.clientX, y: event.clientY, view };
@@ -540,8 +569,10 @@
 
     // The last element stays: the mouse has to leave the page to reach its styles.
     function pointerLeft(view) {
-        if (pointer?.view === view)
+        if (pointer?.view === view) {
             pointer = null;
+            next = null;
+        }
         if (place?.view === view)
             place = null;
     }
@@ -634,6 +665,12 @@
             const box = rectOf(element);
             return Math.min(1, Math.max(0, (innerHeight / 2 - box.top) / (box.height || 1)));
         },
+        // The mouse is only passing by. What it was on until this time isn't what it stays on,
+        // also when that arrives later.
+        passBy(at) {
+            passedBy = at ?? performance.now();
+            next = null;
+        },
         // The element with this number, as long as it is the pointed one.
         element: number => (number === count ? watched : null),
         // Points at a node without the mouse. It was chosen at this time, or just now when
@@ -657,4 +694,4 @@
         },
     };
     schedule();
-})();
+})

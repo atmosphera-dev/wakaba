@@ -563,6 +563,45 @@ private slots:
         QVERIFY(!m_inspector->isSeen());
     }
 
+    // On the way over the page, only what the mouse stays on counts.
+    void crossingElements()
+    {
+        startCode();
+        show(u"<!doctype html><style>body { margin: 0 } body > * { margin: 0; height: 50px }"
+             "</style><h1></h1><h2></h2><h3></h3><h4></h4>"_s);
+        QStringList pointed;
+        const auto note = [&] {
+            if (m_styles->label() != "" && !pointed.endsWith(m_styles->label()))
+                pointed << m_styles->label();
+        };
+        // The first one counts at once.
+        m_browser->moveMouse(100, 25);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        connect(m_styles.get(), &StyleModel::labelChanged, this, note);
+        // One right after the other, without waiting for answers.
+        const auto cross = [&](const QList<QPoint> &places) {
+            for (const QPoint &place : places) {
+                m_inspector->client()->send(
+                        u"Input.dispatchMouseEvent"_s,
+                        {{u"type"_s, u"mouseMoved"_s}, {u"x"_s, place.x()}, {u"y"_s, place.y()}});
+            }
+        };
+        cross({{100, 75}, {100, 125}, {100, 175}});
+        QTRY_COMPARE(m_styles->label(), u"h4"_s);
+        QCOMPARE(pointed, QStringList{u"h4"_s});
+        // Nor does it count while the mouse turns out to be only passing by.
+        m_browser->moveMouse(100, 125);
+        m_inspector->passBy();
+        // Also when the page hears of it later.
+        m_browser->moveMouse(100, 75, 1s);
+        waitForFrames(30);
+        QCOMPARE(m_styles->label(), u"h4"_s);
+        // Leaving the page in time chooses nothing.
+        cross({{100, 125}, {-10, -10}});
+        waitForFrames(30);
+        QCOMPARE(m_styles->label(), u"h4"_s);
+    }
+
     void changedLayoutKeepsTheElement()
     {
         startCode();

@@ -140,6 +140,33 @@ Item {
             compare(pointed.signalArguments.pop()[0], 4)
         }
 
+        function test_linesHaveToSettle() {
+            const lines = [1, 4, 6].map((node) => rowPlace(node))
+            // Upwards and downwards again, away from the page and the CSS part.
+            tryCompare(book, "held", false)
+            book.pointInSource(3)
+            pointed.clear()
+            for (const place of lines)
+                mouseMove(root, place.x + 300, place.y, -1)
+            compare(pointed.count, 0)
+            tryVerify(() => pointed.count > 0)
+            compare(pointed.signalArguments[0][0], 6)
+            compare(pointed.count, 1)
+
+            // Nothing is pointed at: at once.
+            book.pointedNode = 0
+            pointed.clear()
+            mouseMove(root, lines[1].x + 300, lines[1].y, -1)
+            compare(pointed.count, 1)
+            // With the keyboard as well.
+            book.pointedNode = 4
+            const view = only(SourceView)
+            view.forceActiveFocus()
+            pointed.clear()
+            keyClick(Qt.Key_Home)
+            compare(pointed.count, 1)
+        }
+
         function test_sides() {
             compare(only(PagePane).width, 655)
             compare(only(SourcePane).x, 665)

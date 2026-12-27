@@ -24,6 +24,6 @@ add_library(wakaba_page STATIC
 qt_add_resources(wakaba_page pagewatcher PREFIX /wakaba/page FILES pagewatcher.js)
 
 target_include_directories(wakaba_page PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_page PUBLIC Qt6::Core)
+target_link_libraries(wakaba_page PUBLIC wakaba_core Qt6::Core)
 # So that the window can use these classes in QML.
 qt_extract_metatypes(wakaba_page)

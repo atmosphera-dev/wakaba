@@ -383,6 +383,9 @@ private slots:
         aim.setSource(places.source);
         aim.setLineStart(places.lineStart);
         aim.setLineEnd(places.lineEnd);
+        QList<bool> rested;
+        connect(&aim, &PointerAim::aimingChanged, this, [&] { rested << aim.hasJustRested(); });
+
         aim.moveOnPage({300, 330});
         QVERIFY(!aim.isAiming());
         aim.moveOnPage({580, 330});
@@ -391,6 +394,8 @@ private slots:
         aim.moveOnSource({730, 400});
         QVERIFY(aim.isAiming());
         QTRY_VERIFY(!aim.isAiming());
+        QCOMPARE(rested, QList<bool>({false, true}));
+        QVERIFY(!aim.hasJustRested());
         // From now on, moving down these lines is pointing at them.
         aim.moveOnSource({730, 420});
         QVERIFY(!aim.isAiming());
@@ -399,9 +404,33 @@ private slots:
         QVERIFY(aim.isAiming());
         aim.moveOnPage({500, 330});
         QVERIFY(aim.isAiming());
-        // Turning away ends it as well.
+        // Turning away ends it as well, but not by resting.
         aim.moveOnPage({500, 700});
         QVERIFY(!aim.isAiming());
+        QCOMPARE(rested.last(), false);
+    }
+
+    void settling()
+    {
+        SettlingNode node;
+        QSignalSpy settled(&node, &SettlingNode::settled);
+        // Crossing lines: only the last one counts.
+        node.offer(1);
+        node.offer(2);
+        node.offer(3);
+        node.offer(3);
+        QCOMPARE(settled.count(), 0);
+        QTRY_COMPARE(settled.count(), 1);
+        QCOMPARE(settled[0][0].toInt(), 3);
+        // The keyboard doesn't wait, and what the mouse was on before is over.
+        node.offer(4);
+        node.choose(5);
+        QCOMPARE(settled.count(), 2);
+        QCOMPARE(settled[1][0].toInt(), 5);
+        node.offer(6);
+        node.cancel();
+        QTest::qWait(3 * pointing::settleAfter.count());
+        QCOMPARE(settled.count(), 2);
     }
 
     // The program was busy, and the next movement is already waiting.
