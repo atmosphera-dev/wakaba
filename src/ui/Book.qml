@@ -14,6 +14,8 @@ Item {
     // The page goes here; see PagePane.
     default property alias page: pagePane.page
     property alias pointedBox: pagePane.pointedBox
+    // Whether the pointed element can't be seen on the page. It has no box then.
+    property bool pointedHidden: false
     property alias darkPage: pagePane.darkPage
     property alias sourceModel: sourcePane.sourceModel
     property alias stylesModel: sourcePane.stylesModel
@@ -43,22 +45,42 @@ Item {
 
     // The mouse moves over the page. The source tells about itself.
     function movePointer(scenePosition: point) {
-        aim.moveTo(book.mapFromItem(null, scenePosition))
+        settling.cancel()
+        aim.moveOnPage(book.mapFromItem(null, scenePosition))
     }
 
-    // Whether the mouse is only passing by, on its way to the CSS part. Then the
-    // pointed element stays, as a submenu stays open.
+    // Whether the mouse is only passing by, on its way from the element to its source or
+    // back, or to the CSS part. Then the pointed element stays, as a submenu stays open.
     readonly property bool held: aim.aiming
 
     PointerAim {
         id: aim
 
-        target: {
-            const box = sourcePane.stylesBox
-            return box.width > 0 ? Qt.rect(sourcePane.x + box.x, sourcePane.y + box.y,
-                                           box.width, box.height)
-                                 : Qt.rect(0, 0, 0, 0)
-        }
+        element: joiningLine.visible ? Geometry.placed(joiningLine.from, pagePane)
+                                     : Qt.rect(0, 0, 0, 0)
+        gap: Theme.outlineGap + Theme.outlineWidth
+        source: joiningLine.visible ? Geometry.placed(joiningLine.to, sourcePane)
+                                    : Qt.rect(0, 0, 0, 0)
+        lineStart: joiningLine.start
+        lineEnd: joiningLine.end
+        styles: Geometry.placed(sourcePane.stylesBox, sourcePane)
+        onAimingChanged: if (aiming)
+            settling.cancel()
+    }
+    SettlingNode {
+        id: settling
+
+        onSettled: (nodeId) => book.pointed(nodeId)
+    }
+
+    // The mouse has to stay on a line of the source before that counts, unless nothing is
+    // pointed at yet or the mouse has rested already. The keyboard counts at once.
+    function pointInSource(nodeId: int) {
+        const byMouse = nodeId === sourcePane.hoveredNode
+        if (byMouse && pointedNode !== 0 && nodeId !== pointedNode && !aim.hasJustRested())
+            settling.offer(nodeId)
+        else
+            settling.choose(nodeId)
     }
 
     // Puts the keyboard on the button that closes the source, or the one that opens
@@ -120,10 +142,17 @@ Item {
             visible: book.showSource
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => book.pointed(nodeId)
-            onChosen: (nodeId) => book.sourceChosen(nodeId)
+            onPointed: (nodeId) => book.pointInSource(nodeId)
+            // The mouse doesn't stay on a line that moves away under it. It has to move
+            // before it means one again, and only then it has to stay there.
+            onPassingChanged: if (passing)
+                settling.cancel()
+            onChosen: (nodeId) => {
+                settling.cancel()
+                book.sourceChosen(nodeId)
+            }
             onTouched: book.sourceTouched()
-            onMoving: (scenePosition) => book.movePointer(scenePosition)
+            onMoving: (scenePosition) => aim.moveOnSource(book.mapFromItem(null, scenePosition))
             held: book.held
             onCloseRequested: (reason) => book.closeSourceRequested(reason)
         }
@@ -154,5 +183,19 @@ Item {
         end: Qt.point(sourcePane.x + to.x + 1, sourcePane.y + to.y + to.height / 2)
         rimColor: book.darkPage ? Theme.outlineOnDark : "transparent"
         startColor: pagePane.outlineColor
+    }
+
+    HiddenNote {
+        readonly property rect lines: Geometry.placed(sourcePane.matchBox, sourcePane)
+        readonly property point place: Geometry.notePlace(
+                                           lines, sourcePane.x + sourcePane.matchTextEnd,
+                                           Theme.codeLine + 4, Qt.size(width, height),
+                                           sourcePane.stylesBox.width > 0
+                                           ? sourcePane.y + sourcePane.stylesBox.y
+                                           : book.height)
+
+        x: place.x
+        y: place.y
+        visible: sourcePane.visible && book.pointedHidden && lines.width > 0
     }
 }

@@ -3,6 +3,8 @@
 
 #include "pointeraim.h"
 
+#include "pointing.h"
+
 #include <QLineF>
 
 #include <algorithm>
@@ -25,39 +27,153 @@ double turn(double from, double to)
     return std::remainder(to - from, 360);
 }
 
+// Everything as in a mirror, so that a target always lies to the right of the pointer or
+// below it.
+QPointF mirrored(QPointF place, bool sideways, bool upright)
+{
+    return {sideways ? -place.x() : place.x(), upright ? -place.y() : place.y()};
+}
+
+QRectF mirrored(const QRectF &box, bool sideways, bool upright)
+{
+    return QRectF(mirrored(box.topLeft(), sideways, upright),
+                  mirrored(box.bottomRight(), sideways, upright))
+            .normalized();
+}
+
+// The edges belong to the box.
+bool isIn(const QRectF &box, QPointF place)
+{
+    return !box.isEmpty() && box.contains(place);
+}
+
+// Where the movement began that tells the direction: the last place before the time that
+// counts, or the first one there is. Further back when the pointer is slow, or when the
+// program was busy and hears of a single small step.
+QPointF startOfDirection(const QList<PointerStep> &steps)
+{
+    const PointerStep &last = steps.last();
+    for (auto step = steps.crbegin(); step != steps.crend(); ++step) {
+        if (last.time - step->time >= pointing::directionOver
+            && QLineF(step->place, last.place).length() >= pointing::shortestWay) {
+            return step->place;
+        }
+    }
+    return steps.first().place;
+}
+
 } // namespace
 
-bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
-                  std::chrono::milliseconds now)
+bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &box, std::chrono::milliseconds now,
+                  double widening)
 {
-    if (steps.size() < 2 || target.isEmpty() || now - steps.last().time >= aim::restAfter)
+    if (steps.size() < 2 || box.isEmpty() || now - steps.last().time >= pointing::restAfter)
         return false;
-
-    const QPointF pointer = steps.last().place;
-    // Arrived. The edges belong to the target.
-    if (target.contains(pointer))
+    // Arrived.
+    if (isIn(box, steps.last().place))
         return true;
-    // The last place before the time that counts, or the first one there is.
-    const auto recent = std::find_if(steps.cbegin(), steps.cend(), [&](const PointerStep &step) {
-        return steps.last().time - step.time < aim::directionOver;
-    });
-    const QPointF from = (recent == steps.cbegin() ? recent : std::prev(recent))->place;
-    const QLineF way(from, pointer);
-    if (way.length() < aim::shortestWay)
+
+    const bool sideways = steps.last().place.x() > box.right();
+    const bool upright = steps.last().place.y() > box.bottom();
+    const QRectF target = mirrored(box, sideways, upright);
+    const QPointF pointer = mirrored(steps.last().place, sideways, upright);
+    const QLineF way(mirrored(startOfDirection(steps), sideways, upright), pointer);
+    if (way.length() < pointing::shortestWay)
         return false;
 
     const bool beside = pointer.x() < target.left();
     const bool above = pointer.y() < target.top();
     // From beside and above, the straight way in can also lead through the upper side.
     const QPointF one = beside && above
-            ? target.topLeft() + QPointF(target.width() * aim::upperSide, 0)
+            ? target.topLeft() + QPointF(target.width() * pointing::upperSide, 0)
             : target.topLeft();
     const QPointF other = beside || !above ? target.bottomLeft() : target.topRight();
     const double first = QLineF(pointer, one).angle();
     const double opening = turn(first, QLineF(pointer, other).angle());
     // Positive on the side of the other corner.
     const double direction = turn(first, way.angle()) * (opening < 0 ? -1 : 1);
-    return direction >= -aim::widening && direction <= std::abs(opening) + aim::widening;
+    return direction >= -widening && direction <= std::abs(opening) + widening;
+}
+
+QPointF pointOnLine(QPointF start, QPointF end, double part)
+{
+    // Both control points are halfway between the ends, each at the height of its end. So
+    // the line goes up or down as smoothstep() does.
+    const double rest = 1 - part;
+    const double middle = (start.x() + end.x()) / 2;
+    return {rest * rest * rest * start.x() + 3 * rest * part * middle
+                    + part * part * part * end.x(),
+            start.y() + (end.y() - start.y()) * part * part * (3 - 2 * part)};
+}
+
+bool isInCorridor(QPointF place, const PointerPlaces &places)
+{
+    if (places.element.isEmpty() || places.source.isEmpty())
+        return false;
+    const double narrow = pointing::corridorAtElement;
+    // Close enough to each other that their circles leave no gaps.
+    constexpr int parts = 48;
+    // The last one that isn't further to the right than the place.
+    double before = 0;
+    for (int i = 0; i <= parts; ++i) {
+        const double part = double(i) / parts;
+        const QPointF onLine = pointOnLine(places.lineStart, places.lineEnd, part);
+        if (QLineF(onLine, place).length() <= narrow)
+            return true;
+        if (onLine.x() <= place.x())
+            before = part;
+    }
+    // It gets wider up and down, and only between its ends: what is beside the element has
+    // nothing to do with many lines in the source.
+    if (place.x() < places.lineStart.x() || place.x() > places.lineEnd.x())
+        return false;
+    const double wide = std::max(narrow, places.source.height() / 2 + pointing::corridorPastSource);
+    const double middle = pointOnLine(places.lineStart, places.lineEnd, before).y();
+    return std::abs(place.y() - middle) <= narrow + (wide - narrow) * before;
+}
+
+// The way between the element and its source.
+static PointerWay wayAcross(const QList<PointerStep> &steps, const PointerPlaces &places,
+                            PointerSide from, std::chrono::milliseconds now)
+{
+    if (places.element.isEmpty() || places.source.isEmpty())
+        return PointerWay::None;
+    const QPointF pointer = steps.last().place;
+    // What is between an element and its outline is already something else on the page, but
+    // nobody means that.
+    const double gap = places.gap;
+    const QRectF start = from == PointerSide::Page ? places.element.adjusted(gap, gap, -gap, -gap)
+                                                   : places.source;
+    const QRectF &goal = from == PointerSide::Page ? places.source : places.element;
+    const auto isHeading = [&](const QRectF &target) {
+        return isHeadingFor(steps, target, now, pointing::wideningAcross);
+    };
+    // What is inside the element where it starts can be pointed at like anything else, unless
+    // the pointer sets out from there.
+    if (isIn(start, pointer))
+        return isHeading(goal) ? PointerWay::Heading : PointerWay::None;
+    if (isIn(places.element, pointer) || isIn(goal, pointer) || isInCorridor(pointer, places)) {
+        return now - steps.last().time < pointing::corridorRest ? PointerWay::Corridor
+                                                                : PointerWay::None;
+    }
+    // It may also turn around on the way.
+    return isHeading(goal) || isHeading(start) ? PointerWay::Heading : PointerWay::None;
+}
+
+PointerWay pointerWay(const QList<PointerStep> &steps, const PointerPlaces &places,
+                      PointerSide from, std::chrono::milliseconds now)
+{
+    if (steps.isEmpty())
+        return PointerWay::None;
+    const PointerWay across = wayAcross(steps, places, from, now);
+    if (across == PointerWay::None && isHeadingFor(steps, places.styles, now, pointing::widening))
+        return PointerWay::Heading;
+    return across;
+}
+
+std::chrono::milliseconds restOn(PointerWay way)
+{
+    return way == PointerWay::Corridor ? pointing::corridorRest : pointing::restAfter;
 }
 
 PointerAim::PointerAim(QObject *parent) : QObject(parent)
@@ -66,18 +182,60 @@ PointerAim::PointerAim(QObject *parent) : QObject(parent)
     connect(&m_rest, &QTimer::timeout, this, &PointerAim::rest);
 }
 
-void PointerAim::moveTo(QPointF place)
+template <typename Value>
+void PointerAim::setPlace(Value &place, const Value &value)
+{
+    if (std::exchange(place, value) != value)
+        emit placesChanged();
+}
+
+void PointerAim::setElement(const QRectF &element)
+{
+    setPlace(m_places.element, element);
+}
+
+void PointerAim::setGap(double gap)
+{
+    setPlace(m_places.gap, gap);
+}
+
+void PointerAim::setSource(const QRectF &source)
+{
+    setPlace(m_places.source, source);
+}
+
+void PointerAim::setLineStart(QPointF start)
+{
+    setPlace(m_places.lineStart, start);
+}
+
+void PointerAim::setLineEnd(QPointF end)
+{
+    setPlace(m_places.lineEnd, end);
+}
+
+void PointerAim::setStyles(const QRectF &styles)
+{
+    setPlace(m_places.styles, styles);
+}
+
+void PointerAim::moveTo(QPointF place, PointerSide side)
 {
     if (!m_steps.isEmpty() && m_steps.last().place == place)
         return;
     const auto now = currentTime();
     // One older step is kept: where the pointer was before it began to move.
-    while (m_steps.size() > 1 && now - m_steps.at(1).time >= aim::directionOver)
+    while (m_steps.size() > 1 && now - m_steps.at(1).time >= pointing::remembered)
         m_steps.removeFirst();
     m_steps.append({place, now});
+    m_side = side;
     m_catchingUp = false;
-    waitForRest(aim::restAfter - aim::catchUp);
-    update();
+    const PointerWay way = pointerWay(m_steps, m_places, m_from, now);
+    if (way == PointerWay::None)
+        m_rest.stop();
+    else
+        waitForRest(restOn(way) - pointing::catchUp);
+    setWay(way);
 }
 
 void PointerAim::waitForRest(std::chrono::milliseconds time)
@@ -89,22 +247,53 @@ void PointerAim::waitForRest(std::chrono::milliseconds time)
 void PointerAim::rest()
 {
     const auto now = currentTime();
-    const bool isLate = now - m_restEnd > aim::catchUp;
-    const bool mayWait = now - m_steps.last().time < aim::restAtLast;
+    const bool isLate = now - m_restEnd > pointing::catchUp;
+    const bool mayWait = now - m_steps.last().time < pointing::restAtLast;
     if ((!m_catchingUp || isLate) && mayWait) {
         m_catchingUp = true;
-        waitForRest(aim::catchUp);
-    } else {
-        update();
+        waitForRest(pointing::catchUp);
+        return;
     }
+    m_justRested = true;
+    setWay(PointerWay::None);
+    m_justRested = false;
 }
 
-void PointerAim::update()
+void PointerAim::setWay(PointerWay way)
 {
-    // The timer may be a moment early; when it ends, the pointer rests.
-    const bool aiming = m_rest.isActive() && isHeadingFor(m_steps, m_target, currentTime());
+    // From here on, whatever is under the pointer is meant.
+    if (way == PointerWay::None)
+        m_from = m_side;
+    const bool aiming = way != PointerWay::None;
     if (std::exchange(m_aiming, aiming) != aiming)
         emit aimingChanged();
+}
+
+SettlingNode::SettlingNode(QObject *parent) : QObject(parent)
+{
+    m_wait.setSingleShot(true);
+    m_wait.setInterval(pointing::settleAfter);
+    connect(&m_wait, &QTimer::timeout, this, [this] { emit settled(m_nodeId); });
+}
+
+void SettlingNode::offer(int nodeId)
+{
+    // Moving on the same element is staying there.
+    if (m_wait.isActive() && nodeId == m_nodeId)
+        return;
+    m_nodeId = nodeId;
+    m_wait.start();
+}
+
+void SettlingNode::choose(int nodeId)
+{
+    m_wait.stop();
+    emit settled(nodeId);
+}
+
+void SettlingNode::cancel()
+{
+    m_wait.stop();
 }
 
 } // namespace wakaba

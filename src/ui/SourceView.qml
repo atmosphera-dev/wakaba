@@ -47,6 +47,14 @@ FocusScope {
                                              list.width, list.height)
     }
 
+    // Where the text of the first highlighted row ends in this item's coordinates, as far
+    // right as possible when that row isn't there.
+    readonly property real matchTextEnd: firstRow && firstRow.y >= list.contentY ? firstRow.textEnd
+                                                                                 : width
+
+    // The row where the highlight starts, while there is an item for it. It says so itself.
+    property SourceRow firstRow: null
+
     // Shows the pointed element: one line with as little scrolling as possible, more
     // lines so that they can be read.
     function revealMatch() {
@@ -103,6 +111,8 @@ FocusScope {
     // that stands still is not meant, and neither is anything while the lines still move.
     property bool passing: false
     readonly property bool scrolled: scrolling.moving || bar.pressed
+    onScrolledChanged: if (scrolled)
+        passing = true
     // The element under the mouse, or 0.
     property int hoveredNode: 0
 
@@ -115,7 +125,7 @@ FocusScope {
             passing = true
     }
     function pointAtHovered() {
-        if (!passing && !held && !kept && mouse.hovered && hoveredNode !== 0)
+        if (!passing && !scrolled && !held && !kept && mouse.hovered && hoveredNode !== 0)
             pointed(hoveredNode)
     }
     function choose(nodeId: int) {
@@ -277,12 +287,20 @@ FocusScope {
                 foldHeight: Theme.control + 14
             }
             delegate: SourceRow {
+                id: row
+
                 sizes: sourceSizes
                 matched: matchedRows
                 current: index === lines.currentRow && list.activeFocus
                 onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
                 onChosen: (nodeId) => view.choose(nodeId)
                 onFoldToggled: (foldId) => view.model.toggleFold(foldId)
+                onStartsMatchChanged: {
+                    if (startsMatch)
+                        view.firstRow = row
+                    else if (view.firstRow === row)
+                        view.firstRow = null
+                }
             }
         }
     }

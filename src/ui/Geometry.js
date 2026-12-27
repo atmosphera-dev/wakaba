@@ -13,6 +13,25 @@ function outlineAround(box, distance) {
                    Math.round(box.y + box.height + distance) - top)
 }
 
+// A box in the coordinates of the item around this one. No box stays none.
+function placed(box, item) {
+    if (box.width <= 0 || box.height <= 0)
+        return Qt.rect(0, 0, 0, 0)
+    return Qt.rect(item.x + box.x, item.y + box.y, box.width, box.height)
+}
+
+// Where a note about highlighted lines goes: to the end of their first row, if there is
+// room after its text. Otherwise right under the lines, or over them where nothing is
+// shown further down.
+function notePlace(lines, textEnd, row, size, bottom) {
+    const gap = 8
+    const right = lines.x + lines.width - gap
+    if (right - size.width >= textEnd + gap)
+        return Qt.point(right - size.width, lines.y + (Math.min(row, lines.height) - size.height) / 2)
+    const under = lines.y + lines.height + 2
+    return Qt.point(right - size.width, Math.min(under, bottom - size.height - 2))
+}
+
 // The part of a box that shows in an area of the given size; empty when none does.
 function visiblePart(box, width, height) {
     const left = Math.max(0, box.x)

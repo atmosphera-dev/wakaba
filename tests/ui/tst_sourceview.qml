@@ -469,6 +469,27 @@ Item {
             fuzzyCompare(placeOf(0), 14, 0.001)
         }
 
+        // The matched row can be made after the highlight, and pooled again afterwards.
+        function test_matchTextAfterScrollingIntoView() {
+            source.addLines(400)
+            view.pointedNode = 300
+            waitForPolish(root.Window.window)
+            verify(view.firstRow === null)
+            compare(view.matchTextEnd, view.width)
+            for (let i = 0; i < 2; ++i) {
+                view.revealMatch()
+                waitForPolish(root.Window.window)
+                const first = row(source.firstRow(300))
+                compare(view.firstRow, first)
+                compare(view.matchTextEnd, first.textEnd)
+                verify(view.matchBox.height > 0)
+                list().scrollTo(-Infinity)
+                waitForPolish(root.Window.window)
+                verify(view.firstRow === null)
+                compare(view.matchTextEnd, view.width)
+            }
+        }
+
         // A mouse that stands still points at nothing, whatever scrolls the lines under it.
         function test_scrollingPointsAtNothing() {
             source.addLines(400)
@@ -511,6 +532,23 @@ Item {
             compare(pointed.count, 0)
             mouseMove(view, 100, 241)
             compare(pointed.count, 1)
+        }
+
+        // A hold can expire just as scrolling starts, before the first new frame.
+        function test_scrollStartsDuringAHold() {
+            source.addLines(400)
+            waitForPolish(root.Window.window)
+            list().scrollTo(lines().rowTop(100))
+            waitForPolish(root.Window.window)
+            view.held = true
+            mouseMove(view, 100, 200)
+            pointed.clear()
+            mouseWheel(view, 100, 200, 0, -120)
+            verify(view.scrolled)
+            view.held = false
+            compare(pointed.count, 0)
+            tryVerify(() => !view.scrolled)
+            compare(pointed.count, 0)
         }
 
         // The keyboard's line goes with its text when others come.

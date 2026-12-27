@@ -31,8 +31,10 @@ class LivePage : public QObject
     Q_PROPERTY(QAbstractItemModel *stylesModel READ stylesModel CONSTANT)
     // The element that is pointed at on either side, or 0.
     Q_PROPERTY(int pointedNode READ pointedNode NOTIFY pointedNodeChanged)
-    // Its box in the page view. Empty when it can't be seen.
+    // The part of its box that can be seen in the page view. Empty when none can.
     Q_PROPERTY(QRectF pointedBox READ pointedBox NOTIFY pointedBoxChanged)
+    // Whether the page has said that the element can't be seen right now.
+    Q_PROPERTY(bool pointedHidden READ isPointedHidden NOTIFY pointedHiddenChanged)
     // Whether the page is painted on something dark.
     Q_PROPERTY(bool dark READ isDark NOTIFY darkChanged)
     // A bit of the source to look at while the rest is folded away; see firstHeading().
@@ -53,6 +55,7 @@ public:
     QAbstractItemModel *stylesModel() { return &m_styles; }
     int pointedNode() const { return m_pointed; }
     QRectF pointedBox() const { return m_inspector.box(); }
+    bool isPointedHidden() const { return m_pointedHidden; }
     bool isDark() const { return m_dark; }
     QString glimpse() const { return m_glimpse; }
     // How far the page is scrolled, in CSS pixels.
@@ -65,6 +68,8 @@ public:
     // that follows are choices: they count from this moment on, and nothing the mouse did
     // on the page before can take them back.
     Q_INVOKABLE void pointFromSource(int nodeId);
+    // The mouse is only passing by on its way somewhere else.
+    Q_INVOKABLE void passBy() { m_inspector.passBy(); }
     // The user wants to see this element of the source on the page.
     Q_INVOKABLE void showOnPage(int nodeId);
 
@@ -77,6 +82,7 @@ public:
 signals:
     void pointedNodeChanged();
     void pointedBoxChanged();
+    void pointedHiddenChanged();
     void darkChanged();
     void glimpseChanged();
     // The user chose an element outside of the page.
@@ -100,6 +106,7 @@ private:
     void onViewChanged();
     void setPointed(int nodeId);
     void choose(int nodeId);
+    void updatePointedHidden();
     void updateDark();
     void updateGlimpse();
     void follow();
@@ -113,6 +120,7 @@ private:
 
     Side m_lead = Side::Page;
     int m_pointed = 0;
+    bool m_pointedHidden = false;
     QPointF m_scroll;
     bool m_engineMessageShown = false;
     bool m_dark = false;

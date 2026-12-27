@@ -53,6 +53,7 @@ qt_add_qml_module(wakaba_ui
         FolderChoice.qml
         ForgetQuestion.qml
         Geometry.js
+        HiddenNote.qml
         Icon.qml
         InfoBar.qml
         JoiningLine.qml

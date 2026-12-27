@@ -342,9 +342,264 @@ private slots:
         m_browser->moveMouse(60, 60);
         QTRY_COMPARE(m_styles->label(), u"h1"_s);
         m_browser->moveMouse(-10, -10);
+        m_browser->run(u"scrollTo(0, 100)"_s);
+        QTRY_COMPARE(m_inspector->box(), QRectF(40, -60, 600, 120));
+        // Out of the view there is nothing to outline, but it is still the element.
+        QVERIFY(m_inspector->isSeen());
         m_browser->run(u"scrollTo(0, 160)"_s);
-        QTRY_COMPARE(m_inspector->box(), QRectF(40, -120, 600, 120));
+        QTRY_VERIFY(!m_inspector->isSeen());
+        QCOMPARE(m_inspector->box(), QRectF());
         QCOMPARE(m_styles->label(), u"h1"_s);
+    }
+
+    void whatCanBeSeen_data()
+    {
+        QTest::addColumn<QString>("html");
+        // Empty when it can't be seen.
+        QTest::addColumn<QRectF>("seen");
+
+        const QRectF nothing;
+        const QRectF all(20, 20, 200, 100);
+        const auto add = [](const char *name, const QString &html, const QRectF &seen) {
+            QTest::newRow(name) << html << seen;
+        };
+        add("plain", u"<em></em>"_s, all);
+
+        add("no box", u"<em style='display: none'></em>"_s, nothing);
+        add("invisible", u"<em style='visibility: hidden'></em>"_s, nothing);
+        add("in something invisible", u"<div style='visibility: hidden'><em></em></div>"_s,
+            nothing);
+        add("visible in something invisible",
+            u"<div style='visibility: hidden'><em style='visibility: visible'></em></div>"_s, all);
+        add("transparent", u"<em style='opacity: 0'></em>"_s, nothing);
+        add("in something transparent", u"<div style='opacity: 0'><em></em></div>"_s, nothing);
+        add("half transparent", u"<div style='opacity: 0.5'><em></em></div>"_s, all);
+        add("skipped", u"<div style='content-visibility: hidden'><em></em></div>"_s, nothing);
+
+        // As the table of contents of a Wikipedia article, while it is closed.
+        add("in a closed menu",
+            u"<div style='position: absolute; height: 32px; width: 300px; overflow: hidden auto;"
+            " visibility: hidden; opacity: 0'><em></em></div>"_s,
+            nothing);
+        const QString box = u"<div style='position: absolute; left: 0; top: 0; width: 100px;"
+                            " height: 80px; overflow: %1'>%2</div>"_s;
+        add("partly cut off", box.arg(u"hidden"_s, u"<em></em>"_s), {20, 20, 80, 60});
+        add("scrolled out of an inner box", box.arg(u"auto"_s, u"<em style='top: 300px'></em>"_s),
+            nothing);
+        add("cut off in one direction",
+            u"<div style='position: absolute; width: 100px; height: 80px; overflow-x: clip'>"
+            "<em></em></div>"_s,
+            {20, 20, 80, 100});
+        add("not placed in what cuts off",
+            u"<div style='width: 100px; height: 40px; overflow: hidden'><em></em></div>"_s, all);
+        add("fixed", box.arg(u"hidden"_s, u"<em style='position: fixed'></em>"_s), all);
+        add("fixed in something moved",
+            u"<div style='width: 100px; height: 80px; overflow: hidden; transform: scale(1)'>"
+            "<em style='position: fixed'></em></div>"_s,
+            {20, 20, 80, 60});
+        add("in something enlarged",
+            u"<div style='position: absolute; width: 60px; height: 50px; overflow: hidden;"
+            " transform: scale(2); transform-origin: 0 0'><em></em></div>"_s,
+            {40, 40, 80, 60});
+        add("body that cuts off",
+            u"<style>body { overflow: hidden; height: 50px }</style><em></em>"_s, all);
+        add("only for screen readers",
+            u"<em style='width: 1px; height: 1px; clip: rect(0 0 0 0)'></em>"_s, nothing);
+        add("cut out by a shape", u"<em style='clip-path: inset(50%)'></em>"_s, nothing);
+        add("round", u"<em style='clip-path: circle(40%)'></em>"_s, all);
+
+        const QString over = u"<em></em><div style='position: absolute; left: 0; top: 0;"
+                             " width: %1px; height: 300px; %2'></div>"_s;
+        add("covered", over.arg(u"400"_s, u"background: white"_s), nothing);
+        add("partly covered", over.arg(u"100"_s, u"background: white"_s), all);
+        add("behind something clear", over.arg(u"400"_s, u""_s), all);
+        add("behind a shadow", over.arg(u"400"_s, u"background: rgb(0 0 0 / 50%)"_s), all);
+        add("behind something transparent", over.arg(u"400"_s, u"background: white; opacity: 0"_s),
+            all);
+        add("behind a link that is stretched",
+            u"<style>a { position: absolute; left: 0; top: 200px; background: white } a::after {"
+            " content: ''; position: fixed; inset: 0 }</style><em></em><a href='#x'>x</a>"_s,
+            all);
+        add("behind the things in it",
+            u"<em><i style='display: block; height: 100px; background: white'></i></em>"_s, all);
+        add("not for the mouse", u"<em style='pointer-events: none'></em>"_s, all);
+
+        add("outside of the view", u"<em style='top: 2000px'></em>"_s, nothing);
+        add("partly outside of the view", u"<em style='left: -50px'></em>"_s, {-50, 20, 200, 100});
+        add("in a shadow root",
+            u"<x-card></x-card><script>document.querySelector('x-card')"
+            ".attachShadow({mode: 'open'}).innerHTML = '<slot></slot>'; document.querySelector("
+            "'x-card').innerHTML = '<em></em>'</script>"_s,
+            all);
+        add("in a shadow root that is covered",
+            u"<x-card><em></em></x-card><div style='position: absolute; inset: 0;"
+            " background: white'></div><script>document.querySelector('x-card')"
+            ".attachShadow({mode: 'open'}).innerHTML = '<slot></slot>'</script>"_s,
+            nothing);
+
+        // Then it is where the things in it are.
+        const QString inner = u"<i style='position: absolute; left: 30px; top: 40px; width: 50px;"
+                              " height: 60px'></i>"_s;
+        add("without a box", u"<em style='display: contents'>%1</em>"_s.arg(inner),
+            {30, 40, 50, 60});
+        add("without a size",
+            u"<em style='position: static; display: block; height: 0'>%1</em>"_s.arg(inner),
+            {30, 40, 50, 60});
+        add("without a size, and invisible",
+            u"<em style='position: static; display: block; height: 0; visibility: hidden'>%1</em>"_s
+                    .arg(inner),
+            nothing);
+    }
+    void whatCanBeSeen()
+    {
+        QFETCH(QString, html);
+        QFETCH(QRectF, seen);
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>body { margin: 0; height: 3000px } em { position:"
+                " absolute; left: 20px; top: 20px; width: 200px; height: 100px; background: red }"
+                "</style>"_s
+                + html);
+        QTRY_VERIFY(find(u"EM"_s) != 0);
+        m_inspector->pointAt(find(u"EM"_s));
+        QTRY_COMPARE(m_inspector->nodeId(), find(u"EM"_s));
+        QCOMPARE(m_inspector->box(), seen);
+        QCOMPARE(m_inspector->isSeen(), !seen.isEmpty());
+    }
+
+    // The menu opens, and closes again.
+    void elementAppears()
+    {
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>em { display: block; height: 50px } div { visibility:"
+                " hidden; opacity: 0 } .open { visibility: visible; opacity: 1 }</style>"
+                "<div><em>Etymology</em></div>"_s);
+        m_inspector->pointAt(find(u"EM"_s));
+        QTRY_COMPARE(m_inspector->nodeId(), find(u"EM"_s));
+        QVERIFY(!m_inspector->isSeen());
+        m_browser->run(u"document.querySelector('div').className = 'open'"_s);
+        QTRY_VERIFY(m_inspector->isSeen());
+        QCOMPARE(m_inspector->box(), realBox(u"em"_s));
+        m_browser->run(u"document.querySelector('div').className = ''"_s);
+        QTRY_VERIFY(!m_inspector->isSeen());
+        QCOMPARE(m_inspector->box(), QRectF());
+    }
+
+    void elementInAScrolledFrame()
+    {
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>body { margin: 0 } iframe { position: absolute; left:"
+                " 30px; top: 40px; width: 300px; height: 200px; border: 5px solid; padding: 2px }"
+                "</style><iframe srcdoc=\"<style>body { margin: 0; height: 900px } em { position:"
+                " absolute; left: 10px; top: 100px; width: 50px; height: 150px }</style>"
+                "<em></em>\"></iframe>"_s);
+        m_inspector->setEntered(find(u"IFRAME"_s), true);
+        // The page hears a bit later that the frame counts as open.
+        int x = 60;
+        QTRY_VERIFY((m_browser->moveMouse(x ^= 1, 160), m_styles->label() == "em"));
+        // The frame shows only the first 200 pixels.
+        QCOMPARE(m_inspector->box(), QRectF(47, 147, 50, 100));
+        m_browser->moveMouse(-10, -10);
+        m_browser->run(u"document.querySelector('iframe').contentWindow.scrollTo(0, 400)"_s);
+        QTRY_VERIFY(!m_inspector->isSeen());
+    }
+
+    // A link that can be clicked all over a card is not what lies there for the eye.
+    void whatIsBehindAStretchedLink()
+    {
+        startCode();
+        show(u"<!doctype html><style>body { margin: 0 } section { position: relative; width:"
+             " 400px; height: 400px } figure { margin: 0; height: 300px; background: red }"
+             " a { display: block; height: 30px } a::after { content: ''; position: absolute;"
+             " inset: 0 } s { position: absolute; left: 0; top: 200px; width: 100px; height:"
+             " 100px; opacity: 0 }</style>"
+             "<section><figure></figure><a href='#x'>Story</a><s></s></section>"_s);
+        m_browser->moveMouse(200, 100);
+        QTRY_COMPARE(m_styles->label(), u"figure"_s);
+        QCOMPARE(m_inspector->box(), QRectF(0, 0, 400, 300));
+        m_browser->moveMouse(200, 315);
+        QTRY_COMPARE(m_styles->label(), u"a"_s);
+        QCOMPARE(m_inspector->box(), QRectF(0, 300, 400, 30));
+        // Something transparent in front.
+        m_browser->moveMouse(50, 250);
+        QTRY_COMPARE(m_styles->label(), u"figure"_s);
+    }
+
+    // A site can hide from everybody what is in an element. The mouse is on it all the same,
+    // and not on what lies behind it. Where it is can't be known.
+    void whatNobodyCanLookInto_data()
+    {
+        QTest::addColumn<QString>("style");
+        QTest::newRow("without a box") << u"display: contents"_s;
+        QTest::newRow("with a box somewhere else")
+                << u"position: fixed; left: 500px; top: 500px; width: 100px; height: 0"_s;
+    }
+    void whatNobodyCanLookInto()
+    {
+        QFETCH(QString, style);
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>body { margin: 0 } figure { margin: 0; height: 400px }"
+                " em { position: absolute; left: 10px; top: 220px; width: 50px; height: 20px }"
+                " x-banner { background: white; %1 }</style><figure></figure><em></em><x-banner>"
+                "</x-banner><script>document.querySelector('x-banner').attachShadow({mode:"
+                " 'closed'}).innerHTML = '<p style=\"position: fixed; left: 0; top: 200px; margin:"
+                " 0; width: 300px; height: 100px; background: white\">Banner</p>'</script>"_s.arg(
+                        style));
+        m_browser->moveMouse(100, 100);
+        QTRY_COMPARE(m_styles->label(), u"figure"_s);
+        m_browser->moveMouse(100, 250);
+        QTRY_COMPARE(m_styles->label(), u"x-banner"_s);
+        QVERIFY(m_inspector->isSeen());
+        QCOMPARE(m_inspector->box(), QRectF());
+        m_browser->moveMouse(-10, -10);
+        waitForFrames(3);
+        QVERIFY(m_inspector->isSeen());
+        // What it covers can't be seen.
+        m_inspector->pointAt(find(u"EM"_s));
+        QTRY_COMPARE(m_styles->label(), u"em"_s);
+        QVERIFY(!m_inspector->isSeen());
+    }
+
+    // On the way over the page, only what the mouse stays on counts.
+    void crossingElements()
+    {
+        startCode();
+        show(u"<!doctype html><style>body { margin: 0 } body > * { margin: 0; height: 50px }"
+             "</style><h1></h1><h2></h2><h3></h3><h4></h4>"_s);
+        QStringList pointed;
+        const auto note = [&] {
+            if (m_styles->label() != "" && !pointed.endsWith(m_styles->label()))
+                pointed << m_styles->label();
+        };
+        // The first one counts at once.
+        m_browser->moveMouse(100, 25);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        connect(m_styles.get(), &StyleModel::labelChanged, this, note);
+        // One right after the other, without waiting for answers.
+        const auto cross = [&](const QList<QPoint> &places) {
+            for (const QPoint &place : places) {
+                m_inspector->client()->send(
+                        u"Input.dispatchMouseEvent"_s,
+                        {{u"type"_s, u"mouseMoved"_s}, {u"x"_s, place.x()}, {u"y"_s, place.y()}});
+            }
+        };
+        cross({{100, 75}, {100, 125}, {100, 175}});
+        QTRY_COMPARE(m_styles->label(), u"h4"_s);
+        QCOMPARE(pointed, QStringList{u"h4"_s});
+        // Nor does it count while the mouse turns out to be only passing by.
+        m_browser->moveMouse(100, 125);
+        m_inspector->passBy();
+        // Also when the page hears of it later.
+        m_browser->moveMouse(100, 75, 1s);
+        waitForFrames(30);
+        QCOMPARE(m_styles->label(), u"h4"_s);
+        // Leaving the page in time chooses nothing.
+        cross({{100, 125}, {-10, -10}});
+        waitForFrames(30);
+        QCOMPARE(m_styles->label(), u"h4"_s);
     }
 
     void changedLayoutKeepsTheElement()

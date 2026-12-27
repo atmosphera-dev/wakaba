@@ -17,7 +17,9 @@ struct PageReport
 {
     // Counts the elements that were pointed at in this page; 0 when there is none.
     int element = 0;
-    // From the visible corner of the page.
+    // Whether any of it can be seen in the view, and the part of it that can. From the
+    // visible corner of the page; what only the view cuts off belongs to the part.
+    bool seen = true;
     QRectF box;
     QPointF scroll;
     QSizeF viewSize;

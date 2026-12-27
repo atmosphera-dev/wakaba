@@ -5,6 +5,7 @@
 
 #include "coordinates.h"
 #include "domnodes.h"
+#include "pointing.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -28,12 +29,16 @@ constexpr int StepDepth = 50;
 // Pages get the time of an event rounded, by less than this many milliseconds.
 constexpr double PageClockRounding = 0.5;
 
+// The script is a function of the time that settles what the mouse is on.
 QString watcherScript()
 {
     QFile file(u":/wakaba/page/pagewatcher.js"_s);
     const bool opened = file.open(QIODevice::ReadOnly);
     Q_ASSERT(opened);
-    return opened ? QString::fromUtf8(file.readAll()) : QString();
+    if (!opened)
+        return {};
+    return u'(' + QString::fromUtf8(file.readAll()) + u")("_s
+            + QString::number(pointing::settleAfter.count()) + u");"_s;
 }
 
 } // namespace
@@ -96,6 +101,18 @@ void PageInspector::giveUpChoice()
     m_choiceUnderWay = false;
     onReport(PageReport(m_lastReport));
     identifyPointedElement();
+}
+
+void PageInspector::passBy()
+{
+    if (m_world == 0)
+        return;
+    const auto now = pageTime();
+    const QString time = now ? QString::number(*now, 'f', 3) : QString();
+    m_client.send(u"Runtime.evaluate"_s,
+                  {{u"expression"_s, u"wakaba.passBy(%1)"_s.arg(time)},
+                   {u"contextId"_s, m_world},
+                   {u"silent"_s, true}});
 }
 
 void PageInspector::scrollTo(int nodeId)
@@ -295,6 +312,7 @@ void PageInspector::onReport(const PageReport &newReport)
         report.byMouse = before.byMouse;
         report.pointedAt = before.pointedAt;
         report.box = before.box;
+        report.seen = before.seen;
         if (!m_choiceUnderWay)
             tellChoice(m_nodeId);
     }
@@ -306,6 +324,8 @@ void PageInspector::onReport(const PageReport &newReport)
         || report.pageSize != before.pageSize) {
         emit viewChanged();
     }
+    if (report.seen != before.seen)
+        emit seenChanged();
     if (report.background != before.background)
         emit backgroundChanged();
     // The same element again, but at another time: maybe another node was chosen meanwhile.

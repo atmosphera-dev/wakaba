@@ -18,6 +18,10 @@ Rectangle {
     property bool ownPage: false
     readonly property alias mixing: styles.mixing
     property alias held: lines.held
+    // The element of the line under the mouse, or 0.
+    readonly property alias hoveredNode: lines.hoveredNode
+    // Whether the lines moved since the mouse did; see SourceView.
+    readonly property alias passing: lines.passing
 
     signal pointed(int nodeId)
     signal chosen(int nodeId)
@@ -39,6 +43,9 @@ Rectangle {
                        part.width, part.height)
              : Qt.rect(0, 0, 0, 0)
     }
+
+    // Where the text of the first highlighted line ends in this item's coordinates.
+    readonly property real matchTextEnd: content.x + lines.x + lines.matchTextEnd
 
     function focusClose(reason: int) {
         close.forceActiveFocus(reason)

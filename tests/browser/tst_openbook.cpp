@@ -132,24 +132,29 @@ public:
     QPoint rowPoint(int row) const { return rowItem(row)->mapToScene(QPointF(60, 10)).toPoint(); }
 
     QPointF scenePoint(const QPointF &onPage) const { return page->mapToScene(onPage); }
-    // Points at the page until the condition holds. The desktop's own mouse may be over the
-    // window as well.
+    // Long enough for a mouse that rests on its way, also when the computer is busy.
+    static constexpr int rest = 800;
+
+    // Points at the page and rests there, until the condition holds. The desktop's own mouse
+    // may be over the window as well.
     template <typename Condition>
     bool pointAtPage(const QPointF &place, Condition condition) const
     {
         const QPoint point = scenePoint(place).toPoint();
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    // The page may hear only of the last place, so that is another one each time.
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
     template <typename Condition>
     bool pointAtRow(int row, Condition condition) const
     {
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
                     showRow(row);
@@ -157,10 +162,9 @@ public:
                     if (!rowItem(row))
                         return false;
                     const QPoint point = rowPoint(row);
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
@@ -717,6 +721,67 @@ private slots:
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
     }
 
+    // To the lines of the element and back, across other elements and other lines.
+    void wayFromTheElementToItsSource()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const int heading = book->live()->pointedNode();
+        const QPointF start = book->scenePoint({101, 110});
+        const QPointF end = book->rowPoint(book->rowWith(u"<h1"_s));
+        const QPointF bend = (start + end) / 2 + QPointF(0, 30);
+        const QStringList nothingElse;
+
+        QCOMPARE(pointedOnTheWay(*book, {start, end}), nothingElse);
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, end}), nothingElse);
+        // It has rested there, so the way back starts from the source.
+        QCOMPARE(pointedOnTheWay(*book, {start, end, start}), nothingElse);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Leaving the way on purpose chooses what is there, and nothing on the way.
+        const QPointF paragraph = book->scenePoint({300, 200});
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, paragraph}).size(), 1);
+        QCOMPARE(book->styles()->label(), u"p"_s);
+        const QPointF line = book->rowPoint(book->rowWith(u"<header>"_s));
+        QCOMPARE(pointedOnTheWay(*book, {start, end, line}),
+                 QStringList{u"<header>Fieldbook</header>"_s});
+    }
+
+    // As the table of contents of a Wikipedia article: it has a place, but isn't shown.
+    void hiddenElement()
+    {
+        const auto book = open(u"menu.html"_s, u"Etymology"_s);
+        QVERIFY(book);
+        const auto note = [&] {
+            return book->itemWith("text", u"Not visible on the page right now"_s);
+        };
+        const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
+        const int entry = book->rowWith(u"Etymology"_s);
+        QVERIFY(book->pointAtRow(entry, [&] { return note() != nullptr; }));
+        QVERIFY(book->pointedText().contains(u"Etymology"_s));
+        QVERIFY(!book->joiningLine());
+        QVERIFY(!isOutlined());
+        // A click tries to show it, which doesn't help here.
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(entry));
+        QTest::qWait(500);
+        QVERIFY(note());
+        QVERIFY(!book->joiningLine());
+
+        // What is only further down gets the same note, until it is clicked. The clicked line
+        // is kept until the mouse leaves the source.
+        QVERIFY(book->pointAtPage({100, 30}, [&] { return book->styles()->label() == u"h1"_s; }));
+        const int last = book->rowWith(u"Further down"_s);
+        QVERIFY(book->pointAtRow(
+                last, [&] { return book->pointedText().contains(u"Further down"_s) && note(); }));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(last));
+        QTRY_VERIFY(!note());
+        QTRY_VERIFY(book->joiningLine());
+        QTRY_VERIFY(isOutlined());
+    }
+
     void foldedSource()
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
@@ -813,8 +878,8 @@ private slots:
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
         QVERIFY(book);
         const int row = book->rowWith(u"<h2>"_s);
-        QVERIFY(book->pointAtRow(row, [&] { return book->hasRoomForStyles(); }));
-        QTRY_COMPARE(book->styles()->label(), u"h2"_s);
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
         book->showRow(row);
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
         const int heading = book->live()->pointedNode();

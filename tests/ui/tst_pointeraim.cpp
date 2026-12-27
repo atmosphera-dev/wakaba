@@ -3,11 +3,14 @@
 
 #include "pointeraim.h"
 
+#include "pointing.h"
+
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
 
 #include <algorithm>
+#include <optional>
 
 using namespace wakaba;
 using namespace std::chrono_literals;
@@ -26,6 +29,54 @@ private:
         QList<PointerStep> places;
         for (int i = 0; i <= steps; ++i)
             places.append({from + (to - from) * i / steps, 1000ms + i * 10ms});
+        return places;
+    }
+
+    static bool heads(const QList<PointerStep> &steps, const QRectF &target,
+                      std::chrono::milliseconds now)
+    {
+        return isHeadingFor(steps, target, now, pointing::widening);
+    }
+
+    // An element on the page, its source, and the line between them as Book draws it.
+    static PointerPlaces book(const QRectF &element, const QRectF &source)
+    {
+        return {.element = element,
+                .source = source,
+                .gap = 9,
+                .lineStart = {element.right() - 1, element.center().y()},
+                .lineEnd = {source.left() + 1, source.center().y()},
+                .styles = {}};
+    }
+
+    // Follows a way as PointerAim does, one step every 10 ms, and returns the first place
+    // where the pointer means what is under it, or nothing. The first steps are left out:
+    // nobody knows yet where they lead.
+    static std::optional<QPointF> endOfWay(const QList<QPointF> &way, const PointerPlaces &places,
+                                           PointerSide from)
+    {
+        QList<PointerStep> steps;
+        for (int i = 0; i < way.size(); ++i) {
+            steps.append({way[i], 1000ms + i * 10ms});
+            const QList<PointerStep> last = steps.mid(std::max(0, i - 8));
+            if (i > 2 && pointerWay(last, places, from, last.last().time) == PointerWay::None)
+                return way[i];
+        }
+        return std::nullopt;
+    }
+
+    // From one place to another at this speed in pixels per second. Bent to the side by a
+    // part of its length.
+    static QList<QPointF> hand(QPointF from, QPointF to, double speed, double bend = 0)
+    {
+        const QLineF straight(from, to);
+        const QPointF side = QPointF(-straight.dy(), straight.dx()) * bend;
+        const int count = int(straight.length() / speed * 100);
+        QList<QPointF> places;
+        for (int i = 0; i <= count; ++i) {
+            const double part = double(i) / count;
+            places.append(from + (to - from) * part + side * 4 * part * (1 - part));
+        }
         return places;
     }
 
@@ -61,7 +112,7 @@ private slots:
         QFETCH(QPointF, from);
         QFETCH(QPointF, to);
         const QList<PointerStep> steps = way(from, to);
-        QTEST(isHeadingFor(steps, target, steps.last().time), "heading");
+        QTEST(heads(steps, target, steps.last().time), "heading");
     }
 
     // From a heading to the number of its size: nothing on the way may take over.
@@ -89,7 +140,7 @@ private slots:
         const QList<PointerStep> steps = way(from, to, 60);
         for (int i = 1; i < steps.size(); ++i) {
             const QList<PointerStep> last = steps.mid(std::max(0, i - 8), std::min(i, 8) + 1);
-            QVERIFY2(isHeadingFor(last, target, last.last().time),
+            QVERIFY2(heads(last, target, last.last().time),
                      qPrintable(QDebug::toString(last.last().place)));
         }
     }
@@ -99,16 +150,15 @@ private slots:
         for (const QPointF place :
              {target.topLeft(), QPointF(900, 735), QPointF(740, 800), QPointF(900, 800)}) {
             const QList<PointerStep> steps = way({700, 700}, place);
-            QVERIFY2(isHeadingFor(steps, target, steps.last().time),
-                     qPrintable(QDebug::toString(place)));
+            QVERIFY2(heads(steps, target, steps.last().time), qPrintable(QDebug::toString(place)));
         }
     }
 
     void rests()
     {
         const QList<PointerStep> steps = way({400, 260}, {500, 400});
-        QVERIFY(isHeadingFor(steps, target, steps.last().time + aim::restAfter - 1ms));
-        QVERIFY(!isHeadingFor(steps, target, steps.last().time + aim::restAfter));
+        QVERIFY(heads(steps, target, steps.last().time + pointing::restAfter - 1ms));
+        QVERIFY(!heads(steps, target, steps.last().time + pointing::restAfter));
     }
 
     void turnsAway()
@@ -117,45 +167,270 @@ private slots:
         const auto start = steps.last().time;
         for (int i = 1; i <= 10; ++i)
             steps.append({QPointF(500, 400 - i * 10), start + i * 10ms});
-        QVERIFY(!isHeadingFor(steps, target, steps.last().time));
+        QVERIFY(!heads(steps, target, steps.last().time));
     }
 
     void startsFromRest()
     {
         const QList<PointerStep> steps{{{400, 260}, 1000ms}, {{404, 266}, 9000ms}};
-        QVERIFY(isHeadingFor(steps, target, 9000ms));
+        QVERIFY(heads(steps, target, 9000ms));
     }
 
     void shakingHand()
     {
         QList<PointerStep> steps = way({400, 260}, {500, 400});
         steps.append({QPointF(499, 401), steps.last().time + 10ms});
-        QVERIFY(isHeadingFor(steps, target, steps.last().time));
+        QVERIFY(heads(steps, target, steps.last().time));
         // One pixel is no direction.
-        QVERIFY(!isHeadingFor({{{400, 260}, 1000ms}, {{401, 261}, 1010ms}}, target, 1010ms));
+        QVERIFY(!heads({{{400, 260}, 1000ms}, {{401, 261}, 1010ms}}, target, 1010ms));
+    }
+
+    // The program was busy, and then hears of one small step at first.
+    void smallStepAfterAPause()
+    {
+        QList<PointerStep> steps = way({400, 260}, {500, 400});
+        steps.append({steps.last().place + QPointF(1, 1), steps.last().time + 110ms});
+        QVERIFY(heads(steps, target, steps.last().time));
+        // As slow as that, a pointer has a direction too.
+        steps.clear();
+        for (int i = 0; i < 20; ++i)
+            steps.append({QPointF(400, 260) + i * QPointF(0.2, 0.3), 1000ms + i * 15ms});
+        QVERIFY(heads(steps, target, steps.last().time));
     }
 
     void noTarget()
     {
         const QList<PointerStep> steps = way({400, 260}, {500, 400});
-        QVERIFY(!isHeadingFor(steps, QRectF(), steps.last().time));
-        QVERIFY(!isHeadingFor({}, target, 0ms));
+        QVERIFY(!heads(steps, QRectF(), steps.last().time));
+        QVERIFY(!heads({}, target, 0ms));
     }
 
     void aimEndsWithRest()
     {
         PointerAim aim;
-        aim.setProperty("target", target);
+        aim.setStyles(target);
         QSignalSpy changed(&aim, &PointerAim::aimingChanged);
-        aim.moveTo({400, 260});
+        aim.moveOnPage({400, 260});
         QVERIFY(!aim.isAiming());
-        aim.moveTo({420, 288});
+        aim.moveOnPage({420, 288});
         QVERIFY(aim.isAiming());
         QTRY_VERIFY(!aim.isAiming());
         QCOMPARE(changed.count(), 2);
         // The same place again is not a movement.
-        aim.moveTo({420, 288});
+        aim.moveOnPage({420, 288});
         QVERIFY(!aim.isAiming());
+    }
+
+    void targetsOnTheOtherSides()
+    {
+        // The page element, seen from the source, and lines far above the pointer.
+        const QRectF left(40, 300, 200, 60);
+        QVERIFY(heads(way({900, 330}, {800, 330}), left, 1100ms));
+        QVERIFY(!heads(way({800, 330}, {900, 330}), left, 1100ms));
+        QVERIFY(!heads(way({900, 330}, {900, 230}), left, 1100ms));
+        const QRectF above(700, 60, 500, 30);
+        QVERIFY(heads(way({100, 700}, {200, 600}), above, 1100ms));
+        QVERIFY(!heads(way({100, 700}, {200, 700}), above, 1100ms));
+    }
+
+    void lineAsDrawn()
+    {
+        const QPointF start(100, 50);
+        const QPointF end(500, 450);
+        QCOMPARE(pointOnLine(start, end, 0), start);
+        QCOMPARE(pointOnLine(start, end, 0.5), QPointF(300, 250));
+        QCOMPARE(pointOnLine(start, end, 1), end);
+        // It sets out level.
+        QVERIFY(pointOnLine(start, end, 0.1).y() < 70);
+    }
+
+    void corridor()
+    {
+        const PointerPlaces places = book({40, 100, 200, 40}, {700, 400, 500, 200});
+        const double narrow = pointing::corridorAtElement;
+        QVERIFY(isInCorridor(places.lineStart + QPointF(0, narrow - 1), places));
+        QVERIFY(!isInCorridor(places.lineStart + QPointF(0, narrow + 5), places));
+        QVERIFY(!isInCorridor(places.lineStart - QPointF(0, narrow + 5), places));
+        // All the lines, and not much more.
+        QVERIFY(isInCorridor({701, 400}, places));
+        QVERIFY(isInCorridor({701, 600}, places));
+        QVERIFY(!isInCorridor({701, 385}, places));
+        QVERIFY(!isInCorridor({701, 615}, places));
+        // Halfway it is half as much wider.
+        const QPointF middle = pointOnLine(places.lineStart, places.lineEnd, 0.5);
+        QVERIFY(isInCorridor(middle, places));
+        QVERIFY(!isInCorridor(middle + QPointF(0, 200), places));
+        // Many lines close to the element don't make it reach back over the page.
+        const PointerPlaces close = book({40, 300, 600, 60}, {700, 100, 500, 400});
+        QVERIFY(isInCorridor({690, 130}, close));
+        QVERIFY(isInCorridor({690, 470}, close));
+        QVERIFY(!isInCorridor({600, 250}, close));
+        QVERIFY(!isInCorridor({600, 410}, close));
+        // It moves with the line.
+        const PointerPlaces moved = book({40, 500, 200, 40}, {700, 400, 500, 200});
+        QVERIFY(!isInCorridor(places.lineStart, moved));
+        // Without an outline there is none.
+        QVERIFY(!isInCorridor(middle, book({}, {700, 400, 500, 200})));
+    }
+
+    void across_data()
+    {
+        QTest::addColumn<QRectF>("element");
+        QTest::addColumn<QRectF>("source");
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<double>("bend");
+
+        const QRectF heading(40, 300, 500, 60);
+        const QRectF level(700, 310, 600, 32);
+        const QRectF above(700, 60, 600, 32);
+        const QRectF below(700, 760, 600, 32);
+        const QRectF many(700, 200, 600, 400);
+        QTest::newRow("straight") << heading << level << 1000. << 0.;
+        QTest::newRow("slow") << heading << level << 100. << 0.;
+        QTest::newRow("bent up") << heading << level << 700. << -0.08;
+        QTest::newRow("bent down") << heading << level << 700. << 0.08;
+        QTest::newRow("far above") << heading << above << 700. << 0.;
+        QTest::newRow("far above, slow") << heading << above << 100. << 0.;
+        QTest::newRow("far above, bent") << heading << above << 700. << 0.1;
+        QTest::newRow("far below") << heading << below << 700. << 0.;
+        QTest::newRow("far below, bent") << heading << below << 700. << -0.1;
+        QTest::newRow("many lines") << heading << many << 700. << 0.;
+        QTest::newRow("from a small one") << QRectF(100, 700, 60, 20) << above << 700. << 0.;
+        QTest::newRow("from a tall one") << QRectF(40, 60, 500, 800) << level << 700. << 0.;
+    }
+    void across()
+    {
+        QFETCH(QRectF, element);
+        QFETCH(QRectF, source);
+        QFETCH(double, speed);
+        QFETCH(double, bend);
+        const PointerPlaces places = book(element, source);
+        // From several places on the element to several on its lines, and back.
+        for (const double down : {0.2, 0.5, 0.8}) {
+            const QPointF onPage =
+                    element.topLeft() + QPointF(element.width() * 0.3, element.height() * down);
+            for (const double right : {0.05, 0.4}) {
+                const QPointF onSource =
+                        source.topLeft() + QPointF(source.width() * right, source.height() * 0.5);
+                const auto there =
+                        endOfWay(hand(onPage, onSource, speed, bend), places, PointerSide::Page);
+                QVERIFY2(!there, qPrintable(QDebug::toString(there.value_or(QPointF()))));
+                const auto back =
+                        endOfWay(hand(onSource, onPage, speed, -bend), places, PointerSide::Source);
+                QVERIFY2(!back, qPrintable(QDebug::toString(back.value_or(QPointF()))));
+                // Back at once, without a rest in the source: until it is on the element.
+                const auto atOnce =
+                        endOfWay(hand(onSource, onPage, speed, -bend), places, PointerSide::Page);
+                QVERIFY2(!atOnce || element.contains(*atOnce),
+                         qPrintable(QDebug::toString(atOnce.value_or(QPointF()))));
+            }
+        }
+    }
+
+    void leavingOnPurpose()
+    {
+        const PointerPlaces places = book({40, 300, 500, 60}, {700, 310, 600, 32});
+        const auto leaves = [&](const QList<QPointF> &way) {
+            return endOfWay(way, places, PointerSide::Page).has_value();
+        };
+        // Down the page from the element, or out of the corridor on the way.
+        QVERIFY(leaves(hand({300, 340}, {300, 500}, 500)));
+        QVERIFY(leaves(hand({580, 330}, {580, 500}, 500)));
+        QVERIFY(leaves(hand({580, 330}, {500, 600}, 500)));
+        // To other lines of the source.
+        QVERIFY(leaves(hand({690, 330}, {900, 600}, 500)));
+        // Along the element, away from the source.
+        QVERIFY(leaves(hand({500, 330}, {100, 330}, 500)));
+    }
+
+    // Inside the element, the source and what is between them, for the side it comes from.
+    void waysAndRests()
+    {
+        const PointerPlaces places = book({40, 300, 500, 60}, {700, 200, 600, 300});
+        const auto still = [](QPointF place) {
+            return QList<PointerStep>{{place - QPointF(0, 1), 900ms}, {place, 1000ms}};
+        };
+        const auto wayAt = [&](QPointF place, PointerSide from) {
+            return pointerWay(still(place), places, from, 1000ms);
+        };
+        QCOMPARE(wayAt({620, 330}, PointerSide::Page), PointerWay::Corridor);
+        QCOMPARE(wayAt({620, 330}, PointerSide::Source), PointerWay::Corridor);
+        // Where it arrives, it hasn't chosen anything yet; where it starts, it has.
+        QCOMPARE(wayAt({900, 330}, PointerSide::Page), PointerWay::Corridor);
+        QCOMPARE(wayAt({900, 330}, PointerSide::Source), PointerWay::None);
+        QCOMPARE(wayAt({300, 330}, PointerSide::Source), PointerWay::Corridor);
+        QCOMPARE(wayAt({300, 330}, PointerSide::Page), PointerWay::None);
+
+        // Between the element and its outline.
+        QCOMPARE(wayAt({300, 303}, PointerSide::Page), PointerWay::Corridor);
+
+        const QList<PointerStep> steps = still({620, 330});
+        const auto way = [&](std::chrono::milliseconds rested) {
+            return pointerWay(steps, places, PointerSide::Page, 1000ms + rested);
+        };
+        QCOMPARE(way(pointing::corridorRest - 1ms), PointerWay::Corridor);
+        QCOMPARE(way(pointing::corridorRest), PointerWay::None);
+        QCOMPARE(restOn(PointerWay::Corridor), pointing::corridorRest);
+        QCOMPARE(restOn(PointerWay::Heading), pointing::restAfter);
+    }
+
+    // After a rest in the source, the pointer starts from there.
+    void restingEndsTheWay()
+    {
+        PointerAim aim;
+        const PointerPlaces places = book({40, 300, 500, 60}, {700, 200, 600, 300});
+        aim.setElement(places.element);
+        aim.setSource(places.source);
+        aim.setLineStart(places.lineStart);
+        aim.setLineEnd(places.lineEnd);
+        QList<bool> rested;
+        connect(&aim, &PointerAim::aimingChanged, this, [&] { rested << aim.hasJustRested(); });
+
+        aim.moveOnPage({300, 330});
+        QVERIFY(!aim.isAiming());
+        aim.moveOnPage({580, 330});
+        QVERIFY(aim.isAiming());
+        aim.moveOnSource({720, 330});
+        aim.moveOnSource({730, 400});
+        QVERIFY(aim.isAiming());
+        QTRY_VERIFY(!aim.isAiming());
+        QCOMPARE(rested, QList<bool>({false, true}));
+        QVERIFY(!aim.hasJustRested());
+        // From now on, moving down these lines is pointing at them.
+        aim.moveOnSource({730, 420});
+        QVERIFY(!aim.isAiming());
+        // And the way back holds.
+        aim.moveOnSource({660, 330});
+        QVERIFY(aim.isAiming());
+        aim.moveOnPage({500, 330});
+        QVERIFY(aim.isAiming());
+        // Turning away ends it as well, but not by resting.
+        aim.moveOnPage({500, 700});
+        QVERIFY(!aim.isAiming());
+        QCOMPARE(rested.last(), false);
+    }
+
+    void settling()
+    {
+        SettlingNode node;
+        QSignalSpy settled(&node, &SettlingNode::settled);
+        // Crossing lines: only the last one counts.
+        node.offer(1);
+        node.offer(2);
+        node.offer(3);
+        node.offer(3);
+        QCOMPARE(settled.count(), 0);
+        QTRY_COMPARE(settled.count(), 1);
+        QCOMPARE(settled[0][0].toInt(), 3);
+        // The keyboard doesn't wait, and what the mouse was on before is over.
+        node.offer(4);
+        node.choose(5);
+        QCOMPARE(settled.count(), 2);
+        QCOMPARE(settled[1][0].toInt(), 5);
+        node.offer(6);
+        node.cancel();
+        QTest::qWait(3 * pointing::settleAfter.count());
+        QCOMPARE(settled.count(), 2);
     }
 
     // The program was busy, and the next movement is already waiting.
@@ -165,19 +440,19 @@ private slots:
         // Some of them end just after the pointer would have rested.
         for (const int part : {60, 80, 101, 110, 130, 200, 400}) {
             QTest::addRow("%d%% of the time of a rest", part)
-                    << std::chrono::milliseconds(aim::restAfter * part / 100);
+                    << std::chrono::milliseconds(pointing::restAfter * part / 100);
         }
     }
     void busyIsNoRest()
     {
         QFETCH(std::chrono::milliseconds, busy);
         PointerAim aim;
-        aim.setProperty("target", target);
-        aim.moveTo({400, 260});
+        aim.setStyles(target);
+        aim.moveOnPage({400, 260});
         QSignalSpy changed(&aim, &PointerAim::aimingChanged);
         // Twice in a row, as with a large window that is slow to draw.
         for (int step = 1; step <= 3; ++step) {
-            aim.moveTo(QPointF(400, 260) + step * QPointF(20, 28));
+            aim.moveOnPage(QPointF(400, 260) + step * QPointF(20, 28));
             QThread::sleep(busy);
             // The movement comes a bit later than the timers.
             QTest::qWait(5);

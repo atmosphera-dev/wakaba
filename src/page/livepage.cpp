@@ -62,6 +62,7 @@ void LivePage::connectPointing()
     // at in the source since.
     connect(&m_inspector, &PageInspector::nodeIdentified, this, &LivePage::onNodeIdentified);
     connect(&m_inspector, &PageInspector::boxChanged, this, &LivePage::pointedBoxChanged);
+    connect(&m_inspector, &PageInspector::seenChanged, this, &LivePage::updatePointedHidden);
     connect(&m_inspector, &PageInspector::viewChanged, this, &LivePage::onViewChanged);
     connect(&m_inspector, &PageInspector::backgroundChanged, this, &LivePage::updateDark);
     connect(&m_styles, &StyleModel::chosen, this, &LivePage::choose);
@@ -175,6 +176,16 @@ void LivePage::setPointed(int nodeId)
 {
     if (std::exchange(m_pointed, nodeId) != nodeId)
         emit pointedNodeChanged();
+    updatePointedHidden();
+}
+
+// Right after a choice in the source, the page still tells about the element before it.
+void LivePage::updatePointedHidden()
+{
+    const bool hidden =
+            m_pointed != 0 && m_pointed == m_inspector.nodeId() && !m_inspector.isSeen();
+    if (std::exchange(m_pointedHidden, hidden) != hidden)
+        emit pointedHiddenChanged();
 }
 
 void LivePage::updateDark()
