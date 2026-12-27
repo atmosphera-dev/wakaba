@@ -7,6 +7,7 @@
 #include "clipboardbridge.h"
 #include "clipboardwait.h"
 #include "contexts.h"
+#include "listfiles.h"
 #include "messagepump.h"
 #include "openpages.h"
 #include "platform.h"
@@ -16,6 +17,7 @@
 #include "include/cef_api_hash.h"
 #include "include/cef_app.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
 #include <QTimer>
@@ -38,6 +40,13 @@ bool libraryFits()
     return hash && qstrcmp(hash, CEF_API_HASH_PLATFORM) == 0;
 }
 
+// Adds to the values that a switch has already.
+void addTo(CefRefPtr<CefCommandLine> commandLine, const char *name, const char *value)
+{
+    const std::string before = commandLine->GetSwitchValue(name).ToString();
+    commandLine->AppendSwitchWithValue(name, before.empty() ? value : before + ',' + value);
+}
+
 class App : public CefApp, public CefBrowserProcessHandler
 {
 public:
@@ -45,6 +54,10 @@ public:
         : m_pump(pump), m_initialized(std::move(initialized))
     {
     }
+
+    // The folder with the filter lists. Without one Alloy blocks no ads and trackers. It
+    // doesn't start with one that can't be used.
+    void setLists(const QString &folder) { m_lists = folder; }
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -65,6 +78,12 @@ public:
         // nothing. The real one asks for the free disk space without a pause
         // when there is no user data directory, which takes a whole processor.
         commandLine->AppendSwitch("optimization-guide-manifest-override");
+        if (!m_lists.isEmpty())
+            commandLine->AppendSwitchWithValue("alloy-data-dir", m_lists.toStdString());
+        // Alloy would keep a copy of the lists in every password profile. While it writes
+        // that, the window stands still, for minutes on a slow disk. Reading the lists
+        // themselves takes less than a second.
+        addTo(commandLine, "disable-features", "AdblockDATCache");
     }
 
     void OnRegisterCustomPreferences(cef_preferences_type_t type,
@@ -83,6 +102,7 @@ public:
 private:
     MessagePump *m_pump;
     std::function<void()> m_initialized;
+    QString m_lists;
 
     IMPLEMENT_REFCOUNTING(App);
 };
@@ -163,6 +183,9 @@ bool Engine::start(int argc, char **argv)
     if (d->temporary->path().isEmpty())
         return false;
     platform::setTemporaryFolder(d->temporary->path());
+    d->app->setLists(
+            usableLists(QCoreApplication::applicationDirPath() + QStringLiteral("/wakaba-lists"),
+                        QByteArrayLiteral(WAKABA_LISTS_CHECKSUM)));
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
     if (d->running) {
         d->clipboard = ClipboardBridge::create(

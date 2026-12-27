@@ -6,6 +6,13 @@
       "platform": "linux-x64",
       "url": "https://github.com/atmosphera-dev/alloy/releases/download/v0.2.0/alloy-0.2.0-linux-x64.tar.zst",
       "sha256": "ba84d9e9a6d7cf4b96e3b9b7c0b214c24dea376d15d7a2d5983419c93026d176"
+    },
+    {
+      "name": "wakaba-lists",
+      "version": "2026-10-18",
+      "platform": "any",
+      "commit": "7d994f6c3aa771e2e4a0fb7b6096d14d632282b2",
+      "sha256": "e64e144ebb1cf31e26a5b4a97561d0a5f338d3b513adcf3902c05993603714f0"
     }
   ]
 }

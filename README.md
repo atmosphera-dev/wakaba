@@ -22,7 +22,8 @@ Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base and Declarative,
 and Svg for the tests), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+    -DALLOY_SDK_DIR=<value> -DWAKABA_LISTS_DIR=<value>
 cmake --build build
 ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
@@ -44,6 +45,10 @@ these; the second one also needs `xclip`. `downloads` tries out a full disk only
 `profiles` checks password profiles with the real engine, without a screen. It takes
 about ten minutes; its test of a full disk needs `sudo` without a password and is
 skipped otherwise.
+
+`lists` checks with the real engine what is blocked, without a screen. It gives the
+program a network of its own with `unshare` and is skipped where that is not allowed.
+`WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
@@ -68,14 +73,21 @@ build/tests/ui/wakaba_preview --write-pages .
 sudo apt-get install $(grep -v '^#' packages/debian-13.txt)
 ```
 
-`pins.json` lists the prebuilt dependencies and their checksums. Fetching them
-needs Python 3.12+ and the `zstd` command:
+`pins.json` lists what else Wakaba needs, with checksums. Fetching it needs
+Python 3.12+ and the `zstd` and `git` commands:
 
 ```sh
-tools/fetch_deps.py
+tools/fetch_deps.py --repository <copy of wakaba-lists>
 ```
 
-It prints the `ALLOY_SDK_DIR` value to use.
+It prints the values of `ALLOY_SDK_DIR` and `WAKABA_LISTS_DIR` to use. The lists,
+which say what is an ad or a tracker, have no public address yet, so they come from
+a local copy of their Git repository; only the pinned commit is used.
+
+Wakaba expects the lists in `wakaba-lists/` next to the program and checks them at
+each start. When they are missing, damaged, or not the ones it was built for, it
+blocks no ads and trackers, and the window says so. Their licenses are in the same
+folder.
 
 The commit shown in "About Wakaba" comes from git. Source without its history needs
 `-DWAKABA_COMMIT=<commit>`.

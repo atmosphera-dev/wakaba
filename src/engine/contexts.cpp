@@ -20,6 +20,7 @@ public:
         if (!m_owner)
             return;
         m_owner->d->context = context;
+        m_owner->watchLists();
         emit m_owner->readyChanged();
     }
 
@@ -43,6 +44,7 @@ BrowsingContext::BrowsingContext(OpenPages *pages, QObject *parent)
 BrowsingContext::BrowsingContext(std::unique_ptr<Native> native, QObject *parent)
     : QObject(parent), d(std::move(native))
 {
+    watchLists();
 }
 
 BrowsingContext::~BrowsingContext()
@@ -63,7 +65,9 @@ void BrowsingContext::close()
         return;
     d->context = nullptr;
     d->activity = {};
+    d->lists.reset();
     emit readyChanged();
+    emit unprotectedChanged();
 }
 
 void BrowsingContext::noteActivity()
@@ -75,6 +79,19 @@ void BrowsingContext::noteActivity()
 bool BrowsingContext::isReady() const
 {
     return d->context != nullptr;
+}
+
+bool BrowsingContext::isUnprotected() const
+{
+    return d->lists && d->lists->failed();
+}
+
+void BrowsingContext::watchLists()
+{
+    if (!d->context)
+        return;
+    d->lists = std::make_unique<ListsWatcher>(d->context, [this] { emit unprotectedChanged(); });
+    emit unprotectedChanged();
 }
 
 const BrowsingContext::Native &BrowsingContext::native() const

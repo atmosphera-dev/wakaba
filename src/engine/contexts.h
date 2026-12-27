@@ -21,6 +21,8 @@ class BrowsingContext : public QObject
     QML_UNCREATABLE("The engine creates contexts")
     // Pages can only be opened once the context is ready.
     Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged)
+    // Ads and trackers are not blocked, because the lists for that are missing or damaged.
+    Q_PROPERTY(bool unprotected READ isUnprotected NOTIFY unprotectedChanged)
 
 public:
     struct Native;
@@ -41,12 +43,16 @@ public:
     Q_INVOKABLE void noteActivity();
 
     bool isReady() const;
+    bool isUnprotected() const;
     const Native &native() const;
 
 signals:
     void readyChanged();
+    void unprotectedChanged();
 
 private:
+    void watchLists();
+
     std::unique_ptr<Native> d;
 };
 
