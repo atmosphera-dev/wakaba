@@ -77,11 +77,13 @@ std::optional<QRect> geometryFromJson(const QJsonValue &json)
         return std::nullopt;
     // QRect stores the far corner, which has to fit in an int as well.
     constexpr qint64 max = std::numeric_limits<int>::max();
-    if (qint64(*x) + *width > max || qint64(*y) + *height > max)
-        return std::nullopt;
     if (*width <= 0 || *height <= 0)
         return std::nullopt;
-    return QRect(*x, *y, *width, *height);
+    const qint64 right = qint64(*x) + *width - 1;
+    const qint64 bottom = qint64(*y) + *height - 1;
+    if (right > max || bottom > max)
+        return std::nullopt;
+    return QRect(QPoint(*x, *y), QPoint(int(right), int(bottom)));
 }
 
 QJsonObject windowToJson(const WindowState &window)
