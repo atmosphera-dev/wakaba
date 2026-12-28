@@ -17,6 +17,7 @@ FocusScope {
     // Password profiles, only used in a profiles window; see ProfileColumn.
     property alias profiles: profileColumn.profiles
     property alias selectedProfile: profileColumn.selected
+    property alias canLockAll: profileColumn.canLockAll
 
     // Whether the selected profile is locked. Then its page to unlock it is shown
     // in place of everything else beside the column; see LockPage.
@@ -96,6 +97,7 @@ FocusScope {
     signal lockAllRequested()
     signal guestWindowRequested()
     signal noProfileWindowRequested()
+    signal profilesWindowRequested()
     signal tabChosen(int tabId)
     signal tabCloseRequested(int tabId)
     // The tab was dragged to this place among the others.
@@ -230,12 +232,14 @@ FocusScope {
         canOpenTab: view.canAddTabs && !view.locked
         canOpenGuestWindow: view.canOpenGuestWindow
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
+        canOpenProfilesWindow: !view.withProfiles
         hasSource: view.canCloseSource && !view.locked && !view.placeShown
         sourceShown: view.sides.source
         hasSettings: view.hasSettings
         onNewTabRequested: view.newTabRequested()
         onGuestWindowRequested: view.guestWindowRequested()
         onNoProfileWindowRequested: view.noProfileWindowRequested()
+        onProfilesWindowRequested: view.profilesWindowRequested()
         onSourceToggled: {
             const reason = byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason
             if (sourceShown)
@@ -284,6 +288,7 @@ FocusScope {
                 handle: view.selectedProfile
                 reason: lockPage.done ? view.lockReason : ""
                 done: lockPage.done
+                showSettings: view.hasSettings
                 fill: view.deep
                 Layout.fillWidth: true
                 onSettingsRequested: view.settingsRequested()

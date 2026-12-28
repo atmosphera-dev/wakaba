@@ -25,6 +25,7 @@ Window {
 
     signal noProfileWindowRequested()
     signal guestWindowRequested()
+    signal profilesWindowRequested()
     signal quitRequested()
     signal closingAsked()
     signal stayed()
@@ -75,6 +76,7 @@ Window {
         Keys.onEscapePressed: browsing.stop()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
+        onProfilesWindowRequested: window.profilesWindowRequested()
         onQuitRequested: window.quitRequested()
 
         BrowsingView {

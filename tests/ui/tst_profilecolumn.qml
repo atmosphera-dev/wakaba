@@ -58,6 +58,7 @@ Item {
         function init() {
             root.height = 560
             column.slim = false
+            column.canLockAll = true
             column.selected = "one"
             fill(3)
             area().scrollTo(0)
@@ -70,6 +71,20 @@ Item {
             compare(area().height, area().contentLength)
             for (const handle of handles.slice(0, 3))
                 verify(inView(button(handle)))
+        }
+
+        function test_lockAllAvailability_data() {
+            return [{ tag: "wide", slim: false }, { tag: "slim", slim: true }]
+        }
+        function test_lockAllAvailability(data) {
+            column.slim = data.slim
+            const lockAll = () => Finder.all(column, (item) => item instanceof FlatButton
+                                                               && item.label === "Lock all")[0]
+            verify(lockAll())
+            column.canLockAll = false
+            verify(!lockAll())
+            column.canLockAll = true
+            verify(lockAll())
         }
 
         function test_scrollBarSaysThereIsMore() {

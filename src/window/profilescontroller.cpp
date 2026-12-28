@@ -276,12 +276,14 @@ void ProfilesController::onProfilesChanged()
         selectId(profiles.isEmpty() ? QUuid() : profiles.first().id);
     }
     emit profilesChanged();
+    emit lockAvailabilityChanged();
     // The handle or the picture can be another one.
     emit selectedChanged();
 }
 
 void ProfilesController::onSessionChanged(const QUuid &id)
 {
+    emit lockAvailabilityChanged();
     const ProfileSession *changed = m_sessions.session(id);
     if (changed && changed->state() == State::Unlocked) {
         m_losses.remove(id);

@@ -21,6 +21,7 @@ WindowView {
 
     kind: Theme.WindowKind.Profiles
     profiles: controller.profiles
+    canLockAll: controller.canLockAll
     selectedProfile: controller.handle
     profilePicture: controller.picture
     profileLocked: controller.locked

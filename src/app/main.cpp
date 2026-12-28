@@ -43,7 +43,7 @@ int main(int argc, char **argv)
         QGuiApplication::setQuitOnLastWindowClosed(false);
         QObject::connect(windows.windows(), &OpenWindows::allClosed, &app,
                          [] { QCoreApplication::exit(); });
-        if (windows.open(address->first, address->otherwise))
+        if (windows.openInitial(address->first, address->otherwise))
             exitCode = QGuiApplication::exec();
     }
     engine.stop();

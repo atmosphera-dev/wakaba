@@ -16,6 +16,7 @@ Rectangle {
     property string selected
     // Only pictures and icons.
     property bool slim: false
+    property bool canLockAll: true
 
     signal profileChosen(string handle)
     signal addRequested()
@@ -133,6 +134,7 @@ Rectangle {
         }
 
         FlatButton {
+            visible: column.canLockAll
             glyph: "lock"
             text: column.slim ? "" : label
             label: qsTr("Lock all")

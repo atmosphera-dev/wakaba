@@ -35,6 +35,9 @@ public:
     // pages share nothing with those of other windows. Null when it can't be made.
     QQuickWindow *open(const QUrl &address = {}, const QUrl &otherAddress = {});
 
+    // Startup without an address returns to the profiles, if any already exist.
+    QQuickWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+
     // A new guest session, never shared with another window.
     QQuickWindow *openGuest(const QUrl &address = {});
 
@@ -46,6 +49,7 @@ public:
 private slots:
     void openEmpty();
     void openEmptyGuest();
+    void openEmptyProfiles();
 
 private:
     QQuickWindow *openWindow(BrowsingContext *context, bool guest, const QUrl &address,

@@ -13,6 +13,7 @@ PlainMenu {
     property bool canOpenTab: false
     property bool canOpenGuestWindow: false
     property bool canOpenNoProfileWindow: false
+    property bool canOpenProfilesWindow: false
     // Whether there is a source side that can be shown and hidden, and whether it is
     // shown now.
     property bool hasSource: false
@@ -25,6 +26,7 @@ PlainMenu {
     signal newTabRequested()
     signal guestWindowRequested()
     signal noProfileWindowRequested()
+    signal profilesWindowRequested()
     signal sourceToggled()
     signal settingsRequested()
     signal aboutRequested()
@@ -91,8 +93,15 @@ PlainMenu {
         glyph: "noProfile"
         onTriggered: menu.chosen = menu.noProfileWindowRequested
     }
+    MenuEntry {
+        offered: menu.canOpenProfilesWindow
+        text: qsTr("Password profiles")
+        glyph: "lock"
+        onTriggered: menu.chosen = menu.profilesWindowRequested
+    }
     MenuLine {
         offered: menu.canOpenTab || menu.canOpenGuestWindow || menu.canOpenNoProfileWindow
+                 || menu.canOpenProfilesWindow
     }
     MenuEntry {
         offered: menu.hasSource

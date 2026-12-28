@@ -148,6 +148,14 @@ wakaba_use_alloy_runtime(tst_profilelockpages)
 add_test(NAME profilelockpages COMMAND tst_profilelockpages)
 set_tests_properties(profilelockpages PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
 
+qt_add_executable(tst_startwindows tst_startwindows.cpp profilewindowfortests.h)
+target_include_directories(tst_startwindows PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_startwindows PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_startwindows)
+add_test(NAME startwindows COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_startwindows>)
+set_tests_properties(startwindows PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
 qt_add_executable(profileflowprobe profileflowprobe.cpp profilewindowfortests.h)
 target_include_directories(profileflowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(profileflowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)

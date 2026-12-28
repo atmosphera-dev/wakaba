@@ -27,8 +27,13 @@ namespace {
 constexpr int openingPatience = 60000;
 
 const QString hideSource = u"Hide the source"_s;
-const QStringList entries{u"New tab"_s, u"New guest window"_s, u"New no-profile window"_s,
-                          hideSource,   u"About Wakaba"_s,     u"Quit"_s};
+const QStringList entries{u"New tab"_s,
+                          u"New guest window"_s,
+                          u"New no-profile window"_s,
+                          u"Password profiles"_s,
+                          hideSource,
+                          u"About Wakaba"_s,
+                          u"Quit"_s};
 
 QAccessibleInterface *accessible(QObject *item)
 {

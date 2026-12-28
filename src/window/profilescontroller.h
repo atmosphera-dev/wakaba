@@ -35,6 +35,7 @@ class ProfilesController : public QObject
     QML_UNCREATABLE("It is made together with the profiles it is about.")
     Q_PROPERTY(QAbstractItemModel *profiles READ profiles CONSTANT)
     Q_PROPERTY(bool hasProfiles READ hasProfiles NOTIFY profilesChanged)
+    Q_PROPERTY(bool canLockAll READ canLockAll NOTIFY lockAvailabilityChanged)
 
     // The selected profile.
     Q_PROPERTY(QString handle READ handle NOTIFY selectedChanged)
@@ -84,6 +85,7 @@ public:
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
+    bool canLockAll() const { return !m_sessions.allLocked(); }
 
     QUuid selected() const { return m_selected; }
     QString handle() const;
@@ -125,6 +127,7 @@ public:
 
 signals:
     void profilesChanged();
+    void lockAvailabilityChanged();
     void selectedChanged();
     void settingsChanged();
     void newProfileChanged();
