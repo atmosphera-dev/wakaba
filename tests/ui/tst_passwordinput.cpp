@@ -59,6 +59,8 @@ private slots:
     void edits();
     void pastesButNeverCopies();
     void takesTextFromInputMethods();
+    void replacesTextFromInputMethods_data();
+    void replacesTextFromInputMethods();
     void isNotReadableFromOutside_data();
     void isNotReadableFromOutside();
     void hasNoUndo();
@@ -277,6 +279,37 @@ void TestPasswordInput::takesTextFromInputMethods()
     event.setCommitString(u"\u00e9\u044f"_s);
     QCoreApplication::sendEvent(m_input, &event);
     QCOMPARE(content(), u"\u00e9\u044f"_s);
+}
+
+void TestPasswordInput::replacesTextFromInputMethods_data()
+{
+    QTest::addColumn<QString>("commit");
+    QTest::addColumn<int>("start");
+    QTest::addColumn<int>("length");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("replace preceding") << u"X"_s << -1 << 1 << u"aX"_s;
+    QTest::newRow("delete preceding") << QString() << -1 << 1 << u"a"_s;
+    QTest::newRow("replace all") << u"X"_s << -2 << 2 << u"X"_s;
+    QTest::newRow("clamp before beginning") << u"X"_s << -20 << 20 << u"X"_s;
+}
+
+void TestPasswordInput::replacesTextFromInputMethods()
+{
+    QFETCH(QString, commit);
+    QFETCH(int, start);
+    QFETCH(int, length);
+    QFETCH(QString, expected);
+    type(u"ab"_s);
+    QInputMethodEvent event;
+    event.setCommitString(commit, start, length);
+    QCoreApplication::sendEvent(m_input, &event);
+    QCOMPARE(content(), expected);
+
+    type(u"ab"_s);
+    m_input->setReadOnly(true);
+    QCoreApplication::sendEvent(m_input, &event);
+    m_input->setReadOnly(false);
+    QCOMPARE(content(), u"ab"_s);
 }
 
 void TestPasswordInput::isNotReadableFromOutside_data()

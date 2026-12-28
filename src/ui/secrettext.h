@@ -30,6 +30,9 @@ public:
 
     // Replaces the selection. Line breaks and other control characters are left out.
     void insert(const QString &text);
+    // Qt input-method offsets are UTF-16 positions relative to the insertion point,
+    // after removing the active selection. An empty commit may still remove text.
+    void commit(const QString &text, int replacementStart, int replacementLength);
     // These remove the selection, or without one the letter beside the cursor.
     void removeBefore();
     void removeAfter();

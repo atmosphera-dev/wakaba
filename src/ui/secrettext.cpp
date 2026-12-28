@@ -56,12 +56,27 @@ void SecretText::insert(const QString &text)
     QString added;
     added.reserve(text.size());
     for (const QChar letter : text) {
-        if (letter.category() != QChar::Other_Control)
+        if (letter.category() != QChar::Other_Control
+            && letter.category() != QChar::Separator_Line
+            && letter.category() != QChar::Separator_Paragraph)
             added += letter;
     }
     if (!added.isEmpty())
         replace(selectionStart(), selectionEnd(), added);
     overwrite(added);
+}
+
+void SecretText::commit(const QString &text, int replacementStart, int replacementLength)
+{
+    if (selectionStart() != selectionEnd())
+        replace(selectionStart(), selectionEnd(), {});
+    const qint64 start = qint64(m_cursor) + replacementStart;
+    const qint64 end = start + qMax(0, replacementLength);
+    moveTo(int(qBound(qint64(0), start, qint64(m_text.size()))), false);
+    moveTo(int(qBound(qint64(0), end, qint64(m_text.size()))), true);
+    if (selectionStart() != selectionEnd())
+        replace(selectionStart(), selectionEnd(), {});
+    insert(text);
 }
 
 void SecretText::removeBefore()
@@ -110,10 +125,12 @@ QString SecretText::display(bool shown) const
 
 int SecretText::toDisplay(int position, bool shown) const
 {
+    position = qBound(0, position, int(m_text.size()));
     if (shown)
         return position;
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, m_text);
     int letters = 0;
-    for (int at = 0; at < position; at = next(at))
+    for (int at = 0; at < position; at = int(finder.toNextBoundary()))
         ++letters;
     return letters;
 }
@@ -122,9 +139,10 @@ int SecretText::fromDisplay(int position, bool shown) const
 {
     if (shown)
         return qBound(0, position, int(m_text.size()));
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, m_text);
     int at = 0;
     for (int letters = 0; letters < position && at < m_text.size(); ++letters)
-        at = next(at);
+        at = int(finder.toNextBoundary());
     return at;
 }
 

@@ -276,8 +276,8 @@ void PasswordInput::keyPressEvent(QKeyEvent *event)
 
 void PasswordInput::inputMethodEvent(QInputMethodEvent *event)
 {
-    if (!m_readOnly && !event->commitString().isEmpty()) {
-        m_text.insert(event->commitString());
+    if (!m_readOnly && (!event->commitString().isEmpty() || event->replacementLength() != 0)) {
+        m_text.commit(event->commitString(), event->replacementStart(), event->replacementLength());
         refresh();
         emit edited();
     }
