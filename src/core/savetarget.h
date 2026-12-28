@@ -7,17 +7,19 @@
 
 #include <QString>
 
+#include <memory>
 #include <optional>
 #include <variant>
+
+class QTemporaryDir;
 
 namespace wakaba {
 
 // A place for a file that arrives bit by bit.
 //
-// The name is taken at once by an empty file, so nothing else can get it meanwhile. What
-// arrives goes into a hidden working file beside it, which takes its place when all is
-// there. A file that existed before is never touched. Unless finished, both are removed
-// again.
+// What arrives goes into a private working directory. The final name is only a proposal
+// until publication: publication never replaces an existing entry, and cancellation never
+// removes anything at that name. Simultaneous saves in this process choose distinct names.
 class SaveTarget
 {
 public:
@@ -30,7 +32,7 @@ public:
 
     // The file as it will be in the end.
     QString path() const { return m_path; }
-    // The file to write to. It doesn't exist yet: Alloy takes another name when it does.
+    // The file to write to, inside the private directory. It doesn't exist yet.
     QString workingPath() const { return m_workingPath; }
 
     // Puts the working file in its place. If something else took that meanwhile, it gets
@@ -50,6 +52,7 @@ private:
     bool m_nameTaken = false;
     // Empty when finished.
     QString m_workingPath;
+    std::unique_ptr<QTemporaryDir> m_workingFolder;
 };
 
 } // namespace wakaba

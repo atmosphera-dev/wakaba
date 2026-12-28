@@ -24,9 +24,12 @@ private:
 
     QStringList files() const
     {
-        return QDir(m_folder->path())
-                .entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
-                           QDir::Name);
+        QStringList found = QDir(m_folder->path())
+                                    .entryList(QDir::AllEntries | QDir::Hidden | QDir::System
+                                                       | QDir::NoDotAndDotDot,
+                                               QDir::Name);
+        found.removeIf([](const QString &name) { return name.startsWith(u".wakaba-"); });
+        return found;
     }
 
     std::variant<SaveTarget, SaveProblem> create(const QString &name = u"a.pdf"_s) const
@@ -47,11 +50,15 @@ private slots:
             auto result = create();
             auto &target = std::get<SaveTarget>(result);
             QCOMPARE(target.path(), in(u"a.pdf"_s));
-            QCOMPARE(files(), {u"a.pdf"_s});
+            QCOMPARE(files(), {});
             QVERIFY(writeFile(target.workingPath(), "lava"));
             QVERIFY(QFileInfo(target.workingPath()).isHidden());
-            QCOMPARE(files().size(), 2);
-            QCOMPARE(readFile(target.path()), QByteArray());
+            QCOMPARE(files().size(), 0);
+            QVERIFY(!QFileInfo::exists(target.path()));
+            const QFileInfo privateFolder(QFileInfo(target.workingPath()).absolutePath());
+            QVERIFY(!(privateFolder.permissions()
+                      & (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther
+                         | QFile::WriteOther | QFile::ExeOther)));
 
             QCOMPARE(target.finish(), std::nullopt);
             QCOMPARE(target.path(), in(u"a.pdf"_s));
@@ -79,6 +86,9 @@ private slots:
             QVERIFY(writeFile(std::get<SaveTarget>(result).workingPath(), "la"));
         }
         QCOMPARE(files(), {});
+        QVERIFY(QDir(m_folder->path())
+                        .entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
+                        .isEmpty());
     }
 
     void assigningEndsTheFirst()
@@ -86,7 +96,7 @@ private slots:
         auto first = std::get<SaveTarget>(create());
         QVERIFY(writeFile(first.workingPath(), "la"));
         first = std::get<SaveTarget>(create(u"b.pdf"_s));
-        QCOMPARE(files(), {u"b.pdf"_s});
+        QCOMPARE(files(), {});
         QCOMPARE(first.path(), in(u"b.pdf"_s));
     }
 
@@ -121,7 +131,7 @@ private slots:
         QVERIFY(!QFile::exists(victim));
 
         // Now the name we have is replaced by a link.
-        QVERIFY(QFile::remove(target.path()) && QFile::link(victim, target.path()));
+        QVERIFY(QFile::link(victim, target.path()));
         QVERIFY(writeFile(target.workingPath(), "lava"));
         QCOMPARE(target.finish(), std::nullopt);
         QCOMPARE(target.path(), in(u"a (2).pdf"_s));
@@ -152,15 +162,39 @@ private slots:
         QCOMPARE(readFile(in(u"a.pdf"_s)), QByteArray("theirs"));
     }
 
-    void placeholderRemovedMeanwhile()
+    void destinationRemainsUnusedUntilCompletion()
     {
         auto result = create();
         auto &target = std::get<SaveTarget>(result);
-        QVERIFY(QFile::remove(target.path()));
+        QVERIFY(!QFileInfo::exists(target.path()));
         QVERIFY(writeFile(target.workingPath(), "lava"));
         QCOMPARE(target.finish(), std::nullopt);
         QCOMPARE(target.path(), in(u"a.pdf"_s));
         QCOMPARE(readFile(target.path()), QByteArray("lava"));
+    }
+
+    void emptyForeignFileIsPreserved_data()
+    {
+        QTest::addColumn<bool>("finish");
+        QTest::newRow("finish") << true;
+        QTest::newRow("cancel") << false;
+    }
+
+    void emptyForeignFileIsPreserved()
+    {
+        QFETCH(bool, finish);
+        {
+            auto target = std::get<SaveTarget>(create());
+            QVERIFY(writeFile(target.path(), ""));
+            QVERIFY(writeFile(target.workingPath(), "lava"));
+            if (finish) {
+                QCOMPARE(target.finish(), std::nullopt);
+                QCOMPARE(target.path(), in(u"a (1).pdf"_s));
+                QCOMPARE(readFile(target.path()), QByteArray("lava"));
+            }
+        }
+        QVERIFY(QFileInfo::exists(in(u"a.pdf"_s)));
+        QCOMPARE(readFile(in(u"a.pdf"_s)), QByteArray());
     }
 
     void sameNameTwice()
