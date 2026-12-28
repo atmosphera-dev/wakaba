@@ -75,8 +75,8 @@ events with the page acknowledgements and restart results.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
-well, only the core logic is. Tests require Qt's Core and Test, Python 3.12+
-and `zstd`, including in this reduced build.
+well, only the core logic is. Tests require Qt's Core and Test, Python 3.12+,
+`zstd` and `git`, including in this reduced build.
 
 The dependency cache must be owned by this user or root and not writable by
 other users. Reuse checks the extracted tree, including links and executable
