@@ -147,8 +147,8 @@
             const view = doc && defaultView(doc);
             if (!view)
                 break;
-            const corner = cornerOf(view);
-            const inner = elementAt({ x: x - corner.x, y: y - corner.y, view });
+            const innerPlace = placeInFrame({ x, y }, found);
+            const inner = elementAt({ ...innerPlace, view });
             if (!inner)
                 break;
             found = inner;
@@ -167,31 +167,61 @@
         return frames;
     }
 
-    // A box in the view of a frame, as a box in the view around it.
-    function outOfFrame({ x, y, width, height }, frame) {
+    // The affine mapping from a frame's content coordinates to its containing view.
+    // Translation (including transform origins and layout) comes from the actual box;
+    // the linear part includes the frame and its transformed ancestors.
+    function frameMapping(frame) {
         const outer = rectOf(frame);
         const style = getComputedStyle(frame);
+        let linear = new DOMMatrix();
+        for (let above = frame; above; above = around(above)) {
+            const own = getComputedStyle(above);
+            let matrix = new DOMMatrix(own.transform === 'none' ? undefined : own.transform);
+            if (own.scale !== 'none') {
+                const values = own.scale.split(' ').map(Number);
+                matrix = new DOMMatrix().scale(values[0], values[1] ?? values[0]).multiply(matrix);
+            }
+            if (own.rotate !== 'none') {
+                const angle = parseFloat(own.rotate);
+                const degrees = own.rotate.endsWith('rad') ? angle * 180 / Math.PI
+                    : own.rotate.endsWith('turn') ? angle * 360 : angle;
+                matrix = new DOMMatrix().rotate(degrees).multiply(matrix);
+            }
+            matrix = new DOMMatrix().scale(Number(own.zoom) || 1).multiply(matrix);
+            linear = matrix.multiply(linear);
+        }
+        const { a, b, c, d } = linear;
+        const width = offsetWidth(frame), height = offsetHeight(frame);
+        const left = Math.min(0, a * width, c * height, a * width + c * height);
+        const top = Math.min(0, b * width, d * height, b * width + d * height);
+        return new DOMMatrix([a, b, c, d, outer.x - left, outer.y - top])
+            .translate(clientLeft(frame) + parseFloat(style.paddingLeft),
+                       clientTop(frame) + parseFloat(style.paddingTop));
+    }
+
+    function outOfFrame({ x, y, width, height }, frame) {
+        const mapping = frameMapping(frame);
+        const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
+            .map(([x, y]) => mapping.transformPoint({ x, y }));
+        const left = Math.min(...corners.map(point => point.x));
+        const top = Math.min(...corners.map(point => point.y));
         return {
-            x: x + outer.x + clientLeft(frame) + parseFloat(style.paddingLeft),
-            y: y + outer.y + clientTop(frame) + parseFloat(style.paddingTop),
-            width, height,
+            x: left, y: top,
+            width: Math.max(...corners.map(point => point.x)) - left,
+            height: Math.max(...corners.map(point => point.y)) - top,
         };
+    }
+
+    function placeInFrame(point, frame) {
+        for (const outer of [...framesAround(frame)].reverse().concat(frame))
+            point = frameMapping(outer).inverse().transformPoint(point);
+        return { x: point.x, y: point.y };
     }
 
     // Where an element is in the view of the whole page.
     function boxOf(element) {
         const { x, y, width, height } = rectOf(element);
         return framesAround(element).reduce(outOfFrame, { x, y, width, height });
-    }
-
-    // Where a frame begins in the view of the whole page.
-    function cornerOf(view) {
-        if (view === window)
-            return { x: 0, y: 0 };
-        const root = documentElement(view.document);
-        const outer = boxOf(root);
-        const inner = rectOf(root);
-        return { x: outer.x - inner.x, y: outer.y - inner.y };
     }
 
     // The element around another one as the page is drawn, also out of a shadow root.
@@ -450,13 +480,20 @@
             return box.left <= 0 && box.top <= 0 && box.right >= clientWidth(root)
                 && box.bottom >= innerHeight;
         };
-        for (let element = root; element;) {
+        const rootColor = getComputedStyle(root).backgroundColor;
+        const body = bodyOf(document);
+        const base = opacityOf(rootColor) === 0 && body
+            ? getComputedStyle(body).backgroundColor : rootColor;
+        if (opacityOf(base) >= 0.5)
+            color = base;
+        // Hit testing gives paint order, including stacking contexts, rather than DOM
+        // sibling order. Work from the back toward the front.
+        const covering = elementsAt(document, clientWidth(root) / 2, innerHeight / 2)
+            .filter(element => fillsView(element) && isPainted(element, { visibilityProperty: true }));
+        for (const element of covering.reverse()) {
             const own = getComputedStyle(element).backgroundColor;
             if (opacityOf(own) >= 0.5)
                 color = own;
-            // The background of <body> fills the view when <html> has none.
-            element = element === root && opacityOf(own) === 0 && bodyOf(document)
-                || Array.prototype.find.call(children(element), fillsView);
         }
         return color;
     }
@@ -601,10 +638,14 @@
 
     // Right when it happens: until somebody asks, something else can be there.
     function menuAsked(event, view) {
-        const corner = cornerOf(view);
+        let point = { x: event.clientX, y: event.clientY, width: 0, height: 0 };
+        if (view !== window) {
+            for (const frame of framesAround(documentElement(view.document)))
+                point = outOfFrame(point, frame);
+        }
         menuPlace = {
-            x: corner.x + event.clientX,
-            y: corner.y + event.clientY,
+            x: point.x,
+            y: point.y,
             element: elementAt({ x: event.clientX, y: event.clientY, view }),
         };
     }
@@ -692,6 +733,9 @@
         passBy(at) {
             passedBy = at ?? performance.now();
             next = null;
+            pointer = null;
+            pointerIsNew = false;
+            mouseMoved = false;
         },
         // The element with this number, as long as it is the pointed one.
         element: number => (number === count ? watched : null),
