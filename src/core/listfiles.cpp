@@ -96,4 +96,13 @@ QString usableLists(const QString &folder, const QByteArray &checksum)
     return folder + QLatin1Char('/') + QLatin1StringView(dataFolder).chopped(1);
 }
 
+QString usableListsBeside(const QString &program, const QByteArray &checksum)
+{
+    const QString actual = QFileInfo(program).canonicalFilePath();
+    if (actual.isEmpty())
+        return {};
+    return usableLists(QFileInfo(actual).absolutePath() + QStringLiteral("/wakaba-lists"),
+                       checksum);
+}
+
 } // namespace wakaba

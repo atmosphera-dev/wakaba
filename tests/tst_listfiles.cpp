@@ -121,6 +121,44 @@ private slots:
         lists.write(u"B2SUMS"_s, "");
         QCOMPARE(usableLists(lists.directory.path(), checksum("")), QString());
     }
+
+    void besideProgram_data()
+    {
+        QTest::addColumn<QString>("entry");
+        QTest::newRow("program") << u"version/bin/wakaba"_s;
+        QTest::newRow("current directory") << u"current/bin/wakaba"_s;
+        QTest::newRow("launcher") << u"local/bin/wakaba"_s;
+        QTest::newRow("launcher chain") << u"launcher"_s;
+    }
+
+    void besideProgram()
+    {
+        QFETCH(const QString, entry);
+        const Lists lists;
+        QTemporaryDir installation;
+        const QDir root(installation.path());
+        QVERIFY(root.mkpath(u"version/bin"_s));
+        QVERIFY(root.mkpath(u"local/bin"_s));
+        const QString program = root.filePath(u"version/bin/wakaba"_s);
+        QVERIFY(writeFile(program, "program"));
+        QVERIFY(QFile::link(lists.directory.path(), root.filePath(u"version/bin/wakaba-lists"_s)));
+        QVERIFY(QFile::link(root.filePath(u"version"_s), root.filePath(u"current"_s)));
+        QVERIFY(QFile::link(program, root.filePath(u"local/bin/wakaba"_s)));
+        QVERIFY(QFile::link(root.filePath(u"local/bin/wakaba"_s), root.filePath(u"launcher"_s)));
+        const QString expected = root.filePath(u"version/bin/wakaba-lists/data"_s);
+        QCOMPARE(usableListsBeside(root.filePath(entry), checksum(lists.sums)), expected);
+        // Resolving a launcher must not bypass the version or integrity check.
+        QCOMPARE(usableListsBeside(root.filePath(entry), "other"), QString());
+    }
+
+    void missingProgram()
+    {
+        QTemporaryDir installation;
+        const QDir root(installation.path());
+        QVERIFY(QFile::link(root.filePath(u"missing"_s), root.filePath(u"launcher"_s)));
+        QCOMPARE(usableListsBeside(root.filePath(u"missing"_s), "known"), QString());
+        QCOMPARE(usableListsBeside(root.filePath(u"launcher"_s), "known"), QString());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestListFiles)

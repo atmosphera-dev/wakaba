@@ -4,6 +4,9 @@
 
 """The filter lists with the real Alloy: test_lists.py <windowprobe> [test...]
 
+Or test_lists.py --installed <wakaba> [test...], on an AT-SPI-enabled niri desktop.
+That mode exercises the actual installed executable, including a launcher symlink.
+
 Runs in a network of its own; see ownnetwork.py. Where that can't be made, it is skipped.
 
 WAKABA_IDLE_SECONDS says how long to watch a window that does nothing. Set WAKABA_REPORT
@@ -81,7 +84,7 @@ def page(link='http://www.example.org/other', site='www.example.com'):
     return f'http://{site}/page?{urllib.parse.quote(link, safe="")}'
 
 
-class ListsTest(unittest.TestCase):
+class ListsNetworkTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.wire = Wire()
@@ -99,6 +102,23 @@ class ListsTest(unittest.TestCase):
         self.names.asked.clear()
         Server.requests.clear()
 
+    def wait_for(self, condition, what):
+        end = time.monotonic() + PATIENCE
+        while not (found := condition()):
+            if time.monotonic() > end:
+                self.fail(f'waited in vain for {what}; last: {Server.requests[-8:]}')
+            time.sleep(0.02)
+        return found
+
+    def wait_for_request(self, text):
+        return self.wait_for(
+            lambda: next((one for one in list(Server.requests) if text in one), None), text)
+
+    def contacted(self, address):
+        return [found for found in list(self.wire.seen) if found[2] == address]
+
+
+class ListsTest(ListsNetworkTest):
     def start(self, lists=None):
         """Start the program, with other lists beside it if they are given. None are given
         with a path that doesn't exist."""
@@ -121,21 +141,6 @@ class ListsTest(unittest.TestCase):
         if lists.exists():
             (folder / 'wakaba-lists').symlink_to(lists)
         return folder / PROBE.name
-
-    def wait_for(self, condition, what):
-        end = time.monotonic() + PATIENCE
-        while not (found := condition()):
-            if time.monotonic() > end:
-                self.fail(f'waited in vain for {what}; last: {Server.requests[-8:]}')
-            time.sleep(0.02)
-        return found
-
-    def wait_for_request(self, text):
-        return self.wait_for(
-            lambda: next((one for one in list(Server.requests) if text in one), None), text)
-
-    def contacted(self, address):
-        return [found for found in list(self.wire.seen) if found[2] == address]
 
     # Trackers and what is not one, elements, and the source of the page.
 
@@ -300,12 +305,87 @@ class ListsTest(unittest.TestCase):
                 file.write(json.dumps(what) + '\n')
 
 
-if __name__ == '__main__':
+class InstalledListsTest(ListsNetworkTest):
+    @classmethod
+    def setUpClass(cls):
+        from installedlists import skip_reason
+
+        if reason := skip_reason():
+            raise unittest.SkipTest(reason)
+        super().setUpClass()
+
+    def start(self, program, address=None):
+        from installedlists import InstalledWakaba
+
+        wakaba = InstalledWakaba(self.folder / f'home{len(list(self.folder.iterdir()))}',
+                                 program, address)
+        self.addCleanup(wakaba.end)
+        wakaba.ready()
+        return wakaba
+
+    def launcher(self):
+        # A symlink outside the runtime directory, like /usr/local/bin/wakaba.
+        launcher = self.folder / 'launchers' / 'wakaba'
+        launcher.parent.mkdir()
+        launcher.symlink_to(PROBE)
+        return launcher
+
+    def assert_protected(self, program):
+        self.forget()
+        wakaba = self.start(program, page())
+        self.wait_for_request('friendly.example.net/library.js')
+        self.wait_for_request('/say?here')
+        self.assertEqual(wakaba.notice()['text'], '')
+        self.assertEqual(self.contacted(TRACKERS), [])
+        self.assertNotEqual(self.contacted(ORDINARY), [])
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_requests(self):
+        self.assert_protected(PROBE)
+
+    def test_launcher(self):
+        self.assert_protected(self.launcher())
+
+    def test_empty_launcher(self):
+        wakaba = self.start(self.launcher())
+        self.assertEqual(wakaba.notice()['text'], '')
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_missing_lists(self):
+        # Only the executable is copied; the runtime is linked and the lists left out.
+        runtime = PROBE.resolve().parent
+        folder = self.folder / 'without-lists'
+        folder.mkdir()
+        for path in runtime.iterdir():
+            if path.name != 'wakaba-lists':
+                if path == PROBE.resolve():
+                    shutil.copy2(path, folder / path.name)
+                else:
+                    (folder / path.name).symlink_to(path)
+        self.forget()
+        wakaba = self.start(folder / PROBE.name, page())
+        self.wait_for_request('/say?here')
+        self.wait_for_request('static.hotjar.com/c/hotjar-1.js')
+        self.assertNotEqual(self.contacted(TRACKERS), [])
+        self.assertIn("can't block ads and trackers", wakaba.notice()['text'])
+        self.assertEqual(wakaba.stop(), 0)
+
+
+def main():
+    global PROBE, LISTS
+
+    installed = sys.argv[1:2] == ['--installed']
     if not os.environ.get('WAKABA_IN_NETWORK'):
         enter_network()
+    if installed:
+        sys.argv.pop(1)
     PROBE = Path(sys.argv.pop(1)).absolute()
-    LISTS = PROBE.parent / 'wakaba-lists'
+    LISTS = PROBE.resolve().parent / 'wakaba-lists'
     if not LISTS.exists():
         print('This test needs a build with the filter lists.')
         sys.exit(SKIPPED)
-    unittest.main()
+    unittest.main(defaultTest='InstalledListsTest' if installed else 'ListsTest')
+
+
+if __name__ == '__main__':
+    main()

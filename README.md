@@ -53,6 +53,8 @@ about ten minutes; its tests of a full disk need `sudo` without a password and
 closed window and what is blocked. They give the program a network of its own with
 `unshare` and are skipped where that is not allowed. For `lists`,
 `WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
+`tests/browser/test_lists.py --installed <wakaba>` checks an installed executable and
+its launcher symlink on an AT-SPI-enabled niri desktop, with Python AT-SPI bindings.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
