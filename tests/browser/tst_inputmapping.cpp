@@ -255,12 +255,96 @@ private slots:
         const Composition input = composition(event);
         QCOMPARE(input.replacementStart, -1);
         QCOMPARE(input.replacementLength, 1);
-        QVERIFY(replacementRange(input, CefRange(2, 2)) == CefRange(1, 2));
-        QVERIFY(replacementRange(input, CefRange(10, 10), CefRange(4, 7)) == CefRange(3, 4));
-        QVERIFY(replacementRange(input, CefRange::InvalidRange()) == CefRange::InvalidRange());
+        QVERIFY(inputMethodEdits(input, CefRange(2, 2))->replacement == CefRange(1, 2));
+        QVERIFY(inputMethodEdits(input, CefRange(10, 10), CefRange(4, 7), true)->replacement
+                == CefRange(3, 7));
+        QVERIFY(!inputMethodEdits(input, CefRange::InvalidRange()));
+        QVERIFY(!inputMethodEdits(input, CefRange(2, 2), CefRange::InvalidRange(), true));
+        // An old composition callback must not replace the current caret after cancellation.
+        QVERIFY(inputMethodEdits(input, CefRange(2, 2), CefRange(4, 7), false)->replacement
+                == CefRange(1, 2));
         event.setCommitString(u"X"_s, -20, 20);
-        QVERIFY(replacementRange(composition(event), CefRange(2, 2)) == CefRange(0, 2));
-        QVERIFY(replacementRange(Composition(), CefRange(2, 2)) == CefRange::InvalidRange());
+        QVERIFY(inputMethodEdits(composition(event), CefRange(2, 2))->replacement
+                == CefRange(0, 2));
+        const auto ordinary = inputMethodEdits(Composition(), CefRange::InvalidRange());
+        QVERIFY(ordinary);
+        QVERIFY(ordinary->replacement == CefRange::InvalidRange());
+        QVERIFY(ordinary->removal == CefRange::InvalidRange());
+        QVERIFY(ordinary->cursor == CefRange::InvalidRange());
+    }
+
+    void orderedInputMethodEdits_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QPoint>("selection");
+        QTest::addColumn<QPoint>("preedit");
+        QTest::addColumn<int>("start");
+        QTest::addColumn<int>("length");
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<QPoint>("removal");
+        QTest::addColumn<QPoint>("replacement");
+        QTest::addColumn<int>("cursor");
+        const QPoint none(-1, -1);
+        QTest::newRow("reported selection") << u"abcd"_s << QPoint(1, 3) << none << -1 << 1
+                                            << u"Xd"_s << none << QPoint(0, 3) << 1;
+        QTest::newRow("reverse selection") << u"abcd"_s << QPoint(3, 1) << none << -1 << 1
+                                           << u"Xd"_s << none << QPoint(0, 3) << 1;
+        QTest::newRow("before selection") << u"abcdefghij"_s << QPoint(4, 6) << none << -3 << 1
+                                          << u"aXcdghij"_s << QPoint(4, 6) << QPoint(1, 2) << 4;
+        QTest::newRow("after selection") << u"abcdefghij"_s << QPoint(4, 6) << none << 2 << 1
+                                         << u"abcdghXj"_s << QPoint(4, 6) << QPoint(6, 7) << 4;
+        QTest::newRow("across selection") << u"abcdefghij"_s << QPoint(4, 6) << none << -1 << 2
+                                          << u"abcXhij"_s << none << QPoint(3, 7) << 4;
+        QTest::newRow("touch before") << u"abcdefghij"_s << QPoint(4, 6) << none << -1 << 1
+                                      << u"abcXghij"_s << none << QPoint(3, 6) << 4;
+        QTest::newRow("touch after") << u"abcdefghij"_s << QPoint(4, 6) << none << 0 << 1
+                                     << u"abcdXhij"_s << none << QPoint(4, 7) << 5;
+        QTest::newRow("caret") << u"abcdefghij"_s << QPoint(4, 4) << none << -1 << 1
+                               << u"abcXefghij"_s << none << QPoint(3, 4) << 4;
+        QTest::newRow("insertion before") << u"abcdefghij"_s << QPoint(4, 6) << none << -2 << 0
+                                          << u"abXcdghij"_s << QPoint(4, 6) << QPoint(2, 2) << 5;
+        QTest::newRow("insertion after") << u"abcdefghij"_s << QPoint(4, 6) << none << 2 << 0
+                                         << u"abcdghXij"_s << QPoint(4, 6) << QPoint(6, 6) << 4;
+        QTest::newRow("surrogate before") << u"a😀bc😀de"_s << QPoint(3, 5) << none << -2 << 2
+                                          << u"aX😀de"_s << none << QPoint(1, 5) << 2;
+        QTest::newRow("surrogate after") << u"a😀bc😀de"_s << QPoint(1, 3) << none << 2 << 2
+                                         << u"abcXde"_s << QPoint(1, 3) << QPoint(3, 5) << 1;
+        QTest::newRow("across preedit") << u"abにほんcd"_s << QPoint(4, 4) << QPoint(2, 5) << -1
+                                        << 2 << u"aXd"_s << none << QPoint(1, 6) << 2;
+        QTest::newRow("before preedit") << u"abcにdef"_s << QPoint(4, 4) << QPoint(3, 4) << -2 << 1
+                                        << u"aXcdef"_s << QPoint(3, 4) << QPoint(1, 2) << 3;
+        QTest::newRow("after preedit") << u"abcにdef"_s << QPoint(4, 4) << QPoint(3, 4) << 1 << 1
+                                       << u"abcdXf"_s << QPoint(3, 4) << QPoint(4, 5) << 3;
+    }
+
+    void orderedInputMethodEdits()
+    {
+        QFETCH(QString, text);
+        QFETCH(QPoint, selection);
+        QFETCH(QPoint, preedit);
+        QFETCH(int, start);
+        QFETCH(int, length);
+        QFETCH(QString, expected);
+        QFETCH(QPoint, removal);
+        QFETCH(QPoint, replacement);
+        QFETCH(int, cursor);
+        Composition input;
+        input.commit = u"X"_s;
+        input.preedit = u"p"_s;
+        input.replacementStart = start;
+        input.replacementLength = length;
+        const auto edits =
+                inputMethodEdits(input, CefRange(selection.x(), selection.y()),
+                                 CefRange(preedit.x(), preedit.y()), preedit != QPoint(-1, -1));
+        QVERIFY(edits);
+        QVERIFY(edits->removal == CefRange(removal.x(), removal.y()));
+        QVERIFY(edits->replacement == CefRange(replacement.x(), replacement.y()));
+        QVERIFY(edits->cursor == CefRange(cursor, cursor));
+        if (edits->removal != CefRange::InvalidRange())
+            text.remove(edits->removal.from, edits->removal.to - edits->removal.from);
+        text.replace(edits->replacement.from, edits->replacement.to - edits->replacement.from,
+                     input.commit);
+        QCOMPARE(text, expected);
     }
 
     void cursorShapes_data()

@@ -1034,20 +1034,23 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     if (d->context)
         d->context->noteActivity();
     const Composition input = composition(*event);
+    CefRange cursor = CefRange::InvalidRange();
     if (!input.commit.isEmpty() || input.replacementLength != 0) {
-        const CefRange replacement = replacementRange(input, d->textSelection,
-                                                       d->compositionRange);
         // Without a current caret, applying an explicit replacement as an ordinary
         // insertion would change the wrong text. Wait for the engine's selection report.
-        if ((input.replacementStart != 0 || input.replacementLength != 0)
-            && replacement == CefRange::InvalidRange())
+        const auto edits =
+                inputMethodEdits(input, d->textSelection, d->compositionRange, d->composing);
+        if (!edits)
             return;
-        d->enterText(input.commit, replacement);
+        if (edits->removal != CefRange::InvalidRange())
+            d->enterText({}, edits->removal);
+        d->enterText(input.commit, edits->replacement);
+        cursor = edits->cursor;
     }
-    if (!input.preedit.isEmpty()) {
-        page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines,
-                                CefRange::InvalidRange(), input.selection);
-        d->composing = true;
+    if (!input.preedit.isEmpty() || cursor != CefRange::InvalidRange()) {
+        page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines, cursor,
+                                input.selection);
+        d->composing = !input.preedit.isEmpty();
     } else if (d->composing) {
         page->ImeCancelComposition();
         d->composing = false;

@@ -59,9 +59,20 @@ struct Composition
     CefRange selection;
 };
 Composition composition(const QInputMethodEvent &event);
-// Qt offsets are relative to the start of preedit, or the current selection.
-CefRange replacementRange(const Composition &input, const CefRange &selection,
-                          const CefRange &preedit = CefRange::InvalidRange());
+struct InputMethodEdits
+{
+    // When disjoint, remove the selection/preedit before applying replacement.
+    CefRange removal = CefRange::InvalidRange();
+    CefRange replacement = CefRange::InvalidRange();
+    // Where the next preedit starts, after the commit. Also collapses CEF's preserved selection.
+    CefRange cursor = CefRange::InvalidRange();
+};
+// Qt offsets address committed text after removing selection, ignoring old preedit.
+// No plan when an explicit replacement has no known base; ordinary input uses CEF's caret.
+std::optional<InputMethodEdits> inputMethodEdits(const Composition &input,
+                                                 const CefRange &selection,
+                                                 const CefRange &preedit = CefRange::InvalidRange(),
+                                                 bool composing = false);
 
 Qt::CursorShape cursorShape(cef_cursor_type_t type);
 QCursor cursor(cef_cursor_type_t type, const CefCursorInfo &custom);
