@@ -58,7 +58,15 @@ its launcher symlink on an AT-SPI-enabled niri desktop, with Python AT-SPI bindi
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
-well, only the core logic is, which needs nothing but Qt's Core and Test.
+well, only the core logic is. Tests require Qt's Core and Test, Python 3.12+
+and `zstd`, including in this reduced build.
+
+The dependency cache must be owned by this user or root and not writable by
+other users. Reuse checks the extracted tree, including links and executable
+bits. Each checksum has its own path: fetching another pin never replaces a
+tree an existing build uses. A changed or incomplete entry is refused, not
+silently repaired. This does not defend against the trusted cache owner
+changing both the files and their verification metadata.
 
 To see the window with a made-up page (frames 1 to 6 and 11 to 18), one of Wakaba's
 own screens, or to write Wakaba's own pages, such as "No such place", to files for

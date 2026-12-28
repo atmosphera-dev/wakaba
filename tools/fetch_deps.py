@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Fetch the dependencies listed in pins.json.
 
-Each entry ends up in <cache-dir>/<name>-<version>-<platform>/, holding the
+Each entry ends up in <cache-dir>/<name>-<version>-<platform>-<sha256>/, holding the
 files in files/ and the pinned sha256 in a file next to it.
 
 There are two kinds. An archive has a url, and the sha256 is the archive's. The
@@ -13,6 +13,8 @@ The repository is the entry's own, or the one given with --repository.
 """
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import http.client
 import io
@@ -20,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -52,7 +55,7 @@ def load_pins(path):
             check_entry(entry)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise FetchError(f'cannot use {path}: {error!r}') from error
-    names = [entry_dir_name(entry) for entry in entries]
+    names = [(entry['name'], entry['version'], entry['platform']) for entry in entries]
     if len(set(names)) != len(names):
         raise FetchError(f'cannot use {path}: the same dependency is listed twice')
     return entries
@@ -75,7 +78,70 @@ def check_entry(entry):
 
 
 def entry_dir_name(entry):
-    return f'{entry["name"]}-{entry["version"]}-{entry["platform"]}'
+    return f'{entry["name"]}-{entry["version"]}-{entry["platform"]}-{entry["sha256"]}'
+
+
+def require_trusted_path(path):
+    """The cache owner is trusted; other users must not be able to change it."""
+    info = path.lstat()
+    if info.st_uid not in (0, os.geteuid()):
+        raise FetchError(f'cache is owned by another user: {path}')
+    if not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o022:
+        raise FetchError(f'cache is writable by another user: {path}')
+
+
+@contextlib.contextmanager
+def locked_cache(cache_dir):
+    cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require_trusted_path(cache_dir)
+    for parent in cache_dir.resolve().parents:
+        info = parent.stat()
+        if info.st_uid not in (0, os.geteuid()):
+            raise FetchError(f'cache parent is owned by another user: {parent}')
+        if not info.st_mode & stat.S_ISVTX:
+            require_trusted_path(parent)
+    descriptor = os.open(cache_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def tree_manifest(files):
+    """Describe the complete extracted tree, including links and executable bits."""
+    manifest = {}
+    root = files.resolve()
+    require_trusted_path(files)
+    for path in sorted(files.rglob('*')):
+        require_trusted_path(path)
+        info = path.lstat()
+        name = path.relative_to(files).as_posix()
+        if path.is_symlink():
+            if not path.resolve().is_relative_to(root):
+                raise FetchError(f'cached link leaves the dependency: {path}')
+            manifest[name] = ['link', os.readlink(path)]
+        elif path.is_file():
+            with path.open('rb') as source:
+                digest = hashlib.file_digest(source, 'sha256').hexdigest()
+            manifest[name] = ['file', digest, info.st_mode & 0o111]
+        elif path.is_dir():
+            manifest[name] = ['directory']
+        else:
+            raise FetchError(f'unsupported cached file: {path}')
+    return manifest
+
+
+def verify_cached_tree(destination):
+    require_trusted_path(destination)
+    require_trusted_path(destination / 'sha256')
+    require_trusted_path(destination / 'tree.json')
+    try:
+        expected = json.loads((destination / 'tree.json').read_text(encoding='utf-8'))
+        if tree_manifest(destination / 'files') != expected:
+            raise FetchError(f'cached dependency changed: {destination}')
+    except (OSError, ValueError) as error:
+        raise FetchError(f'cannot verify cached dependency {destination}: {error}') from error
 
 
 def installed_hash(destination):
@@ -212,21 +278,18 @@ def check_hash(entry, actual):
 
 
 def put_in_place(staged, destination):
-    """Rename staged to destination, keeping the old copy if that fails."""
-    if not destination.exists():
-        staged.rename(destination)
-        return
-    with tempfile.TemporaryDirectory(dir=destination.parent, prefix='.old-') as old:
-        previous = Path(old) / 'previous'
-        destination.rename(previous)
-        try:
-            staged.rename(destination)
-        except OSError:
-            previous.rename(destination)
-            raise
+    """Publish a new, content-addressed entry. Existing builds keep their tree."""
+    if destination.exists() or destination.is_symlink():
+        raise FetchError(f'will not replace a cached dependency: {destination}')
+    staged.rename(destination)
 
 
 def fetch_entry(entry, cache_dir, repository=None):
+    with locked_cache(cache_dir):
+        return fetch_locked_entry(entry, cache_dir, repository)
+
+
+def fetch_locked_entry(entry, cache_dir, repository=None):
     """Make one entry present; return its directory of files.
 
     Without anywhere to get it from, return None.
@@ -234,6 +297,7 @@ def fetch_entry(entry, cache_dir, repository=None):
     destination = cache_dir / entry_dir_name(entry)
     files = destination / 'files'
     if installed_hash(destination) == entry['sha256']:
+        verify_cached_tree(destination)
         print(f'{destination.name}: already present', file=sys.stderr)
         return files
     source = (repository or entry.get('repository')) if entry['name'] == LISTS else entry['url']
@@ -241,6 +305,8 @@ def fetch_entry(entry, cache_dir, repository=None):
         print(f'{destination.name}: left out, it has no public address yet. '
               f'Give a local one with --repository.', file=sys.stderr)
         return None
+    if destination.exists() or destination.is_symlink():
+        raise FetchError(f'incomplete cached dependency; remove it explicitly: {destination}')
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     # The download and the extraction live in a sibling of the destination, so
@@ -255,6 +321,8 @@ def fetch_entry(entry, cache_dir, repository=None):
         else:
             stage_archive(entry, temporary, staged / 'files')
         (staged / 'sha256').write_text(entry['sha256'] + '\n', encoding='utf-8')
+        (staged / 'tree.json').write_text(
+            json.dumps(tree_manifest(staged / 'files'), sort_keys=True), encoding='utf-8')
         put_in_place(staged, destination)
     print(f'{destination.name}: ready', file=sys.stderr)
     return files
