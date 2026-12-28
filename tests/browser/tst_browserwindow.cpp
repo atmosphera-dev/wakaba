@@ -4,14 +4,18 @@
 // Pages in a window with nothing else in it.
 
 #include "browserfortests.h"
+#include "windowfortests.h"
 
 #include "pageview.h"
+#include "pageclient.h"
+#include "include/cef_request.h"
 
 #include <QEventLoop>
 #include <QInputMethodEvent>
 #include <QQmlComponent>
 
 #include <ctime>
+#include <utility>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -30,6 +34,18 @@ struct BareBrowser : Browser
     BareBrowser(Engine &engine, const QUrl &address)
         : Browser(engine, address, {480, 360}, QUrl(u"qrc:/BareWindow.qml"_s))
     {
+    }
+};
+
+class BeforeQueuedCall : public QObject
+{
+public:
+    std::function<void()> action;
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::MetaCall && action)
+            std::exchange(action, {})();
+        return false;
     }
 };
 
@@ -75,6 +91,21 @@ private:
     }
 
 private slots:
+    void releasedClientAllowsOnlyItsBlankTeardown()
+    {
+        CefRefPtr<PageClient> client = new PageClient({}, {}, nullptr, nullptr);
+        client->release();
+        CefRefPtr<CefRequest> request = CefRequest::Create();
+        QVERIFY(request);
+        for (const auto &address : {"https://site.example/", "file:///home/tester/private",
+                                   "about:blank#another", "data:text/html,another"}) {
+            request->SetURL(address);
+            QVERIFY(client->OnBeforeBrowse(nullptr, nullptr, request, false, false));
+        }
+        request->SetURL("about:blank");
+        QVERIFY(!client->OnBeforeBrowse(nullptr, nullptr, request, false, false));
+    }
+
     void init() { m_server.clear(); }
 
     void emptyWindow()
@@ -83,6 +114,29 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(browser.window));
         QCOMPARE(pixel(browser, 100, 100), white);
         QVERIFY(m_server.requests().isEmpty());
+    }
+
+    void newerAddressWinsOverQueuedRetry()
+    {
+        PageServer unavailable;
+        const QUrl retry = unavailable.address(u"missing"_s);
+        unavailable.close();
+        const BareBrowser browser(m_engine, retry);
+        auto *view = browser.window->findChild<PageView *>();
+        QVERIFY(view);
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_VERIFY_WITH_TIMEOUT(view->isOwnPage() && !view->isLoading(), patience);
+        BeforeQueuedCall beforeRetry;
+        bool openedNewer = false;
+        beforeRetry.action = [&] {
+            openedNewer = true;
+            view->open(m_server.address(u"dialogs.html"_s));
+        };
+        view->installEventFilter(&beforeRetry);
+        run(view, u"document.querySelector('a').click()"_s);
+        QTRY_VERIFY(openedNewer);
+        QTRY_COMPARE_WITH_TIMEOUT(view->title(), u"Dialogs"_s, patience);
+        QCOMPARE(view->shownAddress(), m_server.address(u"dialogs.html"_s).toString());
     }
 
     void picture()

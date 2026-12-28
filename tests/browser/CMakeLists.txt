@@ -94,6 +94,8 @@ foreach(name IN ITEMS browserwindow dialogs openbook quitting tabs)
     endforeach()
 endforeach()
 
+target_link_libraries(tst_browserwindow PRIVATE wakaba_local Alloy::wrapper)
+
 # Downloads and the order of questions are the same at every scale.
 foreach(name IN ITEMS downloads stopmessages tabquestions windowdownloads)
     qt_add_executable(tst_${name} tst_${name}.cpp fileserver.h)

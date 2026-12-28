@@ -103,6 +103,7 @@ struct PageView::Private
     bool awake = false;
     // Since the page's process ended, until another page arrives.
     bool processGone = false;
+    quint64 navigation = 0;
 
     CefRefPtr<PageClient> client;
     CefRefPtr<CefBrowser> browser;
@@ -126,8 +127,8 @@ struct PageView::Private
             .load = [this](const QUrl &page) { navigate(page); },
             .followed =
                     [this](const QUrl &page) {
-                        const auto go = [this, page] {
-                            if (browser)
+                        const auto go = [this, page, choice = navigation] {
+                            if (browser && choice == navigation)
                                 navigate(page);
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
@@ -417,6 +418,7 @@ bool PageView::Private::hasSentForm() const
 // up; the engine shows no new page while a question is open.
 void PageView::Private::leave()
 {
+    ++navigation;
     dialogs.leave();
     target.close();
     files.cancel();

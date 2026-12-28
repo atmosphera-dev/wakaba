@@ -352,7 +352,11 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect)
 {
-    if (m_released || !frame->IsMain())
+    // Downloads can keep a released browser alive. Only its internal teardown
+    // navigation is still allowed; it no longer has a user to approve another one.
+    if (m_released)
+        return toQString(request->GetURL()) != u"about:blank";
+    if (!frame->IsMain())
         return false;
     const QUrl address(toQString(request->GetURL()));
     if (!m_callbacks.mayGo(address, sourceOf(request->GetTransitionType(), isRedirect)))
