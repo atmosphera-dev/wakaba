@@ -28,6 +28,14 @@ bool mayBeOpenedBySite(const QUrl &address)
 
 } // namespace
 
+void WindowTabs::setKeepLastTab(bool keep)
+{
+    if (m_keepLastTab == keep)
+        return;
+    m_keepLastTab = keep;
+    emit keepLastTabChanged();
+}
+
 void WindowTabs::setView(qint64 tab, PageView *view)
 {
     if (rowOf(tab) < 0)
@@ -53,7 +61,10 @@ void WindowTabs::setView(qint64 tab, PageView *view)
         }
     });
     connect(view, &PageView::mayClose, this, [this, tab] { agreed(tab); });
-    connect(view, &PageView::closed, this, [this, tab] { remove(tab); });
+    connect(
+            view, &PageView::closed, this,
+            [this, tab, original = QPointer(view)] { viewClosed(tab, original); },
+            Qt::QueuedConnection);
     connect(view, &PageView::popupAsked, this,
             [this, tab](PopupRequest *request) { answerPopup(tab, *request); });
     update();
@@ -89,7 +100,7 @@ void WindowTabs::requestClose(qint64 tab)
 {
     if (rowOf(tab) < 0)
         return;
-    if (rowCount() == 1) {
+    if (rowCount() == 1 && !m_keepLastTab) {
         emit windowCloseWanted();
         return;
     }
@@ -98,8 +109,21 @@ void WindowTabs::requestClose(qint64 tab)
         remove(tab);
 }
 
+void WindowTabs::viewClosed(TabId tab, const QPointer<PageView> &view)
+{
+    const auto found = m_pages.constFind(tab);
+    if (found != m_pages.cend() && found->view == view)
+        remove(tab);
+}
+
 void WindowTabs::remove(TabId tab)
 {
+    if (rowOf(tab) < 0)
+        return;
+    // Publish the owner's replacement before removing the ending delegate,
+    // regardless of whether the page, its opener or the kid closed it.
+    if (m_keepLastTab && rowCount() == 1)
+        add();
     // The page can say that it is closed before requestClose() has returned.
     if (!close(tab))
         return;
@@ -121,6 +145,23 @@ void WindowTabs::askToClose()
     for (Page &page : m_pages)
         page.mayClose = false;
     askNext();
+}
+
+void WindowTabs::retire()
+{
+    m_asked = NoTab;
+    const auto pages = std::exchange(m_pages, {});
+    for (const Page &page : pages) {
+        if (page.view)
+            page.view->disconnect(this);
+    }
+    emit retiring();
+    for (const Page &page : pages) {
+        if (page.view)
+            page.view->retire();
+    }
+    closeAll();
+    emit popupBlockedChanged();
 }
 
 void WindowTabs::askNext()

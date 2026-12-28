@@ -118,6 +118,8 @@ public:
     // user stays. Whoever keeps the page open then has to call stay().
     Q_INVOKABLE void askToClose();
     Q_INVOKABLE void stay();
+    // Irreversibly release this owner's page and all exposed page state.
+    Q_INVOKABLE void retire();
 
     // The user chose something else than what is under the mouse. The page hears of the mouse
     // again when that moves, and not of where it already was; see mouseHeld.
@@ -142,7 +144,8 @@ signals:
     void titleChanged();
     void loadingChanged();
     void opened();
-    void closed();
+    // requested is false when the engine retires a page without a close request.
+    void closed(bool requested = true);
     // Another page took the place of the last one.
     void arrived();
     // The page wants to open another one. It isn't opened unless a view adopts it at once.

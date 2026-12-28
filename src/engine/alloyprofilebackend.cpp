@@ -59,6 +59,29 @@ private:
     IMPLEMENT_REFCOUNTING(RecordsReply);
 };
 
+class RecordSummaryReply : public AlloySiteRecordDetailsCallback
+{
+public:
+    using Answer = std::function<void(alloy_site_settings_result_t,
+                                      const std::optional<SiteRecordDetails> &)>;
+    explicit RecordSummaryReply(Answer answer) : m_answer(std::move(answer)) { }
+
+    void OnComplete(alloy_site_settings_result_t result,
+                    CefRefPtr<AlloySiteRecordDetails> details) override
+    {
+        std::optional<SiteRecordDetails> copied;
+        if (result == ALLOY_SETTINGS_OK && details) {
+            copied = SiteRecordDetails{details->GetStoredSize(), details->GetStoredCookieCount(),
+                                       details->GetSessionCookieCount()};
+        }
+        m_answer(result, copied);
+    }
+
+private:
+    const Answer m_answer;
+    IMPLEMENT_REFCOUNTING(RecordSummaryReply);
+};
+
 class DeletionReply : public AlloyRecordDeletionCallback
 {
 public:
@@ -307,6 +330,7 @@ AlloyProfileBackend::AlloyProfileBackend(const AlloyCalls &alloy, const ProfileT
 
 AlloyProfileBackend::~AlloyProfileBackend()
 {
+    d->started = false;
     cancelDeletions();
     d->workers.waitForDone();
     qDeleteAll(d->profiles);
@@ -372,6 +396,16 @@ void AlloyProfileBackend::lock(const QString &folder, Answer answer)
     });
 }
 
+void AlloyProfileBackend::lockGracefully(const QString &folder, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer)] {
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->lockGracefully(answer);
+        else
+            QMetaObject::invokeMethod(this, [answer] { answer(true); }, Qt::QueuedConnection);
+    });
+}
+
 BrowsingContext *AlloyProfileBackend::context(const QUuid &profile) const
 {
     const EncryptedProfile *found = d->profiles.value(profile);
@@ -392,24 +426,76 @@ bool AlloyProfileBackend::setSettings(const QUuid &profile, const ProfileSetting
 
 void AlloyProfileBackend::list(const QUuid &profile, Listed listed)
 {
-    askForRecords(profile, listed, recordTries);
+    askForRecords(profile, listed, recordTries, recordGeneration(profile));
 }
 
-void AlloyProfileBackend::askForRecords(const QUuid &profile, const Listed &listed, int triesLeft)
+std::function<bool()> AlloyProfileBackend::recordGeneration(const QUuid &profile) const
 {
-    const auto reply = [self = QPointer(this), profile, listed,
+    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
+    const QPointer<BrowsingContext> original = context(profile);
+    return [self = QPointer(this), profile, unlocked, original] {
+        return self && self->d->started && original && self->context(profile) == original
+                && self->d->unlocked(profile) == unlocked
+                && unlocked->GetState() == ALLOY_PROFILE_UNLOCKED;
+    };
+}
+
+void AlloyProfileBackend::askForRecords(const QUuid &profile, const Listed &listed, int triesLeft,
+                                        const std::function<bool()> &current)
+{
+    const auto reply = [self = QPointer(this), profile, listed, current,
                         triesLeft](const std::optional<QList<SiteRecord>> &records) {
-        if (records || !self || triesLeft <= 1 || !self->d->unlocked(profile)) {
+        if (!current()) {
+            listed(std::nullopt);
+            return;
+        }
+        if (records || !self || triesLeft <= 1) {
             listed(records);
             return;
         }
-        QTimer::singleShot(recordRetry, self, [self, profile, listed, triesLeft] {
-            self->askForRecords(profile, listed, triesLeft - 1);
+        QTimer::singleShot(recordRetry, self, [self, profile, listed, triesLeft, current] {
+            self->askForRecords(profile, listed, triesLeft - 1, current);
         });
     };
-    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
+    const CefRefPtr<AlloyProfile> unlocked = current() ? d->unlocked(profile) : nullptr;
     if (!unlocked || !unlocked->ListSiteRecords(new RecordsReply(reply)))
         QMetaObject::invokeMethod(this, [listed] { listed(std::nullopt); }, Qt::QueuedConnection);
+}
+
+void AlloyProfileBackend::details(const QUuid &profile, const QString &site, Detailed detailed)
+{
+    askForDetails(profile, site, detailed, recordTries, recordGeneration(profile));
+}
+
+std::chrono::seconds AlloyProfileBackend::memoryTime() const
+{
+    return d->times.siteMemory;
+}
+
+void AlloyProfileBackend::askForDetails(const QUuid &profile, const QString &site,
+                                        const Detailed &detailed, int triesLeft,
+                                        const std::function<bool()> &current)
+{
+    const auto reply = [self = QPointer(this), profile, site, detailed, triesLeft,
+                        current](alloy_site_settings_result_t result,
+                                 const std::optional<SiteRecordDetails> &details) {
+        if (!current()) {
+            detailed(std::nullopt);
+        } else if (self && triesLeft > 1
+                   && (result == ALLOY_SETTINGS_CANCELLED || result == ALLOY_SETTINGS_CONFLICT)) {
+            QTimer::singleShot(recordRetry, self, [=] {
+                self->askForDetails(profile, site, detailed, triesLeft - 1, current);
+            });
+        } else {
+            detailed(details);
+        }
+    };
+    const CefRefPtr<AlloyProfile> unlocked = current() ? d->unlocked(profile) : nullptr;
+    if (!unlocked
+        || !unlocked->GetSiteRecordDetails(addressOfSite(site).toStdString(),
+                                           new RecordSummaryReply(reply)))
+        QMetaObject::invokeMethod(
+                this, [detailed] { detailed(std::nullopt); }, Qt::QueuedConnection);
 }
 
 void AlloyProfileBackend::forget(const QUuid &profile, const QString &site, Forgotten forgotten)
@@ -427,17 +513,26 @@ void AlloyProfileBackend::startDeletion(const QUuid &profile, const QString &add
 {
     const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
     const QPointer<BrowsingContext> original = context(profile);
-    if (!unlocked || !original || !d->started) {
+    const QPointer<EncryptedProfile> owner = d->profiles.value(profile);
+    const auto generation =
+            unlocked && original && d->started && owner ? owner->beginRecordIntent() : std::nullopt;
+    if (!generation) {
         QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
         return;
     }
-    const auto current = [self = QPointer(this), profile, unlocked, original] {
-        return self && self->d->started && original && self->context(profile) == original
-                && self->d->unlocked(profile) == unlocked
-                && unlocked->GetState() == ALLOY_PROFILE_UNLOCKED;
+    const auto current = [self = QPointer(this), owner, generation = *generation] {
+        return self && self->d->started && owner && owner->recordIntentCurrent(generation);
     };
-    auto *request = new RecordDeletion(unlocked, address, all, current, std::move(forgotten), this);
-    connect(this, &AlloyProfileBackend::contextChanged, request, &RecordDeletion::checkGeneration);
+    const auto completed = [owner, generation = *generation,
+                            forgotten = std::move(forgotten)](bool ok) {
+        // The consumer sees its actual answer before its drain slot is released.
+        forgotten(ok);
+        if (owner)
+            owner->finishRecordIntent(generation);
+    };
+    auto *request = new RecordDeletion(unlocked, address, all, current, completed, this);
+    connect(owner, &EncryptedProfile::recordIntentsRetired, request,
+            &RecordDeletion::checkGeneration);
     request->advance();
 }
 

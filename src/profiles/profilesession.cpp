@@ -33,18 +33,36 @@ bool ProfileSession::unlock(Password password)
 
 bool ProfileSession::lock(LockReason reason)
 {
-    if (m_state == State::Locked || m_waitingForLock)
+    const bool graceful = reason == LockReason::Kid || reason == LockReason::Closing;
+    const bool safety = reason == LockReason::Idle || reason == LockReason::Sleep
+            || reason == LockReason::ScreenLock || reason == LockReason::UserSwitch
+            || reason == LockReason::Trouble;
+    const bool replacesGraceful = safety
+            && (m_waitingGracefully || m_lockReason == LockReason::Kid
+                || m_lockReason == LockReason::Closing);
+    if (m_state == State::Locked
+        || (m_waitingForLock && !(replacesGraceful && m_waitingGracefully)))
         return false;
     const bool isRetry = m_state == State::Locking;
     m_waitingForLock = true;
+    m_waitingGracefully = graceful;
     m_state = State::Locking;
-    if (!isRetry)
+    if (!isRetry || replacesGraceful)
         m_lockReason = reason;
-    m_backend.lock(m_folder, expectAnswer(&ProfileSession::finishLocking));
-    if (isRetry)
+    const auto answer = expectAnswer(&ProfileSession::finishLocking);
+    const auto request = m_request;
+    const QPointer self(this);
+    // Visible state retires before the backend can ask native LockAsync.
+    if (isRetry && !replacesGraceful)
         emit lockProgressChanged();
     else
         emit stateChanged();
+    if (!self || m_request != request)
+        return true;
+    if (graceful)
+        m_backend.lockGracefully(m_folder, answer);
+    else
+        m_backend.lock(m_folder, answer);
     return true;
 }
 
@@ -87,13 +105,20 @@ void ProfileSession::finishOpening(bool ok)
 void ProfileSession::finishLocking(bool ok)
 {
     m_waitingForLock = false;
+    m_waitingGracefully = false;
+    const QPointer self(this);
     if (!ok) {
         emit lockProgressChanged();
-        emit lockFailed();
+        if (self)
+            emit lockFailed();
+        if (self)
+            emit lockFinished(false);
         return;
     }
     m_state = State::Locked;
     emit stateChanged();
+    if (self)
+        emit lockFinished(true);
 }
 
 } // namespace wakaba

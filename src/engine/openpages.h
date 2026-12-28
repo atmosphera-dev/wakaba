@@ -7,6 +7,8 @@
 
 #include <QObject>
 
+#include <functional>
+#include <utility>
 #include <vector>
 
 namespace wakaba {
@@ -21,6 +23,11 @@ class OpenPages : public QObject
     Q_OBJECT
 
 public:
+    explicit OpenPages(std::function<void(const CefRefPtr<CefBrowser> &)> close = closeAtOnce)
+        : m_close(std::move(close))
+    {
+    }
+
     bool isEmpty() const;
 
     // A page counts from the moment it was asked for.
@@ -37,6 +44,9 @@ signals:
     void allClosed();
 
 private:
+    void announceWhenEmpty();
+
+    const std::function<void(const CefRefPtr<CefBrowser> &)> m_close;
     int m_creating = 0;
     bool m_closingNow = false;
     std::vector<CefRefPtr<CefBrowser>> m_browsers;

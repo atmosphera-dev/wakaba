@@ -49,6 +49,7 @@ public:
     void create(const QString &folder, Password password, Answer answer) override;
     void unlock(const QString &folder, Password password, Answer answer) override;
     void lock(const QString &folder, Answer answer) override;
+    void lockGracefully(const QString &folder, Answer answer) override;
 
     // Where the pages of an unlocked profile are opened. Null for every other one.
     // Every unlock makes a new one, and it is gone as soon as locking begins.
@@ -58,6 +59,8 @@ public:
     bool setSettings(const QUuid &profile, const ProfileSettings &settings) override;
 
     void list(const QUuid &profile, Listed listed) override;
+    void details(const QUuid &profile, const QString &site, Detailed detailed) override;
+    std::chrono::seconds memoryTime() const override;
     void forget(const QUuid &profile, const QString &site, Forgotten forgotten) override;
     void forgetAll(const QUuid &profile, Forgotten forgotten) override;
 
@@ -73,7 +76,11 @@ private:
 
     EncryptedProfile *profileIn(const QString &folder);
     void whenStarted(std::function<void()> request);
-    void askForRecords(const QUuid &profile, const Listed &listed, int triesLeft);
+    void askForRecords(const QUuid &profile, const Listed &listed, int triesLeft,
+                       const std::function<bool()> &current);
+    void askForDetails(const QUuid &profile, const QString &site, const Detailed &detailed,
+                       int triesLeft, const std::function<bool()> &current);
+    std::function<bool()> recordGeneration(const QUuid &profile) const;
     void startDeletion(const QUuid &profile, const QString &address, bool all, Forgotten forgotten);
     void cancelDeletions();
 

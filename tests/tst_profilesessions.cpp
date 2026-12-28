@@ -68,6 +68,29 @@ private:
     };
 
 private slots:
+    void lockTargetsIncludeCreationBeforeItIsListed()
+    {
+        Setup setup;
+        QVERIFY(setup.sessions.profilesToLock().isEmpty());
+        QCOMPARE(setup.sessions.create(u"new"_s, {}, rightPassword()), CreateResult::Created);
+        const auto targets = setup.sessions.profilesToLock();
+        QCOMPARE(targets.size(), 1);
+        const QUuid id = targets.first();
+        QVERIFY(!setup.sessions.session(id));
+        auto *creating = setup.sessions.sessionForLock(id);
+        QVERIFY(creating);
+        QCOMPARE(creating->state(), State::Unlocking);
+        QVERIFY(creating->lock(Reason::Closing));
+        setup.backend.answer(true);
+        QCOMPARE(setup.sessions.sessionForLock(id), creating);
+        QCOMPARE(creating->state(), State::Locking);
+        QCOMPARE(setup.sessions.profilesToLock(), targets);
+        setup.backend.answer(true);
+        QVERIFY(setup.sessions.profilesToLock().isEmpty());
+        QVERIFY(setup.sessions.allLocked());
+        QCOMPARE(setup.sessions.sessionForLock(id), creating);
+    }
+
     void everyProfileIsLockedAfterAStart()
     {
         Setup setup;

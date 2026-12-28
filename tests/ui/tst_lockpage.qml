@@ -62,6 +62,7 @@ Item {
             page.handle = "personal"
             page.attempt = LockPage.Attempt.Idle
             page.lockProgress = ProfileButton.LockProgress.Done
+            page.changesLost = false
             locks.clear()
             page.visible = false
             page.visible = true
@@ -165,6 +166,14 @@ Item {
             verify(field().shown)
             keyClick(Qt.Key_Return)
             verify(!field().shown)
+        }
+        function test_changesLost() {
+            const text = "The last changes could not be saved"
+            verify(!named(text))
+            page.changesLost = true
+            verify(named(text))
+            page.changesLost = false
+            verify(!named(text))
         }
 
         function test_nothingStays_data() {

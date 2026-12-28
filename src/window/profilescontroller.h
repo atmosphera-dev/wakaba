@@ -20,6 +20,8 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <optional>
+#include <functional>
+#include <memory>
 
 namespace wakaba {
 
@@ -33,6 +35,7 @@ class ProfilesController : public QObject
     QML_UNCREATABLE("It is made together with the profiles it is about.")
     Q_PROPERTY(QAbstractItemModel *profiles READ profiles CONSTANT)
     Q_PROPERTY(bool hasProfiles READ hasProfiles NOTIFY profilesChanged)
+    Q_PROPERTY(bool canLockAll READ canLockAll NOTIFY lockAvailabilityChanged)
 
     // The selected profile.
     Q_PROPERTY(QString handle READ handle NOTIFY selectedChanged)
@@ -46,6 +49,7 @@ class ProfilesController : public QObject
     Q_PROPERTY(int idleMinutes READ idleMinutes NOTIFY selectedChanged)
     // See LockPage.Attempt.
     Q_PROPERTY(int unlockAttempt READ unlockAttempt NOTIFY selectedChanged)
+    Q_PROPERTY(bool changesLost READ changesLost NOTIFY selectedChanged)
 
     // Its settings, or the defaults while it is locked. 0 minutes means never.
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
@@ -69,9 +73,19 @@ public:
     // Both must outlive this object.
     ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
                        QObject *parent = nullptr);
+    ~ProfilesController() override;
+
+    using CreateDispatch = std::function<void(std::function<void()>)>;
+    // The application supplies a frame boundary; non-visual consumers use the
+    // default queued dispatch. The controller never knows its window.
+    void setCreateDispatch(CreateDispatch dispatch);
+    void cancelPendingCreate();
+    using LockDispatch = std::function<void(const QUuid &id)>;
+    void setLockDispatch(LockDispatch dispatch) { m_lockDispatch = std::move(dispatch); }
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
+    bool canLockAll() const { return !m_sessions.allLocked(); }
 
     QUuid selected() const { return m_selected; }
     QString handle() const;
@@ -81,6 +95,10 @@ public:
     int lockReason() const;
     int idleMinutes() const;
     int unlockAttempt() const;
+    bool changesLost() const { return m_losses.contains(m_selected); }
+    void noteChangesLost(const QUuid &id);
+    // An exact-unlock editor accepted new settings outside this adapter.
+    void refreshSettings(const QUuid &id);
 
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }
@@ -92,6 +110,7 @@ public:
     int createAttempt() const { return m_createAttempt; }
 
     Q_INVOKABLE void select(const QString &handle);
+    Q_INVOKABLE void selectIdForClosing(const QString &id);
     Q_INVOKABLE void unlock(wakaba::PasswordHandover *password);
     Q_INVOKABLE void lock();
     Q_INVOKABLE void lockAll();
@@ -110,6 +129,7 @@ public:
 
 signals:
     void profilesChanged();
+    void lockAvailabilityChanged();
     void selectedChanged();
     void settingsChanged();
     void newProfileChanged();
@@ -117,6 +137,15 @@ signals:
     void created();
 
 private:
+    struct PendingCreate
+    {
+        QString handle;
+        std::optional<ProfilePicture> picture;
+        Password password;
+        quint64 generation;
+    };
+
+    void startCreating(const std::shared_ptr<PendingCreate> &request);
     const ProfileSession *session() const { return m_sessions.session(m_selected); }
     std::optional<Profile> profile() const { return m_sessions.registry().profile(m_selected); }
     ProfileSettings settings() const;
@@ -133,12 +162,17 @@ private:
     QUuid m_selected;
     // Profiles that stayed locked at the last try, until the next one.
     QSet<QUuid> m_refused;
+    QSet<QUuid> m_losses;
     // The lock times, as they were while the profiles were unlocked.
     QHash<QUuid, int> m_knownMinutes;
 
     std::optional<ProfilePicture> m_newPicture;
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;
+    CreateDispatch m_createDispatch;
+    LockDispatch m_lockDispatch;
+    std::shared_ptr<PendingCreate> m_pendingCreate;
+    quint64 m_createGeneration = 0;
 };
 
 } // namespace wakaba

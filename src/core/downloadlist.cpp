@@ -188,8 +188,21 @@ void DownloadList::cancelAll()
         cancel(id);
 }
 
+void DownloadList::retire()
+{
+    m_retired = true;
+    cancelAll();
+    beginResetModel();
+    m_entries.clear();
+    endResetModel();
+}
+
 DownloadList::Id DownloadList::add(Offer offer)
 {
+    if (m_retired) {
+        offer.cancel();
+        return 0;
+    }
     Entry entry;
     entry.id = ++m_lastId;
     entry.fileName = safeFileName(offer.fileName);

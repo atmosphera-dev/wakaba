@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profilepreferences.h"
+#include "include/cef_api_hash.h"
+
+#include <QHash>
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+class Preferences : public CefPreferenceManager
+{
+public:
+    Preferences()
+    {
+        const ProfileSettings defaults;
+        values = {{u"wakaba.auto_lock_time"_s, autoLockTimeToText(defaults.autoLock.time)},
+                  {u"wakaba.lock_with_computer"_s, withComputerToText(true)},
+                  {u"wakaba.popup_notice"_s, u"shown"_s}};
+    }
+
+    bool HasPreference(const CefString &name) override
+    {
+        return values.contains(QString::fromStdString(name.ToString()));
+    }
+    CefRefPtr<CefValue> GetPreference(const CefString &name) override
+    {
+        const auto found = values.constFind(QString::fromStdString(name.ToString()));
+        if (found == values.cend())
+            return nullptr;
+        auto value = CefValue::Create();
+        value->SetString(found->toStdString());
+        return value;
+    }
+    CefRefPtr<CefDictionaryValue> GetAllPreferences(bool) override { return nullptr; }
+    bool CanSetPreference(const CefString &) override { return true; }
+    bool SetPreference(const CefString &name, CefRefPtr<CefValue> value, CefString &) override
+    {
+        ++writes;
+        if (writes == refuseWrite)
+            return false;
+        if (!ignore)
+            values[QString::fromStdString(name.ToString())] =
+                    QString::fromStdString(value->GetString().ToString());
+        return true;
+    }
+    CefRefPtr<CefRegistration> AddPreferenceObserver(const CefString &,
+                                                     CefRefPtr<CefPreferenceObserver>) override
+    {
+        return nullptr;
+    }
+
+    QHash<QString, QString> values;
+    bool ignore = false;
+    int writes = 0;
+    int refuseWrite = -1;
+
+private:
+    IMPLEMENT_REFCOUNTING(Preferences);
+};
+
+ProfileSettings changed()
+{
+    ProfileSettings settings;
+    settings.autoLock.time = *autoLockTimeFromMinutes(30);
+    settings.popupNotice = false;
+    return settings;
+}
+
+} // namespace
+
+class TestProfilePreferences : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        // Select the ABI before making CEF values, as Engine does at startup.
+        const char *hash = cef_api_hash(CEF_API_VERSION, 0);
+        QVERIFY(hash);
+        QCOMPARE(QByteArray(hash), QByteArray(CEF_API_HASH_PLATFORM));
+    }
+
+    void successfulWrite()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
+        QVERIFY(profilepreferences::write(preferences, changed()));
+        QCOMPARE(profilepreferences::read(preferences), std::optional(changed()));
+    }
+
+    void acceptedButIgnoredIsNotSaved()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->ignore = true;
+        QVERIFY(!profilepreferences::write(preferences, changed()));
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
+    }
+
+    void partialRefusalRestoresTheOriginal()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->refuseWrite = 2;
+        QVERIFY(!profilepreferences::write(preferences, changed()));
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
+    }
+
+    void missingSettingsAreNotReplacedWithDefaults()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->values.remove(u"wakaba.popup_notice"_s);
+        QVERIFY(!profilepreferences::read(preferences));
+        QVERIFY(!profilepreferences::write(preferences, changed()));
+        QCOMPARE(preferences->writes, 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestProfilePreferences)
+#include "tst_profilepreferences.moc"

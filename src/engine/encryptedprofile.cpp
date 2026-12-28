@@ -7,6 +7,7 @@
 #include "profilepreferences.h"
 
 #include "include/alloy/alloy_request_context.h"
+#include "include/cef_cookie.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -50,6 +51,18 @@ private:
     const std::function<void(alloy_site_settings_result_t)> m_locked;
 
     IMPLEMENT_REFCOUNTING(LockReply);
+};
+
+class FlushReply : public CefCompletionCallback
+{
+public:
+    explicit FlushReply(std::function<void()> completed) : m_completed(std::move(completed)) { }
+
+    void OnComplete() override { m_completed(); }
+
+private:
+    const std::function<void()> m_completed;
+    IMPLEMENT_REFCOUNTING(FlushReply);
 };
 
 // The same memory, not a copy of it. Alloy overwrites what it makes of it.
@@ -115,20 +128,24 @@ AlloyCalls AlloyCalls::real()
         if (!AlloyCreateEncryptedRequestContext(profile, nullptr, new ContextReply(ready)))
             ready(false, nullptr);
     };
+    calls.flushCookies = [](CefRefPtr<CefRequestContext> context, std::function<void()> completed) {
+        const auto manager = context ? context->GetCookieManager(nullptr) : nullptr;
+        return manager && manager->FlushStore(new FlushReply(std::move(completed)));
+    };
     return calls;
 }
 
 class EncryptedProfile::LockHandler : public AlloyProfileLockHandler
 {
 public:
-    explicit LockHandler(EncryptedProfile *owner) : m_owner(owner) { }
+    LockHandler(EncryptedProfile *owner, int opening) : m_owner(owner), m_opening(opening) { }
 
     // Alloy can keep the handler longer than its owner exists.
     void release() { m_owner = nullptr; }
 
     void OnLocked(alloy_profile_lock_reason_t reason, alloy_site_settings_result_t result) override
     {
-        if (m_owner)
+        if (m_owner && m_owner->m_opening == m_opening)
             m_owner->onLocked(reason, result);
     }
 
@@ -136,6 +153,7 @@ public:
 
 private:
     EncryptedProfile *m_owner;
+    const int m_opening;
 
     IMPLEMENT_REFCOUNTING(LockHandler);
 };
@@ -147,7 +165,7 @@ EncryptedProfile::EncryptedProfile(QString folder, AlloyCalls alloy, ProfileTime
       m_alloy(std::move(alloy)),
       m_times(times),
       m_workers(workers),
-      m_handler(new LockHandler(this))
+      m_handler(new LockHandler(this, 0))
 {
     m_patience.setSingleShot(true);
     connect(&m_patience, &QTimer::timeout, this, [this] {
@@ -155,6 +173,7 @@ EncryptedProfile::EncryptedProfile(QString folder, AlloyCalls alloy, ProfileTime
         giveLockAnswers(false);
     });
     connect(&m_pages, &OpenPages::allClosed, this, &EncryptedProfile::pagesClosed);
+    connect(&m_pages, &OpenPages::allClosed, this, &EncryptedProfile::tryLock);
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &EncryptedProfile::tryLock);
 }
@@ -212,6 +231,16 @@ void EncryptedProfile::unlock(Password password, Answer answer)
 
 void EncryptedProfile::lock(Answer answer)
 {
+    requestLock(std::move(answer), false);
+}
+
+void EncryptedProfile::lockGracefully(Answer answer)
+{
+    requestLock(std::move(answer), true);
+}
+
+void EncryptedProfile::requestLock(Answer answer, bool graceful)
+{
     if (m_phase == Phase::Locked) {
         answerLater(answer, true);
         return;
@@ -221,15 +250,59 @@ void EncryptedProfile::lock(Answer answer)
     const bool isAsked = m_patience.isActive();
     if (!isAsked)
         m_patience.start(m_times.lockPatience);
-    if (m_phase != Phase::Locking)
+    if (m_phase != Phase::Locking) {
+        m_gracefulLock = graceful;
         startLocking();
-    else if (!isAsked)
+    } else if (!graceful && m_gracefulLock) {
+        cancelGracefulLock();
         tryLock();
+    } else if (!isAsked) {
+        tryLock();
+    }
 }
 
 CefRefPtr<AlloyProfile> EncryptedProfile::unlocked() const
 {
     return m_phase == Phase::Open ? m_profile : nullptr;
+}
+
+std::optional<quint64> EncryptedProfile::beginRecordIntent()
+{
+    if (m_phase != Phase::Open || !m_profile || m_profile->GetState() != ALLOY_PROFILE_UNLOCKED)
+        return std::nullopt;
+    ++m_recordIntents;
+    return m_recordGeneration;
+}
+
+bool EncryptedProfile::recordIntentCurrent(quint64 generation) const
+{
+    return generation == m_recordGeneration
+            && (m_phase == Phase::Open || (m_phase == Phase::Locking && m_gracefulLock))
+            && m_profile && m_profile->GetState() == ALLOY_PROFILE_UNLOCKED;
+}
+
+void EncryptedProfile::finishRecordIntent(quint64 generation)
+{
+    if (generation != m_recordGeneration || m_recordIntents == 0)
+        return;
+    --m_recordIntents;
+    if (m_recordIntents == 0 && m_phase == Phase::Locking && m_gracefulLock) {
+        // Leave the native deletion callback before asking it to flush/lock.
+        QMetaObject::invokeMethod(
+                this,
+                [this, generation] {
+                    if (generation == m_recordGeneration)
+                        tryLock();
+                },
+                Qt::QueuedConnection);
+    }
+}
+
+void EncryptedProfile::retireRecordIntents()
+{
+    ++m_recordGeneration;
+    m_recordIntents = 0;
+    emit recordIntentsRetired();
 }
 
 std::optional<ProfileSettings> EncryptedProfile::settings() const
@@ -268,8 +341,12 @@ void EncryptedProfile::release()
 
 void EncryptedProfile::startOpening(bool creating, std::function<Opened()> work, Answer answer)
 {
+    cancelGracefulLock();
     m_phase = Phase::Opening;
     ++m_opening;
+    ++m_try;
+    m_handler->release();
+    m_handler = new LockHandler(this, m_opening);
     m_working = true;
     m_workers.start([this, creating, work = std::move(work), answer = std::move(answer)]() mutable {
         const Opened opened = work();
@@ -339,7 +416,10 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     auto native = std::make_unique<BrowsingContext::Native>();
     native->context = context;
     native->pages = &m_pages;
-    native->activity = [this] { noteActivity(); };
+    native->activity = [self = QPointer(this), opening = m_opening] {
+        if (self && self->m_opening == opening)
+            self->noteActivity();
+    };
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;
     if (const std::optional<ProfileSettings> stored = settings())
@@ -356,9 +436,18 @@ void EncryptedProfile::answerLater(const Answer &answer, bool ok)
 void EncryptedProfile::startLocking()
 {
     m_phase = Phase::Locking;
+    ++m_flushGeneration;
+    m_flushStarted = false;
+    m_flushDone = false;
+    m_hadContext = m_context != nullptr;
+    m_flushContext = m_gracefulLock && m_context ? m_context->native().context : nullptr;
     if (m_cancelled)
         *m_cancelled = true;
+    if (!m_gracefulLock)
+        retireRecordIntents();
     dropContext();
+    if (m_gracefulLock)
+        m_pages.closeNow();
     tryLock();
 }
 
@@ -366,6 +455,28 @@ void EncryptedProfile::tryLock()
 {
     if (m_phase != Phase::Locking)
         return;
+    if (m_gracefulLock) {
+        if (m_working || !m_pages.isEmpty() || m_recordIntents != 0)
+            return;
+        if (!m_flushDone) {
+            if (m_flushStarted)
+                return;
+            m_flushStarted = true;
+            const auto completed = [self = QPointer(this), generation = m_flushGeneration] {
+                if (self)
+                    self->finishFlushing(generation);
+            };
+            // Pre-flush only mitigates late cookie loss. Its callback is an
+            // event to await, never a durability barrier or a lock acknowledgement.
+            if (m_hadContext && m_alloy.flushCookies
+                && m_alloy.flushCookies(m_flushContext, completed))
+                return;
+            // A refused/unavailable flush queued no callback. Do not wait for
+            // a nonexistent event or call it a successful flush.
+            completed();
+            return;
+        }
+    }
     const int thisTry = ++m_try;
     if (!m_profile) {
         // Without a worker there is nothing that could be open.
@@ -382,6 +493,24 @@ void EncryptedProfile::tryLock()
             }));
     if (!isAccepted)
         retryLock();
+}
+
+void EncryptedProfile::finishFlushing(quint64 generation)
+{
+    if (m_phase != Phase::Locking || !m_gracefulLock || generation != m_flushGeneration
+        || m_flushDone)
+        return;
+    m_flushDone = true;
+    m_flushContext = nullptr;
+    tryLock();
+}
+
+void EncryptedProfile::cancelGracefulLock()
+{
+    m_gracefulLock = false;
+    ++m_flushGeneration;
+    m_flushContext = nullptr;
+    retireRecordIntents();
 }
 
 void EncryptedProfile::retryLock()
@@ -423,11 +552,29 @@ void EncryptedProfile::giveLockAnswers(bool ok)
 void EncryptedProfile::onLocked(alloy_profile_lock_reason_t reason,
                                 alloy_site_settings_result_t result)
 {
+    // A native safety lock can overtake any pending request, including the
+    // native request after pre-flush. Its acknowledgement and reason count.
+    if (m_phase == Phase::Locking && reason != ALLOY_LOCK_EXPLICIT) {
+        cancelGracefulLock();
+        if (isLoss(result))
+            emit changesLost();
+        if (!m_working && result == ALLOY_SETTINGS_OK
+            && m_profile->GetState() == ALLOY_PROFILE_LOCKED) {
+            // The actual safety reason below supplies the late acknowledgement.
+            m_saidFailed = false;
+            finishLocking();
+        } else {
+            tryLock();
+        }
+        emit lockedByItself(toLockReason(reason));
+        return;
+    }
     // While opening, making the context fails and says it.
     if (m_phase != Phase::Open)
         return;
     if (isLoss(result))
         emit changesLost();
+    cancelGracefulLock();
     m_phase = Phase::Locking;
     dropContext();
     if (result == ALLOY_SETTINGS_OK && m_profile->GetState() == ALLOY_PROFILE_LOCKED)

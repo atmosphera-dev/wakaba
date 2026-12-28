@@ -130,6 +130,38 @@ Item {
             compare(field.text, window.address)
         }
 
+        function test_unavailablePlaces() {
+            open(6)
+            window.hasRecords = false
+            window.hasSettings = false
+            verify(!names().includes("Site records"))
+            verify(!names().includes("Settings"))
+            mouseClick(named("Menu"))
+            tryVerify(() => menuTexts().length > 0)
+            verify(!menuTexts().includes("Settings"))
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length === 0)
+        }
+
+        function test_lockedControlsUseCapabilities() {
+            open(4)
+            window.hasSettings = false
+            window.canLockAll = false
+            verify(!names().includes("Settings"))
+            verify(!names().includes("Lock all"))
+            verify(names().includes("Menu"))
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length > 0)
+            verify(!menuTexts().includes("Settings"))
+            verify(!menuTexts().includes("Password profiles"))
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length === 0)
+            window.canLockAll = true
+            verify(names().includes("Lock all"))
+            window.hasSettings = true
+            verify(names().includes("Settings"))
+        }
+
         function test_signals_data() {
             return [
                 { tag: "Add profile", name: "addProfileRequested" },
@@ -347,6 +379,9 @@ Item {
                                 "Kept on disk, encrypted, for this profile. Each site is forgotten a week after its last visit.",
                                 "To forget a site sooner, open Site records."])
                 verify(texts.includes(text), text)
+            window.hasRecords = false
+            verify(!Finder.all(window, (item) => item instanceof UiText && item.visible)
+                          .some((item) => item.text === "To forget a site sooner, open Site records."))
         }
 
         function test_strips() {
@@ -524,7 +559,9 @@ Item {
                 { tag: "profiles", frame: 1, texts: ["New tab", "New guest window",
                     "New no-profile window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "no profile", frame: 5, texts: ["New tab", "New guest window",
-                    "New no-profile window", "Hide the source", "About Wakaba", "Quit"] },
+                    "New no-profile window", "Password profiles", "Hide the source", "About Wakaba", "Quit"] },
+                { tag: "guest", frame: 6, texts: ["New tab", "New guest window",
+                    "New no-profile window", "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "locked", frame: 4, texts: ["New guest window", "New no-profile window",
                     "Settings", "About Wakaba", "Quit"] },
                 { tag: "settings", frame: 1, screen: "settings", texts: ["New tab",
@@ -548,13 +585,14 @@ Item {
                 { tag: "New tab", name: "newTabRequested" },
                 { tag: "New guest window", name: "guestWindowRequested" },
                 { tag: "New no-profile window", name: "noProfileWindowRequested" },
+                { tag: "Password profiles", name: "profilesWindowRequested", frame: 5 },
                 { tag: "Settings", name: "settingsRequested" },
                 { tag: "About Wakaba", name: "aboutRequested" },
                 { tag: "Quit", name: "quitRequested" }
             ]
         }
         function test_menuSignals(data) {
-            open(1)
+            open(data.frame ?? 1)
             const spy = createTemporaryObject(spyComponent, root, { target: window,
                                                                    signalName: data.name })
             chooseInMenu(data.tag)

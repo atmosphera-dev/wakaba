@@ -107,6 +107,76 @@ private:
     }
 
 private slots:
+    void gracefulAndSafetyDispatch_data()
+    {
+        QTest::addColumn<Reason>("reason");
+        QTest::addColumn<bool>("graceful");
+        QTest::newRow("kid") << Reason::Kid << true;
+        QTest::newRow("closing") << Reason::Closing << true;
+        QTest::newRow("idle") << Reason::Idle << false;
+        QTest::newRow("sleep") << Reason::Sleep << false;
+        QTest::newRow("screen") << Reason::ScreenLock << false;
+        QTest::newRow("switch") << Reason::UserSwitch << false;
+        QTest::newRow("trouble") << Reason::Trouble << false;
+    }
+
+    void gracefulAndSafetyDispatch()
+    {
+        QFETCH(Reason, reason);
+        QFETCH(bool, graceful);
+        enter(Situation::Unlocked);
+        bool notifiedBeforeBackend = false;
+        connect(m_session.get(), &ProfileSession::stateChanged, this, [&] {
+            if (m_session->state() == State::Locking)
+                notifiedBeforeBackend = m_backend->requests.size() == 1;
+        });
+        QVERIFY(m_session->lock(reason));
+        QVERIFY(notifiedBeforeBackend);
+        QCOMPARE(m_backend->gracefulLocks, graceful ? 1 : 0);
+    }
+
+    void safetySupersedesGracefulWaitAndIgnoresOldReply()
+    {
+        enter(Situation::Unlocked);
+        QSignalSpy finished(m_session.get(), &ProfileSession::lockFinished);
+        QVERIFY(m_session->lock(Reason::Kid));
+        const auto oldAnswer = m_backend->requests.last().answer;
+        QVERIFY(m_session->lock(Reason::Sleep));
+        QCOMPARE(m_session->lockReason(), Reason::Sleep);
+        QCOMPARE(m_backend->gracefulLocks, 1);
+        const auto safetyAnswer = m_backend->requests.last().answer;
+        oldAnswer(true);
+        QCOMPARE(m_session->state(), State::Locking);
+        QCOMPARE(finished.size(), 0);
+        safetyAnswer(true);
+        QCOMPARE(m_session->state(), State::Locked);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    void reentrantSafetyRetirementPreventsTheGracefulBackendCall()
+    {
+        enter(Situation::Unlocked);
+        connect(m_session.get(), &ProfileSession::stateChanged, this, [&] {
+            if (m_session->state() == State::Locking && m_session->lockReason() == Reason::Kid)
+                m_session->lock(Reason::ScreenLock);
+        });
+        QVERIFY(m_session->lock(Reason::Kid));
+        QCOMPARE(m_backend->gracefulLocks, 0);
+        QCOMPARE(m_backend->kinds(), QList<Kind>({Kind::Unlock, Kind::Lock}));
+        QCOMPARE(m_session->lockReason(), Reason::ScreenLock);
+    }
+
+    void safetyAlsoSupersedesAGracefulRetryOfAnEarlierSafetyLock()
+    {
+        enter(Situation::LockFailed);
+        QCOMPARE(m_session->lockReason(), Reason::Idle);
+        QVERIFY(m_session->lock(Reason::Kid));
+        QCOMPARE(m_backend->gracefulLocks, 1);
+        QVERIFY(m_session->lock(Reason::ScreenLock));
+        QCOMPARE(m_session->lockReason(), Reason::ScreenLock);
+        QCOMPARE(m_backend->requests.size(), 4);
+    }
+
     void init()
     {
         m_session.reset();

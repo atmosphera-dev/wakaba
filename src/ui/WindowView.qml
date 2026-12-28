@@ -17,6 +17,7 @@ FocusScope {
     // Password profiles, only used in a profiles window; see ProfileColumn.
     property alias profiles: profileColumn.profiles
     property alias selectedProfile: profileColumn.selected
+    property alias canLockAll: profileColumn.canLockAll
 
     // Whether the selected profile is locked. Then its page to unlock it is shown
     // in place of everything else beside the column; see LockPage.
@@ -25,6 +26,7 @@ FocusScope {
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
     property alias lockProgress: lockPage.lockProgress
+    property alias changesLost: lockPage.changesLost
 
     // See TabStrip.
     property alias tabs: tabStrip.tabs
@@ -76,6 +78,8 @@ FocusScope {
     // where they are in the window, too.
     property bool canOpenGuestWindow: true
     property bool canOpenNoProfileWindow: true
+    property bool hasRecords: kind !== Theme.WindowKind.NoProfile
+    property bool hasSettings: kind !== Theme.WindowKind.NoProfile
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
@@ -93,6 +97,7 @@ FocusScope {
     signal lockAllRequested()
     signal guestWindowRequested()
     signal noProfileWindowRequested()
+    signal profilesWindowRequested()
     signal tabChosen(int tabId)
     signal tabCloseRequested(int tabId)
     // The tab was dragged to this place among the others.
@@ -227,12 +232,14 @@ FocusScope {
         canOpenTab: view.canAddTabs && !view.locked
         canOpenGuestWindow: view.canOpenGuestWindow
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
+        canOpenProfilesWindow: !view.withProfiles
         hasSource: view.canCloseSource && !view.locked && !view.placeShown
         sourceShown: view.sides.source
-        hasSettings: view.kind !== Theme.WindowKind.NoProfile
+        hasSettings: view.hasSettings
         onNewTabRequested: view.newTabRequested()
         onGuestWindowRequested: view.guestWindowRequested()
         onNoProfileWindowRequested: view.noProfileWindowRequested()
+        onProfilesWindowRequested: view.profilesWindowRequested()
         onSourceToggled: {
             const reason = byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason
             if (sourceShown)
@@ -281,6 +288,7 @@ FocusScope {
                 handle: view.selectedProfile
                 reason: lockPage.done ? view.lockReason : ""
                 done: lockPage.done
+                showSettings: view.hasSettings
                 fill: view.deep
                 Layout.fillWidth: true
                 onSettingsRequested: view.settingsRequested()
@@ -370,8 +378,8 @@ FocusScope {
                 visible: !view.placeShown
                 compact: view.narrow
                 showLock: view.withProfiles
-                showRecords: view.kind !== Theme.WindowKind.NoProfile
-                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                showRecords: view.hasRecords
+                showSettings: view.hasSettings
                 Layout.fillWidth: true
                 onBackRequested: view.backRequested()
                 onForwardRequested: view.forwardRequested()
@@ -392,8 +400,8 @@ FocusScope {
                 place: view.place
                 compact: view.narrow
                 showLock: view.withProfiles && !view.locked
-                showRecords: view.kind !== Theme.WindowKind.NoProfile && !view.locked
-                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                showRecords: view.hasRecords && !view.locked
+                showSettings: view.hasSettings
                 Layout.fillWidth: true
                 onBackRequested: view.placeLeft()
                 onLockRequested: view.lockRequested()
@@ -467,7 +475,7 @@ FocusScope {
                     moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
                     hint: view.kind === Theme.WindowKind.Guest
                           ? qsTr("Each guest window starts fresh.")
-                          : view.withProfiles
+                          : view.withProfiles && view.hasRecords
                             ? qsTr("To forget a site sooner, open Site records.") : ""
                 }
             }

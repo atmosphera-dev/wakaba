@@ -29,9 +29,14 @@ class WindowTabs : public TabListModel
     QML_ELEMENT
     // Whether the page in the active tab wanted to open another one without being asked to.
     Q_PROPERTY(bool popupBlocked READ isPopupBlocked NOTIFY popupBlockedChanged)
+    // The owner decides whether its last tab is replaced or its window closes.
+    Q_PROPERTY(bool keepLastTab READ keepLastTab WRITE setKeepLastTab NOTIFY keepLastTabChanged)
 
 public:
     using TabListModel::TabListModel;
+
+    bool keepLastTab() const { return m_keepLastTab; }
+    void setKeepLastTab(bool keep);
 
     // Tells which view belongs to a tab.
     Q_INVOKABLE void setView(qint64 tab, wakaba::PageView *view);
@@ -52,6 +57,7 @@ public:
     // has to call stay().
     Q_INVOKABLE void askToClose();
     Q_INVOKABLE void stay();
+    Q_INVOKABLE void retire();
 
     bool isPopupBlocked() const;
     // Opens what was blocked in the active tab after all.
@@ -59,6 +65,8 @@ public:
     Q_INVOKABLE void dismissBlockedPopup();
 
 signals:
+    void keepLastTabChanged();
+    void retiring();
     void popupBlockedChanged();
     // The last tab is gone, or the user wants to close it.
     void windowCloseWanted();
@@ -93,8 +101,10 @@ private:
     void askNext();
     void agreed(TabId tab);
     void remove(TabId tab);
+    void viewClosed(TabId tab, const QPointer<PageView> &view);
 
     QHash<TabId, Page> m_pages;
+    bool m_keepLastTab = false;
     // While the window should be closed: the tab whose page is being asked.
     TabId m_asked = NoTab;
 };

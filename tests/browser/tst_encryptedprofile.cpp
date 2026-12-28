@@ -5,6 +5,7 @@
 
 #include <QScopeGuard>
 #include "fakealloyprofile.h"
+#include "contexts_p.h"
 
 #include <QDir>
 #include <QSignalSpy>
@@ -55,6 +56,14 @@ private:
             result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
                 contexts.push_back(ready);
             };
+            result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
+                ++flushTries;
+                retiredWhenFlushed = profile.context() == nullptr;
+                if (!acceptsFlush)
+                    return false;
+                flushes.push_back(std::move(done));
+                return true;
+            };
             return result;
         }
 
@@ -101,10 +110,218 @@ private:
         std::vector<AlloyCalls::ContextReady> contexts;
         QList<bool> answers;
         QList<bool> lockAnswers;
+        int flushTries = 0;
+        bool acceptsFlush = true;
+        bool retiredWhenFlushed = false;
+        std::vector<std::function<void()>> flushes;
         EncryptedProfile profile;
     };
 
 private slots:
+    void activityFromAnOldContextDoesNotCreditAFreshUnlock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        const auto oldActivity = setup.profile.context()->native().activity;
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        oldActivity();
+        QCOMPARE(setup.alloy->activities, 0);
+        setup.profile.context()->native().activity();
+        QCOMPARE(setup.alloy->activities, 1);
+    }
+
+    void oldLockReplyCannotReportLossDuringANewGracefulFlush()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        const auto oldReply = setup.alloy->waitingLocks.front();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        setup.profile.lockGracefully([](bool) { });
+        QSignalSpy lost(&setup.profile, &EncryptedProfile::changesLost);
+        oldReply->OnComplete(ALLOY_SETTINGS_IO);
+        QCOMPARE(lost.size(), 0);
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
+    void nativeSafetyAcknowledgesAPendingSafetyRequest()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QVERIFY(setup.profile.isLocked());
+    }
+
+    void oldNativeSafetyHandlerCannotRetireAFreshUnlock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        const auto oldHandler = setup.alloy->handler;
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        const QPointer<BrowsingContext> current = setup.profile.context();
+        QSignalSpy locked(&setup.profile, &EncryptedProfile::lockedByItself);
+        oldHandler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QCOMPARE(setup.profile.context(), current.data());
+        QCOMPARE(locked.size(), 0);
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
+    void nativeSafetyAfterFlushKeepsItsActualReason()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy locked(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(locked.size(), 1);
+        QCOMPARE(locked.first().first().value<LockReason>(), LockReason::Sleep);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QCOMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void gracefulLockAwaitsFlushEventButNotAsALockAcknowledgement()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        QVERIFY(!setup.profile.context());
+        QCOMPARE(setup.flushTries, 1);
+        QVERIFY(setup.retiredWhenFlushed);
+        QCOMPARE(setup.alloy->lockTries, 0);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        const auto completed = setup.flushes.front();
+        completed();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        completed();
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
+    void gracefulLockWaitsForPendingPageCreationToEnd()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        OpenPages *pages = setup.profile.context()->native().pages;
+        pages->creating();
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        QCOMPARE(setup.flushTries, 0);
+        QCOMPARE(setup.alloy->lockTries, 0);
+        QVERIFY(pages->isClosingNow());
+        pages->notCreated();
+        QCOMPARE(setup.flushTries, 1);
+        QCOMPARE(setup.alloy->lockTries, 0);
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void refusedFlushDoesNotInventAnAcknowledgement()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.acceptsFlush = false;
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        QCOMPARE(setup.flushTries, 1);
+        QCOMPARE(setup.alloy->lockTries, 1);
+        QVERIFY(setup.lockAnswers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+    }
+
+    void safetyLockBypassesAnUnansweredFlush()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        QCOMPARE(setup.alloy->lockTries, 0);
+        setup.lock();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>({true, true}));
+    }
+
+    void oldFlushCannotAdvanceTheNextUnlock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.profile.lockGracefully([](bool) { });
+        const auto oldFlush = setup.flushes.front();
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        setup.profile.lockGracefully([](bool) { });
+        QCOMPARE(setup.flushTries, 2);
+        oldFlush();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.flushes.back()();
+        QCOMPARE(setup.alloy->lockTries, 2);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+    }
+
+    void nativeSafetyAcknowledgementOvertakesPendingFlush()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy locked(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QCOMPARE(locked.size(), 1);
+        QCOMPARE(locked.first().first().value<LockReason>(), LockReason::Sleep);
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 0);
+    }
+
+    void lateSafetyAfterFlushNonAnswerKeepsItsActualReason()
+    {
+        ProfileTimes times;
+        times.lockPatience = 0ms;
+        Setup setup(times);
+        QVERIFY(setup.open());
+        QSignalSpy locked(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{false});
+        QVERIFY(!setup.profile.isLocked());
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QVERIFY(setup.profile.isLocked());
+        QCOMPARE(locked.size(), 1);
+        QCOMPARE(locked.first().first().value<LockReason>(), LockReason::Sleep);
+        setup.flushes.front()();
+        QCOMPARE(setup.lockAnswers, QList<bool>{false});
+    }
+
     void creates()
     {
         Setup setup;

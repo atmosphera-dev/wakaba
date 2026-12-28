@@ -150,13 +150,21 @@ Item {
 
         function test_noGlobalSettings() {
             open()
-            mouseClick(control("Global settings"))
-            compare(page.scope, SettingsPage.Scope.Global)
-            verify(texts().includes("Wakaba has no global settings yet."))
-            verify(!texts().some((text) => /example|camera|parent/i.test(text)))
-            compare(all((item) => item instanceof SettingLink || item instanceof SettingSwitch).length, 0)
-            mouseClick(control("Profile: school"))
+            compare(all((item) => item.Accessible.name === "Global settings"
+                                  && item instanceof T.AbstractButton).length, 0)
             verify(texts().includes("Profile settings"))
+        }
+
+        function test_supportedProfileSettingsAndInlineFailure() {
+            open({ showComputerLock: false })
+            compare(all((item) => item instanceof T.AbstractButton
+                                  && item.Accessible.name === sleepWords).length, 0)
+            page.lockProblem = "This setting could not be saved. Try again."
+            compare(texts().filter((text) => text === page.lockProblem).length, 1)
+            compare(page.lockMinutes, 15)
+            page.popupProblem = page.lockProblem
+            compare(texts().filter((text) => text === page.lockProblem).length, 2)
+            verify(page.showPopupNotice)
         }
 
         function test_lockedByParent() {

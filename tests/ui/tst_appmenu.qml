@@ -34,6 +34,7 @@ Item {
             onNewTabRequested: wanted.push("New tab")
             onGuestWindowRequested: wanted.push("New guest window")
             onNoProfileWindowRequested: wanted.push("New no-profile window")
+            onProfilesWindowRequested: wanted.push("Password profiles")
             onSourceToggled: wanted.push("source")
             onSettingsRequested: wanted.push("Settings")
             onAboutRequested: wanted.push("About Wakaba")
@@ -51,7 +52,8 @@ Item {
         when: windowShown
 
         readonly property var switches: ["canOpenTab", "canOpenGuestWindow",
-                                         "canOpenNoProfileWindow", "hasSource", "hasSettings"]
+                                         "canOpenNoProfileWindow", "canOpenProfilesWindow",
+                                         "hasSource", "hasSettings"]
         readonly property MenuEntry currentEntry:
             (menu.contentItem as ListView).currentItem as MenuEntry
 
@@ -95,10 +97,10 @@ Item {
             return [
                 { tag: "everything", off: [], lines: 2,
                   texts: ["New tab", "New guest window", "New no-profile window",
-                          "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                          "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "nothing special", off: switches, lines: 1, texts: ["About Wakaba", "Quit"] },
                 { tag: "no-profile window with one page",
-                  off: ["canOpenTab", "canOpenGuestWindow", "hasSettings"], lines: 2,
+                  off: ["canOpenTab", "canOpenGuestWindow", "hasSettings", "canOpenProfilesWindow"], lines: 2,
                   texts: ["New no-profile window", "Hide the source", "About Wakaba", "Quit"] }
             ]
         }
@@ -122,7 +124,7 @@ Item {
 
         function test_choosing() {
             for (const text of ["New tab", "New guest window", "New no-profile window",
-                                "Hide the source", "Settings", "About Wakaba", "Quit"]) {
+                                "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
                 open()
                 mouseClick(entry(text))
                 tryVerify(() => !menu.visible)

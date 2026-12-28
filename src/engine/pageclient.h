@@ -70,8 +70,8 @@ public:
         std::function<void()> processGone;
         // Whether the user is on this page. Only then it may offer a download.
         std::function<bool()> inUse;
-        // The page closed itself.
-        std::function<void()> closed;
+        // A requested close (including a script), or unrequested native retirement.
+        std::function<void(bool requested)> closed;
     };
 
     // Parts that answer for themselves; see pagehandlers.h.
@@ -185,6 +185,7 @@ private:
     PageDownloads m_downloads;
     bool m_released = false;
     bool m_created = false;
+    bool m_closeRequested = false;
     // The popups of this page that Alloy is still creating.
     std::map<int, CefRefPtr<PageClient>> m_popups;
     // The page is closed for the user, but still needed for a download.

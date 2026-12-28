@@ -42,6 +42,10 @@ if(WAKABA_BUILD_UI)
     wakaba_add_profiles_test(profileregistry)
     wakaba_add_profiles_test(profilesession)
     wakaba_add_profiles_test(profilesessions)
+    wakaba_add_test(profilepages)
+    target_link_libraries(tst_profilepages PRIVATE wakaba_window wakaba_windowplugin)
+    set_tests_properties(profilepages PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
 function(wakaba_add_page_test module)

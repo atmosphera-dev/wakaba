@@ -8,6 +8,7 @@
 #include <QString>
 
 #include <functional>
+#include <utility>
 
 namespace wakaba {
 
@@ -37,6 +38,13 @@ public:
     // unlocked. True means that the profile is locked, also if it was before; it is
     // never said earlier than that.
     virtual void lock(const QString &folder, Answer answer) = 0;
+
+    // A kid-approved lock may finish accepted work and attempt a pre-flush.
+    // Backends without such a stage still provide the same final lock answer.
+    virtual void lockGracefully(const QString &folder, Answer answer)
+    {
+        lock(folder, std::move(answer));
+    }
 };
 
 } // namespace wakaba

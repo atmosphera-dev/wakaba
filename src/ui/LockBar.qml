@@ -12,6 +12,7 @@ Rectangle {
     property string reason
     // Whether it is really locked, and not just about to be.
     property bool done: true
+    property bool showSettings: true
     property color fill: Theme.deepColor(Theme.WindowKind.Profiles)
     required property AppMenu menu
 
@@ -51,6 +52,7 @@ Rectangle {
             Accessible.role: Accessible.StaticText
         }
         FlatButton {
+            visible: bar.showSettings
             glyph: "settings"
             label: qsTr("Settings")
             onClicked: bar.settingsRequested()

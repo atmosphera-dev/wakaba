@@ -26,9 +26,10 @@ class BrowsingContext : public QObject
 
 public:
     struct Native;
+    enum class Mode { NoProfile, Guest };
 
     // open() makes the context itself, once Alloy is initialized.
-    explicit BrowsingContext(OpenPages *pages, QObject *parent);
+    explicit BrowsingContext(OpenPages *pages, QObject *parent, Mode mode = Mode::NoProfile);
     ~BrowsingContext() override;
 
     // For a context that exists already, which open() is not needed for.
@@ -58,6 +59,7 @@ signals:
 private:
     void watchLists();
 
+    const Mode m_mode = Mode::NoProfile;
     std::unique_ptr<Native> d;
 };
 

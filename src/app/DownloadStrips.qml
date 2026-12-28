@@ -37,6 +37,11 @@ Item {
     // The one that asked for another folder.
     property Strip choosing: null
 
+    // Switching profiles leaves downloads running, but not a transient chooser.
+    function closeChooser() {
+        choosing = null
+    }
+
     // The last one in view is cut in half, which says that there are more.
     readonly property int mostShown: 200
 

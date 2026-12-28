@@ -29,6 +29,10 @@ private:
             result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
                 ready(true, nullptr);
             };
+            result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
+                flushes.push_back(std::move(done));
+                return true;
+            };
             return result;
         }
 
@@ -67,10 +71,30 @@ private:
         QList<bool> answers;
         QList<std::optional<QList<SiteRecord>>> listed;
         QList<bool> forgotten;
+        std::vector<std::function<void()>> flushes;
         AlloyProfileBackend backend{calls(), {}};
     };
 
 private slots:
+    void gracefulBackendRetiresContextThenAwaitsFlushAndNativeLock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.answers.clear();
+        setup.backend.lockGracefully(setup.folder(), [&](bool ok) { setup.answers << ok; });
+        QVERIFY(!setup.backend.context(setup.id));
+        QCOMPARE(setup.flushes.size(), size_t(1));
+        QCOMPARE(setup.alloy->lockTries, 0);
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        QVERIFY(setup.answers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.answers, QList<bool>{true});
+        setup.backend.lockGracefully(u"not-a-profile-id"_s, [&](bool ok) { setup.answers << ok; });
+        QTRY_COMPARE(setup.answers, QList<bool>({true, true}));
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
     void waitsForTheEngine()
     {
         Setup setup;
@@ -140,6 +164,56 @@ private slots:
         QVERIFY(setup.listed.first());
         QCOMPARE(setup.listed.first()->size(), 1);
         QCOMPARE(setup.alloy->listings, 3);
+    }
+
+    void readsDetailsAndRetries()
+    {
+        Setup setup;
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        QVERIFY(setup.open());
+        setup.alloy->refusedListings = 2;
+        QList<std::optional<SiteRecordDetails>> replies;
+        setup.backend.details(setup.id, u"wikipedia.org"_s,
+                              [&](const auto &details) { replies << details; });
+        QTRY_COMPARE(replies.size(), 1);
+        QVERIFY(replies.first());
+        QCOMPARE(*replies.first(), (SiteRecordDetails{0, 0, 0}));
+        QCOMPARE(setup.alloy->listings, 3);
+        QCOMPARE(setup.backend.memoryTime(), std::chrono::seconds(std::chrono::weeks(1)));
+        setup.backend.details(setup.id, u"missing.test"_s,
+                              [&](const auto &details) { replies << details; });
+        QCOMPARE(replies.size(), 2);
+        QVERIFY(!replies.last());
+    }
+
+    void queriesCannotCrossUnlocks_data()
+    {
+        QTest::addColumn<bool>("details");
+        QTest::newRow("catalogue") << false;
+        QTest::newRow("details") << true;
+    }
+
+    void queriesCannotCrossUnlocks()
+    {
+        QFETCH(bool, details);
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        QList<bool> results;
+        if (details)
+            setup.backend.details(setup.id, u"wikipedia.org"_s,
+                                  [&](const auto &answer) { results << answer.has_value(); });
+        else
+            setup.backend.list(setup.id,
+                               [&](const auto &answer) { results << answer.has_value(); });
+        QCOMPARE(setup.alloy->waitingListings.size(), 1u);
+        setup.backend.lock(setup.folder(), [](bool) { });
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QCOMPARE(results, QList<bool>{false});
     }
 
     void recordsThatCannotBeRead()

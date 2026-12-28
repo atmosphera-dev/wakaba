@@ -37,6 +37,9 @@ struct AlloyCalls
     std::function<CefRefPtr<AlloyProfile>(const QString &folder)> open;
     // Answers later.
     std::function<void(CefRefPtr<AlloyProfile> profile, ContextReady ready)> makeContext;
+    // True promises an asynchronous UI-thread completion event. False means
+    // no callback was queued, not a successful flush.
+    std::function<bool(CefRefPtr<CefRequestContext>, std::function<void()>)> flushCookies;
 
     static AlloyCalls real();
 };
@@ -74,6 +77,7 @@ public:
     void create(Password password, Answer answer);
     void unlock(Password password, Answer answer);
     void lock(Answer answer);
+    void lockGracefully(Answer answer);
 
     bool isLocked() const { return m_phase == Phase::Locked; }
     bool hasPages() const { return !m_pages.isEmpty(); }
@@ -82,6 +86,12 @@ public:
     BrowsingContext *context() const { return m_context; }
     // Null unless the profile is unlocked.
     CefRefPtr<AlloyProfile> unlocked() const;
+
+    // Accepted deletion work belongs to this native unlock, not to its
+    // visible BrowsingContext. Only a graceful lock lets that work drain.
+    std::optional<quint64> beginRecordIntent();
+    bool recordIntentCurrent(quint64 generation) const;
+    void finishRecordIntent(quint64 generation);
 
     std::optional<ProfileSettings> settings() const;
     bool setSettings(const ProfileSettings &settings);
@@ -103,6 +113,7 @@ signals:
     void changesLost();
     void locked();
     void pagesClosed();
+    void recordIntentsRetired();
 
 private:
     class LockHandler;
@@ -128,6 +139,10 @@ private:
     void answerLater(const Answer &answer, bool ok);
 
     void startLocking();
+    void requestLock(Answer answer, bool graceful);
+    void cancelGracefulLock();
+    void retireRecordIntents();
+    void finishFlushing(quint64 generation);
     void tryLock();
     void retryLock();
     void finishTry(alloy_site_settings_result_t result);
@@ -161,6 +176,14 @@ private:
     std::vector<Answer> m_lockAnswers;
     // Somebody was told that locking failed, and nothing else since.
     bool m_saidFailed = false;
+    bool m_gracefulLock = false;
+    bool m_flushStarted = false;
+    bool m_flushDone = false;
+    bool m_hadContext = false;
+    quint64 m_flushGeneration = 0;
+    CefRefPtr<CefRequestContext> m_flushContext;
+    quint64 m_recordGeneration = 0;
+    int m_recordIntents = 0;
     QTimer m_patience;
     QTimer m_retry;
 };

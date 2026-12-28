@@ -73,8 +73,9 @@ public:
     bool unlock(Password password);
 
     // Locks the profile, or stops unlocking it. Returns false when there is nothing
-    // to do. After a failure it can be called again; the first reason stays. For a
-    // profile the backend locked by itself, this has to be called as well.
+    // to do. After a failure it can be called again; the first reason stays,
+    // except that a safety lock supersedes a graceful lock. For a profile the
+    // backend locked by itself, this has to be called as well.
     bool lock(LockReason reason);
 
 signals:
@@ -82,6 +83,7 @@ signals:
     // The profile stayed locked.
     void unlockRefused();
     void lockFailed();
+    void lockFinished(bool locked);
     // Locking failed, or is tried again. Everything else comes with stateChanged().
     void lockProgressChanged();
 
@@ -104,6 +106,7 @@ private:
     // Goes up with every request and with every answer that counts.
     quint64 m_request = 0;
     bool m_waitingForLock = false;
+    bool m_waitingGracefully = false;
 };
 
 } // namespace wakaba

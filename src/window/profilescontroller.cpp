@@ -5,6 +5,8 @@
 
 #include "roundedpicture.h"
 
+#include <QPointer>
+
 #include <algorithm>
 #include <utility>
 
@@ -17,6 +19,9 @@ ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSetting
                                        QObject *parent)
     : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions)
 {
+    m_createDispatch = [this](std::function<void()> work) {
+        QMetaObject::invokeMethod(this, std::move(work), Qt::QueuedConnection);
+    };
     connect(&m_sessions, &ProfileSessions::profilesChanged, this,
             &ProfilesController::onProfilesChanged);
     connect(&m_sessions, &ProfileSessions::sessionChanged, this,
@@ -26,6 +31,14 @@ ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSetting
     connect(&m_sessions, &ProfileSessions::createFinished, this,
             &ProfilesController::onCreateFinished);
     onProfilesChanged();
+}
+
+ProfilesController::~ProfilesController()
+{
+    // A scheduler can outlive this consumer. Its captured request must not keep
+    // the password after the controller has gone.
+    if (m_pendingCreate)
+        m_pendingCreate->password.wipe();
 }
 
 QString ProfilesController::handle() const
@@ -104,14 +117,29 @@ void ProfilesController::unlock(PasswordHandover *password)
     found->unlock(password->take());
 }
 
+void ProfilesController::selectIdForClosing(const QString &id)
+{
+    const QUuid uuid(id);
+    if (m_sessions.registry().profile(uuid))
+        selectId(uuid);
+}
+
 void ProfilesController::lock()
 {
+    if (m_lockDispatch) {
+        m_lockDispatch(m_selected);
+        return;
+    }
     if (ProfileSession *found = m_sessions.session(m_selected))
         found->lock(LockReason::Kid);
 }
 
 void ProfilesController::lockAll()
 {
+    if (m_lockDispatch) {
+        m_lockDispatch({});
+        return;
+    }
     m_sessions.lockAll(LockReason::Kid);
 }
 
@@ -160,10 +188,49 @@ void ProfilesController::create(const QString &handle, PasswordHandover *passwor
 {
     if (m_createAttempt == CreateWorking || !password)
         return;
-    const auto started = m_sessions.create(handle, m_newPicture, password->take());
-    m_createAttempt =
-            started == ProfileSessions::CreateResult::Created ? CreateWorking : CreateFailed;
+    auto request = std::make_shared<PendingCreate>(
+            PendingCreate{handle, m_newPicture, password->take(), ++m_createGeneration});
+    m_pendingCreate = request;
+    m_createAttempt = CreateWorking;
     emit newProfileChanged();
+    m_createDispatch([self = QPointer(this), request] {
+        if (self)
+            self->startCreating(request);
+        else
+            request->password.wipe();
+    });
+}
+
+void ProfilesController::setCreateDispatch(CreateDispatch dispatch)
+{
+    if (dispatch)
+        m_createDispatch = std::move(dispatch);
+}
+
+void ProfilesController::cancelPendingCreate()
+{
+    if (!m_pendingCreate)
+        return;
+    m_pendingCreate->password.wipe();
+    m_pendingCreate.reset();
+    ++m_createGeneration;
+    m_createAttempt = CreateIdle;
+    emit newProfileChanged();
+}
+
+void ProfilesController::startCreating(const std::shared_ptr<PendingCreate> &request)
+{
+    if (request->generation != m_createGeneration || m_pendingCreate != request) {
+        request->password.wipe();
+        return;
+    }
+    m_pendingCreate.reset();
+    const auto started =
+            m_sessions.create(request->handle, request->picture, std::move(request->password));
+    if (started != ProfileSessions::CreateResult::Created) {
+        m_createAttempt = CreateFailed;
+        emit newProfileChanged();
+    }
 }
 
 void ProfilesController::forgetNewProfile()
@@ -209,14 +276,17 @@ void ProfilesController::onProfilesChanged()
         selectId(profiles.isEmpty() ? QUuid() : profiles.first().id);
     }
     emit profilesChanged();
+    emit lockAvailabilityChanged();
     // The handle or the picture can be another one.
     emit selectedChanged();
 }
 
 void ProfilesController::onSessionChanged(const QUuid &id)
 {
+    emit lockAvailabilityChanged();
     const ProfileSession *changed = m_sessions.session(id);
     if (changed && changed->state() == State::Unlocked) {
+        m_losses.remove(id);
         const ProfileSettings now = m_settings.settings(id).value_or(ProfileSettings());
         m_knownMinutes[id] = toMinutes(now.autoLock.time);
     }
@@ -224,6 +294,28 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         return;
     emit selectedChanged();
     emit settingsChanged();
+}
+
+void ProfilesController::noteChangesLost(const QUuid &id)
+{
+    m_losses.insert(id);
+    if (id == m_selected)
+        emit selectedChanged();
+}
+
+void ProfilesController::refreshSettings(const QUuid &id)
+{
+    const auto *found = m_sessions.session(id);
+    if (!found || found->state() != State::Unlocked)
+        return;
+    const auto now = m_settings.settings(id);
+    if (!now)
+        return;
+    m_knownMinutes[id] = toMinutes(now->autoLock.time);
+    if (id == m_selected) {
+        emit selectedChanged();
+        emit settingsChanged();
+    }
 }
 
 void ProfilesController::onUnlockRefused(const QUuid &id)

@@ -154,6 +154,26 @@ private:
     }
 
 private slots:
+    void modelRetirementDisposesVisibleAndPooledDelegatesImmediately()
+    {
+        m_view->settle();
+        QVERIFY(!m_view->childItems().isEmpty());
+        m_view->setViewY(500);
+        m_view->settle();
+        const auto children = m_view->childItems();
+        QList<QPointer<QQuickItem>> old;
+        for (auto *item : children)
+            old << item;
+        m_view->setModel(nullptr);
+        QCOMPARE(m_view->count(), 0);
+        const bool noChildren = m_view->childItems().isEmpty();
+        const bool noOldData =
+                std::ranges::all_of(old, [](const auto &item) { return item.isNull(); });
+        m_view->setModel(m_model.get());
+        QVERIFY(noChildren);
+        QVERIFY(noOldData);
+    }
+
     void initTestCase()
     {
         m_delegate = std::make_unique<QQmlComponent>(&m_engine);

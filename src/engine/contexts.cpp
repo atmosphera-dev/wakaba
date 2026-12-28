@@ -34,8 +34,8 @@ private:
 BrowsingContext::Native::Native() = default;
 BrowsingContext::Native::~Native() = default;
 
-BrowsingContext::BrowsingContext(OpenPages *pages, QObject *parent)
-    : QObject(parent), d(std::make_unique<Native>())
+BrowsingContext::BrowsingContext(OpenPages *pages, QObject *parent, Mode mode)
+    : QObject(parent), m_mode(mode), d(std::make_unique<Native>())
 {
     d->pages = pages;
     d->handler = new Native::Handler(this);
@@ -56,7 +56,10 @@ BrowsingContext::~BrowsingContext()
 void BrowsingContext::open()
 {
     // The handler gets the context when it can be used.
-    AlloyCreateStatelessRequestContext(ALLOY_NETWORK_STATE_CUT, d->handler);
+    if (m_mode == Mode::Guest)
+        AlloyCreateMemoryRequestContext(d->handler);
+    else
+        AlloyCreateStatelessRequestContext(ALLOY_NETWORK_STATE_CUT, d->handler);
 }
 
 void BrowsingContext::close()

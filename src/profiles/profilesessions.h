@@ -53,6 +53,10 @@ public:
     ProfileRegistry &registry() const { return m_registry; }
     // Returns null for a profile that is not in the list.
     ProfileSession *session(const QUuid &id) const;
+    // Lock transactions also include a creation not yet in the registry and
+    // an unlisted profile whose lock has not finished.
+    QList<QUuid> profilesToLock() const;
+    ProfileSession *sessionForLock(const QUuid &id) const;
 
     // Starts creating a profile, which is unlocked afterwards. Returns Created when
     // it was started; createFinished() then says how it ended.

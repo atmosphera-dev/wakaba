@@ -25,6 +25,7 @@ Rectangle {
     property int attempt: LockPage.Attempt.Idle
     // How locking goes; see ProfileButton.
     property int lockProgress: ProfileButton.LockProgress.Done
+    property bool changesLost: false
     property color actionFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal unlockRequested(PasswordHandover password)
@@ -101,6 +102,11 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             Layout.fillWidth: true
+        }
+        ProblemText {
+            objectName: "profileChangesLost"
+            text: page.changesLost ? qsTr("The last changes could not be saved") : ""
+            horizontalAlignment: Text.AlignHCenter
         }
         ProblemText {
             id: lockFailure

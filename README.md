@@ -6,11 +6,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 # Wakaba
 
 A browser for kids to learn how the web and browsers work. It never records
-what the kid does, and it only remembers things when a profile was unlocked
-with its password.
+what the kid does. Site data is kept on disk only in a profile unlocked with
+its password.
 
 It is at its very beginning: windows with tabs, which show a page beside its
-source and stores nothing. A site can open another tab only when it was clicked.
+source. No-profile windows store nothing; guest windows remember only in memory
+until that window closes. Each guest window starts fresh. A site can open another tab only when it was clicked.
 Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
 why. Pointing at something marks it on both sides, and its numbers can be
 dragged to see what changes. Profiles can be made, locked and unlocked in a
@@ -56,6 +57,21 @@ closed window and what is blocked. They give the program a network of its own wi
 `WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
 `tests/browser/test_lists.py --installed <wakaba>` checks an installed executable and
 its launcher symlink on an AT-SPI-enabled niri desktop, with Python AT-SPI bindings.
+
+`python3 -B tests/browser/test_cookie_shutdown.py <profileprobe> <workspace>` is an opt-in
+400-case fresh-cookie investigation, not part of the default test run. It
+requires an isolated test guest workspace and `ionice`. Half the cases use
+nice-19 CPU/disk workers for at most three seconds. It never requests a cookie
+flush or reads a saved-cookie baseline before the write. Each case restarts
+and reads the cookie, localStorage and IndexedDB; failures return a nonzero
+exit and remain in `<workspace>/logs/results.jsonl`.
+`--flush` is a separate diagnostic control requiring the probe's
+`flush cookies` command; it is never part of the baseline or product shutdown.
+Guest-root `python3 -B tests/browser/trace_cookie_shutdown.py <guest-workspace>` records
+native save, commit, deadline and lock events in its own trace instance.
+After stopping it with `<guest-workspace>/run/trace.stop`,
+`python3 -B tests/browser/analyze_cookie_shutdown.py <workspace> <trace-file>` joins those
+events with the page acknowledgements and restart results.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as

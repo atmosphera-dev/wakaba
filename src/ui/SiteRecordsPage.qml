@@ -26,6 +26,11 @@ Spread {
     // How forgetting goes; see ForgetQuestion. A site that was forgotten leaves the
     // model.
     property int progress: ForgetQuestion.Progress.Idle
+    property alias forgettingSite: siteList.forgettingSite
+    property alias forgettingAll: siteList.forgettingAll
+    property alias problem: siteList.problem
+    property alias loading: siteList.loading
+    property bool historyUnavailable: false
 
     // The site whose record is shown, or empty.
     property string chosenSite
@@ -116,6 +121,7 @@ Spread {
             anchors.fill: parent
             visible: chosen.record && !page.askingAll
             record: chosen.record
+            historyUnavailable: page.historyUnavailable
             guest: siteList.guest
             asking: page.question === SiteRecordsPage.Question.ForgetSite
             progress: page.progress
@@ -128,7 +134,9 @@ Spread {
             visible: !chosen.record && !page.askingAll
 
             LeafText {
-                words: chosen.count === 0 ? qsTr("Nothing.")
+                words: page.loading ? qsTr("Reading site records...")
+                     : page.problem !== "" ? ""
+                     : chosen.count === 0 ? qsTr("Nothing.")
                                           : qsTr("Pick a site to see what is kept about it.")
                 Layout.topMargin: 0
             }

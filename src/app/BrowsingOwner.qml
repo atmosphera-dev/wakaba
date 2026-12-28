@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Wakaba.Engine
+import Wakaba.Ui
+
+// A set of tabs and everything that lives as long as they do. A window or an
+// unlocked profile keeps this owner; the shared surface only shows one of them.
+FocusScope {
+    id: owner
+
+    objectName: "browsingOwner"
+    required property BrowsingContext context
+    property DownloadList downloads: DownloadList {}
+    readonly property alias tabs: tabList
+    readonly property alias agreed: closer.agreed
+    property bool preparingQuit: false
+    property WindowView surface: null
+    readonly property bool shown: surface !== null
+    readonly property list<QtObject> notices: [
+        InfoBar {
+            objectName: "unprotectedNotice"
+            width: parent?.width ?? 0
+            visible: owner.context?.unprotected ?? false
+            color: Theme.notice
+            text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
+        },
+        DownloadStrips {
+            id: downloadStrips
+
+            downloads: owner.downloads
+            actionFill: owner.surface?.deep ?? Theme.onDeep
+        }
+    ]
+
+    property TabPage current: null
+    readonly property PageView view: current?.view ?? null
+    readonly property LivePage livePage: current?.livePage ?? null
+    readonly property PageTarget target: view?.target ?? null
+    property bool goingToSource: false
+    property url pendingAddress
+    property url pendingOtherAddress
+    property bool openingPending: false
+    property bool retired: false
+
+    signal closeWanted()
+    signal closingAsked()
+    signal stayed()
+    signal closeReady()
+    signal closingStarted()
+    signal pagesReady()
+
+    // The admission boundary. Today's context readiness stays behind this
+    // interface until filters-first supplies the stronger browsing contract.
+    function contextForBrowsing(): BrowsingContext {
+        return !retired && context?.ready ? context : null
+    }
+    readonly property BrowsingContext admittedContext: contextForBrowsing()
+
+    function rememberPlace() {
+        if (!current || !surface)
+            return
+        current.draft = surface.addressDraft()
+        current.sourcePlace = surface.sourcePlace()
+    }
+    function leaveSurface() {
+        rememberPlace()
+        target?.close()
+        downloadStrips.closeChooser()
+        goingToSource = false
+        rest.stop()
+        surface?.resetPointer()
+        surface = null
+    }
+    function showOn(nextSurface: WindowView) {
+        surface = nextSurface
+        restorePlace()
+    }
+    function restorePlace() {
+        if (!current || !surface)
+            return
+        surface.putAddressDraft(current.draft)
+        surface.goToSourcePlace(current.sourcePlace)
+        if (current.asking) {
+            surface.showPage()
+            current.takeFocus()
+        } else if (view.empty) {
+            surface.focusAddress(Qt.OtherFocusReason)
+        } else if (!(Window.window?.activeFocusItem as FlatButton)?.visualFocus) {
+            current.takeFocus()
+        }
+    }
+    function pageOf(tabId: int): TabPage {
+        for (let row = 0; row < pages.count; ++row) {
+            const page = pages.itemAt(row) as TabPage
+            if (page?.tabId === tabId)
+                return page
+        }
+        return null
+    }
+    function showActiveTab() {
+        const next = pageOf(tabList.activeTab)
+        if (next === current)
+            return
+        rememberPlace()
+        target?.close()
+        goingToSource = false
+        rest.stop()
+        surface?.resetPointer()
+        current = next
+        restorePlace()
+        openPending()
+    }
+    function open(address: url, otherAddress: url) {
+        if (retired)
+            return
+        pendingAddress = address
+        pendingOtherAddress = otherAddress
+        openingPending = true
+        openPending()
+    }
+    function openPending() {
+        if (!view || !openingPending)
+            return
+        openingPending = false
+        view.open(pendingAddress, pendingOtherAddress)
+        pendingAddress = ""
+        pendingOtherAddress = ""
+        if (shown)
+            current.takeFocus()
+    }
+    function go(text: string) {
+        if (!view)
+            return
+        if (AddressEntry.open(text, view)) {
+            current.takeFocus()
+        } else {
+            current.typed = text
+            view.showNotAnAddress()
+        }
+    }
+    function stop() {
+        if (view?.loading)
+            view.stop()
+    }
+    function showInSource() {
+        livePage?.showPlaceInSource()
+    }
+    function askToClose() {
+        closingStarted()
+        closer.ask()
+    }
+    function askPages() {
+        closingStarted()
+        closer.askPages()
+    }
+    function askDownloads() {
+        closer.askDownloads()
+    }
+    // Repeater-owned QObjects may be deleted later. Dispose their live data
+    // synchronously, before the backend is allowed to request a native lock.
+    function retire() {
+        if (retired)
+            return
+        retired = true
+        closingStarted()
+        closer.reset()
+        leaveSurface()
+        openingPending = false
+        pendingAddress = ""
+        pendingOtherAddress = ""
+        current = null
+        tabList.retire()
+        downloads.retire()
+    }
+    function retirePages() {
+        for (let row = 0; row < pages.count; ++row)
+            (pages.itemAt(row) as TabPage)?.retire()
+    }
+    function resetClose() {
+        closer.reset()
+        preparingQuit = false
+    }
+    function sourceTouched() {
+        goingToSource = false
+        livePage?.touchSource()
+    }
+    function mouseMoving(scenePosition: point) {
+        surface?.movePointer(scenePosition)
+        if (goingToSource)
+            rest.restart()
+    }
+    function showAddress() {
+        surface?.showAddress()
+    }
+    function showMatch() {
+        if (!shown)
+            return
+        goingToSource = true
+        surface.showMatch()
+    }
+
+    visible: shown
+    focus: shown
+    Component.onCompleted: tabList.add()
+
+    WindowTabs {
+        id: tabList
+
+        onActiveTabChanged: owner.showActiveTab()
+        onWindowCloseWanted: owner.closeWanted()
+        onRetiring: owner.retirePages()
+    }
+    WindowClosing {
+        id: closer
+
+        tabs: tabList
+        downloads: owner.downloads
+        preparing: owner.preparingQuit
+        actionFill: owner.surface?.deep ?? Theme.onDeep
+        onCloseWanted: owner.closeWanted()
+        onReady: owner.closeReady()
+        onPagesReady: owner.pagesReady()
+        onAsking: owner.closingAsked()
+        onStayed: {
+            if (tabList.activeTab === 0)
+                tabList.add()
+            owner.stayed()
+        }
+    }
+    Repeater {
+        id: pages
+
+        model: tabList
+        // A nested owner can finish before its parent gives the repeater a
+        // visual parent. The active row then predates its page delegate.
+        onItemAdded: owner.showActiveTab()
+        TabPage {
+            id: page
+
+            anchors.fill: parent
+            list: tabList
+            context: owner.admittedContext
+            shown: owner.shown && owner.current === page
+            view.downloads: owner.downloads
+            actionFill: owner.surface?.deep ?? Theme.onDeep
+            onUsed: owner.goingToSource = false
+            onAskingChanged: if (asking && shown)
+                owner.surface.showPage()
+
+            Binding {
+                target: page.view
+                property: "awake"
+                value: page.shown && (owner.surface?.sides.source ?? false)
+            }
+            Binding {
+                target: page.view
+                property: "mouseHeld"
+                value: page.shown && (owner.surface.held || owner.surface.mixing
+                                      || owner.goingToSource)
+            }
+        }
+    }
+    Timer {
+        id: rest
+
+        interval: 800
+        onTriggered: owner.goingToSource = false
+    }
+    Connections {
+        target: owner.view
+
+        function onMouseMoving(scenePosition: point) {
+            owner.mouseMoving(scenePosition)
+        }
+        function onArrived() {
+            owner.showAddress()
+        }
+        function onLoadingChanged() {
+            if (!owner.view.loading)
+                owner.showAddress()
+        }
+    }
+    Connections {
+        target: owner.livePage
+
+        function onChosen() {
+            owner.surface?.forgetMovement()
+        }
+        function onRevealWanted() {
+            owner.surface?.revealMatch()
+        }
+        function onShowWanted() {
+            owner.showMatch()
+        }
+        function onFollowWanted(nodeId: int, part: real) {
+            owner.surface?.followSource(nodeId, part)
+        }
+    }
+}

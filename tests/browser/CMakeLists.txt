@@ -21,21 +21,28 @@ wakaba_add_browser_test(aboutwakaba)
 wakaba_add_browser_test(activitywatcher)
 wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)
+wakaba_add_browser_test(profilepreferences)
 wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(encryptedprofile)
 wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(filerequest)
+wakaba_add_browser_test(frameaction)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(openpages)
 wakaba_add_browser_test(openwindows)
+wakaba_add_browser_test(pageclient)
+target_link_libraries(tst_pageclient PRIVATE wakaba_local)
 wakaba_add_browser_test(ownpages)
 target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(pagedialogs)
 wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(pagetarget)
 wakaba_add_browser_test(platform)
+wakaba_add_browser_test(profileclosing)
+wakaba_add_browser_test(recorddraining)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(scriptwatch)
 wakaba_add_browser_test(siteaddress)
@@ -116,6 +123,61 @@ foreach(name IN ITEMS browserwindow dialogs openbook tabs)
     )
 endforeach()
 
+# Two unlocked profiles using the production owners and shared screen.
+qt_add_executable(tst_profiletabs tst_profiletabs.cpp fileserver.h)
+target_include_directories(tst_profiletabs PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profiletabs PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profiletabs)
+add_test(NAME profiletabs COMMAND tst_profiletabs)
+set_tests_properties(profiletabs PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
+qt_add_executable(tst_profileflow tst_profileflow.cpp profilewindowfortests.h)
+target_include_directories(tst_profileflow PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profileflow PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profileflow)
+add_test(NAME profileflow COMMAND tst_profileflow)
+set_tests_properties(profileflow PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
+qt_add_executable(tst_profilelocking tst_profilelocking.cpp)
+target_include_directories(tst_profilelocking PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profilelocking PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profilelocking)
+add_test(NAME profilelocking COMMAND tst_profilelocking)
+set_tests_properties(profilelocking PROPERTIES RUN_SERIAL ON TIMEOUT 600)
+
+qt_add_executable(tst_profilelockpages tst_profilelockpages.cpp profilewindowfortests.h)
+target_include_directories(tst_profilelockpages PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profilelockpages PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profilelockpages)
+add_test(NAME profilelockpages COMMAND tst_profilelockpages)
+set_tests_properties(profilelockpages PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
+qt_add_executable(tst_startwindows tst_startwindows.cpp profilewindowfortests.h)
+target_include_directories(tst_startwindows PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_startwindows PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_startwindows)
+add_test(NAME startwindows COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_startwindows>)
+set_tests_properties(startwindows PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+qt_add_executable(tst_profileplaces tst_profileplaces.cpp profilewindowfortests.h)
+target_include_directories(tst_profileplaces PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profileplaces PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profileplaces)
+add_test(NAME profileplaces COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_profileplaces>)
+set_tests_properties(profileplaces PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+qt_add_executable(profileflowprobe profileflowprobe.cpp profilewindowfortests.h)
+target_include_directories(profileflowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(profileflowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(profileflowprobe)
+add_test(NAME profileflow_memory
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profileflow_memory.py
+        $<TARGET_FILE:profileflowprobe>
+)
+set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600)
+
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
 target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)
@@ -178,6 +240,15 @@ set_tests_properties(quit PROPERTIES
 qt_add_executable(profileprobe profileprobe.cpp)
 target_link_libraries(profileprobe PRIVATE wakaba_engine Alloy::wrapper Qt6::Quick)
 wakaba_use_alloy_runtime(profileprobe)
+qt_add_executable(tst_recordspages tst_recordspages.cpp)
+target_link_libraries(tst_recordspages PRIVATE wakaba_browserfortests wakaba_window
+    wakaba_windowplugin Alloy::wrapper)
+qt_add_resources(tst_recordspages recordspages PREFIX / FILES RecordsWindow.qml)
+wakaba_use_alloy_runtime(tst_recordspages)
+add_test(NAME recordspages COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py $<TARGET_FILE:tst_recordspages>)
+set_tests_properties(recordspages PROPERTIES RUN_SERIAL ON TIMEOUT 300
+    ENVIRONMENT "QT_QUICK_BACKEND=software")
 add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )
@@ -198,3 +269,9 @@ foreach(name IN ITEMS contexts lists)
     )
     set_tests_properties(${name} PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endforeach()
+
+# The expensive fresh-cookie investigation is opt-in; its matrix and transition
+# contracts have fast unit checks in the normal suite.
+add_test(NAME cookie_shutdown_unit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_cookie_shutdown_unit.py
+)
