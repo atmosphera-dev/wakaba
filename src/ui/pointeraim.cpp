@@ -180,6 +180,19 @@ PointerAim::PointerAim(QObject *parent) : QObject(parent)
 {
     m_rest.setSingleShot(true);
     connect(&m_rest, &QTimer::timeout, this, &PointerAim::rest);
+    connect(this, &PointerAim::placesChanged, this, &PointerAim::reconsider);
+}
+
+void PointerAim::reconsider()
+{
+    if (m_steps.isEmpty())
+        return;
+    const PointerWay way = pointerWay(m_steps, m_places, m_from, currentTime());
+    if (way == PointerWay::None)
+        m_rest.stop();
+    else if (!m_rest.isActive())
+        waitForRest(restOn(way) - pointing::catchUp);
+    setWay(way);
 }
 
 template <typename Value>

@@ -239,6 +239,17 @@ private slots:
         QVERIFY(!aim.isAiming());
     }
 
+    void changedPlacesEndTheWayImmediately()
+    {
+        PointerAim aim;
+        aim.setStyles(target);
+        aim.moveOnPage({400, 260});
+        aim.moveOnPage({420, 288});
+        QVERIFY(aim.isAiming());
+        aim.setStyles({});
+        QVERIFY(!aim.isAiming());
+    }
+
     void targetsOnTheOtherSides()
     {
         // The page element, seen from the source, and lines far above the pointer.
