@@ -38,6 +38,7 @@ qt_add_qml_module(wakaba_engine
         popuprequest.h popuprequest_p.h
         profilepreferences.cpp profilepreferences.h
         pumpschedule.cpp pumpschedule.h
+        scriptwatch.cpp scriptwatch.h
         siteaddress.cpp siteaddress.h
 )
 

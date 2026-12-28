@@ -9,6 +9,7 @@
 #include "platform.h"
 
 #include <QDir>
+#include <QEventLoop>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlApplicationEngine>
@@ -20,6 +21,7 @@
 
 #include <signal.h>
 
+#include <functional>
 #include <memory>
 
 // What the tests with real pages in real windows share.
@@ -27,6 +29,22 @@
 namespace wakaba {
 // For what depends on pages and other programs.
 inline constexpr int patience = 15000;
+
+// Waits as the program does, which handles events all the time. QTest::qWaitFor() sleeps for
+// 10 ms after each round, so whatever needs many rounds takes far longer than for a user.
+inline bool waitFor(const std::function<bool()> &condition, int timeout = patience)
+{
+    QEventLoop loop;
+    QTimer look;
+    QObject::connect(&look, &QTimer::timeout, &loop, [&] {
+        if (condition())
+            loop.quit();
+    });
+    look.start(10);
+    QTimer::singleShot(timeout, &loop, &QEventLoop::quit);
+    loop.exec();
+    return condition();
+}
 } // namespace wakaba
 
 // A window with a page, with a size of our choice.

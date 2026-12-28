@@ -33,7 +33,7 @@ build/bin/wakaba wikipedia.org
 With libwayland-client, wayland-scanner and wayland-protocols, fingers that rest on a
 touchpad stop what still scrolls; without them everything else works.
 
-The `browserwindow`, `dialogs`, `downloads`, `openbook`, `quitting`, `tabs`,
+The `browserwindow`, `dialogs`, `downloads`, `openbook`, `quitting`, `stopmessages`, `tabs`,
 `tabquestions` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` and `tabquestions` the `openssl`
 command; `program` needs the niri desktop and is skipped elsewhere.
