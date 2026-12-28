@@ -902,13 +902,20 @@ private slots:
         show(Volcano);
         m_browser->moveMouse(60, 60);
         QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        QTRY_VERIFY(m_styles->rowCount() > 0);
+        QVERIFY(!m_inspector->box().isEmpty());
         m_browser->crash();
         QTRY_COMPARE(m_styles->label(), QString());
+        QCOMPARE(m_styles->rowCount(), 0);
+        QCOMPARE(m_inspector->nodeId(), 0);
         QCOMPARE(m_inspector->box(), QRectF());
         show(Volcano);
         m_browser->moveMouse(300, 500);
         m_browser->moveMouse(60, 60);
         QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        QTRY_VERIFY(m_styles->rowCount() > 0);
+        QVERIFY(m_inspector->nodeId() != 0);
+        QVERIFY(!m_inspector->box().isEmpty());
     }
 
     void dragAndUndo_data()
