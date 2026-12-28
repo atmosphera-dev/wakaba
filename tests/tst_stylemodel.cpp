@@ -43,13 +43,26 @@ public:
                      const int element = params.value("objectId"_L1).toString().toInt();
                      return Answer{{{u"nodeId"_s, firstNodeId + element}}};
                  }},
-                {u"DOM.resolveNode"_s,
-                 [](const QJsonObject &) {
-                     return Answer{{{u"object"_s, QJsonObject{{u"objectId"_s, u"x"_s}}}}};
-                 }},
-                {u"Runtime.callFunctionOn"_s,
-                 [](const QJsonObject &) {
-                     const QJsonArray automatic{u"width"_s};
+                 {u"DOM.resolveNode"_s,
+                  [](const QJsonObject &params) {
+                      return Answer{{{u"object"_s, QJsonObject{{u"objectId"_s,
+                              QString::number(params.value(u"nodeId"_s).toInt())}}}}};
+                  }},
+                 {u"Runtime.callFunctionOn"_s,
+                  [this](const QJsonObject &params) {
+                      if (params.value(u"functionDeclaration"_s).toString().contains(u"removeAttribute")) {
+                          const int id = params.value(u"objectId"_s).toString().toInt();
+                          const int number = id - firstNodeId;
+                          const bool removed = elements.contains(number)
+                                  && elements[number].style == std::optional<QString>(QString());
+                          if (removed) {
+                              elements[number].style.reset();
+                              event(u"DOM.attributeRemoved"_s,
+                                    {{u"nodeId"_s, id}, {u"name"_s, u"style"_s}});
+                          }
+                          return Answer{{{u"result"_s, QJsonObject{{u"value"_s, removed}}}}};
+                      }
+                      const QJsonArray automatic{u"width"_s};
                      return Answer{{{u"result"_s, QJsonObject{{u"value"_s, automatic}}}}};
                  }},
                 {u"DOM.describeNode"_s,
@@ -132,10 +145,12 @@ private:
         for (const QString &part : element.style.value_or(QString()).split(u';')) {
             const QString name = part.section(u':', 0, 0).trimmed();
             QString value = part.section(u':', 1).trimmed();
-            if (value.startsWith(u'#'))
-                value = u"rgb(%1, %2, %3)"_s.arg(value.sliced(1, 2).toInt(nullptr, 16))
+            if (value.startsWith(u'#')) {
+                const double alpha = value.size() == 9 ? value.sliced(7, 2).toInt(nullptr, 16) / 255.0 : 1;
+                value = u"rgba(%1, %2, %3, %4)"_s.arg(value.sliced(1, 2).toInt(nullptr, 16))
                                 .arg(value.sliced(3, 2).toInt(nullptr, 16))
-                                .arg(value.sliced(5, 2).toInt(nullptr, 16));
+                                .arg(value.sliced(5, 2).toInt(nullptr, 16)).arg(alpha, 0, 'g', 17);
+            }
             if (name == "padding"_L1) {
                 for (const auto &side : {"-top"_L1, "-right"_L1, "-bottom"_L1, "-left"_L1})
                     styles.insert(name + side, value);
@@ -281,6 +296,54 @@ private slots:
         QCOMPARE(value(FontSize), u"30px"_s);
     }
 
+    void refreshReconcilesMembership_data()
+    {
+        QTest::addColumn<bool>("reselect");
+        QTest::newRow("page changes selected element") << false;
+        QTest::newRow("return before other selection finishes") << true;
+    }
+
+    void refreshReconcilesMembership()
+    {
+        QFETCH(bool, reselect);
+        pointAt(H1);
+        QPersistentModelIndex font(m_model->index(FontSize));
+        QSignalSpy resets(m_model.get(), &QAbstractItemModel::modelReset);
+        if (reselect) {
+            m_page->point(P);
+            QVERIFY(m_page->answerNext());
+            QVERIFY(m_page->answerNext());
+        }
+        m_page->setStyleByPage(H1, u"padding: 8px"_s);
+        if (reselect)
+            m_page->point(H1);
+        m_page->answerAll();
+        QCOMPARE(m_model->label(), u"h1"_s);
+        QCOMPARE(m_model->rowCount(), 4);
+        QCOMPARE(value(Padding), u"8px"_s);
+        QCOMPARE(resets.count(), 0);
+        QVERIFY(font.isValid());
+        QCOMPARE(font.data(StyleModel::PropertyRole).toString(), u"font-size"_s);
+    }
+
+    void refreshReadsAutomaticClassification()
+    {
+        m_page->scripts[u"Runtime.callFunctionOn"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{
+                    {{u"result"_s, QJsonObject{{u"value"_s, QJsonArray{}}}}}};
+        };
+        m_page->elements[H1].computed.insert(u"width"_s, u"100px"_s);
+        pointAt(H1);
+        QCOMPARE(m_model->rowCount(), 4);
+        m_page->scripts[u"Runtime.callFunctionOn"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{
+                    {{u"result"_s, QJsonObject{{u"value"_s, QJsonArray{u"width"_s}}}}}};
+        };
+        m_page->setStyleByPage(H1, u"width: auto"_s);
+        m_page->answerAll();
+        QCOMPARE(m_model->rowCount(), 3);
+    }
+
     void stylesThatAreNotReadyYet()
     {
         cleanup();
@@ -323,8 +386,9 @@ private slots:
         m_page->answerAll();
         QCOMPARE(writtenTexts(), QStringList({u"font-size: 77px;"_s, u"font-size: 50px;"_s}));
         QCOMPARE(m_page->sentMethods(),
-                 QStringList({u"CSS.setStyleTexts"_s, u"CSS.setStyleTexts"_s,
-                              u"CSS.getComputedStyleForNode"_s}));
+                  QStringList({u"CSS.setStyleTexts"_s, u"CSS.setStyleTexts"_s,
+                               u"CSS.getComputedStyleForNode"_s, u"DOM.resolveNode"_s,
+                               u"Runtime.callFunctionOn"_s, u"Runtime.releaseObject"_s}));
         QCOMPARE(previous(FontSize), u"48px"_s);
     }
 
@@ -754,6 +818,28 @@ private slots:
         QCOMPARE(value(Background, StyleModel::ColorRole), u"#80FF0000"_s);
         m_page->answerAll();
         QCOMPARE(style(H1), u"background-color: #FF000080;"_s);
+        QCOMPARE(value(Background), u"#FF000080"_s);
+        QCOMPARE(value(Background, StyleModel::ColorRole), u"#80FF0000"_s);
+    }
+
+    void undoCleanupPreservesAnInterveningPageStyle()
+    {
+        pointAt(H1);
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        m_model->undo(FontSize);
+        const auto isCleanup = [](const ScriptedPage::Request &request) {
+            return request.method == u"Runtime.callFunctionOn"
+                    && request.params.value(u"functionDeclaration"_s).toString()
+                            .contains(u"removeAttribute");
+        };
+        while (!m_page->waiting.isEmpty() && !isCleanup(m_page->waiting.first()))
+            QVERIFY(m_page->answerNext());
+        QVERIFY(!m_page->waiting.isEmpty());
+        m_page->setStyleByPage(H1, u"color: blue"_s);
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"color: blue"_s);
+        QVERIFY(previous(FontSize).isEmpty());
     }
 
     void worksWithAnswersFromInsideSend()

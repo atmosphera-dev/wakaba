@@ -56,6 +56,11 @@ public:
     void start();
 
     int nodeId() const { return m_nodeId; }
+    // An identification can still be in flight after the page reports a newer element.
+    bool isCurrentNode(int nodeId) const
+    {
+        return nodeId == m_nodeId && m_identified == m_report.element;
+    }
     QRectF box() const { return m_box; }
     bool isSeen() const { return m_report.seen; }
     QPointF scroll() const { return m_report.scroll; }
@@ -102,7 +107,9 @@ public:
                         std::function<void(const std::optional<Styles> &)> callback);
     // Which of these properties are "auto". Computed styles only tell the resulting size.
     void automaticProperties(int nodeId, const QStringList &properties, const QObject *context,
-                             std::function<void(const std::optional<QStringList> &)> callback);
+                              std::function<void(const std::optional<QStringList> &)> callback);
+    // Conditional cleanup is one synchronous operation in the isolated DOM world.
+    void removeEmptyStyle(int nodeId, const QObject *context, std::function<void(bool)> callback);
 
     // For a tree of the page that notices a gap. Asking twice for the same thing while the
     // first answer is on its way does nothing.

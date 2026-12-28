@@ -9,6 +9,7 @@
 
 #include <QFile>
 #include <QJsonArray>
+#include <QPointer>
 
 #include <chrono>
 #include <memory>
@@ -502,9 +503,9 @@ void PageInspector::readAttributes(int nodeId)
                          const bool again = m_attributesUnderWay.take(nodeId);
                          if (!reply.ok())
                              return;
-                         if (again)
-                             readAttributes(nodeId);
-                         emit attributesRead(nodeId, reply.result);
+                          emit attributesRead(nodeId, reply.result);
+                          if (again)
+                              readAttributes(nodeId);
                      });
 }
 
@@ -600,6 +601,33 @@ void PageInspector::privateObject(int nodeId, const QObject *context, ObjectCall
 void PageInspector::release(const QString &objectId)
 {
     m_client.send(u"Runtime.releaseObject"_s, {{u"objectId"_s, objectId}});
+}
+
+void PageInspector::removeEmptyStyle(int nodeId, const QObject *context,
+                                     std::function<void(bool)> callback)
+{
+    privateObject(nodeId, context,
+                  [this, context, callback = std::move(callback)](
+                          const QString &objectId, ProtocolReply::Outcome) {
+        if (objectId.isEmpty()) {
+            callback(false);
+            return;
+        }
+        const QPointer<PageInspector> alive(this);
+        m_client.request(
+                u"Runtime.callFunctionOn"_s,
+                {{u"objectId"_s, objectId},
+                 {u"functionDeclaration"_s,
+                  u"function() {"
+                  " if (Element.prototype.getAttribute.call(this, 'style') !== '') return false;"
+                  " Element.prototype.removeAttribute.call(this, 'style'); return true; }"_s},
+                 {u"silent"_s, true}, {u"returnByValue"_s, true}},
+                context, [callback](const ProtocolReply &reply) {
+                    callback(reply.ok() && reply.result["result"_L1]["value"_L1].toBool());
+                });
+        if (alive)
+            release(objectId);
+    });
 }
 
 } // namespace wakaba

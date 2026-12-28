@@ -13,6 +13,7 @@
 #include <QStringList>
 
 #include <optional>
+#include <functional>
 
 namespace wakaba {
 
@@ -40,7 +41,9 @@ class StyleEditor : public QObject
     Q_OBJECT
 
 public:
-    explicit StyleEditor(ProtocolClient *client, QObject *parent = nullptr);
+    using RemoveEmptyStyle =
+            std::function<void(int nodeId, const QObject *context, std::function<void(bool)> done)>;
+    StyleEditor(ProtocolClient *client, RemoveEmptyStyle removeEmptyStyle, QObject *parent = nullptr);
 
     // Makes an element known by its current node id. Needed before changing it.
     void setNode(int element, int nodeId, bool hasStyleAttribute);
@@ -120,6 +123,7 @@ private:
     int elementOf(int nodeId) const;
 
     ProtocolClient *m_client;
+    RemoveEmptyStyle m_removeEmptyStyle;
     QHash<int, Element> m_elements;
     std::optional<UnderWay> m_underWay;
 };
