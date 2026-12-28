@@ -490,7 +490,10 @@ private slots:
         else
             run(ending, u"close()"_s);
         QTRY_VERIFY_WITH_TIMEOUT(!closed.isEmpty(), patience);
-        QTRY_COMPARE(tabs->rowCount(), 1);
+        // The native callback precedes the queued tab replacement. One row is
+        // already there when the last page closes, so wait for the old ID to go.
+        QTRY_COMPARE(tabs->rowOf(old), -1);
+        QCOMPARE(tabs->rowCount(), 1);
         QCOMPARE(wanted.size(), 0);
         QVERIFY(p.window->isVisible());
         QVERIFY(tabs->activeTab() != old);
