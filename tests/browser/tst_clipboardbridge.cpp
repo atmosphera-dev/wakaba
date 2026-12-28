@@ -8,13 +8,18 @@
 #include "platform.h"
 
 #include <QDeadlineTimer>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTest>
 
+#include <xcb/xcb.h>
+
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <memory>
 
@@ -120,11 +125,15 @@ private slots:
         m_qml->load(QUrl(u"qrc:/BareWindow.qml"_s));
         QVERIFY(!m_qml->rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow *>(m_qml->rootObjects().front());
+        Browser(m_window).resize({640, 480});
         QVERIFY(QTest::qWaitForWindowActive(m_window));
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"ready"_s), patience);
         // Clicks are lost before the page is on screen.
-        QTRY_COMPARE_WITH_TIMEOUT(m_window->grabWindow().pixelColor(400, 300), QColor(Qt::yellow),
-                                  patience);
+        const auto backgroundPixel = [this] {
+            const qreal scale = m_window->effectiveDevicePixelRatio();
+            return m_window->grabWindow().pixelColor(qRound(400 * scale), qRound(300 * scale));
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(backgroundPixel(), QColor(Qt::yellow), patience);
     }
 
     void cleanupTestCase()
@@ -225,6 +234,69 @@ private slots:
         QVERIFY(run(u"wl-copy"_s, {u"--clear"_s}));
         QCOMPARE(eventually<QStringList>({}, [&] { return pasteIntoPage(); }), QStringList());
         QCOMPARE(x11.paste(plainText(x11)), "(nothing)");
+    }
+
+    void stalledTransferExpiresWithoutAnotherRequest()
+    {
+        QGuiApplication::clipboard()->setText(QString(1024 * 1024, u'x'));
+        QCOMPARE(textOf(x11, QByteArray(1024 * 1024, 'x')), QByteArray(1024 * 1024, 'x'));
+        const std::unique_ptr<xcb_connection_t, decltype(&xcb_disconnect)> x(
+                xcb_connect(nullptr, nullptr), xcb_disconnect);
+        QVERIFY(!xcb_connection_has_error(x.get()));
+        const auto atom = [&](const char *name) {
+            const std::unique_ptr<xcb_intern_atom_reply_t, decltype(&std::free)> reply(
+                    xcb_intern_atom_reply(x.get(),
+                                         xcb_intern_atom(x.get(), false, std::strlen(name), name),
+                                         nullptr), std::free);
+            return reply ? reply->atom : xcb_atom_t(XCB_ATOM_NONE);
+        };
+        const auto clipboard = atom("CLIPBOARD");
+        const auto text = atom("UTF8_STRING");
+        const auto incremental = atom("INCR");
+        const auto data = atom("WAKABA_TEST_STALLED");
+        const auto timestamp = atom("TIMESTAMP");
+        const auto barrier = atom("WAKABA_TEST_BARRIER");
+        QVERIFY(clipboard && text && incremental && data && timestamp && barrier);
+        const auto root = xcb_setup_roots_iterator(xcb_get_setup(x.get())).data->root;
+        const auto window = xcb_generate_id(x.get());
+        xcb_create_window(x.get(), 0, window, root, 0, 0, 1, 1, 0,
+                          XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT, 0, nullptr);
+        const auto request = [&](xcb_atom_t target, xcb_atom_t property) {
+            xcb_convert_selection(x.get(), window, clipboard, target, property, XCB_CURRENT_TIME);
+            xcb_flush(x.get());
+            return QTest::qWaitFor([&] {
+                while (const std::unique_ptr<xcb_generic_event_t, decltype(&std::free)> event{
+                        xcb_poll_for_event(x.get()), std::free}) {
+                    if ((event->response_type & 0x7f) != XCB_SELECTION_NOTIFY)
+                        continue;
+                    const auto &answer = *reinterpret_cast<xcb_selection_notify_event_t *>(event.get());
+                    if (answer.target == target)
+                        return answer.property == property;
+                }
+                return false;
+            }, patience);
+        };
+        const auto propertyType = [&](xcb_atom_t property) {
+            const std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)> reply(
+                    xcb_get_property_reply(x.get(),
+                                          xcb_get_property(x.get(), false, window, property,
+                                                           XCB_GET_PROPERTY_TYPE_ANY, 0, 1),
+                                          nullptr), std::free);
+            return reply ? reply->type : xcb_atom_t(XCB_ATOM_NONE);
+        };
+        QVERIFY(request(text, data));
+        QCOMPARE(propertyType(data), incremental);
+        // No request or property deletion during two expiry checks. This is a lease
+        // expiry wait, not a speed assertion.
+        QTest::qWait(22000);
+        xcb_delete_property(x.get(), window, data);
+        // Ordered on the same connection: the answer proves the bridge handled the
+        // older deletion. If it retained the old transfer, that deletion sent a chunk.
+        QVERIFY(request(timestamp, barrier));
+        QCOMPARE(propertyType(data), xcb_atom_t(XCB_ATOM_NONE));
+        // Expiring one reader must not prevent a fresh transfer.
+        QVERIFY(request(text, data));
+        QCOMPARE(propertyType(data), incremental);
     }
 
     void selectedTextIsLeftAlone()

@@ -118,7 +118,7 @@ endforeach()
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
-target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests)
+target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)
 wakaba_use_alloy_runtime(tst_clipboardbridge)
 add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
 set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)

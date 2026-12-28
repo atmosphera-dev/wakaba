@@ -76,7 +76,11 @@ private slots:
         QTest::newRow("page's copy is older")
                 << State{true, Page, FromElsewhere, true, true} << Step::AskOwner;
         QTest::newRow("emptied after page's copy")
-                << State{true, Page, Content::Nothing, true, true} << Step::Nothing;
+                << State{true, Page, Content::Nothing, true, true} << Step::Offer;
+        QTest::newRow("empty before page's new copy")
+                << State{true, Page, Content::Nothing, false, true} << Step::Nothing;
+        QTest::newRow("emptied after page's copy, without focus")
+                << State{false, Page, Content::Nothing, true, true} << Step::Offer;
 
         QTest::newRow("program's copy is newer")
                 << State{true, Program, FromElsewhere, false, true} << Step::Nothing;
