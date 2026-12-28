@@ -5,10 +5,54 @@
 #include "testfiles.h"
 
 #include <QDir>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
+
+#ifdef Q_OS_LINUX
+#  include <atomic>
+#  include <cerrno>
+#  include <cstring>
+#  include <fcntl.h>
+#  include <sys/syscall.h>
+#  include <unistd.h>
+
+namespace {
+
+std::atomic<bool> removeByWriter = false;
+std::atomic<int> writerRemovals = 0;
+
+// Deterministically model the native writer unlinking an enumerated staging file
+// immediately before the cleanup's unlink. Both libc entry points use the same control.
+int unlinkStaging(int directory, const char *path, int flags)
+{
+    const char *name = std::strrchr(path, '/');
+    name = name ? name + 1 : path;
+    if (flags == 0 && std::strcmp(name, ".download.part") == 0 && removeByWriter.exchange(false)) {
+        if (::syscall(SYS_unlinkat, directory, path, flags) == 0) {
+            ++writerRemovals;
+            errno = ENOENT;
+            return -1;
+        }
+        return -1;
+    }
+    return int(::syscall(SYS_unlinkat, directory, path, flags));
+}
+
+} // namespace
+
+extern "C" int unlink(const char *path) noexcept
+{
+    return unlinkStaging(AT_FDCWD, path, 0);
+}
+
+extern "C" int unlinkat(int directory, const char *path, int flags) noexcept
+{
+    return unlinkStaging(directory, path, flags);
+}
+#endif
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -88,7 +132,25 @@ private slots:
         QCOMPARE(files(), {});
         QVERIFY(QDir(m_folder->path())
                         .entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
+                         .isEmpty());
+    }
+
+    void nativeWriterCanRemoveAnEnumeratedFile()
+    {
+#ifdef Q_OS_LINUX
+        auto target = std::make_unique<SaveTarget>(std::get<SaveTarget>(create()));
+        QVERIFY(writeFile(target->workingPath(), "la"));
+        writerRemovals = 0;
+        removeByWriter = true;
+        const auto restore = qScopeGuard([] { removeByWriter = false; });
+        target.reset();
+        QCOMPARE(writerRemovals.load(), 1);
+        QVERIFY(QDir(m_folder->path())
+                        .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)
                         .isEmpty());
+#else
+        QSKIP("The deterministic native unlink control uses Linux syscalls");
+#endif
     }
 
     void assigningEndsTheFirst()

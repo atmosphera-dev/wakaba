@@ -161,6 +161,17 @@ std::optional<SaveProblem> SaveTarget::finish()
 
 void SaveTarget::discard()
 {
+    if (m_workingFolder) {
+        // The native download also removes its file on cancellation. Unlike
+        // QDir::removeRecursively in older Qt, remove_all treats a child already
+        // unlinked after enumeration as success and still removes the directory.
+        std::error_code error;
+        std::filesystem::remove_all(QFile::encodeName(m_workingFolder->path()).toStdString(),
+                                    error);
+        if (!error)
+            m_workingFolder->setAutoRemove(false);
+        // On another error QTemporaryDir retains its cleanup/reporting behavior.
+    }
     m_workingFolder.reset();
     const QMutexLocker lock(&namesMutex);
     if (m_nameTaken)
