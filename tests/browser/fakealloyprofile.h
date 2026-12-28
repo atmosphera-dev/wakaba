@@ -6,10 +6,13 @@
 #include "include/alloy/alloy_profile.h"
 
 #include <QList>
+#include <QHash>
 #include <QSemaphore>
+#include <QUrl>
 
 #include <atomic>
 #include <functional>
+#include <utility>
 #include <vector>
 
 class FakeSiteRecord : public AlloySiteRecord
@@ -25,6 +28,47 @@ private:
     int64_t m_lastVisit;
 
     IMPLEMENT_REFCOUNTING(FakeSiteRecord);
+};
+
+class FakeRecordDetails : public AlloySiteRecordDetails
+{
+public:
+    explicit FakeRecordDetails(std::string domain) : m_domain(std::move(domain)) { }
+    CefString GetDomain() override { return m_domain; }
+    int64_t GetStoredSize() override { return 0; }
+    int GetStoredCookieCount() override { return 0; }
+    int GetSessionCookieCount() override { return 0; }
+
+private:
+    const std::string m_domain;
+    IMPLEMENT_REFCOUNTING(FakeRecordDetails);
+};
+
+class FakeDetailsFromList : public AlloySiteRecordsCallback
+{
+public:
+    FakeDetailsFromList(QString domain, CefRefPtr<AlloySiteRecordDetailsCallback> callback)
+        : m_domain(std::move(domain)), m_callback(callback)
+    {
+    }
+    void OnComplete(alloy_site_settings_result_t result,
+                    const std::vector<CefRefPtr<AlloySiteRecord>> &records) override
+    {
+        CefRefPtr<AlloySiteRecordDetails> details;
+        if (result == ALLOY_SETTINGS_OK) {
+            for (const auto &record : records) {
+                const std::string domain = record->GetDomain().ToString();
+                if (QString::fromStdString(domain) == m_domain)
+                    details = new FakeRecordDetails(domain);
+            }
+        }
+        m_callback->OnComplete(result, details);
+    }
+
+private:
+    const QString m_domain;
+    const CefRefPtr<AlloySiteRecordDetailsCallback> m_callback;
+    IMPLEMENT_REFCOUNTING(FakeDetailsFromList);
 };
 
 // Alloy's side of a profile, which does what the test says. unlock() runs in a worker
@@ -118,7 +162,11 @@ public:
     bool ListSiteRecords(CefRefPtr<AlloySiteRecordsCallback> callback) override
     {
         ++listings;
-        if (refusedListings > 0) {
+        if (!acceptListings)
+            return false;
+        if (holdListings) {
+            waitingListings.push_back(callback);
+        } else if (refusedListings > 0) {
             --refusedListings;
             callback->OnComplete(ALLOY_SETTINGS_CONFLICT, {});
         } else {
@@ -126,17 +174,46 @@ public:
         }
         return true;
     }
+    void answerListings(Result result)
+    {
+        auto waiting = std::exchange(waitingListings, {});
+        for (const auto &reply : waiting)
+            reply->OnComplete(result,
+                              result == ALLOY_SETTINGS_OK
+                                      ? records
+                                      : std::vector<CefRefPtr<AlloySiteRecord>>());
+    }
+
     bool DeleteSiteRecord(const CefString &address,
                           CefRefPtr<AlloyRecordDeletionCallback> callback) override
     {
         deleted = address.ToString();
-        callback->OnComplete(deletionResult, false);
+        return deleteRecords(callback);
+    }
+    bool DeleteAllSiteRecords(CefRefPtr<AlloyRecordDeletionCallback> callback) override
+    {
+        ++allDeletions;
+        return deleteRecords(callback);
+    }
+    bool deleteRecords(CefRefPtr<AlloyRecordDeletionCallback> callback)
+    {
+        ++deletions;
+        if (holdListingsAfterDeletion)
+            holdListings = true;
+        if (!acceptDeletions)
+            return false;
+        if (holdDeletions)
+            waitingDeletions.push_back(callback);
+        else
+            callback->OnComplete(deletionResult, false);
         return true;
     }
-    bool DeleteAllSiteRecords(CefRefPtr<AlloyRecordDeletionCallback>) override { return false; }
-    bool GetSiteRecordDetails(const CefString &, CefRefPtr<AlloySiteRecordDetailsCallback>) override
+    bool GetSiteRecordDetails(const CefString &address,
+                              CefRefPtr<AlloySiteRecordDetailsCallback> callback) override
     {
-        return false;
+        const QString host =
+                QUrl(QString::fromStdString(address.ToString())).host(QUrl::FullyEncoded);
+        return ListSiteRecords(new FakeDetailsFromList(recordDomains.value(host, host), callback));
     }
 
     std::atomic<alloy_profile_state_t> state = ALLOY_PROFILE_LOCKED;
@@ -156,9 +233,19 @@ public:
     CefRefPtr<AlloyProfileLockHandler> handler;
     int activities = 0;
     std::vector<CefRefPtr<AlloySiteRecord>> records;
+    QHash<QString, QString> recordDomains;
     int listings = 0;
     int refusedListings = 0;
+    bool acceptListings = true;
+    bool holdListings = false;
+    bool holdListingsAfterDeletion = false;
+    std::vector<CefRefPtr<AlloySiteRecordsCallback>> waitingListings;
     std::string deleted;
+    int deletions = 0;
+    int allDeletions = 0;
+    bool acceptDeletions = true;
+    bool holdDeletions = false;
+    std::vector<CefRefPtr<AlloyRecordDeletionCallback>> waitingDeletions;
     Result deletionResult = ALLOY_SETTINGS_OK;
 
 private:

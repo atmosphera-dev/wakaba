@@ -24,6 +24,10 @@ Item {
     property string handle
     // Gives the icon of a site.
     property var glyphOf: (site) => "globe"
+    property string forgettingSite
+    property bool forgettingAll: false
+    property string problem
+    property bool loading: false
 
     signal siteChosen(string site)
     signal forgetRequested(string site)
@@ -147,9 +151,18 @@ Item {
                            : qsTr("Wakaba forgets a site after a week without a visit. Each visit starts the week again.")
                 }
                 LeafText {
-                    visible: list.count === 0
+                    visible: list.count === 0 && view.problem === "" && !view.loading
                     words: qsTr("No sites yet.")
                     Layout.topMargin: 30
+                }
+                LeafText {
+                    visible: view.loading
+                    words: qsTr("Reading site records...")
+                }
+                ProblemText {
+                    text: view.problem
+                    Layout.fillWidth: true
+                    Layout.topMargin: 12
                 }
                 RowLayout {
                     id: titles
@@ -203,6 +216,7 @@ Item {
                 current: ListView.isCurrentItem
                 narrow: view.narrow
                 decays: !view.guest
+                forgetting: view.forgettingAll || site === view.forgettingSite
                 onPicked: {
                     list.goTo(index, Qt.MouseFocusReason)
                     view.siteChosen(site)

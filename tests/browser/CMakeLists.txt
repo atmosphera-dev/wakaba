@@ -21,6 +21,7 @@ wakaba_add_browser_test(aboutwakaba)
 wakaba_add_browser_test(activitywatcher)
 wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)
+wakaba_add_browser_test(profilepreferences)
 wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(encryptedprofile)
 wakaba_add_browser_test(engine)
@@ -201,6 +202,15 @@ set_tests_properties(quit PROPERTIES
 qt_add_executable(profileprobe profileprobe.cpp)
 target_link_libraries(profileprobe PRIVATE wakaba_engine Alloy::wrapper Qt6::Quick)
 wakaba_use_alloy_runtime(profileprobe)
+qt_add_executable(tst_recordspages tst_recordspages.cpp)
+target_link_libraries(tst_recordspages PRIVATE wakaba_browserfortests wakaba_window
+    wakaba_windowplugin Alloy::wrapper)
+qt_add_resources(tst_recordspages recordspages PREFIX / FILES RecordsWindow.qml)
+wakaba_use_alloy_runtime(tst_recordspages)
+add_test(NAME recordspages COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py $<TARGET_FILE:tst_recordspages>)
+set_tests_properties(recordspages PROPERTIES RUN_SERIAL ON TIMEOUT 300
+    ENVIRONMENT "QT_QUICK_BACKEND=software")
 add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )

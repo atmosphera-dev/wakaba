@@ -364,8 +364,8 @@ class Profiles(unittest.TestCase):
         subprocess.run(["chmod", "-R", "u+rwx", self.home], check=True)
         shutil.rmtree(self.home)
 
-    def start(self, **options):
-        wakaba = Wakaba(self.home, **options)
+    def start(self, home=None, **options):
+        wakaba = Wakaba(home or self.home, **options)
         self.running.append(wakaba)
         return wakaba.ready()
 
@@ -854,6 +854,24 @@ class Profiles(unittest.TestCase):
 
     # 7
     def test_forgets_sites(self):
+        # Explicit deletion uses the real policy, not a race against six-second decay.
+        wakaba = self.start()
+        wakaba.create("school")
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        self.assertEqual(self.visit(wakaba, "school", OTHER), NOTHING)
+        wakaba.send("forget", name="school", site=SITE)
+        self.assertTrue(wakaba.wait("forgotten")["ok"])
+        self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        wakaba.send("forget all", name="school")
+        self.assertTrue(wakaba.wait("forgotten")["ok"])
+        self.assertEqual(self.records(wakaba, "school"), {})
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        self.assertEqual(self.visit(wakaba, "school", OTHER), NOTHING)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_site_decay(self):
         wakaba = self.start(seconds=6)
         wakaba.create("school")
         folder = self.folders()[0]
@@ -880,15 +898,159 @@ class Profiles(unittest.TestCase):
         self.compare_to_empty("after a locked time", folder, empty, locked)
         self.assertEqual(self.visit(wakaba, "school"), NOTHING)
 
-        # Asked for.
-        for command in ({"do": "forget", "site": SITE}, {"do": "forget all"}):
-            self.visit(wakaba, "school")
-            self.visit(wakaba, "school", OTHER)
-            wakaba.send(**command, name="school")
-            self.assertTrue(wakaba.wait("forgotten")["ok"])
-            left = [OTHER] if "site" in command else []
-            self.assertEqual(list(self.records(wakaba, "school")), left)
         self.assertEqual(wakaba.stop(), 0)
+
+    def receipt(self, wakaba, event, **values):
+        """Identified receipts may precede the receipt a test was waiting for."""
+        for item in wakaba.seen:
+            if item["event"] == event and values.items() <= item.items():
+                return item
+        return wakaba.wait(event, **values)
+
+    def collision_profile(self, label, beta=True):
+        home = self.home / label
+        home.mkdir()
+        wakaba = self.start(home=home)
+        wakaba.create("school")
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        if beta:
+            self.assertEqual(self.visit(wakaba, "school", OTHER), NOTHING)
+        return wakaba
+
+    def deletion_command(self, kind, token, site=SITE, raw=False):
+        command = {"do": "forget all" if kind == "all" else "forget",
+                   "name": "school", "token": token}
+        if raw:
+            command["do"] = "raw " + command["do"]
+            command["url"] = self.pages.address(site)
+        else:
+            command["site"] = site
+        return command
+
+    def test_forget_requests_collide(self):
+        orders = [("one", "one", SITE), ("one", "one", OTHER), ("one", "all", SITE),
+                  ("all", "one", SITE), ("all", "all", SITE)]
+        for raw in (True, False):
+            for index, (first, second, site) in enumerate(orders):
+                with self.subTest(raw=raw, first=first, second=second, site=site):
+                    wakaba = self.collision_profile(f"ordered-{raw}-{index}")
+                    wakaba.send("all", commands=[
+                        self.deletion_command(first, "first", raw=raw),
+                        self.deletion_command(second, "second", site, raw=raw)])
+                    event = "raw forgotten" if raw else "forgotten"
+                    a = self.receipt(wakaba, event, token="first")
+                    b = self.receipt(wakaba, event, token="second")
+                    if raw:
+                        self.assertTrue(self.receipt(wakaba, "raw accepted", token="first")["ok"])
+                        self.assertTrue(self.receipt(wakaba, "raw accepted", token="second")["ok"])
+                        self.assertEqual(a["result"], 0)  # ALLOY_SETTINGS_OK
+                        self.assertEqual(b["result"], 3 if first == second == "all" else 1)
+                        left = [OTHER] if first == "one" else []
+                    else:
+                        self.assertTrue(a["ok"])
+                        self.assertTrue(b["ok"])
+                        left = [OTHER] if first == second == "one" and site == SITE else []
+                    self.assertEqual(list(self.records(wakaba, "school")), left)
+                    if left:
+                        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+                    else:
+                        self.assertEqual(self.visit(wakaba, "school", OTHER), NOTHING)
+                    self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+                    report(check="ordered deletion", raw=raw, first=first, second=second,
+                           site=site, replies=[a, b], records=left)
+                    self.assertEqual(wakaba.stop(), 0)
+
+    def arm_retirement(self, wakaba, commands):
+        wakaba.send("on close", view=0, commands=commands)
+        self.assertTrue(wakaba.wait("hook armed")["ok"])
+
+    def test_decay_and_forget_collide(self):
+        for decay_first in (True, False):
+            for kind in ("one", "all"):
+                with self.subTest(decay_first=decay_first, kind=kind):
+                    wakaba = self.collision_profile(f"decay-{decay_first}-{kind}", beta=False)
+                    if decay_first:
+                        self.arm_retirement(wakaba, [
+                            {"do": "decay", "name": "school", "seconds": 604800},
+                            self.deletion_command("one", "expired control", raw=True),
+                            self.deletion_command(kind, "explicit")])
+                        wakaba.send("decay", name="school", seconds=1)
+                        self.assertTrue(self.receipt(wakaba, "decay set", seconds=1)["ok"])
+                    else:
+                        self.arm_retirement(wakaba, [
+                            {"do": "decay", "name": "school", "seconds": 1}])
+                        wakaba.send(**self.deletion_command(kind, "explicit"))
+                    self.receipt(wakaba, "close hook")
+                    if decay_first:
+                        expired = self.receipt(wakaba, "raw forgotten", token="expired control")
+                        self.assertEqual(expired["result"], 4)  # SDK NotFound is mapped to IO.
+                    self.assertTrue(self.receipt(wakaba, "forgotten", token="explicit")["ok"])
+                    if not decay_first:
+                        self.assertTrue(self.receipt(wakaba, "decay set", seconds=1)["ok"])
+                        wakaba.send("decay", name="school", seconds=604800)
+                    self.assertTrue(self.receipt(wakaba, "decay set", seconds=604800)["ok"])
+                    self.assertEqual(self.records(wakaba, "school"), {})
+                    self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+                    report(check="decay/deletion collision", decay_first=decay_first, kind=kind,
+                           events=wakaba.seen)
+                    self.assertEqual(wakaba.stop(), 0)
+
+    def test_other_site_during_forgetting(self):
+        for action in ("open", "navigate"):
+            for order in ("before", "during", "after"):
+                with self.subTest(action=action, order=order):
+                    wakaba = self.collision_profile(f"other-{action}-{order}")
+                    command = {"do": action, "name": "school", "url": self.pages.address(OTHER)}
+                    deletion = self.deletion_command("one", "delete A")
+                    self.pages.said.clear()
+                    if order == "before":
+                        wakaba.send("all", commands=[command, deletion])
+                    elif order == "during":
+                        self.arm_retirement(wakaba, [command])
+                        wakaba.send(**deletion)
+                        self.receipt(wakaba, "close hook")
+                    else:
+                        wakaba.send(**deletion)
+                    self.assertTrue(self.receipt(wakaba, "forgotten", token="delete A")["ok"])
+                    if order == "after":
+                        wakaba.send(**command)
+                    self.wait_said("stored")
+                    self.assertEqual(self.pages.said[0], FOUND)
+                    self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
+                    self.other_site_survives_lock(wakaba)
+                    report(check="other site during deletion", action=action, order=order,
+                           said=self.pages.said, asked=self.pages.asked)
+                    self.assertEqual(wakaba.stop(), 0)
+
+    def test_other_site_during_decay(self):
+        for action in ("open", "navigate"):
+            with self.subTest(action=action):
+                # A is the only eligible record. B is created from A's close
+                # callback, and the short policy is removed before later checks.
+                wakaba = self.collision_profile(f"other-decay-{action}", beta=False)
+                self.arm_retirement(wakaba, [
+                    {"do": "decay", "name": "school", "seconds": 604800},
+                    {"do": action, "name": "school", "url": self.pages.address(OTHER)}])
+                self.pages.said.clear()
+                wakaba.send("decay", name="school", seconds=1)
+                self.assertTrue(self.receipt(wakaba, "decay set", seconds=1)["ok"])
+                self.receipt(wakaba, "close hook")
+                self.assertTrue(self.receipt(wakaba, "decay set", seconds=604800)["ok"])
+                self.wait_said("stored")
+                self.assertEqual(self.pages.said[0], NOTHING)
+                self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
+                self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+                self.other_site_survives_lock(wakaba)
+                report(check="other site during decay", action=action,
+                       events=wakaba.seen, said=self.pages.said, asked=self.pages.asked)
+                self.assertEqual(wakaba.stop(), 0)
+
+    def other_site_survives_lock(self, wakaba):
+        """Deletion must preserve B's durable stores, not just renderer caches."""
+        wakaba.lock("school")
+        wakaba.unlock("school")
+        self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
 
     def compare_to_empty(self, when, folder, empty, before):
         directories = lambda paths: {path.parent for path in paths}

@@ -88,7 +88,9 @@ bool write(CefRefPtr<CefPreferenceManager> preferences, const ProfileSettings &s
         }
         return ok;
     };
-    if (writeAll(settings))
+    // CEF's true only validates the call. Alloy can fence the native journal
+    // during retirement and leave the accepted values unchanged.
+    if (writeAll(settings) && read(preferences) == settings)
         return true;
     writeAll(*before);
     return false;
