@@ -19,6 +19,15 @@ namespace {
 const QString prefix = u"wakaba-"_s;
 const QString lockName = u"lock"_s;
 
+std::unique_ptr<QLockFile> lifecycleLock(const QString &parent)
+{
+    const auto owner = QFileInfo(QDir::homePath()).ownerId();
+    auto lock = std::make_unique<QLockFile>(
+            QDir(parent).filePath(u".wakaba-folders-%1.lock"_s.arg(owner)));
+    lock->setStaleLockTime(0);
+    return lock->tryLock() ? std::move(lock) : nullptr;
+}
+
 // A folder without a lock may belong to a program that is making it right now.
 constexpr std::chrono::minutes makingTime{1};
 
@@ -34,6 +43,11 @@ std::unique_ptr<QLockFile> lockIn(const QString &folder)
 
 PrivateFolder::PrivateFolder(const QString &parent)
 {
+    // Creation through initial lock acquisition and leftover removal are one lifecycle
+    // operation. A paused creator cannot acquire a directory while cleanup deletes it.
+    const auto lifecycle = lifecycleLock(parent);
+    if (!lifecycle)
+        return;
     // Made with a name nobody can guess, and readable for this user only.
     QTemporaryDir made(QDir(parent).filePath(prefix + u"XXXXXX"_s));
     if (!made.isValid())
@@ -51,6 +65,9 @@ PrivateFolder::~PrivateFolder()
 {
     if (m_path.isEmpty())
         return;
+    const auto lifecycle = lifecycleLock(QFileInfo(m_path).absolutePath());
+    if (!lifecycle)
+        return; // A later process finds this leftover once our per-folder lock is gone.
     m_lock->unlock();
     QDir(m_path).removeRecursively();
 }
