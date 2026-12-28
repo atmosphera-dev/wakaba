@@ -69,6 +69,8 @@ foreach(name controls functions matchedrows sourceview stylesview book lockpage 
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
+set_property(TEST ui_records APPEND PROPERTY ENVIRONMENT "LC_ALL=en_US.UTF-8")
+
 foreach(name codewrap fonts passwordinput pointeraim roundedpicture rowheights
         rowview secrettext wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
