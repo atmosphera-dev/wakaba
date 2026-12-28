@@ -6,6 +6,38 @@ import time
 import unittest
 
 
+def scan_memory(memory, maps, patterns, process):
+    """Search readable mappings and account for every attempted read."""
+    places, unread = [], []
+    for line in maps:
+        parts = line.split(maxsplit=5)
+        if "r" not in parts[1]:
+            continue
+        start, end = (int(part, 16) for part in parts[0].split("-"))
+        where = parts[5] if len(parts) > 5 else "unnamed"
+        # Kernel-provided addresses that /proc/pid/mem cannot read, even when
+        # maps advertises read access. Ordinary mappings, including vdso, count.
+        if where in ("[vvar]", "[vvar_vclock]", "[vsyscall]"):
+            continue
+        description = f"{parts[0]} {where}"
+        try:
+            memory.seek(start)
+            content = memory.read(end - start)
+        except (OSError, ValueError, OverflowError) as error:
+            unread.append(f"{description}: {error}")
+            continue
+        if len(content) != end - start:
+            unread.append(f"{description}: read {len(content)} of {end - start} bytes")
+        for form, pattern in patterns.items():
+            at = content.find(pattern)
+            while at >= 0:
+                around = content[max(0, at - 32):at + len(pattern) + 32]
+                places.append({"process": process, "form": form, "in": where,
+                               "at": hex(start + at), "around": repr(around)})
+                at = content.find(pattern, at + 1)
+    return places, unread
+
+
 def require_complete_scan(unread):
     if unread:
         raise unittest.SkipTest(f"memory scan was incomplete: {unread}")

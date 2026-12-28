@@ -23,7 +23,7 @@ import time
 import unittest
 import urllib.parse
 
-from proofchecks import require_complete_scan, require_stored_outcome
+from proofchecks import require_complete_scan, require_stored_outcome, scan_memory
 
 PROBE = sys.argv.pop(1)
 
@@ -320,24 +320,9 @@ class Wakaba:
                 unread.append(f"{pid}: {error.strerror}")
                 continue
             with memory:
-                for line in maps:
-                    parts = line.split(maxsplit=5)
-                    if "r" not in parts[1]:
-                        continue
-                    start, end = (int(part, 16) for part in parts[0].split("-"))
-                    where = parts[5] if len(parts) > 5 else "unnamed"
-                    try:
-                        memory.seek(start)
-                        content = memory.read(end - start)
-                    except (OSError, ValueError, OverflowError):
-                        continue
-                    for form, pattern in forms(text).items():
-                        at = content.find(pattern)
-                        while at >= 0:
-                            around = content[max(0, at - 32):at + len(pattern) + 32]
-                            places.append({"process": kind, "form": form, "in": where,
-                                           "at": hex(start + at), "around": repr(around)})
-                            at = content.find(pattern, at + 1)
+                found, missing = scan_memory(memory, maps, forms(text), kind)
+                places.extend(found)
+                unread.extend(f"{pid}: {failure}" for failure in missing)
         return places, unread
 
 
