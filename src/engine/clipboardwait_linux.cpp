@@ -41,7 +41,7 @@ class X11ClipboardWait : public ClipboardWait, public QAbstractNativeEventFilter
 public:
     // The window belongs to Qt's connection, so Qt gets what is sent to it.
     X11ClipboardWait(xcb_connection_t *qt, xcb_window_t window, Connection connection,
-                     const std::vector<int> &sources);
+                     const std::vector<int> &sources, int stop);
     ~X11ClipboardWait() override;
 
     bool nativeEventFilter(const QByteArray &type, void *message, qintptr *result) override;
@@ -61,11 +61,11 @@ private:
 };
 
 X11ClipboardWait::X11ClipboardWait(xcb_connection_t *qt, xcb_window_t window, Connection connection,
-                                   const std::vector<int> &sources)
+                                   const std::vector<int> &sources, int stop)
     : m_qt(qt),
       m_window(window),
       m_connection(std::move(connection)),
-      m_stop(eventfd(0, EFD_CLOEXEC))
+      m_stop(stop)
 {
     qGuiApp->installNativeEventFilter(this);
 
@@ -162,7 +162,13 @@ std::unique_ptr<ClipboardWait> ClipboardWait::create(const std::vector<int> &eng
     const xcb_window_t window = createWindow(qt);
     if (!window)
         return nullptr;
-    return std::make_unique<X11ClipboardWait>(qt, window, std::move(connection), engineSources);
+    const int stop = eventfd(0, EFD_CLOEXEC);
+    if (stop < 0) {
+        xcb_destroy_window(qt, window);
+        return nullptr;
+    }
+    return std::make_unique<X11ClipboardWait>(qt, window, std::move(connection), engineSources,
+                                               stop);
 }
 
 } // namespace wakaba

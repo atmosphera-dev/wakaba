@@ -136,6 +136,7 @@ add_executable(tst_clipboardwait tst_clipboardwait.cpp)
 target_link_libraries(tst_clipboardwait
     PRIVATE wakaba_app wakaba_engine Alloy::wrapper PkgConfig::TESTGLIB PkgConfig::TESTXCB Qt6::Test
 )
+target_link_options(tst_clipboardwait PRIVATE -Wl,--wrap=eventfd)
 wakaba_use_alloy_runtime(tst_clipboardwait)
 add_test(NAME clipboardwait COMMAND ${on_xserver} $<TARGET_FILE:tst_clipboardwait>)
 add_test(NAME clipboardwait_offscreen
