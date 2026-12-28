@@ -57,6 +57,15 @@ private slots:
         QTest::newRow("important side")
                 << u"padding-left: 2px !important"_s << u"padding"_s
                 << u"padding-left: 2px !important; padding: V !important;"_s;
+        QTest::newRow("comment after priority")
+                << u"font-size: 10px !important /*keep*/; font: 20px serif"_s << size
+                << u"font-size: 10px !important /*keep*/; font: 20px serif; font-size: V !important;"_s;
+        QTest::newRow("comment between priority tokens")
+                << u"font-size: 10px !/*keep*/important; font: 20px serif"_s << size
+                << u"font-size: 10px !/*keep*/important; font: 20px serif; font-size: V !important;"_s;
+        QTest::newRow("comments around value")
+                << u"font-size: /*before*/ 10px /*after*/; color: red"_s << size
+                << u"font-size: /*before*/ V /*after*/; color: red"_s;
         QTest::newRow("semicolon in address")
                 << u"background: url(data:image/png;base64,AA); color: red"_s << u"color"_s
                 << u"background: url(data:image/png;base64,AA); color: V"_s;
@@ -93,6 +102,10 @@ private slots:
                                      << u"font-size: 1em; color: blue;"_s;
         QTest::newRow("page removed it")
                 << u"font-size: 1em"_s << u"color: blue"_s << u"color: blue"_s;
+        QTest::newRow("appended override of shorthand")
+                << u"font-size: 10px; font: 20px serif"_s
+                << u"font-size: 10px; font: 20px serif; font-size: 30px; color: blue;"_s
+                << u"font-size: 10px; font: 20px serif; color: blue;"_s;
     }
 
     void takesBackFromAChangedText()
