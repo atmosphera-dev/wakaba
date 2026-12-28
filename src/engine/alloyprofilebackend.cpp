@@ -62,18 +62,189 @@ private:
 class DeletionReply : public AlloyRecordDeletionCallback
 {
 public:
-    explicit DeletionReply(SiteRecords::Forgotten forgotten) : m_forgotten(std::move(forgotten)) { }
+    using Answer = std::function<void(alloy_site_settings_result_t)>;
+
+    explicit DeletionReply(Answer answer) : m_answer(std::move(answer)) { }
 
     // Pending files have lost their key. Alloy deletes them at the next unlock.
-    void OnComplete(alloy_site_settings_result_t result, bool) override
+    void OnComplete(alloy_site_settings_result_t result, bool) override { m_answer(result); }
+
+private:
+    const Answer m_answer;
+
+    IMPLEMENT_REFCOUNTING(DeletionReply);
+};
+
+class AdmissionReply : public AlloySiteRecordsCallback
+{
+public:
+    explicit AdmissionReply(DeletionReply::Answer answer) : m_answer(std::move(answer)) { }
+
+    void OnComplete(alloy_site_settings_result_t result,
+                    const std::vector<CefRefPtr<AlloySiteRecord>> &) override
     {
-        m_forgotten(result == ALLOY_SETTINGS_OK);
+        m_answer(result);
     }
 
 private:
-    const SiteRecords::Forgotten m_forgotten;
+    const DeletionReply::Answer m_answer;
+    IMPLEMENT_REFCOUNTING(AdmissionReply);
+};
 
-    IMPLEMENT_REFCOUNTING(DeletionReply);
+class DetailsReply : public AlloySiteRecordDetailsCallback
+{
+public:
+    using Answer = std::function<void(alloy_site_settings_result_t, bool)>;
+    explicit DetailsReply(Answer answer) : m_answer(std::move(answer)) { }
+
+    void OnComplete(alloy_site_settings_result_t result,
+                    CefRefPtr<AlloySiteRecordDetails> details) override
+    {
+        m_answer(result, details != nullptr);
+    }
+
+private:
+    const Answer m_answer;
+    IMPLEMENT_REFCOUNTING(DetailsReply);
+};
+
+bool transientAdmission(alloy_site_settings_result_t result)
+{
+    return result == ALLOY_SETTINGS_CANCELLED || result == ALLOY_SETTINGS_CONFLICT;
+}
+
+// One request belongs to one unlock, not just a profile ID. A native retirement
+// cancels requests admitted before it, including deletions of other records.
+class RecordDeletion : public QObject
+{
+public:
+    RecordDeletion(CefRefPtr<AlloyProfile> profile, QString address, bool all,
+                   std::function<bool()> current, SiteRecords::Forgotten answer, QObject *parent)
+        : QObject(parent),
+          m_profile(profile),
+          m_address(std::move(address)),
+          m_all(all),
+          m_current(std::move(current)),
+          m_answer(std::move(answer))
+    {
+        m_retry.setSingleShot(true);
+        connect(&m_retry, &QTimer::timeout, this, &RecordDeletion::advance);
+    }
+
+    ~RecordDeletion() override
+    {
+        if (m_answer)
+            std::exchange(m_answer, {})(false);
+    }
+
+    void checkGeneration()
+    {
+        if (!m_current())
+            finish(false);
+    }
+
+    void cancel() { finish(false); }
+
+    void advance()
+    {
+        if (!m_answer)
+            return;
+        if (!m_current()) {
+            finish(false);
+            return;
+        }
+        const auto deleted = [self = QPointer(this)](alloy_site_settings_result_t result) {
+            if (self)
+                self->completed(result);
+        };
+        const auto admitted = [self = QPointer(this)](alloy_site_settings_result_t result,
+                                                      bool present) {
+            if (self)
+                self->admitted(result, present);
+        };
+        bool accepted;
+        if (m_waiting && m_all) {
+            accepted = m_profile->ListSiteRecords(
+                    new AdmissionReply([admitted](auto result) { admitted(result, true); }));
+        } else if (m_waiting) {
+            accepted = m_profile->GetSiteRecordDetails(m_address.toStdString(),
+                                                       new DetailsReply(admitted));
+        } else if (m_all) {
+            accepted = m_profile->DeleteAllSiteRecords(new DeletionReply(deleted));
+        } else {
+            accepted = m_profile->DeleteSiteRecord(m_address.toStdString(),
+                                                   new DeletionReply(deleted));
+        }
+        if (!accepted && m_answer)
+            waitForAdmission();
+    }
+
+private:
+    void admitted(alloy_site_settings_result_t result, bool present)
+    {
+        if (!m_answer)
+            return;
+        if (!m_current()) {
+            finish(false);
+        } else if (result == ALLOY_SETTINGS_OK) {
+            // An absent single record is already gone, including the prior
+            // retirement barrier. Asking the SDK to delete it returns IO.
+            if (!m_all && !present) {
+                finish(true);
+                return;
+            }
+            // Leave this callback before submitting: delete-all releases its
+            // fence after publishing its completion, in another queue turn.
+            m_waiting = false;
+            m_retry.start(0);
+        } else if (transientAdmission(result)) {
+            waitForAdmission();
+        } else {
+            finish(false);
+        }
+    }
+
+    void completed(alloy_site_settings_result_t result)
+    {
+        if (!m_answer)
+            return;
+        if (!m_current()) {
+            finish(false);
+        } else if (result == ALLOY_SETTINGS_OK) {
+            finish(true);
+        } else if (transientAdmission(result)) {
+            waitForAdmission();
+        } else {
+            finish(false);
+        }
+    }
+
+    void waitForAdmission()
+    {
+        if (!m_current()) {
+            finish(false);
+            return;
+        }
+        m_waiting = true;
+        m_retry.start(recordRetry);
+    }
+
+    void finish(bool ok)
+    {
+        m_retry.stop();
+        auto answer = std::exchange(m_answer, {});
+        deleteLater();
+        if (answer)
+            answer(ok);
+    }
+
+    const CefRefPtr<AlloyProfile> m_profile;
+    const QString m_address;
+    const bool m_all;
+    const std::function<bool()> m_current;
+    SiteRecords::Forgotten m_answer;
+    QTimer m_retry;
+    bool m_waiting = true;
 };
 
 } // namespace
@@ -136,6 +307,7 @@ AlloyProfileBackend::AlloyProfileBackend(const AlloyCalls &alloy, const ProfileT
 
 AlloyProfileBackend::~AlloyProfileBackend()
 {
+    cancelDeletions();
     d->workers.waitForDone();
     qDeleteAll(d->profiles);
 }
@@ -149,6 +321,8 @@ void AlloyProfileBackend::start()
 
 void AlloyProfileBackend::finish()
 {
+    d->started = false;
+    cancelDeletions();
     d->waiting.clear();
     d->waitUntilAll(
             &EncryptedProfile::pagesClosed,
@@ -240,19 +414,42 @@ void AlloyProfileBackend::askForRecords(const QUuid &profile, const Listed &list
 
 void AlloyProfileBackend::forget(const QUuid &profile, const QString &site, Forgotten forgotten)
 {
-    const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
-    if (!unlocked
-        || !unlocked->DeleteSiteRecord(addressOfSite(site).toStdString(),
-                                       new DeletionReply(forgotten))) {
-        QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
-    }
+    startDeletion(profile, addressOfSite(site), false, std::move(forgotten));
 }
 
 void AlloyProfileBackend::forgetAll(const QUuid &profile, Forgotten forgotten)
 {
+    startDeletion(profile, {}, true, std::move(forgotten));
+}
+
+void AlloyProfileBackend::startDeletion(const QUuid &profile, const QString &address, bool all,
+                                        Forgotten forgotten)
+{
     const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
-    if (!unlocked || !unlocked->DeleteAllSiteRecords(new DeletionReply(forgotten)))
+    const QPointer<BrowsingContext> original = context(profile);
+    if (!unlocked || !original || !d->started) {
         QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
+        return;
+    }
+    const auto current = [self = QPointer(this), profile, unlocked, original] {
+        return self && self->d->started && original && self->context(profile) == original
+                && self->d->unlocked(profile) == unlocked
+                && unlocked->GetState() == ALLOY_PROFILE_UNLOCKED;
+    };
+    auto *request = new RecordDeletion(unlocked, address, all, current, std::move(forgotten), this);
+    connect(this, &AlloyProfileBackend::contextChanged, request, &RecordDeletion::checkGeneration);
+    request->advance();
+}
+
+void AlloyProfileBackend::cancelDeletions()
+{
+    // Settle callers while this backend and its profile state are still alive,
+    // not from the QObject base destructor after Private has gone.
+    const auto owned = children();
+    for (QObject *child : owned) {
+        if (auto *request = dynamic_cast<RecordDeletion *>(child))
+            request->cancel();
+    }
 }
 
 // Returns null for a folder that is not named by an id.
