@@ -3,11 +3,15 @@
 
 #include "privatefolder.h"
 
+#include "privatedirectory.h"
+
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 
 #include <chrono>
 #include <unistd.h>
@@ -17,6 +21,25 @@ namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
+QString privateFolderLockPath(const QString &parent)
+{
+    QString root;
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (!runtime.isEmpty())
+        root = privateDirectory(QDir(runtime).filePath(u"wakaba/lifecycle"_s));
+    if (root.isEmpty())
+        root = privateDirectory(
+                QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+                        .filePath(u"lifecycle"_s));
+    if (root.isEmpty())
+        return {};
+    const QString canonical = QFileInfo(parent).canonicalFilePath();
+    const QByteArray identity =
+            (canonical.isEmpty() ? QDir(parent).absolutePath() : canonical).toUtf8();
+    const auto hash = QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex();
+    return QDir(root).filePath(QString::fromLatin1(hash) + u".lock"_s);
+}
+
 namespace {
 
 const QString prefix = u"wakaba-"_s;
@@ -24,11 +47,12 @@ const QString lockName = u"lock"_s;
 
 std::unique_ptr<QLockFile> lifecycleLock(const QString &parent)
 {
-    const auto owner = QFileInfo(QDir::homePath()).ownerId();
-    auto lock = std::make_unique<QLockFile>(
-            QDir(parent).filePath(u".wakaba-folders-%1.lock"_s.arg(owner)));
+    const QString path = privateFolderLockPath(parent);
+    if (path.isEmpty())
+        return nullptr;
+    auto lock = std::make_unique<QLockFile>(path);
     lock->setStaleLockTime(0);
-    return lock->tryLock() ? std::move(lock) : nullptr;
+    return lock->tryLock(250) ? std::move(lock) : nullptr;
 }
 
 // A folder without a lock may belong to a program that is making it right now.
@@ -49,8 +73,6 @@ PrivateFolder::PrivateFolder(const QString &parent, bool retainable, Cleanup cle
     // Creation through initial lock acquisition and leftover removal are one lifecycle
     // operation. A paused creator cannot acquire a directory while cleanup deletes it.
     const auto lifecycle = lifecycleLock(parent);
-    if (!lifecycle)
-        return;
     // Made with a name nobody can guess, and readable for this user only.
     QTemporaryDir made(QDir(parent).filePath(prefix + u"XXXXXX"_s));
     if (!made.isValid())

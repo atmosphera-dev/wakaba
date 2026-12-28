@@ -10,6 +10,9 @@
 
 namespace wakaba {
 
+// The cleanup lock is user-private, independent of the shared temporary root.
+QString privateFolderLockPath(const QString &parent);
+
 // A temporary folder for this run of the program, which only this user can read. It is
 // removed at the end.
 //
