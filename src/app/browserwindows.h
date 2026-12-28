@@ -15,6 +15,7 @@ class QQuickWindow;
 namespace wakaba {
 
 class Engine;
+class BrowsingContext;
 
 // Makes the browser windows of the program and does what their menus want of it. The
 // engine has to run longer.
@@ -29,12 +30,19 @@ public:
     // pages share nothing with those of other windows. Null when it can't be made.
     QQuickWindow *open(const QUrl &address = {}, const QUrl &otherAddress = {});
 
+    // A new guest session, never shared with another window.
+    QQuickWindow *openGuest(const QUrl &address = {});
+
     OpenWindows *windows() { return &m_windows; }
 
 private slots:
     void openEmpty();
+    void openEmptyGuest();
 
 private:
+    QQuickWindow *openWindow(BrowsingContext *context, bool guest, const QUrl &address,
+                             const QUrl &otherAddress = {});
+
     Engine *m_engine;
     QQmlEngine m_qml;
     QQmlComponent m_component;

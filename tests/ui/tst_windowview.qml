@@ -130,6 +130,19 @@ Item {
             compare(field.text, window.address)
         }
 
+        function test_unavailablePlaces() {
+            open(6)
+            window.hasRecords = false
+            window.hasSettings = false
+            verify(!names().includes("Site records"))
+            verify(!names().includes("Settings"))
+            mouseClick(named("Menu"))
+            tryVerify(() => menuTexts().length > 0)
+            verify(!menuTexts().includes("Settings"))
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length === 0)
+        }
+
         function test_signals_data() {
             return [
                 { tag: "Add profile", name: "addProfileRequested" },

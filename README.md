@@ -6,11 +6,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 # Wakaba
 
 A browser for kids to learn how the web and browsers work. It never records
-what the kid does, and it only remembers things when a profile was unlocked
-with its password.
+what the kid does. Site data is kept on disk only in a profile unlocked with
+its password.
 
 It is at its very beginning: windows with tabs, which show a page beside its
-source and stores nothing. A site can open another tab only when it was clicked.
+source. No-profile windows store nothing; guest windows remember only in memory
+until that window closes. Each guest window starts fresh. A site can open another tab only when it was clicked.
 Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
 why. Pointing at something marks it on both sides, and its numbers can be
 dragged to see what changes. Profiles can be made, locked and unlocked in a

@@ -83,8 +83,8 @@ class TestQuit(unittest.TestCase):
     def test_empty_menu(self):
         run = self.start_empty()
         self.press('F10')
-        # Tabs add "New tab" before the no-profile window entry.
-        for _ in range(4):
+        # New tab, guest, no profile, source, About, Quit.
+        for _ in range(5):
             self.press('Down')
         self.press('Return')
         self.check_end(run)
@@ -102,7 +102,7 @@ class TestQuit(unittest.TestCase):
     def test_menu_with_two_windows(self):
         run = self.start()
         before = len(processes())
-        # "New tab" comes first; the next entry opens another window.
+        # "New tab" comes first; the next entry opens a guest window.
         self.press('F10')
         self.press('Down')
         self.press('Return')
@@ -110,7 +110,7 @@ class TestQuit(unittest.TestCase):
         self.assertIsNone(run.process.poll())
         self.assertGreaterEqual(len(processes()), before)
         self.press('F10')
-        for _ in range(4):
+        for _ in range(5):
             self.press('Down')
         self.press('Return')
         self.check_end(run)

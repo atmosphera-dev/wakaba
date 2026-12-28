@@ -76,6 +76,8 @@ FocusScope {
     // where they are in the window, too.
     property bool canOpenGuestWindow: true
     property bool canOpenNoProfileWindow: true
+    property bool hasRecords: kind !== Theme.WindowKind.NoProfile
+    property bool hasSettings: kind !== Theme.WindowKind.NoProfile
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
@@ -229,7 +231,7 @@ FocusScope {
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
         hasSource: view.canCloseSource && !view.locked && !view.placeShown
         sourceShown: view.sides.source
-        hasSettings: view.kind !== Theme.WindowKind.NoProfile
+        hasSettings: view.hasSettings
         onNewTabRequested: view.newTabRequested()
         onGuestWindowRequested: view.guestWindowRequested()
         onNoProfileWindowRequested: view.noProfileWindowRequested()
@@ -370,8 +372,8 @@ FocusScope {
                 visible: !view.placeShown
                 compact: view.narrow
                 showLock: view.withProfiles
-                showRecords: view.kind !== Theme.WindowKind.NoProfile
-                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                showRecords: view.hasRecords
+                showSettings: view.hasSettings
                 Layout.fillWidth: true
                 onBackRequested: view.backRequested()
                 onForwardRequested: view.forwardRequested()
@@ -392,8 +394,8 @@ FocusScope {
                 place: view.place
                 compact: view.narrow
                 showLock: view.withProfiles && !view.locked
-                showRecords: view.kind !== Theme.WindowKind.NoProfile && !view.locked
-                showSettings: view.kind !== Theme.WindowKind.NoProfile
+                showRecords: view.hasRecords && !view.locked
+                showSettings: view.hasSettings
                 Layout.fillWidth: true
                 onBackRequested: view.placeLeft()
                 onLockRequested: view.lockRequested()

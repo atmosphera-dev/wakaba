@@ -7,11 +7,12 @@ import QtQuick
 import Wakaba.Engine
 import Wakaba.Ui
 
-// A window without a profile.
+// A no-profile or guest window. Its tabs and closing follow the same flow.
 Window {
     id: window
 
     required property BrowsingContext context
+    property bool guest: false
     // The page to open in the active tab, and where else to look when no connection to it
     // is possible.
     property url address
@@ -27,6 +28,7 @@ Window {
     readonly property PageTarget target: view?.target ?? null
     // The user wants another window like this one, or the end of the program.
     signal noProfileWindowRequested()
+    signal guestWindowRequested()
     signal quitRequested()
     // While the window is told to close: it asks something about that, or the user keeps it
     // open after all.
@@ -169,7 +171,10 @@ Window {
 
         anchors.fill: parent
         focus: true
-        kind: Theme.WindowKind.NoProfile
+        kind: window.guest ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile
+        // These places are connected with the profiles window, not here yet.
+        hasRecords: false
+        hasSettings: false
         // Where nothing else needs it.
         Keys.onEscapePressed: window.stop()
 
@@ -220,7 +225,7 @@ Window {
         glimpse: window.livePage?.glimpse ?? ""
         // Nothing is pointed at on a page that waits for an answer.
         pointedBox: !window.current?.asking && window.livePage?.pointedBox || Qt.rect(0, 0, 0, 0)
-        canOpenGuestWindow: false
+        onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onAboutRequested: (byKeyboard) => about.show(byKeyboard)
         onQuitRequested: window.quitRequested()

@@ -224,7 +224,16 @@ AlloyProfileBackend *Engine::profiles() const
 
 BrowsingContext *Engine::createNoProfileContext()
 {
-    auto *context = new BrowsingContext(&d->pages, this);
+    return startContext(new BrowsingContext(&d->pages, this));
+}
+
+BrowsingContext *Engine::createGuestContext()
+{
+    return startContext(new BrowsingContext(&d->pages, this, BrowsingContext::Mode::Guest));
+}
+
+BrowsingContext *Engine::startContext(BrowsingContext *context)
+{
     if (d->initialized)
         context->open();
     else

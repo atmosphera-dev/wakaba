@@ -221,6 +221,29 @@ class ContextsTest(unittest.TestCase):
         self.assert_nothing_left()
         self.assertEqual(self.wakaba.stop(), 0)
 
+    def assert_no_site_files(self):
+        """Memory-only state stays off disk even while the window is open."""
+        for path in self.wakaba.home.rglob('*'):
+            if path.is_file():
+                content = path.read_bytes()
+                for value in (b'www.example.com', b'visited=yes', b'basalt'):
+                    self.assertNotIn(value, content, str(path))
+
+    def test_guest_tabs_share_only_their_window(self):
+        self.assertEqual(self.visit('open', mode='guest')[0], '[] []')
+        self.assertEqual(self.visit('new tab')[0], '[visited=yes] [basalt]')
+        self.assertEqual(self.left(), (1, 0))
+        self.assert_no_site_files()
+        self.assertEqual(self.visit('open', window=1, mode='guest')[0], '[] []')
+        self.assertEqual(self.visit('go on', window=1)[0], '[visited=yes] [basalt]')
+        self.assert_no_site_files()
+        self.close()
+        self.assertEqual(self.visit('go on', window=1)[0], '[visited=yes] [basalt]')
+        self.close(1)
+        self.assert_nothing_left()
+        self.assert_no_site_files()
+        self.assertEqual(self.wakaba.stop(), 0)
+
     # It belongs to no page, so it could go on without one.
     def test_worker_ends(self):
         self.visit('open', page='working', mode='guest')

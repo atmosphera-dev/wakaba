@@ -6,8 +6,8 @@
 
 #include "alloyprofilebackend.h"
 #include "contexts_p.h"
-#include "openpages.h"
 #include "windowfortests.h"
+#include "windowtabs.h"
 
 #include "include/alloy/alloy_request_context.h"
 
@@ -45,12 +45,6 @@ public:
     {
         for (const auto &[number, opened] : m_windows)
             delete opened.window.data();
-        // The engine only waits for its own.
-        if (!m_guestPages.isEmpty()) {
-            QEventLoop closing;
-            connect(&m_guestPages, &OpenPages::allClosed, &closing, &QEventLoop::quit);
-            closing.exec();
-        }
     }
 
     // Returns false when it is time to go. Commands are about the window with the number in
@@ -70,12 +64,16 @@ public:
         } else if (what == "open"_L1) {
             // In place of the last one with this number.
             delete window;
-            opened = open(command["mode"_L1].toString(), QUrl(command["url"_L1].toString()));
+            opened = open(command["mode"_L1].toString(), QUrl(command["url"_L1].toString()),
+                          {command["width"_L1].toInt(1440), command["height"_L1].toInt(900)});
         } else if (what == "close"_L1) {
             close(opened);
         } else if (what == "left"_L1) {
             tellWhatIsLeft();
         } else if (what == "go on"_L1) {
+            view(window)->open(QUrl(command["url"_L1].toString()));
+        } else if (what == "new tab"_L1) {
+            window->findChild<WindowTabs *>()->add();
             view(window)->open(QUrl(command["url"_L1].toString()));
         } else if (what == "click"_L1) {
             const QPoint place =
@@ -124,19 +122,18 @@ private:
             return m_engine.profiles()->context(QUuid(QFileInfo(m_profile).fileName()));
         if (mode == "no profile"_L1)
             return m_engine.createNoProfileContext();
-        // Wakaba has no guest windows yet, so this is made here.
-        auto native = std::make_unique<BrowsingContext::Native>();
-        native->context = AlloyCreateMemoryRequestContext(nullptr);
-        native->pages = &m_guestPages;
-        return new BrowsingContext(std::move(native), &m_engine);
+        return m_engine.createGuestContext();
     }
 
-    Opened open(const QString &mode, const QUrl &address)
+    Opened open(const QString &mode, const QUrl &address, const QSize &size)
     {
         BrowsingContext *context = createContext(mode);
         QObject *object = m_component.createWithInitialProperties({
                 {u"context"_s, QVariant::fromValue(context)},
                 {u"address"_s, address},
+                {u"guest"_s, mode == "guest"_L1},
+                {u"width"_s, size.width()},
+                {u"height"_s, size.height()},
         });
         auto *window = qobject_cast<QQuickWindow *>(object);
         if (!window)
@@ -181,7 +178,6 @@ private:
 
     Engine &m_engine;
     const QString m_profile;
-    OpenPages m_guestPages;
     QQmlEngine m_qml;
     QQmlComponent m_component;
     std::map<int, Opened> m_windows;

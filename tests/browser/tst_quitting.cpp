@@ -23,8 +23,8 @@ using Kind = PageDialogs::Kind;
 namespace {
 
 const QString hideSource = u"Hide the source"_s;
-const QStringList entries{u"New tab"_s, u"New no-profile window"_s, hideSource, u"About Wakaba"_s,
-                          u"Quit"_s};
+const QStringList entries{u"New tab"_s, u"New guest window"_s, u"New no-profile window"_s,
+                          hideSource,   u"About Wakaba"_s,     u"Quit"_s};
 
 QAccessibleInterface *accessible(QObject *item)
 {
@@ -70,15 +70,17 @@ private:
                                patience)
                 && QTest::qWaitForWindowExposed(open);
     }
-    Open openWindow(const QString &page = u"dialogs.html"_s, const QString &title = u"Dialogs"_s)
+    Open openWindow(const QString &page = u"dialogs.html"_s, const QString &title = u"Dialogs"_s,
+                    bool guest = false)
     {
-        const Open open = m_windows->open(m_server.address(page));
+        const Open open = guest ? m_windows->openGuest(m_server.address(page))
+                                : m_windows->open(m_server.address(page));
         return open && isReady(open, title) && use(open) ? open : nullptr;
     }
     // One whose page wants to be asked before it is closed.
-    Open openAsking()
+    Open openAsking(bool guest = false)
     {
-        const Open open = openWindow();
+        const Open open = openWindow(u"dialogs.html"_s, u"Dialogs"_s, guest);
         if (!open)
             return nullptr;
         run(Window(open).view,
@@ -111,9 +113,9 @@ private:
         return QTest::qWaitFor(says, patience);
     }
     // One that is saving a file, which goes no further by itself.
-    Open openSaving()
+    Open openSaving(bool guest = false)
     {
-        const Open open = m_windows->open();
+        const Open open = guest ? m_windows->openGuest() : m_windows->open();
         if (!open)
             return nullptr;
         open->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
@@ -222,10 +224,21 @@ private slots:
         QTRY_VERIFY(Window(open).view->hasActiveFocus());
     }
 
+    void popupAndTabsShareTheWindowsContext_data()
+    {
+        QTest::addColumn<bool>("guest");
+        QTest::newRow("no profile") << false;
+        QTest::newRow("guest") << true;
+    }
+
     void popupAndTabsShareTheWindowsContext()
     {
-        const Open open = openWindow(u"popups.html"_s, u"Popups"_s);
+        QFETCH(bool, guest);
+        const Open open = guest ? m_windows->openGuest(m_server.address(u"popups.html"_s))
+                                : m_windows->open(m_server.address(u"popups.html"_s));
         QVERIFY(open);
+        QVERIFY(isReady(open, u"Popups"_s));
+        QVERIFY(use(open));
         const Window opener(open);
         const QPointer<BrowsingContext> context = opener.view->context();
         QVERIFY(context);
@@ -310,6 +323,49 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"still here"_s), patience);
         first->close();
         QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+    }
+
+    void newGuestWindowFromTheMenu()
+    {
+        const Open first = openWindow();
+        QVERIFY(first);
+        QVERIFY(choose(first, u"New guest window"_s));
+        QTRY_COMPARE(count(), 2);
+        const Open guest = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        QVERIFY(guest);
+        QVERIFY(QTest::qWaitForWindowExposed(guest));
+        QVERIFY(guest->property("guest").toBool());
+        QVERIFY(Window(guest).view->isEmpty());
+        QVERIFY(question(guest, u"Guest window"_s));
+        QVERIFY(question(guest, u"Each guest window starts fresh."_s));
+        QVERIFY(question(guest, u"Kept in memory until you close this window, then gone"_s));
+        const QPointer<BrowsingContext> context = Window(guest).view->context();
+        QVERIFY(context);
+        QVERIFY(context != Window(first).view->context());
+        QVERIFY(use(guest));
+        auto *mode = question(guest, u"Guest"_s);
+        QVERIFY(mode);
+        QVERIFY(pressAccessible(mode));
+        QTRY_VERIFY(Window(guest).itemWith("explained", true));
+        QVERIFY(choose(guest, u"New guest window"_s));
+        QTRY_COMPARE(count(), 3);
+        const Open another = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        QVERIFY(another);
+        QVERIFY(another->property("guest").toBool());
+        QVERIFY(context != Window(another).view->context());
+        QVERIFY(QTest::qWaitForWindowExposed(another));
+        QVERIFY(use(another));
+        QVERIFY(openMenu(another));
+        QCOMPARE(menuTexts(another), entries);
+        press(another, Qt::Key_Escape);
+        another->close();
+        QTRY_VERIFY(!another);
+        const QPointer<QQuickWindow> kept = first;
+        guest->close();
+        QTRY_VERIFY(!guest);
+        QTRY_VERIFY(!context);
+        QVERIFY(kept);
+        QCOMPARE(count(), 1);
     }
 
     // Nothing is in it that could be asked, so it goes the first time.
@@ -423,11 +479,18 @@ private slots:
     }
 
     // Each window that has something to ask does, one after the other.
+    void questions_data()
+    {
+        QTest::addColumn<bool>("guest");
+        QTest::newRow("no profile") << false;
+        QTest::newRow("guest") << true;
+    }
     void questions()
     {
+        QFETCH(bool, guest);
         const Open plain = openWindow();
-        const Open saving = openSaving();
-        const Open asking = openAsking();
+        const Open saving = openSaving(guest);
+        const Open asking = openAsking(guest);
         QVERIFY(plain && saving && asking);
         QVERIFY(use(asking));
         quit(asking);
@@ -498,10 +561,12 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
     }
 
+    void downloadsLastAndEarlierAgreementsTakenBack_data() { questions_data(); }
     void downloadsLastAndEarlierAgreementsTakenBack()
     {
-        const Open first = openSaving();
-        const Open second = openAsking();
+        QFETCH(bool, guest);
+        const Open first = openSaving(guest);
+        const Open second = openAsking(guest);
         QVERIFY(first && second);
         run(Window(first).view,
             u"onbeforeunload = event => event.preventDefault(); document.title = 'asks'"_s);
@@ -564,14 +629,18 @@ private slots:
     void staying_data()
     {
         QTest::addColumn<bool>("isPage");
-        QTest::newRow("page") << true;
-        QTest::newRow("download") << false;
+        QTest::addColumn<bool>("guest");
+        QTest::newRow("page") << true << false;
+        QTest::newRow("download") << false << false;
+        QTest::newRow("guest page") << true << true;
+        QTest::newRow("guest download") << false << true;
     }
     void staying()
     {
         QFETCH(bool, isPage);
+        QFETCH(bool, guest);
         const Open other = openWindow();
-        const Open asking = isPage ? openAsking() : openSaving();
+        const Open asking = isPage ? openAsking(guest) : openSaving(guest);
         QVERIFY(other && asking);
         QVERIFY(use(asking));
         for (int round = 0; round < 2; ++round) {

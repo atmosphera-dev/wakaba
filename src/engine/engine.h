@@ -44,6 +44,10 @@ public:
     // Alloy has for it, unless it is told whom it is for; see BrowsingContext::endWith().
     BrowsingContext *createNoProfileContext();
 
+    // A separate memory-only session. Its pages share cookies and site storage until
+    // the context and its last page end. Tell it which window it ends with.
+    BrowsingContext *createGuestContext();
+
     // Keeps the password profiles, encrypted. What is asked of it before Alloy is
     // initialized waits until then. Null after stop().
     AlloyProfileBackend *profiles() const;
@@ -52,6 +56,8 @@ signals:
     void initialized();
 
 private:
+    BrowsingContext *startContext(BrowsingContext *context);
+
     struct Private;
     std::unique_ptr<Private> d;
 };

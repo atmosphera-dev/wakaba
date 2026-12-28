@@ -57,14 +57,24 @@ private slots:
     }
 
     // Not earlier, and not in the middle of the user's own end.
+    void contextEndsWithItsUser_data()
+    {
+        QTest::addColumn<bool>("guest");
+        QTest::newRow("no profile") << false;
+        QTest::newRow("guest") << true;
+    }
+
     void contextEndsWithItsUser()
     {
+        QFETCH(bool, guest);
         const auto deleteNow = [] {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         };
         Engine engine;
-        const QPointer<BrowsingContext> context = engine.createNoProfileContext();
-        const QPointer<BrowsingContext> another = engine.createNoProfileContext();
+        const QPointer<BrowsingContext> context =
+                guest ? engine.createGuestContext() : engine.createNoProfileContext();
+        const QPointer<BrowsingContext> another =
+                guest ? engine.createGuestContext() : engine.createNoProfileContext();
         auto user = std::make_unique<QObject>();
         QObject anotherUser;
         context->endWith(user.get());
@@ -110,12 +120,18 @@ private slots:
     {
         const QString usual = QDir::tempPath();
         Engine engine;
+        const QPointer<BrowsingContext> guest = engine.createGuestContext();
+        QVERIFY(!guest->isReady());
         QSignalSpy initialized(&engine, &Engine::initialized);
         std::vector<int> sources;
         connect(&engine, &Engine::initialized, this,
                 [&] { sources = platform::engineEventSources(); });
         QVERIFY(engine.start(m_argc, m_argv));
         QTRY_COMPARE_WITH_TIMEOUT(initialized.size(), 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(guest->isReady(), 15000);
+        const QPointer<BrowsingContext> anotherGuest = engine.createGuestContext();
+        QVERIFY(guest != anotherGuest);
+        QTRY_VERIFY_WITH_TIMEOUT(anotherGuest->isReady(), 15000);
         if (!qEnvironmentVariableIsEmpty("DISPLAY"))
             QVERIFY(std::ranges::any_of(sources, leadsToXServer));
         // Nobody else can read what the engine puts on the disk for a while.
@@ -123,6 +139,8 @@ private slots:
         QVERIFY(temporary != usual);
         QCOMPARE(QFile::permissions(temporary) & (QFile::ReadGroup | QFile::ReadOther), 0);
         engine.stop();
+        QVERIFY(!guest);
+        QVERIFY(!anotherGuest);
         engine.stop();
         QVERIFY(!QFileInfo::exists(temporary));
         QCOMPARE(QDir::tempPath(), usual);

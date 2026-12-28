@@ -24,9 +24,20 @@ BrowserWindows::BrowserWindows(Engine *engine, QObject *parent)
 
 QQuickWindow *BrowserWindows::open(const QUrl &address, const QUrl &otherAddress)
 {
-    BrowsingContext *context = m_engine->createNoProfileContext();
+    return openWindow(m_engine->createNoProfileContext(), false, address, otherAddress);
+}
+
+QQuickWindow *BrowserWindows::openGuest(const QUrl &address)
+{
+    return openWindow(m_engine->createGuestContext(), true, address);
+}
+
+QQuickWindow *BrowserWindows::openWindow(BrowsingContext *context, bool guest, const QUrl &address,
+                                         const QUrl &otherAddress)
+{
     QObject *object = m_component.createWithInitialProperties({
             {QStringLiteral("context"), QVariant::fromValue(context)},
+            {QStringLiteral("guest"), guest},
             {QStringLiteral("address"), address},
             {QStringLiteral("otherAddress"), otherAddress},
     });
@@ -38,6 +49,7 @@ QQuickWindow *BrowserWindows::open(const QUrl &address, const QUrl &otherAddress
         return nullptr;
     }
     context->endWith(window);
+    connect(window, SIGNAL(guestWindowRequested()), this, SLOT(openEmptyGuest()));
     connect(window, SIGNAL(noProfileWindowRequested()), this, SLOT(openEmpty()));
     connect(window, SIGNAL(quitRequested()), &m_windows, SLOT(quit()));
     m_windows.add(window);
@@ -47,6 +59,11 @@ QQuickWindow *BrowserWindows::open(const QUrl &address, const QUrl &otherAddress
 void BrowserWindows::openEmpty()
 {
     open();
+}
+
+void BrowserWindows::openEmptyGuest()
+{
+    openGuest();
 }
 
 } // namespace wakaba
