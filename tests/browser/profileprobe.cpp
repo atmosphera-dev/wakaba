@@ -7,11 +7,14 @@
 #include "activitywatcher.h"
 #include "alloyprofilebackend.h"
 #include "contexts.h"
+#include "contexts_p.h"
 #include "encryptedprofile.h"
 #include "engine.h"
 #include "pageview.h"
 #include "platform.h"
 #include "profilesessions.h"
+
+#include "include/cef_cookie.h"
 
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -68,6 +71,16 @@ void pressKey(PageView *view, int key, quint32 scanCode, const QString &text)
         QCoreApplication::sendEvent(view, &event);
     }
 }
+
+// A diagnostic control, never part of Wakaba's production shutdown path.
+class CookieFlush : public CefCompletionCallback
+{
+public:
+    void OnComplete() override { tell({{"event"_L1, "cookie flush complete"_L1}}); }
+
+private:
+    IMPLEMENT_REFCOUNTING(CookieFlush);
+};
 
 class Probe : public QObject
 {
@@ -148,6 +161,8 @@ public:
             m_views.last()->open(QUrl(command["url"_L1].toString()));
         } else if (what == "close pages"_L1) {
             qDeleteAll(std::exchange(m_views, {}));
+        } else if (what == "flush cookies"_L1) {
+            flushCookies(id);
         } else if (what == "pages"_L1) {
             tell({{"event"_L1, "pages"_L1},
                   {"context"_L1, backend->context(id) != nullptr},
@@ -215,6 +230,16 @@ public:
     }
 
 private:
+    void flushCookies(const QUuid &id)
+    {
+        BrowsingContext *context = m_engine.profiles()->context(id);
+        const auto manager = context && context->isReady()
+                ? context->native().context->GetCookieManager(nullptr)
+                : nullptr;
+        const bool accepted = manager && manager->FlushStore(new CookieFlush);
+        tell({{"event"_L1, "cookie flush asked"_L1}, {"accepted"_L1, accepted}});
+    }
+
     QUuid idOf(const QString &name) const
     {
         for (const Profile &profile : m_registry.profiles()) {

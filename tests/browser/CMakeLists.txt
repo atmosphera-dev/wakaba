@@ -157,3 +157,9 @@ add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )
 set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
+
+# The expensive fresh-cookie investigation is opt-in; its matrix and transition
+# contracts have fast unit checks in the normal suite.
+add_test(NAME cookie_shutdown_unit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_cookie_shutdown_unit.py
+)
