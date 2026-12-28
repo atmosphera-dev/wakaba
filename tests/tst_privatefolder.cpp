@@ -73,6 +73,17 @@ private slots:
         QCOMPARE(entries(), QStringList{QFileInfo(folder.path()).fileName()});
     }
 
+    void cacheCreationDefersSweepingUntilStartup()
+    {
+        const QString leftover = leaveBehind(u"wakaba-abc123"_s);
+        const PrivateFolder active(m_parent->path(), true, PrivateFolder::Cleanup::AtStartup);
+        QVERIFY(!active.path().isEmpty());
+        QVERIFY(QFileInfo::exists(leftover));
+        PrivateFolder::clean(m_parent->path());
+        QVERIFY(!QFileInfo::exists(leftover));
+        QVERIFY(QFileInfo::exists(active.path()));
+    }
+
     void creationCannotOverlapCleanup()
     {
         const auto owner = QFileInfo(QDir::homePath()).ownerId();

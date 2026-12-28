@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "alloyprofilebackend.h"
+#include "downloadlist.h"
+#include "savetarget.h"
 #include "encryptedprofile.h"
 #include "engine.h"
 #include "fakealloyprofile.h"
@@ -11,6 +13,11 @@
 #include "siterecordsmodel.h"
 #include "windowfortests.h"
 #include "windowtabs.h"
+#include "publicationfortests.h"
+#include "testfiles.h"
+#include <QSemaphore>
+#include <QScopeGuard>
+#include <QThreadPool>
 
 #include <QDir>
 #include <QFileInfo>
@@ -89,6 +96,60 @@ class TestProfileLocking : public QObject
     Q_OBJECT
 
 private slots:
+    void lockCancelsHeldPublicationWithoutLateSavedResult()
+    {
+        QSemaphore entered, release;
+        std::atomic_bool first = true;
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            QThreadPool::globalInstance()->waitForDone();
+            forcePublicationCopy = false;
+        });
+        forcePublicationCopy = true;
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        auto *window = setup.services.open();
+        QVERIFY(window);
+        QTRY_VERIFY(window->property("currentOwner").value<QObject *>());
+        auto *owner = window->property("currentOwner").value<QObject *>();
+        QVERIFY(owner);
+        QTemporaryDir directory;
+        auto *list = new DownloadList(QStringList{directory.path()}, owner, [&](qint64) {
+            if (first.exchange(false)) {
+                entered.release();
+                release.acquire();
+            }
+        });
+        QVERIFY(owner->setProperty("downloads", QVariant::fromValue(list)));
+        auto target = std::get<SaveTarget>(SaveTarget::create(directory.path(), u"copy.bin"_s));
+        const QString final = target.path();
+        const QString staging = QFileInfo(target.workingPath()).absolutePath();
+        QVERIFY(writeFile(target.workingPath(), QByteArray(4'000'000, 'x')));
+        const auto id = list->add({.fileName = u"copy.bin"_s,
+                                   .save = [final](const QString &, const QString &)
+                                           -> std::variant<QString, SaveProblem> { return final; },
+                                   .cancel = [] {}});
+        list->save(id, u"copy.bin"_s, 0);
+        list->publish(id, std::move(target));
+        QTRY_VERIFY(entered.available() > 0);
+        auto *controller = setup.services.controller();
+        const auto profile = controller->selected();
+        controller->lock();
+        QTRY_VERIFY(Window(window).itemWith("text", u"Close this window?"_s));
+        QCOMPARE(setup.native.value(profile)->lockTries, 0);
+        QCOMPARE(list->saving(), 1);
+        QVERIFY(Window(window).press(u"Close"_s));
+        QTRY_COMPARE(setup.services.browsing()->rowCount(), 0);
+        release.release();
+        QTRY_VERIFY(!QFileInfo::exists(staging));
+        QVERIFY(!QFileInfo::exists(final));
+        QTRY_COMPARE(setup.flushes.size(), size_t(1));
+        setup.flushes.front()();
+        setup.native.value(profile)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.services.sessions()->allLocked());
+        QVERIFY(window->isVisible());
+        delete window;
+    }
     void init()
     {
         QTest::failOnWarning(QRegularExpression(u".*TypeError.*"_s));

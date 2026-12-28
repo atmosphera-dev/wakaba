@@ -6,6 +6,12 @@
 
 #include "browserwindows.h"
 #include "downloadlist.h"
+#include "publicationfortests.h"
+#include "savetarget.h"
+#include "testfiles.h"
+#include <QSemaphore>
+#include <QThreadPool>
+#include <QScopeGuard>
 #include "fileserver.h"
 #include "windowfortests.h"
 #include "windowtabs.h"
@@ -676,8 +682,10 @@ private slots:
         const auto cancelled = std::make_shared<int>(0);
         const auto id = m_downloads->add({
                 .fileName = u"new.bin"_s,
-                .save = [](const QString &folder, const QString &name)
-                        -> std::variant<QString, SaveProblem> { return QDir(folder).filePath(name); },
+                .save = [](const QString &folder,
+                           const QString &name) -> std::variant<QString, SaveProblem> {
+                    return QDir(folder).filePath(name);
+                },
                 .cancel = [cancelled] { ++*cancelled; },
         });
         m_downloads->save(id, u"new.bin"_s, 0);
@@ -700,6 +708,50 @@ private slots:
         QVERIFY(Window(first).press(u"Stay here"_s));
         QTRY_VERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(m_downloads->saving(), 1);
+    }
+
+    void quitCountsAndCancelsHeldPublication()
+    {
+        QSemaphore entered, release;
+        std::atomic_bool firstBlock = true;
+        forcePublicationCopy = true;
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            QThreadPool::globalInstance()->waitForDone();
+            forcePublicationCopy = false;
+        });
+        QTemporaryDir directory;
+        m_downloads =
+                std::make_unique<DownloadList>(QStringList{directory.path()}, nullptr, [&](qint64) {
+                    if (firstBlock.exchange(false)) {
+                        entered.release();
+                        release.acquire();
+                    }
+                });
+        const Open window = openWindow();
+        QVERIFY(window);
+        window->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        auto target = std::get<SaveTarget>(SaveTarget::create(directory.path(), u"copy.bin"_s));
+        const QString final = target.path();
+        const QString staging = QFileInfo(target.workingPath()).absolutePath();
+        QVERIFY(writeFile(target.workingPath(), QByteArray(4'000'000, 'x')));
+        const auto id =
+                m_downloads->add({.fileName = u"copy.bin"_s,
+                                  .save = [final](const QString &, const QString &)
+                                          -> std::variant<QString, SaveProblem> { return final; },
+                                  .cancel = [] {}});
+        m_downloads->save(id, u"copy.bin"_s, 0);
+        m_downloads->publish(id, std::move(target));
+        QTRY_VERIFY(entered.available() > 0);
+        QVERIFY(use(window));
+        quit(window);
+        QTRY_VERIFY(question(window, u"Close this window?"_s));
+        QCOMPARE(m_downloads->saving(), 1);
+        QVERIFY(Window(window).press(u"Close"_s));
+        release.release();
+        QTRY_COMPARE(m_allClosed->size(), 1);
+        QTRY_VERIFY(!QFileInfo::exists(staging));
+        QVERIFY(!QFileInfo::exists(final));
     }
 
     void ordinaryClosesAndQuitShareOneQuestion()

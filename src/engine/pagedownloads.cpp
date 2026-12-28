@@ -132,7 +132,8 @@ void PageDownloads::update(CefRefPtr<CefDownloadItem> item,
 
     const auto fail = [&](SaveProblem problem) {
         if (!std::exchange(transfer->ending, true) && m_list)
-            m_list->setFailed(transfer->id, problem);
+            m_list->setFailed(transfer->id, problem,
+                              transfer->target ? transfer->target->retainedPath() : QString());
         transfer->answer = nullptr;
     };
 
@@ -156,10 +157,8 @@ void PageDownloads::update(CefRefPtr<CefDownloadItem> item,
     } else if (!item->IsComplete() || !transfer->target) {
         fail(SaveProblem::Other);
     } else if (!transfer->ending && m_list) {
-        if (const auto problem = transfer->target->finish())
-            fail(*problem);
-        else
-            m_list->setSaved(transfer->id, transfer->target->path());
+        transfer->ending = true;
+        m_list->publish(transfer->id, std::move(*transfer->target));
     }
     transfer->target.reset();
     transfer->control = nullptr;

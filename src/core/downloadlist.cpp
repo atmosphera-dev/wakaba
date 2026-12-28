@@ -5,6 +5,7 @@
 
 #include "filename.h"
 #include "savefolders.h"
+#include "savepublications.h"
 
 #include <QDir>
 
@@ -18,9 +19,29 @@ constexpr int refusalsBeforeStop = 2;
 
 DownloadList::DownloadList(QObject *parent) : DownloadList(usualSaveFolders(), parent) { }
 
-DownloadList::DownloadList(QStringList folders, QObject *parent)
-    : QAbstractListModel(parent), m_folders(std::move(folders))
+DownloadList::DownloadList(QStringList folders, QObject *parent, SaveCopyStep copyStep)
+    : QAbstractListModel(parent),
+      m_folders(std::move(folders)),
+      m_publications(std::make_unique<SavePublications>(std::move(copyStep)))
 {
+    connect(m_publications.get(), &SavePublications::finished, this,
+            [this](Id id, const SavePublicationResult &result) {
+                if (m_retired || rowOf(id, Saving) < 0)
+                    return;
+                if (result.cancelled) {
+                    if (!result.incomplete.isEmpty())
+                        setFailed(id, SaveProblem::Other, {}, result.incomplete);
+                    else {
+                        remove(rowOf(id, Saving));
+                        askNext();
+                    }
+                    return;
+                }
+                if (result.problem)
+                    setFailed(id, *result.problem, result.retained, result.incomplete);
+                else
+                    setSaved(id, result.path);
+            });
 }
 
 DownloadList::~DownloadList()
@@ -130,6 +151,8 @@ void DownloadList::addFolder(qint64 id, const QUrl &folder)
 
 void DownloadList::cancel(qint64 id)
 {
+    if (m_publications->cancel(id))
+        return; // Still saving until its worker has stopped and emptied its own output.
     int row = rowOf(id, Asking);
     if (row >= 0 && m_entries.at(row).offer.source)
         ++m_entries.at(row).offer.source->refused;
@@ -192,9 +215,12 @@ void DownloadList::retire()
 {
     m_retired = true;
     cancelAll();
+    const bool hadSaving = saving() > 0;
     beginResetModel();
     m_entries.clear();
     endResetModel();
+    if (hadSaving)
+        emit savingChanged();
 }
 
 DownloadList::Id DownloadList::add(Offer offer)
@@ -239,22 +265,42 @@ void DownloadList::setSaved(Id id, const QString &path)
     change(row, Saved);
 }
 
-void DownloadList::setFailed(Id id, SaveProblem problem)
+void DownloadList::publish(Id id, SaveTarget target)
 {
+    if (!m_retired && rowOf(id, Saving) >= 0) {
+        setProgress(id, 0, 0);
+        m_publications->start(id, std::move(target));
+    }
+}
+
+void DownloadList::setFailed(Id id, SaveProblem problem, const QString &retainedPath,
+                             const QString &incompletePath)
+{
+    QString message = retainedPath.isEmpty()
+            ? describe(problem)
+            : tr("%1 The complete file is kept at %2.")
+                      .arg(describe(problem), shownPath(retainedPath, QDir::homePath()));
+    if (!incompletePath.isEmpty())
+        message += tr(" An incomplete entry is left at %1.")
+                           .arg(shownPath(incompletePath, QDir::homePath()));
     // The user didn't see this one yet, but did start it.
     const auto waiting = std::ranges::find(m_waiting, id, &Entry::id);
     if (waiting != m_waiting.end()) {
         Entry entry = *waiting;
         m_waiting.erase(waiting);
         entry.phase = Failed;
-        entry.problem = describe(problem);
+        entry.problem = message;
+        if (!retainedPath.isEmpty())
+            entry.path = retainedPath;
         append(std::move(entry));
         return;
     }
     const int row = std::max(rowOf(id, Asking), rowOf(id, Saving));
     if (row < 0)
         return;
-    m_entries[row].problem = describe(problem);
+    m_entries[row].problem = message;
+    if (!retainedPath.isEmpty())
+        m_entries[row].path = retainedPath;
     change(row, Failed);
     askNext();
 }

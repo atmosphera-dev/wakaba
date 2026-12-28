@@ -158,6 +158,18 @@ private slots:
         QVERIFY(m_calls.isEmpty());
     }
 
+    void failedPublicationNamesTheKeptCompleteFile()
+    {
+        const auto id = add(u"a.pdf"_s);
+        m_list->save(id, u"a.pdf"_s, 0);
+        const QString kept = u"/cache/downloads/kept/.download.part"_s;
+        m_list->setFailed(id, SaveProblem::NotAllowed, kept);
+        QCOMPARE(value(0, DownloadList::PhaseRole).toInt(), int(DownloadList::Failed));
+        QCOMPARE(value(0, DownloadList::PathRole).toString(), kept);
+        QVERIFY(value(0, DownloadList::ProblemRole).toString().contains(kept));
+        QVERIFY(value(0, DownloadList::ProblemRole).toString().contains(u"complete file"));
+    }
+
     // Only the folder for downloads is made when it is missing.
     void missingFolder()
     {

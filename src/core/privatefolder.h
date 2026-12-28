@@ -18,8 +18,10 @@ namespace wakaba {
 class PrivateFolder
 {
 public:
+    enum class Cleanup { OnCreation, AtStartup };
     // Makes the folder in this one, and removes the leftovers there.
-    explicit PrivateFolder(const QString &parent);
+    explicit PrivateFolder(const QString &parent, bool retainable = false,
+                           Cleanup cleanup = Cleanup::OnCreation);
     ~PrivateFolder();
 
     PrivateFolder(const PrivateFolder &) = delete;
@@ -27,13 +29,17 @@ public:
 
     // Empty when the folder couldn't be made.
     QString path() const { return m_path; }
+    // Mark an explicitly retained complete download. Never swept on next start.
+    bool keep();
+    static void clean(const QString &parent);
 
 private:
-    void removeLeftovers(const QString &parent) const;
+    static void removeLeftovers(const QString &parent, const QString &ownPath = {});
 
     QString m_path;
     // Says that somebody still uses the folder.
     std::unique_ptr<QLockFile> m_lock;
+    bool m_kept = false;
 };
 
 } // namespace wakaba
