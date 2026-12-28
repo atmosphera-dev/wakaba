@@ -153,6 +153,13 @@ Item {
             compare(pointed.signalArguments[0][0], 6)
             compare(pointed.count, 1)
 
+            // Something is chosen before that.
+            pointed.clear()
+            mouseMove(root, lines[0].x + 300, lines[0].y, -1)
+            book.forgetMovement()
+            wait(300)
+            compare(pointed.count, 0)
+
             // Nothing is pointed at: at once.
             book.pointedNode = 0
             pointed.clear()

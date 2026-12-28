@@ -142,6 +142,9 @@ FocusScope {
     function movePointer(scenePosition: point) {
         book.movePointer(scenePosition)
     }
+    function forgetMovement() {
+        book.forgetMovement()
+    }
     function followSource(nodeId: int, part: real) {
         book.followSource(nodeId, part)
     }

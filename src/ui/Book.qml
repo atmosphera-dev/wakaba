@@ -49,6 +49,12 @@ Item {
         aim.moveOnPage(book.mapFromItem(null, scenePosition))
     }
 
+    // Something was chosen, anywhere. The line that the mouse was on before doesn't count
+    // any more, however short its time still is.
+    function forgetMovement() {
+        settling.cancel()
+    }
+
     // Whether the mouse is only passing by, on its way from the element to its source or
     // back, or to the CSS part. Then the pointed element stays, as a submenu stays open.
     readonly property bool held: aim.aiming
@@ -144,7 +150,7 @@ Item {
             Layout.fillHeight: true
             onPointed: (nodeId) => book.pointInSource(nodeId)
             onChosen: (nodeId) => {
-                settling.cancel()
+                book.forgetMovement()
                 book.sourceChosen(nodeId)
             }
             onTouched: book.sourceTouched()
