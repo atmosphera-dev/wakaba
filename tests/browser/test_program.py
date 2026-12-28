@@ -110,7 +110,7 @@ def files(directory):
 class Run:
     """The program with a home directory of its own."""
 
-    def __init__(self, directory, address):
+    def __init__(self, directory, address=None):
         self.home = Path(directory) / 'home'
         self.temporary = Path(directory) / 'tmp'
         self.home.mkdir()
@@ -123,7 +123,8 @@ class Run:
             'TMPDIR': str(self.temporary),
             'XDG_RUNTIME_DIR': os.environ['XDG_RUNTIME_DIR'],
         }
-        self.process = subprocess.Popen([program, address], env=environment, cwd=self.home)
+        arguments = [program] if address is None else [program, address]
+        self.process = subprocess.Popen(arguments, env=environment, cwd=self.home)
 
     def window(self):
         return next((w for w in niri('windows') if w['pid'] == self.process.pid), None)

@@ -59,6 +59,27 @@ class TestQuit(unittest.TestCase):
         wait_for(lambda: not processes(), 'the processes to end', 10)
         self.assertEqual(files(run.temporary), [])
 
+    def start_empty(self):
+        run = Run(self.directory)
+        self.addCleanup(run.process.kill)
+        # As for a loaded page, let the keyboard follow the new window.
+        time.sleep(3)
+        self.assertIsNone(run.process.poll())
+        return run
+
+    def test_empty_keys(self):
+        run = self.start_empty()
+        press('ctrl', 'q')
+        self.check_end(run)
+
+    def test_empty_menu(self):
+        run = self.start_empty()
+        press('F10')
+        for _ in range(3):
+            press('Down')
+        press('Return')
+        self.check_end(run)
+
     def test_keys(self):
         run = self.start()
         press('ctrl', 'q')
