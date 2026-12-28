@@ -18,6 +18,9 @@ Item {
 
     // Nobody has anything against it any more.
     property bool agreed: false
+    property bool preparing: false
+    // Whether the window was told to close and the user hasn't answered no.
+    property bool waiting: false
 
     // The window should close now.
     signal closeWanted()
@@ -25,20 +28,41 @@ Item {
     signal asking()
     // The user keeps the window open.
     signal stayed()
+    signal ready()
 
     function ask() {
+        waiting = true
         if (question.opened)
             asking()
         else
             tabs.askToClose()
     }
+    function stay() {
+        if (!waiting)
+            return
+        waiting = false
+        tabs.stay()
+        stayed()
+    }
+    function reset() {
+        waiting = false
+        agreed = false
+        question.close()
+        tabs.stay()
+    }
     function agree() {
         agreed = true
         question.close()
-        downloads.cancelAll()
-        closeWanted()
+        if (preparing) {
+            ready()
+        } else {
+            downloads.cancelAll()
+            closeWanted()
+        }
     }
-
+    // Downloads agreed during preparation end only after all windows agree.
+    onPreparingChanged: if (!preparing && agreed)
+        downloads.cancelAll()
     Connections {
         target: closing.tabs
 
@@ -46,7 +70,7 @@ Item {
             closing.asking()
         }
         function onStayed() {
-            closing.stayed()
+            closing.stay()
         }
         function onMayClose() {
             if (closing.downloads.saving > 0)
@@ -94,8 +118,7 @@ Item {
             onAccepted: closing.agree()
             onDismissed: {
                 question.close()
-                closing.tabs.stay()
-                closing.stayed()
+                closing.stay()
             }
         }
     }

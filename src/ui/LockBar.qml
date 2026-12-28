@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The row above the page of a locked profile: which one it is, and the settings.
+// The row above the page of a locked profile: which one it is, the settings, and the menu.
 Rectangle {
     id: bar
 
@@ -13,6 +13,9 @@ Rectangle {
     // Whether it is really locked, and not just about to be.
     property bool done: true
     property color fill: Theme.deepColor(Theme.WindowKind.Profiles)
+    required property AppMenu menu
+
+    readonly property alias menuButton: menuButton
 
     signal settingsRequested()
 
@@ -51,6 +54,11 @@ Rectangle {
             glyph: "settings"
             label: qsTr("Settings")
             onClicked: bar.settingsRequested()
+        }
+        MenuButton {
+            id: menuButton
+
+            menu: bar.menu
         }
     }
 }

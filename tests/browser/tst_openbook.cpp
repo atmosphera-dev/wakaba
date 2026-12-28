@@ -9,6 +9,7 @@
 
 #include "livepage.h"
 #include "pageview.h"
+#include "rowview.h"
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
@@ -34,8 +35,9 @@ public:
         : Browser(engine, address, size)
     {
         page = window->property("view").value<PageView *>();
-        list = itemOfType("QQuickListView");
-        if (!page || !list)
+        list = itemNamed(u"sourceLines"_s);
+        rows = list ? list->findChild<RowView *>() : nullptr;
+        if (!page || !rows)
             qFatal("The window has no page or no source");
     }
 
@@ -73,9 +75,11 @@ public:
         source()->toggleFold(source()->rows().value(rowWith(text)).foldId);
     }
 
-    QQuickItem *itemOfType(const char *type) const
+    // Whether it can be seen or not.
+    QQuickItem *itemNamed(const QString &name) const
     {
-        return find(window->contentItem(), [&](QQuickItem *item) { return item->inherits(type); });
+        return find(window->contentItem(),
+                    [&](QQuickItem *item) { return item->objectName() == name; });
     }
     QQuickItem *itemWith(const char *property, const QVariant &value) const
     {
@@ -94,12 +98,7 @@ public:
     // The strip that is left of the source while it is folded away.
     QQuickItem *foldedSource() const { return itemWith("objectName", u"foldedSource"_s); }
     // The item that shows this row of the source, if it is on screen.
-    QQuickItem *rowItem(int row) const
-    {
-        QQuickItem *item = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(item), row);
-        return item;
-    }
+    QQuickItem *rowItem(int row) const { return rows->itemAt(row); }
 
     // Whether the CSS part is there and the source has made room for it.
     bool hasRoomForStyles() const
@@ -125,30 +124,37 @@ public:
     // Scrolls the source, if needed, until this row can be seen.
     void showRow(int row) const
     {
-        QMetaObject::invokeMethod(list, "positionViewAtIndex", row, 4 /* ListView.Contain */);
+        QMetaObject::invokeMethod(list, "show", row);
+        // RowView creates visible delegates at polish, not during a Flickable scroll.
+        rows->ensurePolished();
     }
     // A place on the text of a row.
     QPoint rowPoint(int row) const { return rowItem(row)->mapToScene(QPointF(60, 10)).toPoint(); }
 
     QPointF scenePoint(const QPointF &onPage) const { return page->mapToScene(onPage); }
-    // Points at the page until the condition holds. The desktop's own mouse may be over the
-    // window as well.
+    // Long enough for a mouse that rests on its way, also when the computer is busy.
+    static constexpr int rest = 800;
+
+    // Points at the page and rests there, until the condition holds. The desktop's own mouse
+    // may be over the window as well.
     template <typename Condition>
     bool pointAtPage(const QPointF &place, Condition condition) const
     {
         const QPoint point = scenePoint(place).toPoint();
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    // The page may hear only of the last place, so that is another one each time.
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
     template <typename Condition>
     bool pointAtRow(int row, Condition condition) const
     {
+        int tries = 0;
         return QTest::qWaitFor(
                 [&] {
                     showRow(row);
@@ -156,10 +162,9 @@ public:
                     if (!rowItem(row))
                         return false;
                     const QPoint point = rowPoint(row);
-                    QTest::mouseMove(window, point);
-                    QTest::mouseMove(window, point + QPoint(1, 0));
-                    QTest::qWait(50);
-                    return condition();
+                    QTest::mouseMove(window, point + QPoint(tries % 2, 0));
+                    QTest::mouseMove(window, point + QPoint(++tries % 2, 0));
+                    return QTest::qWaitFor(condition, rest);
                 },
                 10000);
     }
@@ -185,6 +190,7 @@ public:
 
     PageView *page = nullptr;
     QQuickItem *list = nullptr;
+    RowView *rows = nullptr;
 
 private:
     template <typename Condition>
@@ -691,6 +697,67 @@ private slots:
         QTRY_VERIFY(book->rowWith(u"font-size: 53px"_s) >= 0);
     }
 
+    // To the lines of the element and back, across other elements and other lines.
+    void wayFromTheElementToItsSource()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        const int heading = book->live()->pointedNode();
+        const QPointF start = book->scenePoint({101, 110});
+        const QPointF end = book->rowPoint(book->rowWith(u"<h1"_s));
+        const QPointF bend = (start + end) / 2 + QPointF(0, 30);
+        const QStringList nothingElse;
+
+        QCOMPARE(pointedOnTheWay(*book, {start, end}), nothingElse);
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, end}), nothingElse);
+        // It has rested there, so the way back starts from the source.
+        QCOMPARE(pointedOnTheWay(*book, {start, end, start}), nothingElse);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Leaving the way on purpose chooses what is there, and nothing on the way.
+        const QPointF paragraph = book->scenePoint({300, 200});
+        QCOMPARE(pointedOnTheWay(*book, {start, bend, paragraph}).size(), 1);
+        QCOMPARE(book->styles()->label(), u"p"_s);
+        const QPointF line = book->rowPoint(book->rowWith(u"<header>"_s));
+        QCOMPARE(pointedOnTheWay(*book, {start, end, line}),
+                 QStringList{u"<header>Fieldbook</header>"_s});
+    }
+
+    // As the table of contents of a Wikipedia article: it has a place, but isn't shown.
+    void hiddenElement()
+    {
+        const auto book = open(u"menu.html"_s, u"Etymology"_s);
+        QVERIFY(book);
+        const auto note = [&] {
+            return book->itemWith("text", u"Not visible on the page right now"_s);
+        };
+        const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
+        const int entry = book->rowWith(u"Etymology"_s);
+        QVERIFY(book->pointAtRow(entry, [&] { return note() != nullptr; }));
+        QVERIFY(book->pointedText().contains(u"Etymology"_s));
+        QVERIFY(!book->joiningLine());
+        QVERIFY(!isOutlined());
+        // A click tries to show it, which doesn't help here.
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(entry));
+        QTest::qWait(500);
+        QVERIFY(note());
+        QVERIFY(!book->joiningLine());
+
+        // What is only further down gets the same note, until it is clicked. The clicked line
+        // is kept until the mouse leaves the source.
+        QVERIFY(book->pointAtPage({100, 30}, [&] { return book->styles()->label() == u"h1"_s; }));
+        const int last = book->rowWith(u"Further down"_s);
+        QVERIFY(book->pointAtRow(
+                last, [&] { return book->pointedText().contains(u"Further down"_s) && note(); }));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(last));
+        QTRY_VERIFY(!note());
+        QTRY_VERIFY(book->joiningLine());
+        QTRY_VERIFY(isOutlined());
+    }
+
     void foldedSource()
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
@@ -787,8 +854,8 @@ private slots:
         const auto book = open(u"volcano.html"_s, u"</body>"_s);
         QVERIFY(book);
         const int row = book->rowWith(u"<h2>"_s);
-        QVERIFY(book->pointAtRow(row, [&] { return book->hasRoomForStyles(); }));
-        QTRY_COMPARE(book->styles()->label(), u"h2"_s);
+        QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
         book->showRow(row);
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
         const int heading = book->live()->pointedNode();
@@ -902,8 +969,7 @@ private slots:
         // The number of the part whose rows are in the middle of the source.
         const auto partInSource = [&] {
             const double middle = offset() + book->list->height() / 2;
-            int row = -1;
-            QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, middle);
+            int row = book->rows->rowAt(middle);
             while (row >= 0 && !book->rowText(row).startsWith(u"<h2>Part "_s))
                 --row;
             return row < 0 ? 0 : book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
@@ -950,13 +1016,13 @@ private slots:
         QCOMPARE(pageOffset(), pageAt);
 
         // A click scrolls the page to the element, and the source stays.
-        int row = -1;
-        QMetaObject::invokeMethod(book->list, "indexAt", qReturnArg(row), 100.0, offset() + 200);
+        int row = book->rows->rowAt(offset() + 200);
         while (!book->rowText(row).startsWith(u"<h2>"_s))
             ++row;
         const int part = book->rowText(row).section(u' ', 1).section(u'<', 0, 0).toInt();
         QVERIFY2(part < last - 2, qPrintable(u"%1 of %2"_s.arg(part).arg(last)));
         book->showRow(row);
+        QTRY_VERIFY(book->rowItem(row));
         const double before = offset();
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->rowPoint(row));
         QTRY_VERIFY(pageOffset() < pageAt - 100);

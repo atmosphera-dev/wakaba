@@ -53,6 +53,7 @@ Window {
             frame: preview.frame
             screen: preview.screen
             focus: true
+            onQuitRequested: Qt.quit()
         }
     }
     Component {

@@ -78,6 +78,12 @@ public:
             qFatal("The window has no page");
     }
 
+    // One that is open already, and belongs to somebody else.
+    explicit Window(QQuickWindow *open)
+        : Browser(open), view(open->property("view").value<PageView *>())
+    {
+    }
+
     PageDialogs *dialogs() const { return view->dialogs(); }
     LivePage *live() const { return window->property("livePage").value<LivePage *>(); }
     SourceModel *source() const

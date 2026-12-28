@@ -18,6 +18,25 @@ TestCase {
         compare(Geometry.outlineAround(Qt.rect(10, 10, 0, 5), 9), Qt.rect(0, 0, 0, 0))
     }
 
+    function test_placed() {
+        const item = { x: 100, y: 20 }
+        compare(Geometry.placed(Qt.rect(1, 2, 30, 40), item), Qt.rect(101, 22, 30, 40))
+        compare(Geometry.placed(Qt.rect(0, 0, 0, 0), item), Qt.rect(0, 0, 0, 0))
+    }
+
+    function test_notePlace() {
+        const size = Qt.size(200, 24)
+        const lines = Qt.rect(100, 300, 600, 32)
+        // After the text, in the middle of the first row.
+        compare(Geometry.notePlace(lines, 400, 32, size, 800), Qt.point(492, 304))
+        compare(Geometry.notePlace(Qt.rect(100, 300, 600, 320), 484, 32, size, 800),
+                Qt.point(492, 304))
+        // Without room there, under the lines.
+        compare(Geometry.notePlace(lines, 485, 32, size, 800), Qt.point(492, 334))
+        // At the bottom of what is shown, over them.
+        compare(Geometry.notePlace(lines, 700, 32, size, 340), Qt.point(492, 314))
+    }
+
     function test_visiblePart_data() {
         return [
             { tag: "inside", box: Qt.rect(10, 20, 30, 40), part: Qt.rect(10, 20, 30, 40) },

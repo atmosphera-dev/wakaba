@@ -25,6 +25,32 @@ Window {
     readonly property PageView view: current?.view ?? null
     readonly property LivePage livePage: current?.livePage ?? null
     readonly property PageTarget target: view?.target ?? null
+    // The user wants another window like this one, or the end of the program.
+    signal noProfileWindowRequested()
+    signal quitRequested()
+    // While the window is told to close: it asks something about that, or the user keeps it
+    // open after all.
+    signal closingAsked()
+    signal stayed()
+
+    // Quit collects agreements from every window before any of them closes.
+    property bool preparingQuit: false
+    property bool managedClosing: false
+    signal closeRequested()
+    signal closeReady()
+
+    function prepareClose() {
+        preparingQuit = true
+        close()
+    }
+    function finishClose() {
+        preparingQuit = false
+        close()
+    }
+    function resetClose() {
+        closer.reset()
+        preparingQuit = false
+    }
     // The kid asked for the source of something and is on the way there. What the mouse
     // crosses meanwhile is not meant.
     property bool goingToSource: false
@@ -53,6 +79,8 @@ Window {
             current.view.target.close()
         }
         goingToSource = false
+        rest.stop()
+        windowView.resetPointer()
         current = next
         if (!next)
             return
@@ -90,10 +118,19 @@ Window {
 
     onAddressChanged: view?.open(address, otherAddress)
     onClosing: (close) => {
-        if (!closer.agreed)
+        if (managedClosing && !preparingQuit && !closer.agreed) {
+            close.accepted = false
+            closeRequested()
+            return
+        }
+        if (!closer.agreed) {
+            about.close()
+            menu.close()
+            windowView.closeMenu()
             closer.ask()
+        }
         // Where there is nothing to ask, that is known at once.
-        close.accepted = closer.agreed
+        close.accepted = closer.agreed && !preparingQuit
     }
     Component.onCompleted: {
         tabList.add()
@@ -114,11 +151,17 @@ Window {
 
         tabs: tabList
         downloads: window.downloads
+        preparing: window.preparingQuit
         actionFill: windowView.deep
         onCloseWanted: window.close()
+        onReady: window.closeReady()
+        onAsking: window.closingAsked()
         // The last page closed itself, but the window stays for a download.
-        onStayed: if (tabList.activeTab === 0)
-            tabList.add()
+        onStayed: {
+            if (tabList.activeTab === 0)
+                tabList.add()
+            window.stayed()
+        }
     }
 
     WindowView {
@@ -130,16 +173,25 @@ Window {
         // Where nothing else needs it.
         Keys.onEscapePressed: window.stop()
 
-        strips: DownloadStrips {
-            downloads: window.downloads
-            actionFill: windowView.deep
-        }
         tabs: tabList
         activeTab: tabList.activeTab
         onTabChosen: (tabId) => tabList.choose(tabId)
         onTabCloseRequested: (tabId) => tabList.requestClose(tabId)
         onTabMoved: (tabId, row) => tabList.moveTo(tabId, row)
         onNewTabRequested: tabList.add()
+        strips: [
+            InfoBar {
+                objectName: "unprotectedNotice"
+                width: parent?.width ?? 0
+                visible: window.context?.unprotected ?? false
+                color: Theme.notice
+                text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
+            },
+            DownloadStrips {
+                downloads: window.downloads
+                actionFill: windowView.deep
+            }
+        ]
 
         address: window.current?.address ?? ""
         canGoBack: window.view?.canGoBack ?? false
@@ -168,10 +220,18 @@ Window {
         glimpse: window.livePage?.glimpse ?? ""
         // Nothing is pointed at on a page that waits for an answer.
         pointedBox: !window.current?.asking && window.livePage?.pointedBox || Qt.rect(0, 0, 0, 0)
+        canOpenGuestWindow: false
+        onNoProfileWindowRequested: window.noProfileWindowRequested()
+        onAboutRequested: (byKeyboard) => about.show(byKeyboard)
+        onQuitRequested: window.quitRequested()
+
+        pointedHidden: !window.current?.asking && (window.livePage?.pointedHidden ?? false)
         pointedNode: window.livePage?.pointedNode ?? 0
         sourceModel: window.livePage?.sourceModel ?? null
         stylesModel: window.livePage?.stylesModel ?? null
         onPointed: (nodeId) => window.livePage?.pointFromSource(nodeId)
+        onHeldChanged: if (held)
+            window.livePage?.passBy()
         onSourceChosen: (nodeId) => window.livePage?.showOnPage(nodeId)
         onSourceTouched: {
             window.goingToSource = false
@@ -212,6 +272,24 @@ Window {
                 }
             }
         }
+    }
+
+    // Also works while the page has the keyboard.
+    Shortcut {
+        sequence: "F10"
+        autoRepeat: false
+        onActivated: windowView.toggleMenu()
+    }
+
+    AboutWakaba {
+        id: wakaba
+    }
+    AboutCard {
+        id: about
+
+        facts: wakaba.facts
+        licenses: wakaba.licenses
+        licenseTextOf: (row) => wakaba.licenseText(row)
     }
 
     PageMenu {

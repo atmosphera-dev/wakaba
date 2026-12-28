@@ -31,6 +31,8 @@ class PageReader : public QObject
     Q_PROPERTY(wakaba::PageView *view READ view WRITE setView NOTIFY viewChanged)
     // Null while no page is open.
     Q_PROPERTY(wakaba::LivePage *page READ page NOTIFY pageChanged)
+    // Whether this tab is shown, independently of whether its source side is open.
+    Q_PROPERTY(bool shown READ isShown WRITE setShown NOTIFY shownChanged)
 
 public:
     explicit PageReader(QObject *parent = nullptr);
@@ -39,10 +41,13 @@ public:
     PageView *view() const;
     void setView(PageView *view);
     LivePage *page() const;
+    bool isShown() const { return m_shown; }
+    void setShown(bool shown);
 
 signals:
     void viewChanged();
     void pageChanged();
+    void shownChanged();
 
 private:
     void open();
@@ -52,6 +57,7 @@ private:
     // Before the page, which uses it until its end. The view can go first.
     std::shared_ptr<ProtocolTransport> m_transport;
     std::unique_ptr<LivePage> m_page;
+    bool m_shown = true;
 };
 
 } // namespace wakaba

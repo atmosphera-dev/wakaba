@@ -68,15 +68,15 @@ Item {
                     "New guest window", "New no-profile window",
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
-                    "school: encrypted on disk",
+                    "school: encrypted on disk", "Menu",
                     "Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
-                    "No profile", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
+                    "No profile", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
-                    "New tab", "Close New tab", "Add tab", "Guest",
+                    "New tab", "Close New tab", "Add tab", "Guest", "Menu",
                     "Back", "Forward", "Reload", "Address", "Site records", "Settings",
                     "Fold between page and source", "Close source"
                 ] }
@@ -168,7 +168,7 @@ Item {
             open(4)
             compare(names().sort(), [
                 "Add profile", "school", "personal", "general", "Lock all", "New guest window",
-                "New no-profile window", "Settings", "Password for personal", "Show password",
+                "New no-profile window", "Settings", "Menu", "Password for personal", "Show password",
                 "Unlock personal"].sort())
             verify(named("Password for personal").activeFocus)
             compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
@@ -460,7 +460,8 @@ Item {
                 for (const line of lines)
                     fuzzyCompare(line, lines[0], 0.51, list.join())
             }
-            level(["Volcanoes", "Close Volcanoes", "Loading", "Add tab", "school: encrypted on disk"])
+            level(["Volcanoes", "Close Volcanoes", "Loading", "Add tab", "school: encrypted on disk",
+                   "Menu"])
             level(["Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"])
 
             const column = ["school", "personal", "general", "Lock all", "New guest window",
@@ -483,6 +484,95 @@ Item {
                 for (const icon of icons)
                     if (!button.stacked)
                         fuzzyCompare(Finder.centerY(icon, button), button.height / 2, 0.51, name)
+            }
+        }
+
+        // The menu is at the right end of the top row, over the last button below it.
+        function test_menuButton_data() {
+            return [{ tag: "wide", frame: 1, width: 1440 }, { tag: "narrow", frame: 1, width: 900 },
+                    { tag: "guest", frame: 6, width: 1440 }, { tag: "locked", frame: 4, width: 900 }]
+        }
+        function test_menuButton(data) {
+            root.width = data.width
+            open(data.frame)
+            const place = Finder.placeIn(named("Menu"), window)
+            for (const name of names().filter((name) => name !== "Menu"))
+                verify(Finder.placeIn(named(name), window).x < place.x
+                       || Finder.placeIn(named(name), window).y > place.y, name)
+            if (data.tag !== "locked")
+                fuzzyCompare(Finder.centerX(named("Menu"), window),
+                             Finder.centerX(named("Settings"), window), 0.51)
+        }
+
+        // What the menu of the window has in it.
+        function menuTexts() {
+            const list = Finder.all(window.T.Overlay.overlay, (item) => item instanceof MenuEntry)
+            return list.map((item) => item.text)
+        }
+        function chooseInMenu(text) {
+            mouseClick(named("Menu"))
+            const entry = () => Finder.all(window.T.Overlay.overlay,
+                                           (item) => item instanceof MenuEntry && item.text === text)[0]
+            tryVerify(entry)
+            waitForPolish(root.Window.window)
+            mouseClick(entry())
+            tryVerify(() => !entry())
+        }
+
+        function test_menuEntries_data() {
+            return [
+                { tag: "profiles", frame: 1, texts: ["New tab", "New guest window",
+                    "New no-profile window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                { tag: "no profile", frame: 5, texts: ["New tab", "New guest window",
+                    "New no-profile window", "Hide the source", "About Wakaba", "Quit"] },
+                { tag: "locked", frame: 4, texts: ["New guest window", "New no-profile window",
+                    "Settings", "About Wakaba", "Quit"] },
+                { tag: "settings", frame: 1, screen: "settings", texts: ["New tab",
+                    "New guest window", "New no-profile window", "Settings", "About Wakaba", "Quit"] }
+            ]
+        }
+        function test_menuEntries(data) {
+            window = createTemporaryObject(windowComponent, root, { frame: data.frame,
+                                                                   screen: data.screen ?? "" })
+            window.settle()
+            waitForPolish(root.Window.window)
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length > 0)
+            compare(menuTexts(), data.texts)
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length === 0)
+        }
+
+        function test_menuSignals_data() {
+            return [
+                { tag: "New tab", name: "newTabRequested" },
+                { tag: "New guest window", name: "guestWindowRequested" },
+                { tag: "New no-profile window", name: "noProfileWindowRequested" },
+                { tag: "Settings", name: "settingsRequested" },
+                { tag: "About Wakaba", name: "aboutRequested" },
+                { tag: "Quit", name: "quitRequested" }
+            ]
+        }
+        function test_menuSignals(data) {
+            open(1)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: data.name })
+            chooseInMenu(data.tag)
+            compare(spy.count, 1)
+        }
+
+        function test_sourceInTheMenu_data() {
+            return [{ tag: "wide", width: 1440 }, { tag: "narrow", width: 900 }]
+        }
+        function test_sourceInTheMenu(data) {
+            root.width = data.width
+            open(1)
+            for (let round = 0; round < 2; ++round) {
+                const shown = part(SourcePane) !== undefined
+                chooseInMenu(shown ? "Hide the source" : "Show the source")
+                compare(part(SourcePane) !== undefined, !shown)
+                // The keyboard is at the way back.
+                verify((shown ? part(FoldedSource) : named("Close source")).activeFocus)
             }
         }
 

@@ -36,11 +36,22 @@ LivePage *PageReader::page() const
     return m_page.get();
 }
 
+void PageReader::setShown(bool shown)
+{
+    if (m_shown == shown)
+        return;
+    m_shown = shown;
+    if (m_page)
+        m_page->setMouseEnabled(shown);
+    emit shownChanged();
+}
+
 void PageReader::open()
 {
     close();
     m_transport = m_view->transport();
     m_page = std::make_unique<LivePage>(m_transport.get());
+    m_page->setMouseEnabled(m_shown);
     connect(m_view, &PageView::touched, m_page.get(), &LivePage::touchPage);
     connect(m_page.get(), &LivePage::chosen, m_view, &PageView::forgetMovement);
     const auto passOn = [this] { m_page->setEngineMessageShown(m_view->isEngineMessage()); };

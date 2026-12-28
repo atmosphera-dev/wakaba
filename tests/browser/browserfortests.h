@@ -51,6 +51,9 @@ struct Browser
         window->show();
     }
 
+    // One that is open already, and belongs to somebody else.
+    explicit Browser(QQuickWindow *open) : window(open) { }
+
     // Compositors that arrange windows themselves only respect a fixed size.
     void resize(const QSize &size) const
     {

@@ -177,6 +177,49 @@ private slots:
         QVERIFY(!window->isMarked(0));
     }
 
+    void allNoticeStrips_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("1440x900") << QSize(1440, 900);
+        QTest::newRow("900x600") << QSize(900, 600);
+    }
+    void allNoticeStrips()
+    {
+        QFETCH(QSize, size);
+        const auto window = std::make_unique<TabWindow>(m_engine, offer(), m_folder->path());
+        window->resize(size);
+        QVERIFY(QTest::qWaitForWindowActive(window->window));
+        QVERIFY(window->saveHalf());
+        QVERIFY(window->open(page(u"dialogs.html"_s, u"localhost"_s)));
+        QVERIFY(window->open(page(u"popups.html?loop"_s)));
+        QTRY_VERIFY(window->tabs->isPopupBlocked());
+        QCOMPARE(window->tabs->rowCount(), 3);
+        const auto notices = window->window->findChildren<QQuickItem *>(u"unprotectedNotice"_s);
+        QCOMPARE(notices.size(), 1);
+        auto *notice = notices.first();
+        auto *context = window->window->property("context").value<BrowsingContext *>();
+        QTRY_COMPARE(notice->isVisible(), context->isUnprotected());
+        QQuickItem *popup = nullptr;
+        QQuickItem *download = nullptr;
+        QTRY_VERIFY(popup = window->itemWith("text", u"This site tried to open another page"_s));
+        QTRY_VERIFY(download = window->itemWith("fileName", u"volcano.bin"_s));
+        const auto rectangle = [](QQuickItem *item) {
+            return item->mapRectToScene(item->boundingRect());
+        };
+        QTRY_VERIFY(rectangle(popup).bottom() <= rectangle(download).top());
+        if (notice->isVisible()) {
+            QVERIFY(rectangle(popup).bottom() <= rectangle(notice).top());
+            QVERIFY(rectangle(notice).bottom() <= rectangle(download).top());
+        }
+        // The notices of the window remain, while the popup notice belongs to its tab.
+        window->showTab(1);
+        QVERIFY(!window->itemWith("text", u"This site tried to open another page"_s));
+        QVERIFY(download->isVisible());
+        QCOMPARE(notice->isVisible(), context->isUnprotected());
+        window->showTab(2);
+        QTRY_VERIFY(window->itemWith("text", u"This site tried to open another page"_s));
+    }
+
     void silenceIsForOneTab()
     {
         const auto window = open(page(u"dialogs.html"_s));

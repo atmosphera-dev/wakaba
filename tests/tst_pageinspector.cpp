@@ -25,7 +25,7 @@ private:
 
     // What the private script says. Element n has node id 100 + n.
     void report(int element, const QRectF &box = {40, 40, 600, 120}, QPointF scroll = {},
-                double pixelRatio = 1, double pointedAt = 0)
+                double pixelRatio = 1, double pointedAt = 0, bool byMouse = false)
     {
         const QJsonObject payload{
                 {u"element"_s, element},
@@ -35,6 +35,7 @@ private:
                 {u"page"_s, QJsonArray{800, 3000}},
                 {u"pixelRatio"_s, pixelRatio},
                 {u"pointedAt"_s, pointedAt},
+                {u"byMouse"_s, byMouse},
         };
         binding(u"wakabaReport"_s,
                 QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
@@ -95,6 +96,42 @@ private slots:
         for (const QString &method : m_page->sentMethods())
             QVERIFY(!method.startsWith("Network."_L1));
         m_inspector.reset();
+    }
+
+    void mouseReportsOfHiddenTabs()
+    {
+        startClock(10s);
+        m_page->answerAll();
+        report(1, {10, 10, 50, 50}, {}, 1, 1, true);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        m_inspector->setMouseEnabled(false);
+        report(2, {70, 70, 90, 90}, {}, 1, 2, true);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        QCOMPARE(m_inspector->box(), QRectF(10, 10, 50, 50));
+        m_inspector->setMouseEnabled(true);
+        // Still from before the tab came forward.
+        report(2, {70, 70, 90, 90}, {}, 1, 3, true);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        // Real movement in the shown tab counts again.
+        report(3, {70, 70, 90, 90}, {}, 1, 20000, true);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 103);
+    }
+
+    void hiddenWhileMouseNodeIsBeingIdentified()
+    {
+        m_page->answerAll();
+        report(1, {}, {}, 1, 1, true);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
+        report(2, {}, {}, 1, 2, true);
+        QVERIFY(!m_page->waiting.isEmpty());
+        m_inspector->setMouseEnabled(false);
+        m_page->answerAll();
+        QCOMPARE(m_inspector->nodeId(), 101);
     }
 
     void start()

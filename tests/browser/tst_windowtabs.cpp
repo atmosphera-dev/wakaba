@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "popuprequest.h"
+#include "pagereader.h"
 #include "windowtabs.h"
 
 #include <QSignalSpy>
@@ -62,6 +63,27 @@ private:
     const QUrl m_b{u"https://b.example/"_s};
 
 private slots:
+    void shownTabIsIndependentOfTheSourceSide()
+    {
+        PageReader reader;
+        PageView view;
+        reader.setView(&view);
+        QSignalSpy changed(&reader, &PageReader::shownChanged);
+        view.setAwake(false);
+        QVERIFY(reader.isShown());
+        QCOMPARE(changed.count(), 0);
+        reader.setShown(false);
+        QVERIFY(!reader.isShown());
+        QCOMPARE(changed.count(), 1);
+        view.setAwake(true);
+        QVERIFY(!reader.isShown());
+        reader.setShown(false);
+        QCOMPARE(changed.count(), 1);
+        reader.setShown(true);
+        QVERIFY(reader.isShown());
+        QCOMPARE(changed.count(), 2);
+    }
+
     void newTabs()
     {
         Setup setup;

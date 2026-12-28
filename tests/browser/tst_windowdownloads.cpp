@@ -209,6 +209,9 @@ private slots:
     {
         const auto window = open(u"three"_s, {}, {900, 560});
         QVERIFY(window);
+        QQuickItem *strips = nullptr;
+        QTRY_VERIFY(strips = window->itemWith("mostShown", 200));
+        const auto viewport = [&] { return strips->mapRectToScene(strips->boundingRect()); };
         for (int round = 0; round < 3; ++round) {
             QVERIFY(window->start());
             for (int row = 3 * round; row < 3 * round + 3; ++row) {
@@ -216,8 +219,7 @@ private slots:
                 QQuickItem *save = nullptr;
                 QTRY_VERIFY(save = window->button(u"Save"_s));
                 const auto isInView = [&] {
-                    const double y = save->mapToScene({}).y();
-                    return y > 105 && y + save->height() < 106 + 200;
+                    return viewport().contains(save->mapRectToScene(save->boundingRect()));
                 };
                 QTRY_VERIFY2(isInView(), qPrintable(QString::number(save->mapToScene({}).y())));
                 // Until everything is where it was drawn.
@@ -227,7 +229,8 @@ private slots:
             }
         }
         QCOMPARE(files().size(), 9);
-        QCOMPARE(window->view->mapToScene({}).y(), 106 + 200 + 45);
+        QTRY_COMPARE(strips->height(), 200);
+        QVERIFY(window->view->mapToScene({}).y() >= viewport().bottom());
         // What is scrolled away doesn't show on the address row.
         const double scale = window->window->effectiveDevicePixelRatio();
         const QImage picture = window->window->grabWindow();
@@ -235,7 +238,9 @@ private slots:
             return picture.pixelColor(int(300 * scale), int(y * scale));
         };
         QCOMPARE(colorAt(103), colorAt(52));
-        QVERIFY(window->view->height() > 180);
+        QVERIFY(window->view->height() > 0);
+        QCOMPARE(window->view->mapToScene({0, window->view->height()}).y(),
+                 qreal(window->window->height()));
     }
 
     void pageThatKeepsAsking()

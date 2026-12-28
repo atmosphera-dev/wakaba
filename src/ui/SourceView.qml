@@ -17,7 +17,7 @@ import "Geometry.js" as Geometry
 FocusScope {
     id: view
 
-    property alias model: list.model
+    property var model: null
     // The element that is pointed at, or 0.
     property alias pointedNode: matchedRows.nodeId
 
@@ -33,55 +33,42 @@ FocusScope {
     // The visible part of the highlight in this item's coordinates. Empty when it
     // can't be seen.
     readonly property rect matchBox: {
-        if (rowsInMatch === 0)
+        if (matchedRows.first < 0 || matchedRows.last >= lines.count)
             return Qt.rect(0, 0, 0, 0)
         const x = Theme.panePadding - (matchedRows.indent === 0 ? 10 : 0)
-        // Rows exist from a bit above to a bit below what is shown. An end without
-        // a row is outside of that, and the box then ends just outside.
-        const top = firstRow ? firstRow.y + firstRow.topEdge - list.contentY : -1
-        const bottom = lastRow ? lastRow.y + lastRow.bottomEdge - list.contentY : list.height + 1
-        return Geometry.visiblePart(Qt.rect(x, top, list.width - Theme.panePadding - x,
-                                            bottom - top),
-                                    list.width, list.height)
+        // The places of the rows change with these.
+        const moves = [lines.start, lines.end]
+        const above = list.contentY - scrolling.shift
+        // Edges are drawn on whole pixels; see SourceRow.
+        const top = Math.round(lines.rowTop(matchedRows.first)) - above
+        const bottom = Math.round(lines.rowTop(matchedRows.last + 1)) - above
+        return moves && Geometry.visiblePart(Qt.rect(x, top, list.width - Theme.panePadding - x,
+                                                     bottom - top),
+                                             list.width, list.height)
     }
 
-    // The rows where the highlight starts and ends, while they exist, and how many
-    // of its rows exist. The rows say so themselves, because only they know when
-    // their place has changed.
+    // Where the text of the first highlighted row ends in this item's coordinates, as far
+    // right as possible when that row isn't there.
+    readonly property real matchTextEnd: firstRow && firstRow.y >= list.contentY ? firstRow.textEnd
+                                                                                 : width
+
+    // The row where the highlight starts, while there is an item for it. It says so itself.
     property SourceRow firstRow: null
-    property SourceRow lastRow: null
-    property int rowsInMatch: 0
 
     // Shows the pointed element: one line with as little scrolling as possible, more
     // lines so that they can be read.
     function revealMatch() {
         const first = matchedRows.first
-        const last = matchedRows.last
         if (first < 0)
             return
-        if (first === last) {
-            list.positionViewAtIndex(first, ListView.Contain)
-            return
-        }
-        let offset = list.contentY
-        if (!list.itemAtIndex(first)) {
-            offset = -Infinity
-            list.positionViewAtIndex(first, ListView.Beginning)
-        }
-        // Only rows near the view exist. The end may turn up on the way there.
-        for (let i = 0; i < 2; ++i) {
-            const start = list.itemAtIndex(first)
-            const end = list.itemAtIndex(last)
-            if (!start)
-                return
-            list.contentY = Geometry.scrolledToRead(offset, list.height, start.y,
-                                                    end ? end.y + end.height - start.y : Infinity,
-                                                    list.originY - list.topMargin,
-                                                    list.originY + list.contentHeight
-                                                    + list.bottomMargin)
-            list.forceLayout()
-            offset = list.contentY
-        }
+        lines.settle()
+        if (first === matchedRows.last)
+            list.show(first)
+        else
+            list.scrollTo(Geometry.scrolledToRead(
+                list.contentY, list.height, lines.rowTop(first),
+                lines.rowTop(matchedRows.last + 1) - lines.rowTop(first),
+                list.beginning, list.beginning + list.length))
     }
 
     // Shows the pointed element like revealMatch(), and it stays the pointed one until the
@@ -91,8 +78,8 @@ FocusScope {
         if (first < 0)
             return
         kept = true
-        led = true
-        list.currentIndex = first
+        passing = true
+        lines.currentRow = first
         revealMatch()
     }
 
@@ -102,50 +89,44 @@ FocusScope {
         const first = model?.firstRow(nodeId) ?? -1
         if (first < 0)
             return
-        const last = model.lastRow(nodeId)
-        const place = Geometry.rowAt(first, last, part)
-        led = true
-        list.positionViewAtIndex(place.row, ListView.Center)
-        const item = list.itemAtIndex(place.row)
-        if (item)
-            list.contentY = Geometry.centered(item.y + place.part * item.height, list.height,
-                                              list.originY - list.topMargin,
-                                              list.originY + list.contentHeight
-                                              + list.bottomMargin)
+        const place = Geometry.rowAt(first, model.lastRow(nodeId), part)
+        lines.settle()
+        passing = true
+        list.scrollTo(Geometry.centered(lines.rowTop(place.row)
+                                        + place.part * lines.rowHeight(place.row),
+                                        list.height, list.beginning, list.beginning + list.length))
     }
 
     // Which line is at the top: how far it is below the first line of its element, and how
     // much of it is above the view. Another model can be shown meanwhile, and lines of this
     // one can come and go. Nothing when it is the beginning.
     function place(): var {
-        const item = list.itemAt(0, list.contentY) as SourceRow
-        if (!item)
+        lines.settle()
+        const row = lines.rowAt(list.contentY)
+        if (row < 0)
             return undefined
+        const nodeId = lines.value(row, "nodeId")
         return {
-            nodeId: item.nodeId,
-            below: item.index - model.firstRow(item.nodeId),
-            hidden: list.contentY - item.y
+            nodeId: nodeId,
+            below: row - model.firstRow(nodeId),
+            hidden: list.contentY - lines.rowTop(row)
         }
     }
     // Goes back there. The mouse doesn't point at what passes under it then.
     function goToPlace(place: var) {
-        led = true
+        passing = true
         kept = false
+        lines.ensurePolished()
+        lines.settle()
         const first = place ? model?.firstRow(place.nodeId) ?? -1 : -1
         if (first < 0) {
-            list.positionViewAtBeginning()
-            // With the room above the first line.
-            list.contentY = list.originY - list.topMargin
+            list.scrollTo(list.beginning)
             return
         }
-        const row = Math.min(first + place.below, list.count - 1)
-        list.positionViewAtIndex(row, ListView.Beginning)
-        const item = list.itemAtIndex(row)
-        if (item)
-            list.contentY = Math.min(item.y + place.hidden,
-                                     Math.max(list.originY - list.topMargin,
-                                              list.originY + list.contentHeight
-                                              + list.bottomMargin - list.height))
+        const row = Math.min(first + place.below, lines.count - 1)
+        // A row can begin between pixels after wrapping at another width. Rounding here
+        // would slowly lose the saved offset with each switch.
+        list.contentY = list.bounded(lines.rowTop(row) + place.hidden)
     }
 
     // While the mouse only passes over the lines on its way somewhere else, it points at
@@ -158,26 +139,26 @@ FocusScope {
         kept = false
     }
 
-    // Whether the lines last moved by themselves, and not because of the user.
-    property bool led: false
+    // Whether the lines moved since the mouse itself last did. What passes under a mouse
+    // that stands still is not meant, and neither is anything while the lines still move.
+    property bool passing: false
+    readonly property bool scrolled: scrolling.moving || bar.pressed
+    onScrolledChanged: if (scrolled)
+        passing = true
     // The element under the mouse, or 0.
     property int hoveredNode: 0
 
+    // The mouse is on a line of this element, because one of the two has moved.
     function hover(nodeId: int, scenePosition: point) {
-        moving(scenePosition)
         hoveredNode = nodeId
-        pointAtHovered()
+        if (mouse.follow(scenePosition))
+            pointAtHovered()
+        else
+            passing = true
     }
     function pointAtHovered() {
-        if (!led && !held && !kept && mouse.hovered && hoveredNode !== 0)
+        if (!passing && !scrolled && !held && !kept && mouse.hovered && hoveredNode !== 0)
             pointed(hoveredNode)
-    }
-    function touch() {
-        touched()
-        if (!led)
-            return
-        led = false
-        pointAtHovered()
     }
     function choose(nodeId: int) {
         kept = true
@@ -191,49 +172,73 @@ FocusScope {
 
         property point last: Qt.point(-1, -1)
 
-        // The line under a mouse that comes in may hear of it first.
+        // Returns false when the mouse is still where it was.
+        function follow(now: point): bool {
+            if (now.x === last.x && now.y === last.y)
+                return false
+            last = now
+            view.moving(now)
+            view.touched()
+            view.passing = view.scrolled
+            return true
+        }
+
+        // The line under a mouse that comes in hears of it first.
         onHoveredChanged: view.pointAtHovered()
         // Also told when the lines move under a mouse that stands still.
         onPointChanged: {
-            const now = point.scenePosition
-            if (!hovered || (now.x === last.x && now.y === last.y))
-                return
-            last = now
-            view.moving(now)
-            view.touch()
+            const passed = view.passing
+            if (hovered && follow(point.scenePosition) && passed)
+                view.pointAtHovered()
         }
-    }
-    WheelHandler {
-        // Only listens; the list scrolls by itself.
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        target: null
-        blocking: false
-        onWheel: view.touch()
     }
 
     MatchedRows {
         id: matchedRows
 
-        model: list.model
+        model: view.model
     }
 
-    ListView {
+    Flickable {
         id: list
 
+        objectName: "sourceLines"
+
+        // The place where the first line is at the top, and how long everything is.
+        readonly property real beginning: -topMargin
+        readonly property real length: topMargin + contentHeight + bottomMargin
+
+        function bounded(place: real): real {
+            // The length may be that of a moment ago.
+            lines.settle()
+            return Math.max(beginning, Math.min(beginning + length - height, place))
+        }
+        function scrollTo(place: real) {
+            contentY = Math.round(bounded(place))
+        }
+        // Scrolls as little as needed to show a row.
+        function show(row: int) {
+            scrollTo(Geometry.scrolledToShow(contentY, height, lines.rowTop(row),
+                                             lines.rowHeight(row)))
+        }
+        // The keyboard goes to a line and points at it.
         function goTo(row: int) {
-            currentIndex = Math.max(0, Math.min(count - 1, row))
-            const item = currentItem as SourceRow
-            view.touch()
-            if (item)
-                view.pointed(item.nodeId)
+            if (lines.count === 0)
+                return
+            lines.currentRow = Math.max(0, Math.min(lines.count - 1, row))
+            show(lines.currentRow)
+            view.touched()
+            view.pointed(lines.value(lines.currentRow, "nodeId"))
         }
         function useCurrent() {
-            const item = currentItem as SourceRow
-            view.touch()
-            if (item && item.foldId !== 0)
-                model.toggleFold(item.foldId)
-            else if (item)
-                view.chosen(item.nodeId)
+            view.touched()
+            if (lines.currentRow < 0)
+                return
+            const foldId = lines.value(lines.currentRow, "foldId")
+            if (foldId !== 0)
+                view.model.toggleFold(foldId)
+            else
+                view.chosen(lines.value(lines.currentRow, "nodeId"))
         }
 
         // When the CSS part takes room away, the pointed element must not end up behind it.
@@ -243,40 +248,38 @@ FocusScope {
         onHeightChanged: {
             const before = room
             room = height
-            const start = view.firstRow
-            if (height >= before || !start || start.y < contentY
-                || start.y >= contentY + before)
+            const first = matchedRows.first
+            const start = first < 0 ? 0 : lines.rowTop(first)
+            if (height >= before || first < 0 || start < contentY || start >= contentY + before)
                 return
-            if (!mouse.hovered) {
-                view.led = true
+            if (!mouse.hovered)
                 view.revealMatch()
-            } else if (start.y + start.height > contentY + height) {
-                // Whoever points at a line here wants it to stay where it is, if possible.
-                view.led = true
-                positionViewAtIndex(start.index, ListView.Contain)
-            }
+            // Whoever points at a line here wants it to stay where it is, if possible.
+            else if (start + lines.rowHeight(first) > contentY + height)
+                show(first)
         }
+        onContentYChanged: view.passing = true
 
         anchors.fill: parent
+        contentWidth: width
+        // The first line is not always at 0; see RowView. Whole numbers, so that both ends
+        // are on whole pixels.
+        contentHeight: Math.ceil(lines.end)
+        topMargin: 14 - Math.floor(lines.start)
+        bottomMargin: 16
         focus: true
         activeFocusOnTab: true
         clip: true
-        topMargin: 14
-        bottomMargin: 16
-        pixelAligned: true
+        // Row tops can be fractional after wrapping. A saved place must keep that exact
+        // offset; explicit scrolling still rounds in scrollTo().
+        pixelAligned: false
         boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 0
-        // The source jumps along with the page. New rows each time would take too long.
-        reuseItems: true
-        // Qt prepares rows outside the view in pauses between pictures. When another page is
-        // shown during one, the window sometimes goes on drawing without end.
-        cacheBuffer: 0
 
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Source")
 
-        Keys.onUpPressed: goTo(currentIndex - 1)
-        Keys.onDownPressed: goTo(currentIndex + 1)
+        Keys.onUpPressed: goTo(lines.currentRow - 1)
+        Keys.onDownPressed: goTo(lines.currentRow + 1)
         Keys.onReturnPressed: useCurrent()
         Keys.onEnterPressed: useCurrent()
         Keys.onSpacePressed: useCurrent()
@@ -284,43 +287,63 @@ FocusScope {
             if (event.key === Qt.Key_Home)
                 goTo(0)
             else if (event.key === Qt.Key_End)
-                goTo(count - 1)
+                goTo(lines.count - 1)
             else
                 return
             event.accepted = true
         }
 
-        delegate: SourceRow {
-            id: row
-
-            width: ListView.view.width
-            matched: matchedRows
-            ListView.onPooled: inUse = false
-            ListView.onReused: inUse = true
-            current: ListView.isCurrentItem && ListView.view.activeFocus
-            onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
-            onChosen: (nodeId) => view.choose(nodeId)
-            onFoldToggled: (foldId) => list.model.toggleFold(foldId)
-            onStartsMatchChanged: {
-                if (startsMatch)
-                    view.firstRow = row
-                else if (view.firstRow === row)
-                    view.firstRow = null
-            }
-            onEndsMatchChanged: {
-                if (endsMatch)
-                    view.lastRow = row
-                else if (view.lastRow === row)
-                    view.lastRow = null
-            }
-            onInMatchChanged: view.rowsInMatch += inMatch ? 1 : -1
-            Component.onDestruction: if (inMatch)
-                --view.rowsInMatch
-        }
-
         T.ScrollBar.vertical: ThinScrollBar {
+            id: bar
+
             onPressedChanged: if (pressed)
-                view.touch()
+                view.touched()
         }
+
+        RowView {
+            id: lines
+
+            width: list.width
+            model: view.model
+            viewY: list.contentY
+            viewHeight: list.height
+            keptRow: matchedRows.first
+            onRestarted: list.contentY = list.beginning
+            measure: SourceMeasure {
+                id: sourceSizes
+
+                font: Theme.codeFont
+                lineHeight: Theme.codeLine
+                padding: 4
+                start: Theme.panePadding
+                // Inside the border of the highlight, whether it shows or not, so that
+                // pointing at a line never breaks it differently.
+                end: Theme.panePadding + 4
+                indent: Theme.sourceIndent
+                foldHeight: Theme.control + 14
+            }
+            delegate: SourceRow {
+                id: row
+
+                sizes: sourceSizes
+                matched: matchedRows
+                current: index === lines.currentRow && list.activeFocus
+                onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
+                onChosen: (nodeId) => view.choose(nodeId)
+                onFoldToggled: (foldId) => view.model.toggleFold(foldId)
+                onStartsMatchChanged: {
+                    if (startsMatch)
+                        view.firstRow = row
+                    else if (view.firstRow === row)
+                        view.firstRow = null
+                }
+            }
+        }
+    }
+    Scrolling {
+        id: scrolling
+
+        target: list
+        onUsed: view.touched()
     }
 }

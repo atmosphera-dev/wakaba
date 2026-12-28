@@ -21,15 +21,30 @@ Item {
         id: styles
 
         page: source.page
-        nodeId: book.pointedNode
+        nodeId: root.book?.pointedNode ?? 0
     }
-    Book {
-        id: book
+    property var book: null
+    Component {
+        id: bookComponent
 
-        anchors.fill: parent
-        sourceModel: source
-        stylesModel: styles
-        hasPage: true
+        Book {
+            anchors.fill: parent
+            sourceModel: source
+            stylesModel: styles
+            hasPage: true
+        }
+    }
+
+    SignalSpy {
+        id: pointed
+
+        target: book
+        signalName: "pointed"
+    }
+    SignalSpy {
+        id: offered
+
+        signalName: "pointed"
     }
 
     TestCase {
@@ -66,6 +81,8 @@ Item {
         }
 
         function init() {
+            root.book = createTemporaryObject(bookComponent, root)
+            verify(book)
             root.width = 1294
             book.ratio = 0.51
             book.darkPage = false
@@ -73,7 +90,172 @@ Item {
             source.page = "volcanoes"
             book.pointedNode = 3
             book.pointedBox = heading
+            book.pointedHidden = false
             waitForPolish(root.Window.window)
+            mouseMove(root, 5, root.height - 2)
+            tryCompare(book, "held", false)
+            pointed.clear()
+        }
+        // The row of the source that shows this element first, in the middle of its text.
+        function rowPlace(node) {
+            const row = Finder.all(book, (item) => item instanceof SourceRow && item.nodeId === node)[0]
+            return row.mapToItem(book, 60, row.height / 2)
+        }
+        function note() {
+            return Finder.all(book, (item) => item instanceof HiddenNote)[0]
+        }
+
+        function test_hiddenElement() {
+            verify(!note())
+            book.pointedBox = Qt.rect(0, 0, 0, 0)
+            book.pointedHidden = true
+            verify(!line())
+            verify(note())
+            waitForPolish(root.Window.window)
+            // In the lines that are lit, at the right.
+            const lit = Finder.all(book, (item) => item instanceof SourceRow && item.inMatch)[0]
+            const row = Finder.placeIn(lit, book)
+            const place = Finder.placeIn(note(), book)
+            fuzzyCompare(place.y + place.height / 2, row.y + row.height / 2, 1)
+            compare(place.x + place.width, row.x + row.width - 18 - 8)
+            book.pointedHidden = false
+            verify(!note())
+        }
+
+        // The page tells about the mouse, the source hears of it itself.
+        function test_wayToTheSource() {
+            const end = rowPlace(3)
+            const from = Qt.point(500, 160)
+            for (let i = 0; i <= 20; ++i) {
+                const x = from.x + (end.x - from.x) * i / 20
+                const y = from.y + (end.y - from.y) * i / 20
+                if (x < only(PagePane).width)
+                    book.movePointer(book.mapToItem(null, x, y))
+                else
+                    mouseMove(root, x, y)
+                if (i > 1)
+                    verify(book.held, "at " + x + ", " + y)
+            }
+            // Other lines on the way there are not meant.
+            const other = rowPlace(4)
+            book.movePointer(book.mapToItem(null, 600, 140))
+            verify(book.held)
+            compare(pointed.count, 0)
+            // Resting there means its own line, and from then on the next one counts.
+            tryCompare(book, "held", false)
+            compare(pointed.signalArguments.pop()[0], 3)
+            pointed.clear()
+            mouseMove(root, other.x, other.y)
+            tryVerify(() => pointed.count > 0)
+            compare(pointed.signalArguments.pop()[0], 4)
+        }
+
+        function test_resetPointer() {
+            book.showMatch()
+            const view = only(SourceView)
+            verify(view.kept)
+            const end = rowPlace(3)
+            for (let i = 0; i <= 3; ++i)
+                book.movePointer(book.mapToItem(null, 500 + (end.x - 500) * i / 20,
+                                                160 + (end.y - 160) * i / 20))
+            verify(book.held)
+            pointed.clear()
+            book.resetPointer()
+            verify(!book.held)
+            verify(!view.kept)
+            verify(view.passing)
+            compare(pointed.count, 0)
+        }
+
+        function test_linesHaveToSettle() {
+            const lines = [1, 4, 6].map((node) => rowPlace(node))
+            // Upwards and downwards again, away from the page and the CSS part.
+            tryCompare(book, "held", false)
+            book.pointInSource(3)
+            pointed.clear()
+            for (const place of lines)
+                mouseMove(root, place.x + 300, place.y, -1)
+            compare(pointed.count, 0)
+            tryVerify(() => pointed.count > 0)
+            compare(pointed.signalArguments[0][0], 6)
+            compare(pointed.count, 1)
+
+            // Nothing is pointed at: at once.
+            book.pointedNode = 0
+            pointed.clear()
+            mouseMove(root, lines[1].x + 300, lines[1].y, -1)
+            compare(pointed.count, 1)
+            // With the keyboard as well.
+            book.pointedNode = 4
+            const view = only(SourceView)
+            view.forceActiveFocus()
+            pointed.clear()
+            keyClick(Qt.Key_Home)
+            compare(pointed.count, 1)
+        }
+
+        // Scrolling takes a line away before the mouse has stayed on it for long enough.
+        // From the first movement after that, it has to stay on one like always.
+        function test_scrollingBeforeALineCounts() {
+            source.addLines(200)
+            waitForPolish(root.Window.window)
+            const lines = Finder.all(book, (item) => item instanceof RowView)[0]
+            const list = lines.parent.parent
+            // Added lines precede the heading, whose place RowView preserves. Start in
+            // those lines so that a downward wheel can actually move the source.
+            list.scrollTo(lines.rowTop(100))
+            waitForPolish(root.Window.window)
+            const place = list.mapToItem(root, 100, 300)
+            const nodeUnderMouse = () => lines.value(lines.rowAt(list.contentY + 300), "nodeId")
+            offered.target = only(SourceView)
+            mouseMove(root, place.x, place.y)
+            compare(pointed.count, 0)
+            mouseWheel(root, place.x, place.y, 0, -120)
+            wait(400)
+            compare(pointed.count, 0)
+            offered.clear()
+
+            mouseMove(root, place.x + 1, place.y)
+            // The real movement offers the row now; only Book's SettlingNode waits.
+            compare(offered.count, 1)
+            compare(offered.signalArguments[0][0], nodeUnderMouse())
+            // Not at once.
+            compare(pointed.count, 0)
+            tryCompare(pointed, "count", 1)
+            compare(pointed.signalArguments[0][0], nodeUnderMouse())
+            wait(200)
+            compare(pointed.count, 1)
+        }
+
+        // The hold ends when the mouse rests, but what was scrolled under it isn't meant.
+        function test_scrollingInAHold() {
+            source.addLines(200)
+            waitForPolish(root.Window.window)
+            const lines = Finder.all(book, (item) => item instanceof RowView)[0]
+            const list = lines.parent.parent
+            const end = rowPlace(3)
+            const start = Qt.point(500, 160)
+            const toward = Qt.point(start.x + (end.x - start.x) * 0.4,
+                                    start.y + (end.y - start.y) * 0.4)
+            book.movePointer(book.mapToItem(null, start))
+            wait(20)
+            book.movePointer(book.mapToItem(null, toward))
+            verify(book.held, "source " + only(SourceView).matchBox + "; end " + end
+                   + "; joining line " + line())
+            mouseMove(root, end.x, end.y)
+            verify(book.held)
+            const before = list.contentY
+            // At the heading the source is at its bottom after rows were added above it.
+            mouseWheel(root, end.x, end.y, 0, 120)
+            mouseWheel(root, end.x, end.y, 0, 120)
+            tryCompare(book, "held", false)
+            tryCompare(list, "contentY", before - 96)
+            wait(200)
+            compare(pointed.count, 0)
+            mouseMove(root, end.x + 1, end.y)
+            tryCompare(pointed, "count", 1)
+            const y = root.mapToItem(list, 0, end.y).y
+            compare(pointed.signalArguments[0][0], lines.value(lines.rowAt(list.contentY + y), "nodeId"))
         }
 
         function test_sides() {

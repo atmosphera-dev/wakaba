@@ -9,7 +9,7 @@ A browser for kids to learn how the web and browsers work. It never records
 what the kid does, and it only remembers things when a profile was unlocked
 with its password.
 
-It is at its very beginning: one window with tabs, which shows a page beside its
+It is at its very beginning: windows with tabs, which show a page beside its
 source and stores nothing. A site can open another tab only when it was clicked.
 Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
 why. Pointing at something marks it on both sides, and its numbers can be
@@ -23,25 +23,34 @@ Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base and Declarative,
 and Svg for the tests), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DALLOY_SDK_DIR=<value>
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+    -DALLOY_SDK_DIR=<value> -DWAKABA_LISTS_DIR=<value>
 cmake --build build
 ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow`, `dialogs`, `downloads`, `openbook`, `tabquestions`, `tabs`
-and `windowdownloads` tests open windows and need a desktop session, and
-`openbook` and `tabquestions` the `openssl` command; `program` needs the niri
-desktop and is skipped elsewhere. `clipboardbridge` is skipped without a Wayland
-desktop with an X server, `wl-clipboard` and `xclip`. `clipboardwait` and
-`sharedclipboard` start X servers of their own with `Xvfb`, one of them with
-`openbox`, and are skipped without these; the second one also needs `xclip`.
-`downloads` tries out a full disk only when `WAKABA_SMALL_DISK` names a
-directory on a disk of about 1 MB.
+With libwayland-client, wayland-scanner and wayland-protocols, fingers that rest on a
+touchpad stop what still scrolls; without them everything else works.
+
+The `browserwindow`, `dialogs`, `downloads`, `openbook`, `quitting`, `tabs`,
+`tabquestions` and `windowdownloads`
+tests open windows and need a desktop session, and `openbook` and `tabquestions` the `openssl`
+command; `program` needs the niri desktop and is skipped elsewhere.
+`clipboardbridge` is skipped without a Wayland desktop with an X server,
+`wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
+of their own with `Xvfb`, one of them with `openbox`, and are skipped without
+these; the second one also needs `xclip`. `downloads` tries out a full disk only when
+`WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
+`quit` needs a Wayland desktop and `wtype`, and is skipped otherwise.
 
 `profiles` checks password profiles with the real engine, without a screen. It takes
 about ten minutes; its test of a full disk needs `sudo` without a password and is
 skipped otherwise.
+
+`lists` checks with the real engine what is blocked, without a screen. It gives the
+program a network of its own with `unshare` and is skipped where that is not allowed.
+`WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
 logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
@@ -66,17 +75,29 @@ build/tests/ui/wakaba_preview --write-pages .
 sudo apt-get install $(grep -v '^#' packages/debian-13.txt)
 ```
 
-`pins.json` lists the prebuilt dependencies and their checksums. Fetching them
-needs Python 3.12+ and the `zstd` command:
+`pins.json` lists what else Wakaba needs, with checksums. Fetching it needs
+Python 3.12+ and the `zstd` and `git` commands:
 
 ```sh
-tools/fetch_deps.py
+tools/fetch_deps.py --repository <copy of wakaba-lists>
 ```
 
-It prints the `ALLOY_SDK_DIR` value to use.
+It prints the values of `ALLOY_SDK_DIR` and `WAKABA_LISTS_DIR` to use. The lists,
+which say what is an ad or a tracker, have no public address yet, so they come from
+a local copy of their Git repository; only the pinned commit is used.
+
+Wakaba expects the lists in `wakaba-lists/` next to the program and checks them at
+each start. When they are missing, damaged, or not the ones it was built for, it
+blocks no ads and trackers, and the window says so. Their licenses are in the same
+folder.
+
+The commit shown in "About Wakaba" comes from git. Source without its history needs
+`-DWAKABA_COMMIT=<commit>`.
 
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under
 the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
-made them from DM Sans, Source Serif 4 and JetBrains Mono.
+made them from DM Sans, Source Serif 4 and JetBrains Mono. The files in
+`src/thirdparty/interactive` are InterActive's, under LGPL-3.0-or-later; see the README
+there.

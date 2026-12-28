@@ -24,6 +24,7 @@ qt_add_qml_module(wakaba_engine
         filerequest.cpp filerequest.h
         framesource.cpp framesource.h
         inputmapping.cpp inputmapping.h
+        listswatcher.cpp listswatcher.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
         ownpages.cpp ownpages.h
@@ -40,6 +41,9 @@ qt_add_qml_module(wakaba_engine
         siteaddress.cpp siteaddress.h
 )
 
+set_source_files_properties(engine.cpp PROPERTIES
+    COMPILE_DEFINITIONS "WAKABA_LISTS_CHECKSUM=\"${WAKABA_LISTS_CHECKSUM}\""
+)
 target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine

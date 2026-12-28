@@ -54,5 +54,6 @@ FocusScope {
         id: reader
 
         view: page.view
+        shown: tab.shown
     }
 }

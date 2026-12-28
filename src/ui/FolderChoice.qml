@@ -93,6 +93,10 @@ T.ComboBox {
             clip: true
             model: choice.delegateModel
             currentIndex: choice.highlightedIndex
+
+            Scrolling {
+                target: list
+            }
         }
         background: Rectangle {
             radius: Theme.controlRadius

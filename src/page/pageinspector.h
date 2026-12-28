@@ -33,9 +33,12 @@ class PageInspector : public QObject
     Q_OBJECT
     // The pointed element, or 0. It stays when the mouse leaves the page.
     Q_PROPERTY(int nodeId READ nodeId NOTIFY nodeIdChanged)
-    // Its border box in the view, in device independent pixels as QML uses them.
+    // The part of its border box that can be seen in the view, in device independent pixels
+    // as QML uses them. Empty when none of it can be seen.
     // Moves at once; nodeId follows a moment later.
     Q_PROPERTY(QRectF box READ box NOTIFY boxChanged)
+    // Whether the element can be seen on the page right now. Known when nodeId is.
+    Q_PROPERTY(bool seen READ isSeen NOTIFY seenChanged)
     // In CSS pixels.
     Q_PROPERTY(QPointF scroll READ scroll NOTIFY viewChanged)
     Q_PROPERTY(QSizeF viewSize READ viewSize NOTIFY viewChanged)
@@ -54,6 +57,7 @@ public:
 
     int nodeId() const { return m_nodeId; }
     QRectF box() const { return m_box; }
+    bool isSeen() const { return m_report.seen; }
     QPointF scroll() const { return m_report.scroll; }
     QSizeF viewSize() const { return m_report.viewSize; }
     QSizeF pageSize() const { return m_report.pageSize; }
@@ -68,6 +72,12 @@ public:
     // again. What the mouse did before doesn't count any more, however late the page tells
     // about it. For text this is the element around it.
     Q_INVOKABLE void pointAt(int nodeId);
+
+    // The mouse is only passing by. The pointed element stays, also when the mouse was about
+    // to stay on another one.
+    void passBy();
+    // Hidden tabs cannot select an element through a delayed mouse report.
+    void setMouseEnabled(bool enabled);
 
     // Scrolls the page until the node can be seen.
     void scrollTo(int nodeId);
@@ -125,6 +135,7 @@ signals:
     // The page said which node is pointed at, whether that is another one or not.
     void nodeIdentified();
     void boxChanged();
+    void seenChanged();
     void viewChanged();
     void backgroundChanged();
     void stylesReadyChanged();
@@ -148,6 +159,7 @@ private:
                std::function<void()> done = {});
     void onEvent(const QString &method, const QJsonObject &params);
     void onReport(const PageReport &report);
+    bool acceptsMouse(const PageReport &report) const;
     void leavePage();
     void expireIds();
     void readDocument();
@@ -193,6 +205,8 @@ private:
     // Whether to ask again when the answer arrives, because it may be out of date.
     QHash<int, bool> m_attributesUnderWay;
     bool m_stylesReady = false;
+    bool m_mouseEnabled = true;
+    std::optional<double> m_mouseSince;
 };
 
 } // namespace wakaba

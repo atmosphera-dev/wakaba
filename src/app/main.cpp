@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "contexts.h"
+#include "browserwindows.h"
 #include "engine.h"
 #include "platform.h"
 #include "startaddress.h"
 
 #include <QGuiApplication>
-#include <QQmlApplicationEngine>
 
 #include <cstdio>
 
@@ -40,14 +39,11 @@ int main(int argc, char **argv)
 
     int exitCode = 1;
     {
-        QQmlApplicationEngine qml;
-        qml.setInitialProperties({
-                {QStringLiteral("context"), QVariant::fromValue(engine.createNoProfileContext())},
-                {QStringLiteral("address"), address->first},
-                {QStringLiteral("otherAddress"), address->otherwise},
-        });
-        qml.loadFromModule("Wakaba", "BrowserWindow");
-        if (!qml.rootObjects().isEmpty())
+        BrowserWindows windows(&engine);
+        QGuiApplication::setQuitOnLastWindowClosed(false);
+        QObject::connect(windows.windows(), &OpenWindows::allClosed, &app,
+                         [] { QCoreApplication::exit(); });
+        if (windows.open(address->first, address->otherwise))
             exitCode = QGuiApplication::exec();
     }
     engine.stop();

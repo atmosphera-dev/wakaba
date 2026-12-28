@@ -20,6 +20,8 @@ qml6-module-qtquick-shapes
 qml6-module-qtquick-templates
 # Without it, Wakaba only runs where there is an X server.
 qt6-wayland
+# Fingers resting on a touchpad
+libwayland-client0
 
 # Copying and pasting between pages and other programs
 libglib2.0-0t64

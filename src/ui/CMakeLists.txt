@@ -11,17 +11,26 @@ qt_add_library(wakaba_ui STATIC)
 qt_add_qml_module(wakaba_ui
     URI Wakaba.Ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
-    DEPENDENCIES QtQuick
+    IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
+    DEPENDENCIES QtQuick InterActive
     SOURCES
+        codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
         roundedpicture.cpp roundedpicture.h
+        rowheights.cpp rowheights.h
+        rowmeasure.h
+        rowview.cpp rowview.h
         secrettext.cpp secrettext.h
+        sourcemeasure.cpp sourcemeasure.h
+        wheelsteps.cpp wheelsteps.h
     QML_FILES
+        AboutCard.qml
         AddressField.qml
         AddressRow.qml
+        AppMenu.qml
         Book.qml
         Brand.qml
         BrandMark.qml
@@ -38,11 +47,13 @@ qt_add_qml_module(wakaba_ui
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml
+        FocusKeeper.qml
         FocusRing.qml
         FoldedSource.qml
         FolderChoice.qml
         ForgetQuestion.qml
         Geometry.js
+        HiddenNote.qml
         Icon.qml
         InfoBar.qml
         JoiningLine.qml
@@ -55,15 +66,18 @@ qt_add_qml_module(wakaba_ui
         LeafText.qml
         LockBar.qml
         LockPage.qml
+        MenuButton.qml
+        MenuEntry.qml
+        MenuLine.qml
         Numbers.js
         NumberScrubber.qml
         PageMenu.qml
-        PageMenuEntry.qml
         PagePane.qml
         PaneLabel.qml
         PasswordField.qml
         PlaceButtons.qml
         PlaceRow.qml
+        PlainMenu.qml
         PopupNotice.qml
         ProblemText.qml
         ProfileButton.qml
@@ -72,6 +86,7 @@ qt_add_qml_module(wakaba_ui
         Records.js
         RecordSource.qml
         ScrollArea.qml
+        Scrolling.qml
         SettingLink.qml
         SettingsPage.qml
         SettingSwitch.qml
@@ -105,4 +120,6 @@ qt_add_qml_module(wakaba_ui
         fonts/WakabaSerif.ttf
 )
 target_include_directories(wakaba_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wakaba_ui PUBLIC wakaba_core Qt6::Quick)
+target_link_libraries(wakaba_ui PUBLIC
+    wakaba_core interactive_scrolling interactive_scrollingplugin Qt6::Quick
+)

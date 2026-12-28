@@ -28,6 +28,17 @@ FocusScope {
         else
             forceActiveFocus(Qt.OtherFocusReason)
     }
+    // The kind's dependent bindings (visibility and the safe default) must all have
+    // updated before choosing a button. shownChanged is in the middle of that update.
+    function showQuestion() {
+        const hadFocus = question.hadFocus
+        const asked = pageView.dialogs
+        question.show(asked.kind, asked.site, asked.message, asked.suggestion, asked.canSilence)
+        if (question.shown && (page.activeFocus || question.kind === QuestionCard.Kind.Close))
+            question.takeFocus()
+        else if (!question.shown && hadFocus)
+            pageView.forceActiveFocus(Qt.OtherFocusReason)
+    }
 
     PageView {
         id: pageView
@@ -114,22 +125,13 @@ FocusScope {
         onAccepted: (text) => pageView.dialogs.accept(text)
         onDismissed: pageView.dialogs.dismiss()
         onSilenced: pageView.dialogs.silence()
-        // Only from the page: whoever types an address or drags a number goes on with that.
-        onShownChanged: {
-            if (shown && page.activeFocus)
-                takeFocus()
-            else if (!shown && hadFocus)
-                pageView.forceActiveFocus(Qt.OtherFocusReason)
-        }
     }
 
     Connections {
         target: pageView.dialogs
 
         function onChanged() {
-            const asked = pageView.dialogs
-            question.show(asked.kind, asked.site, asked.message, asked.suggestion,
-                          asked.canSilence)
+            page.showQuestion()
         }
     }
 

@@ -31,6 +31,8 @@ public:
     // Stops the engine if that was not done.
     ~Engine() override;
 
+    // The filter lists have to be next to the program. Without them the engine starts, too;
+    // see BrowsingContext::isUnprotected().
     bool start(int argc, char **argv);
 
     // Waits until all pages are closed and all profiles locked, ends every context

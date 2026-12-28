@@ -65,11 +65,12 @@ target_link_libraries(tst_ui PRIVATE
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn colormixer downloadstrip windowview words setup records
-        settings places profileswindow questioncard pagemenu)
+        settings places profileswindow questioncard pagemenu appmenu aboutcard)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
-foreach(name fonts passwordinput pointeraim roundedpicture secrettext)
+foreach(name codewrap fonts passwordinput pointeraim roundedpicture rowheights
+        rowview secrettext wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)
     wakaba_add_ui_test(${name} tst_${name})
@@ -79,3 +80,8 @@ endforeach()
 qt_add_executable(tst_passwordpath tst_passwordpath.cpp)
 target_link_libraries(tst_passwordpath PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
 wakaba_add_ui_test(passwordpath tst_passwordpath)
+
+# The source under a touchpad.
+qt_add_executable(tst_touchpad tst_touchpad.cpp)
+target_link_libraries(tst_touchpad PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
+wakaba_add_ui_test(touchpad tst_touchpad)

@@ -18,6 +18,7 @@ wakaba_add_test(filename)
 wakaba_add_test(globalsettings)
 wakaba_add_test(idtext)
 wakaba_add_test(jsonfile)
+wakaba_add_test(listfiles)
 wakaba_add_test(password)
 wakaba_add_test(popuppolicy)
 wakaba_add_test(privatefolder)
@@ -67,6 +68,10 @@ target_sources(tst_realpage PRIVATE chromium.h)
 
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
+)
+
+add_test(NAME commit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_commit.py ${CMAKE_COMMAND}
 )
 
 if(WAKABA_BUILD_UI)

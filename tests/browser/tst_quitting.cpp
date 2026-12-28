@@ -1,0 +1,604 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The menu of the program and what it does with real windows: another window, "About",
+// and quitting with everything that is asked on the way.
+
+#include "browserwindows.h"
+#include "downloadlist.h"
+#include "fileserver.h"
+#include "windowfortests.h"
+#include "windowtabs.h"
+
+#include <QAccessible>
+#include <QPointer>
+#include <QTemporaryDir>
+
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+using Kind = PageDialogs::Kind;
+
+namespace {
+
+const QString hideSource = u"Hide the source"_s;
+const QStringList entries{u"New tab"_s, u"New no-profile window"_s, hideSource, u"About Wakaba"_s,
+                          u"Quit"_s};
+
+QAccessibleInterface *accessible(QObject *item)
+{
+    return QAccessible::queryAccessibleInterface(item);
+}
+
+// A reader only presses what says that it can be pressed.
+bool pressAccessible(QObject *item)
+{
+    const QString press = QAccessibleActionInterface::pressAction();
+    QAccessibleActionInterface *actions = item ? accessible(item)->actionInterface() : nullptr;
+    if (!actions || !actions->actionNames().contains(press))
+        return false;
+    actions->doAction(press);
+    return true;
+}
+
+} // namespace
+
+class TestQuitting : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TestQuitting(Engine &engine) : m_engine(engine) { }
+
+private:
+    Engine &m_engine;
+    PageServer m_server;
+    FileServer m_files;
+    std::unique_ptr<QTemporaryDir> m_folder;
+    // Longer than the windows.
+    std::unique_ptr<DownloadList> m_downloads;
+    std::unique_ptr<BrowserWindows> m_windows;
+    std::unique_ptr<QSignalSpy> m_allClosed;
+
+    using Open = QPointer<QQuickWindow>;
+
+    bool isReady(const Open &open, const QString &title) const
+    {
+        const PageView *view = Window(open).view;
+        return QTest::qWaitFor([&] { return view->title() == title && !view->isLoading(); },
+                               patience)
+                && QTest::qWaitForWindowExposed(open);
+    }
+    Open openWindow(const QString &page = u"dialogs.html"_s, const QString &title = u"Dialogs"_s)
+    {
+        const Open open = m_windows->open(m_server.address(page));
+        return open && isReady(open, title) && use(open) ? open : nullptr;
+    }
+    // One whose page wants to be asked before it is closed.
+    Open openAsking()
+    {
+        const Open open = openWindow();
+        if (!open)
+            return nullptr;
+        run(Window(open).view,
+            u"onbeforeunload = event => event.preventDefault(); document.title = 'asks'"_s);
+        return isReady(open, u"asks"_s) ? open : nullptr;
+    }
+    bool addAskingTab(const Open &open)
+    {
+        if (!use(open))
+            return false;
+        auto *tabs = open->findChild<WindowTabs *>();
+        tabs->add();
+        Window(open).view->open(m_server.address(u"dialogs.html"_s));
+        if (!isReady(open, u"Dialogs"_s))
+            return false;
+        run(Window(open).view,
+            u"onbeforeunload = event => event.preventDefault(); document.title = 'asks'"_s);
+        return isReady(open, u"asks"_s);
+    }
+    // Until the engine has drawn a page it drops clicks. Asked again, because the page may
+    // still be arriving.
+    static bool isDrawn(const Window &window)
+    {
+        const auto says = [&] {
+            run(window.view,
+                u"requestAnimationFrame(() => requestAnimationFrame("
+                "() => { document.title = 'drawn' }))"_s);
+            return QTest::qWaitFor([&] { return window.view->title() == u"drawn"; }, 300);
+        };
+        return QTest::qWaitFor(says, patience);
+    }
+    // One that is saving a file, which goes no further by itself.
+    Open openSaving()
+    {
+        const Open open = m_windows->open();
+        if (!open)
+            return nullptr;
+        open->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        open->setProperty("address", m_files.address(u"/page?kind=link&target=/slow"_s));
+        const Window window(open);
+        const QPoint button = window.place(50, 50);
+        const auto phase = [&] {
+            return m_downloads->data(m_downloads->index(0), DownloadList::PhaseRole).toInt();
+        };
+        if (!QTest::qWaitFor(
+                    [&] { return pixel(window, button.x(), button.y()) == QColor(0, 0xa0, 0); },
+                    patience)
+            || !use(open) || !isDrawn(window))
+            return nullptr;
+        QTest::mouseMove(open, button);
+        QTest::mouseClick(open, Qt::LeftButton, {}, button);
+        if (!QTest::qWaitFor(
+                    [&] { return m_downloads->rowCount() > 0 && phase() == DownloadList::Asking; },
+                    patience))
+            return nullptr;
+        m_downloads->save(
+                m_downloads->data(m_downloads->index(0), DownloadList::IdRole).toLongLong(),
+                u"volcano.bin"_s, 0);
+        const bool saves =
+                QTest::qWaitFor([&] { return phase() == DownloadList::Saving; }, patience);
+        return saves ? open : nullptr;
+    }
+
+    bool use(const Open &open) const
+    {
+        open->requestActivate();
+        return QTest::qWaitFor([&] { return open->isActive(); }, patience);
+    }
+    // The window can be gone before the key is let go.
+    static void press(const Open &open, Qt::Key key)
+    {
+        QTest::keyPress(open, key);
+        if (open)
+            QTest::keyRelease(open, key);
+    }
+    static void quit(const Open &open) { QTest::keyPress(open, Qt::Key_Q, Qt::ControlModifier); }
+    static bool isAsked(const Open &open) { return open && Window(open).itemWith("ready", true); }
+    static QQuickItem *question(const Open &open, const QString &text)
+    {
+        return open ? Window(open).itemWith("text", text) : nullptr;
+    }
+    qsizetype count() const { return m_windows->windows()->windows().size(); }
+
+    static QStringList menuTexts(const Open &open)
+    {
+        QStringList texts;
+        const std::function<void(QQuickItem *)> look = [&](QQuickItem *item) {
+            if (!item->isVisible())
+                return;
+            if (item->inherits("QQuickMenuItem"))
+                texts << item->property("text").toString();
+            const auto children = item->childItems();
+            for (QQuickItem *child : children)
+                look(child);
+        };
+        look(open->contentItem());
+        return texts;
+    }
+    static bool openMenu(const Open &open)
+    {
+        press(open, Qt::Key_F10);
+        return QTest::qWaitFor([&] { return !menuTexts(open).isEmpty(); });
+    }
+    // With the keyboard alone.
+    static bool choose(const Open &open, const QString &text)
+    {
+        if (!openMenu(open) || !menuTexts(open).contains(text))
+            return false;
+        for (qsizetype i = 0; i < menuTexts(open).indexOf(text); ++i)
+            press(open, Qt::Key_Down);
+        press(open, Qt::Key_Return);
+        return true;
+    }
+
+private slots:
+    void init()
+    {
+        m_server.clear();
+        m_folder = std::make_unique<QTemporaryDir>();
+        m_downloads = std::make_unique<DownloadList>(QStringList{m_folder->path()});
+        m_windows = std::make_unique<BrowserWindows>(&m_engine);
+        m_allClosed = std::make_unique<QSignalSpy>(m_windows->windows(), &OpenWindows::allClosed);
+    }
+    // Alloy keeps one empty process ready for the next page.
+    void cleanup()
+    {
+        m_windows.reset();
+        m_files.loseConnection();
+        QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
+    }
+
+    void entriesOfTheMenu()
+    {
+        const Open open = openWindow();
+        QVERIFY(open);
+        QVERIFY(openMenu(open));
+        QCOMPARE(menuTexts(open), entries);
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(menuTexts(open).isEmpty());
+        // The page has the keyboard again.
+        QTRY_VERIFY(Window(open).view->hasActiveFocus());
+    }
+
+    void startingAddressKeepsItsFallback()
+    {
+        const QUrl first = m_server.address(u"dialogs.html"_s);
+        const QUrl fallback = m_server.address(u"colors.html"_s);
+        const Open open = m_windows->open(first, fallback);
+        QVERIFY(open);
+        QCOMPARE(open->property("address").toUrl(), first);
+        QCOMPARE(open->property("otherAddress").toUrl(), fallback);
+        QVERIFY(isReady(open, u"Dialogs"_s));
+    }
+
+    void newTabFromTheMenu()
+    {
+        const Open open = openWindow();
+        QVERIFY(open);
+        auto *tabs = open->findChild<WindowTabs *>();
+        QVERIFY(tabs);
+        QVERIFY(choose(open, u"New tab"_s));
+        QTRY_COMPARE(tabs->rowCount(), 2);
+        QVERIFY(Window(open).view->isEmpty());
+        QTest::keyClick(open, Qt::Key_T, Qt::ControlModifier);
+        QTRY_COMPARE(tabs->rowCount(), 3);
+    }
+
+    void anotherWindow()
+    {
+        const Open first = openWindow();
+        QVERIFY(first);
+        QVERIFY(choose(first, u"New no-profile window"_s));
+        QTRY_COMPARE(count(), 2);
+        const Open second = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        QVERIFY(QTest::qWaitForWindowExposed(second));
+        // It is empty, and it is a whole window with a menu of its own.
+        QVERIFY(second->property("address").toUrl().isEmpty());
+        QVERIFY(second->property("context") != first->property("context"));
+        QVERIFY(use(second));
+        QVERIFY(openMenu(second));
+        QCOMPARE(menuTexts(second), entries);
+        press(second, Qt::Key_Escape);
+
+        second->setProperty("address", m_server.address(u"colors.html"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(m_server.requests().contains(u"/colors.html "_s), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!Window(second).view->isLoading(), patience);
+        const QPointer<QObject> context = second->property("context").value<BrowsingContext *>();
+        second->close();
+        QTRY_VERIFY_WITH_TIMEOUT(!second, patience);
+        QTRY_VERIFY(!context);
+        QCOMPARE(m_allClosed->size(), 0);
+
+        // The first one doesn't mind.
+        run(Window(first).view, u"say('still here')"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"still here"_s), patience);
+        first->close();
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+    }
+
+    // Nothing is in it that could be asked, so it goes the first time.
+    void emptyWindow()
+    {
+        const Open first = m_windows->open();
+        const Open second = m_windows->open();
+        QVERIFY(first && second);
+        QVERIFY(QTest::qWaitForWindowExposed(first) && QTest::qWaitForWindowExposed(second));
+        second->close();
+        QTRY_VERIFY(!second);
+        QVERIFY(use(first));
+        quit(first);
+        QTRY_COMPARE(m_allClosed->size(), 1);
+        QTRY_VERIFY(!first);
+    }
+
+    void source()
+    {
+        const Open open = openWindow();
+        QVERIFY(open);
+        const auto isShown = [&] { return Window(open).itemWith("label", u"Close source"_s); };
+        QVERIFY(isShown());
+        QVERIFY(choose(open, hideSource));
+        QTRY_VERIFY(!isShown());
+        QVERIFY(openMenu(open));
+        QVERIFY(menuTexts(open).contains(u"Show the source"_s));
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(menuTexts(open).isEmpty());
+        QVERIFY(choose(open, u"Show the source"_s));
+        QTRY_VERIFY(isShown());
+    }
+
+    void about()
+    {
+        const Open open = openWindow();
+        QVERIFY(open);
+        QVERIFY(choose(open, u"About Wakaba"_s));
+        QTRY_VERIFY(question(open, u"Chromium"_s));
+        QVERIFY(question(open, QString::fromLatin1(qVersion())));
+        const Window window(open);
+        const auto button = [&](const char *property, const QString &text) {
+            return window.itemWith(property, text);
+        };
+        open->grabWindow();
+        window.click(button("text", u"Licenses"_s));
+        QTRY_VERIFY(question(open, u"GPL-3.0-or-later"_s));
+        open->grabWindow();
+        window.click(button("text", u"Brave"_s));
+        QTRY_VERIFY(question(open, u"MPL-2.0"_s));
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(!question(open, u"MPL-2.0"_s));
+        QTRY_VERIFY(window.view->hasActiveFocus());
+    }
+
+    void quitFromAnywhere_data()
+    {
+        QTest::addColumn<QString>("place");
+        for (const char *place : {"page", "field in the page", "address", "source", "menu",
+                                  "menu of the page", "about"})
+            QTest::newRow(place) << QString::fromLatin1(place);
+    }
+    void quitFromAnywhere()
+    {
+        QFETCH(QString, place);
+        const Open other = openWindow();
+        const Open open = openWindow();
+        QVERIFY(other && open);
+        QVERIFY(use(open));
+        const Window window(open);
+        QTRY_VERIFY_WITH_TIMEOUT(window.source() && window.source()->rowCount() > 5, patience);
+        if (place == u"field in the page") {
+            QTest::mouseClick(open, Qt::LeftButton, {}, window.place(150, 210));
+            QTRY_VERIFY(window.view->inputMethodQuery(Qt::ImEnabled).toBool());
+        } else if (place == u"address") {
+            window.click(findItem(open->contentItem(), [](QQuickItem *item) {
+                return item->inherits("QQuickTextField");
+            }));
+            QVERIFY(!window.view->hasActiveFocus());
+        } else if (place == u"source") {
+            findItem(open->contentItem(), [](QQuickItem *item) {
+                return item->objectName() == "sourceLines";
+            })->forceActiveFocus();
+            QVERIFY(!window.view->hasActiveFocus());
+        } else if (place == u"menu") {
+            QVERIFY(openMenu(open));
+        } else if (place == u"menu of the page") {
+            QVERIFY(window.openMenu(60, 90));
+        } else if (place == u"about") {
+            QVERIFY(choose(open, u"About Wakaba"_s));
+            QTRY_VERIFY(question(open, u"Chromium"_s));
+        }
+        quit(open);
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QTRY_VERIFY(!open && !other);
+    }
+
+    void quitFromTheMenu()
+    {
+        QVERIFY(openWindow());
+        const Open open = openWindow();
+        QVERIFY(open);
+        QVERIFY(use(open));
+        QVERIFY(choose(open, u"Quit"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QCOMPARE(count(), 0);
+    }
+
+    // Each window that has something to ask does, one after the other.
+    void questions()
+    {
+        const Open plain = openWindow();
+        const Open saving = openSaving();
+        const Open asking = openAsking();
+        QVERIFY(plain && saving && asking);
+        QVERIFY(use(asking));
+        quit(asking);
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+        QVERIFY(question(asking, u"Close this page?"_s));
+        QTest::qWait(500);
+        QCOMPARE(count(), 3);
+        QVERIFY(!isAsked(saving));
+
+        // The keyboard is at the answer that loses nothing; the other one is next to it.
+        QCOMPARE(asking->activeFocusItem()->property("text").toString(), u"Stay here"_s);
+        press(asking, Qt::Key_Tab);
+        press(asking, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(saving), patience);
+        QVERIFY(asking && asking->isVisible());
+        QVERIFY(question(saving, u"Close this window?"_s));
+        QCOMPARE(m_allClosed->size(), 0);
+        QVERIFY(Window(saving).press(u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QTRY_COMPARE(QDir(m_folder->path())
+                             .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                     QStringList());
+    }
+
+    void severalWindowsOfSeveralTabs()
+    {
+        const Open first = openAsking();
+        const Open second = openAsking();
+        QVERIFY(first && second);
+        QVERIFY(addAskingTab(first));
+        QVERIFY(addAskingTab(second));
+        auto *firstTabs = first->findChild<WindowTabs *>();
+        auto *secondTabs = second->findChild<WindowTabs *>();
+
+        for (int round = 0; round < 2; ++round) {
+            QVERIFY(use(second));
+            quit(second);
+            QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
+            const auto active = secondTabs->activeTab();
+            QVERIFY(!isAsked(first));
+            QVERIFY(Window(second).press(u"Close"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(isAsked(second) && secondTabs->activeTab() != active,
+                                     patience);
+            QVERIFY(!isAsked(first));
+            QVERIFY(Window(second).press(u"Close"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(isAsked(first), patience);
+            QVERIFY(first->isActive());
+            QVERIFY(second && second->isVisible());
+            QCOMPARE(firstTabs->rowCount(), 2);
+            QCOMPARE(secondTabs->rowCount(), 2);
+            QVERIFY(Window(first).press(u"Stay here"_s));
+            QTRY_VERIFY(!m_windows->windows()->isQuitting());
+            QCOMPARE(count(), 2);
+            QVERIFY(first->isVisible() && second->isVisible());
+        }
+
+        // A fresh quit asks all four tabs again, not just the one that refused.
+        QVERIFY(use(second));
+        quit(second);
+        for (const Open &open : {second, first}) {
+            for (int tab = 0; tab < 2; ++tab) {
+                QTRY_VERIFY_WITH_TIMEOUT(isAsked(open), patience);
+                QVERIFY(Window(open).press(u"Close"_s));
+                if (tab == 0)
+                    QTRY_VERIFY_WITH_TIMEOUT(isAsked(open), patience);
+            }
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+    }
+
+    void downloadsLastAndEarlierAgreementsTakenBack()
+    {
+        const Open first = openSaving();
+        const Open second = openAsking();
+        QVERIFY(first && second);
+        run(Window(first).view,
+            u"onbeforeunload = event => event.preventDefault(); document.title = 'asks'"_s);
+        QVERIFY(isReady(first, u"asks"_s));
+        QVERIFY(addAskingTab(first));
+        QVERIFY(addAskingTab(second));
+        const auto agreeToPages = [&](const Open &open) {
+            for (int tab = 0; tab < 2; ++tab) {
+                if (!QTest::qWaitFor([&] { return isAsked(open); }, patience)
+                    || !question(open, u"Close this page?"_s) || !Window(open).press(u"Close"_s))
+                    return false;
+            }
+            return true;
+        };
+        QVERIFY(use(first));
+        quit(first);
+        QVERIFY(agreeToPages(first));
+        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
+        QVERIFY(!isAsked(second));
+        QCOMPARE(m_downloads->saving(), 1);
+        QVERIFY(Window(first).press(u"Close"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
+        QVERIFY(first->isVisible());
+        QCOMPARE(m_downloads->saving(), 1);
+        QVERIFY(Window(second).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QCOMPARE(count(), 2);
+        QCOMPARE(m_downloads->saving(), 1);
+
+        // The earlier page and download agreements must all be asked afresh.
+        QVERIFY(use(first));
+        quit(first);
+        QVERIFY(agreeToPages(first));
+        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
+        QVERIFY(Window(first).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QVERIFY(first->isVisible() && second->isVisible());
+        QCOMPARE(m_downloads->saving(), 1);
+    }
+
+    void ordinaryClosesAndQuitShareOneQuestion()
+    {
+        const Open first = openAsking();
+        const Open second = openAsking();
+        QVERIFY(first && second);
+        first->close();
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(first), patience);
+        second->close();
+        QVERIFY(!isAsked(second));
+        quit(second);
+        QVERIFY(!isAsked(second));
+        QVERIFY(Window(first).press(u"Close"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
+        QVERIFY(first && first->isVisible());
+        QVERIFY(Window(second).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QVERIFY(first->isVisible() && second->isVisible());
+    }
+
+    void staying_data()
+    {
+        QTest::addColumn<bool>("isPage");
+        QTest::newRow("page") << true;
+        QTest::newRow("download") << false;
+    }
+    void staying()
+    {
+        QFETCH(bool, isPage);
+        const Open other = openWindow();
+        const Open asking = isPage ? openAsking() : openSaving();
+        QVERIFY(other && asking);
+        QVERIFY(use(asking));
+        for (int round = 0; round < 2; ++round) {
+            quit(asking);
+            QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+            QVERIFY(m_windows->windows()->isQuitting());
+            QVERIFY(Window(asking).press(u"Stay here"_s));
+            QTRY_VERIFY(!m_windows->windows()->isQuitting());
+            QTest::qWait(500);
+            QCOMPARE(count(), 2);
+            QVERIFY(other->isVisible() && asking->isVisible());
+        }
+        if (!isPage)
+            QCOMPARE(m_downloads->saving(), 1);
+
+        // Closing this one alone later is not quitting.
+        asking->close();
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+        QVERIFY(Window(asking).press(u"Close"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(!asking, patience);
+        QTest::qWait(500);
+        QVERIFY(other && other->isVisible());
+        QCOMPARE(m_allClosed->size(), 0);
+    }
+
+    // What a screen reader finds, and what it can do by itself.
+    void accessibleMenu()
+    {
+        const Open open = openWindow();
+        QVERIFY(open);
+        QQuickItem *menuButton = Window(open).itemWith("label", u"Menu"_s);
+        QVERIFY(menuButton);
+        QAccessibleInterface *button = accessible(menuButton);
+        QCOMPARE(button->role(), QAccessible::ButtonMenu);
+        QCOMPARE(button->text(QAccessible::Name), u"Menu"_s);
+
+        // The keyboard is where it is told to be.
+        QVERIFY(openMenu(open));
+        for (const QString &text : entries) {
+            QAccessibleInterface *entry = accessible(open->activeFocusItem());
+            QCOMPARE(entry->role(), QAccessible::MenuItem);
+            QCOMPARE(entry->text(QAccessible::Name), text);
+            QVERIFY(entry->state().focused);
+            QCOMPARE(entry->parent()->role(), QAccessible::PopupMenu);
+            QCOMPARE(entry->text(QAccessible::Description),
+                     text == u"Quit"              ? u"Ctrl+Q"_s
+                             : text == u"New tab" ? u"Ctrl+T"_s
+                                                  : QString());
+            press(open, Qt::Key_Down);
+        }
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(menuTexts(open).isEmpty());
+
+        // Without any key.
+        QVERIFY(pressAccessible(menuButton));
+        QTRY_COMPARE(menuTexts(open), entries);
+        QVERIFY(pressAccessible(Window(open).itemWith("text", u"About Wakaba"_s)));
+        QTRY_VERIFY(question(open, u"Chromium"_s));
+        QTRY_COMPARE(accessible(open->activeFocusItem())->text(QAccessible::Name), u"Close"_s);
+        QVERIFY(pressAccessible(Window(open).itemWith("text", u"Licenses"_s)));
+        QTRY_VERIFY(question(open, u"GPL-3.0-or-later"_s));
+        QVERIFY(pressAccessible(Window(open).itemWith("text", u"Brave"_s)));
+        QTRY_VERIFY(question(open, u"MPL-2.0"_s));
+    }
+};
+
+WAKABA_BROWSER_TEST_MAIN(TestQuitting)
+#include "tst_quitting.moc"

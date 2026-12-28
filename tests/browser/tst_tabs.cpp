@@ -8,6 +8,7 @@
 #include "livepage.h"
 #include "pageview.h"
 #include "protocoltransport.h"
+#include "rowview.h"
 #include "sourcemodel.h"
 #include "stylemodel.h"
 #include "windowtabs.h"
@@ -78,18 +79,28 @@ public:
     QQuickItem *sourceList() const
     {
         return find(window->contentItem(),
-                    [](QQuickItem *item) { return item->inherits("QQuickListView"); });
+                    [](QQuickItem *item) { return item->objectName() == "sourceLines"; });
     }
-    // The line at the top of the source and how much of it is above the view. The list only
-    // guesses how high all lines before it are, so its own numbers say nothing.
+    // Exact row geometry, independent of which delegates happen to be visible.
     std::pair<int, int> topOfSource() const
     {
         QQuickItem *list = sourceList();
         const qreal top = list->property("contentY").toReal();
-        QQuickItem *line = nullptr;
-        QMetaObject::invokeMethod(list, "itemAt", qReturnArg(line), 0.0, top);
-        return line ? std::pair(line->property("index").toInt(), qRound(top - line->y()))
-                    : std::pair(-1, 0);
+        auto *rows = list->findChild<RowView *>();
+        const int row = rows ? rows->rowAt(top) : -1;
+        return row >= 0 ? std::pair(row, qRound(top - rows->rowTop(row))) : std::pair(-1, 0);
+    }
+    // Wait for drawing to stop, not for the page alone to stop painting.
+    bool drawingEnds() const
+    {
+        QSignalSpy pictures(window, &QQuickWindow::frameSwapped);
+        return QTest::qWaitFor(
+                [&] {
+                    pictures.clear();
+                    QTest::qWait(150);
+                    return pictures.isEmpty();
+                },
+                patience);
     }
     QString fieldText() const { return field()->property("text").toString(); }
 
@@ -301,6 +312,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(browser->source() && browser->source()->rowCount() > 5, patience);
         QVERIFY(browser->source() != longPage);
 
+        browser->resize({1440, 900});
+        QTRY_COMPARE(browser->window->width(), 1440);
         browser->tabs->choose(browser->tab(0));
         QCOMPARE(browser->source(), longPage);
         QCOMPARE(browser->fieldText(), u"half an addr"_s);
@@ -310,10 +323,15 @@ private slots:
         // sign that the tab is loading moves, until it has loaded.
         QTRY_VERIFY_WITH_TIMEOUT(!browser->tabs->index(1).data(TabListModel::LoadingRole).toBool(),
                                  patience);
-        QTest::qWait(1000);
-        QSignalSpy pictures(browser->window, &QQuickWindow::frameSwapped);
-        QTest::qWait(1000);
-        QVERIFY2(pictures.count() < 5, qPrintable(QString::number(pictures.count())));
+        for (int round = 1; round <= 100; ++round) {
+            browser->tabs->choose(browser->tab(1));
+            QTest::qWait(50);
+            browser->tabs->choose(browser->tab(0));
+            QCOMPARE(browser->source(), longPage);
+            QCOMPARE(browser->topOfSource(), place);
+            QVERIFY2(browser->drawingEnds(), qPrintable(u"switch %1 kept drawing"_s.arg(round)));
+            qInfo("tab switch %d/100: window drawing ended", round);
+        }
     }
 
     void draggingChangesOneTabOnly()
