@@ -958,6 +958,12 @@ private slots:
         QTRY_VERIFY(book->itemWith("text", u"This page insists on its own value"_s));
         QCOMPARE(book->styles()->data(book->styles()->index(0), StyleModel::NumberRole).toInt(),
                  30);
+        const QQuickItem *number = book->itemWith("label", u"Drag font size"_s);
+        QVERIFY(number);
+        QCOMPARE(number->property("value").toDouble(), 30.0);
+        QVERIFY(std::ranges::any_of(number->childItems(), [](const QQuickItem *child) {
+            return child->isVisible() && child->property("text").toString() == u"30"_s;
+        }));
     }
 
     void pageChangesWhileDragging()

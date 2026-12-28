@@ -151,7 +151,7 @@ void StyleModel::undo(int row)
     if (!previous)
         return;
     choose();
-    setValue(row, *previous);
+    showWish(row, *previous);
     m_editor.undo(m_element, shown.property);
 }
 
@@ -251,7 +251,7 @@ void StyleModel::changeTo(int row, const StyleValue &value)
     if (value == shown.value)
         return;
     choose();
-    setValue(row, value);
+    showWish(row, value);
     // Dragged back to where it began: nothing is changed any more.
     if (value == previousOf(shown.property))
         m_editor.undo(m_element, shown.property);
@@ -259,11 +259,23 @@ void StyleModel::changeTo(int row, const StyleValue &value)
         m_editor.change(m_element, {shown.property, value.text, shown.value});
 }
 
+void StyleModel::showWish(int row, const StyleValue &value)
+{
+    // Choosing may synchronously start a read before the edit itself is published.
+    ++m_selection;
+    const QString &property = m_rows.at(row).property;
+    // A warning confirms an earlier wish, not the optimistic value of a new edit.
+    m_different.remove(property);
+    m_insisting.remove(property);
+    setValue(row, value);
+}
+
 void StyleModel::setValue(int row, const StyleValue &value)
 {
     m_rows[row].value = value;
-    emit dataChanged(index(row), index(row),
-                     {ValueRole, KindRole, NumberRole, UnitRole, ColorRole, PreviousRole});
+    emit dataChanged(
+            index(row), index(row),
+            {ValueRole, KindRole, NumberRole, UnitRole, ColorRole, PreviousRole, InsistsRole});
 }
 
 void StyleModel::onSettled(int element)
@@ -308,16 +320,22 @@ void StyleModel::refresh()
     m_refreshing = true;
     m_refreshAgain = false;
     const int element = m_element;
-    m_inspector->computedStyles(m_nodeId, this, [this, element](const auto &computed) {
+    const int selection = m_selection;
+    m_inspector->computedStyles(m_nodeId, this, [this, element, selection](const auto &computed) {
         m_refreshing = false;
         if (element == m_element && computed && m_editor.isSettled(element)) {
-            for (int row = 0; row < m_rows.size(); ++row) {
-                const StyleValue value =
-                        styleValueOf(m_rows.at(row).property, *computed, m_automatic);
-                if (value != m_rows.at(row).value)
-                    setValue(row, value);
+            if (selection == m_selection) {
+                for (int row = 0; row < m_rows.size(); ++row) {
+                    const StyleValue value =
+                            styleValueOf(m_rows.at(row).property, *computed, m_automatic);
+                    if (value != m_rows.at(row).value)
+                        setValue(row, value);
+                }
+                compareWithWishes(*computed);
+            } else {
+                // A newer edit may already have settled while this answer was coming.
+                m_refreshAgain = true;
             }
-            compareWithWishes(*computed);
         }
         if (m_refreshAgain)
             refresh();
