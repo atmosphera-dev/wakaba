@@ -117,6 +117,16 @@ Item {
             tryVerify(() => inView(item(9)))
         }
 
+        function test_titleChangeKeepsManualScroll() {
+            area().scrollTo(200)
+            const before = area().offset
+            verify(before > 0)
+            tabs.setProperty(0, "title", "A much longer title published by the page")
+            waitForPolish(root.Window.window)
+            wait(0)
+            compare(area().offset, before)
+        }
+
         // The scroll bar is there only when needed, and beside the tabs.
         function test_scrollBar() {
             const bars = () => Finder.all(strip, (item) => item instanceof ThinScrollBar)

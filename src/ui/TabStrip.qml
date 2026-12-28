@@ -55,6 +55,9 @@ Item {
         for (let row = 0; compact && row < repeater.count; ++row)
             sum += widthOf(row)
         natural = sum
+    }
+    function refreshTabs() {
+        measure()
         showActive()
     }
     function showTab(row: int) {
@@ -76,7 +79,7 @@ Item {
     Accessible.name: qsTr("Tabs")
     onAvailableChanged: Qt.callLater(showActive)
     onTabWidthChanged: Qt.callLater(showActive)
-    onCompactChanged: Qt.callLater(measure)
+    onCompactChanged: Qt.callLater(refreshTabs)
 
     ScrollArea {
         id: area
@@ -95,8 +98,8 @@ Item {
             Repeater {
                 id: repeater
 
-                onItemAdded: Qt.callLater(strip.measure)
-                onItemRemoved: Qt.callLater(strip.measure)
+                onItemAdded: Qt.callLater(strip.refreshTabs)
+                onItemRemoved: Qt.callLater(strip.refreshTabs)
 
                 TabItem {
                     id: tab
@@ -110,7 +113,8 @@ Item {
                     required title
                     compact: strip.compact
                     width: compact ? Math.min(Theme.tab, naturalWidth) : strip.tabWidth
-                    onNaturalWidthChanged: Qt.callLater(strip.measure)
+                    onNaturalWidthChanged: if (strip.compact)
+                        Qt.callLater(strip.measure)
                     asking: model.asking ?? false
                     glyph: loading ? "loading" : strip.glyphOf(tabId) // qmllint disable use-proper-function
                     active: tabId === strip.activeTab
