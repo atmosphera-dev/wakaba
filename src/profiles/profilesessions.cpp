@@ -23,6 +23,26 @@ ProfileSession *ProfileSessions::session(const QUuid &id) const
     return m_registry.profile(id) ? m_sessions.value(id) : nullptr;
 }
 
+QList<QUuid> ProfileSessions::profilesToLock() const
+{
+    QList<QUuid> ids;
+    for (const Profile &profile : m_registry.profiles()) {
+        const auto *found = m_sessions.value(profile.id);
+        if (found && found->state() != State::Locked)
+            ids.append(profile.id);
+    }
+    for (auto it = m_sessions.cbegin(); it != m_sessions.cend(); ++it) {
+        if (it.value()->state() != State::Locked && !ids.contains(it.key()))
+            ids.append(it.key());
+    }
+    return ids;
+}
+
+ProfileSession *ProfileSessions::sessionForLock(const QUuid &id) const
+{
+    return m_sessions.value(id);
+}
+
 ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
                                                       const std::optional<ProfilePicture> &picture,
                                                       Password password)

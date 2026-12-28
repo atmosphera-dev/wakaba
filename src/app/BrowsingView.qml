@@ -34,6 +34,18 @@ Item {
         about.close()
         menu.close()
         surface.closeMenu()
+        menu.page = null
+    }
+    function retireOwner(retiring: BrowsingOwner) {
+        if (displayedOwner !== retiring)
+            return
+        closeTransient()
+        displayedOwner.leaveSurface()
+        displayedOwner = null
+        // Do not retain an edited address when there is no longer an owner.
+        surface.putAddressDraft(undefined)
+        surface.goToSourcePlace(undefined)
+        surface.resetPointer()
     }
     function stop() {
         displayedOwner?.stop()

@@ -118,6 +118,8 @@ public:
     // user stays. Whoever keeps the page open then has to call stay().
     Q_INVOKABLE void askToClose();
     Q_INVOKABLE void stay();
+    // Irreversibly release this owner's page and all exposed page state.
+    Q_INVOKABLE void retire();
 
     // The user chose something else than what is under the mouse. The page hears of the mouse
     // again when that moves, and not of where it already was; see mouseHeld.

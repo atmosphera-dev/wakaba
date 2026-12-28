@@ -21,6 +21,9 @@ Item {
     property bool preparing: false
     // Whether the window was told to close and the user hasn't answered no.
     property bool waiting: false
+    // A profiles coordinator collects every owner's pages before any downloads.
+    property bool pagesOnly: false
+    property bool downloadsOnly: false
 
     // The window should close now.
     signal closeWanted()
@@ -29,8 +32,27 @@ Item {
     // The user keeps the window open.
     signal stayed()
     signal ready()
+    signal pagesReady()
+
+    function askPages() {
+        pagesOnly = true
+        downloadsOnly = false
+        waiting = true
+        tabs.askToClose()
+    }
+    function askDownloads() {
+        pagesOnly = false
+        downloadsOnly = true
+        waiting = true
+        if (downloads.saving > 0)
+            question.open()
+        else
+            agree()
+    }
 
     function ask() {
+        pagesOnly = false
+        downloadsOnly = false
         waiting = true
         if (question.opened)
             asking()
@@ -47,13 +69,15 @@ Item {
     function reset() {
         waiting = false
         agreed = false
+        pagesOnly = false
+        downloadsOnly = false
         question.close()
         tabs.stay()
     }
     function agree() {
         agreed = true
         question.close()
-        if (preparing) {
+        if (preparing || downloadsOnly) {
             ready()
         } else {
             downloads.cancelAll()
@@ -61,7 +85,7 @@ Item {
         }
     }
     // Downloads agreed during preparation end only after all windows agree.
-    onPreparingChanged: if (!preparing && agreed)
+    onPreparingChanged: if (!preparing && agreed && !downloadsOnly)
         downloads.cancelAll()
     Connections {
         target: closing.tabs
@@ -73,7 +97,9 @@ Item {
             closing.stay()
         }
         function onMayClose() {
-            if (closing.downloads.saving > 0)
+            if (closing.pagesOnly)
+                closing.pagesReady()
+            else if (closing.downloads.saving > 0)
                 question.open()
             else
                 closing.agree()

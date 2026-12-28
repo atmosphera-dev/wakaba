@@ -330,6 +330,7 @@ AlloyProfileBackend::AlloyProfileBackend(const AlloyCalls &alloy, const ProfileT
 
 AlloyProfileBackend::~AlloyProfileBackend()
 {
+    d->started = false;
     cancelDeletions();
     d->workers.waitForDone();
     qDeleteAll(d->profiles);
@@ -390,6 +391,16 @@ void AlloyProfileBackend::lock(const QString &folder, Answer answer)
         // What this backend never opened is locked.
         if (EncryptedProfile *profile = profileIn(folder))
             profile->lock(answer);
+        else
+            QMetaObject::invokeMethod(this, [answer] { answer(true); }, Qt::QueuedConnection);
+    });
+}
+
+void AlloyProfileBackend::lockGracefully(const QString &folder, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer)] {
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->lockGracefully(answer);
         else
             QMetaObject::invokeMethod(this, [answer] { answer(true); }, Qt::QueuedConnection);
     });
@@ -502,13 +513,26 @@ void AlloyProfileBackend::startDeletion(const QUuid &profile, const QString &add
 {
     const CefRefPtr<AlloyProfile> unlocked = d->unlocked(profile);
     const QPointer<BrowsingContext> original = context(profile);
-    if (!unlocked || !original || !d->started) {
+    const QPointer<EncryptedProfile> owner = d->profiles.value(profile);
+    const auto generation =
+            unlocked && original && d->started && owner ? owner->beginRecordIntent() : std::nullopt;
+    if (!generation) {
         QMetaObject::invokeMethod(this, [forgotten] { forgotten(false); }, Qt::QueuedConnection);
         return;
     }
-    const auto current = recordGeneration(profile);
-    auto *request = new RecordDeletion(unlocked, address, all, current, std::move(forgotten), this);
-    connect(this, &AlloyProfileBackend::contextChanged, request, &RecordDeletion::checkGeneration);
+    const auto current = [self = QPointer(this), owner, generation = *generation] {
+        return self && self->d->started && owner && owner->recordIntentCurrent(generation);
+    };
+    const auto completed = [owner, generation = *generation,
+                            forgotten = std::move(forgotten)](bool ok) {
+        // The consumer sees its actual answer before its drain slot is released.
+        forgotten(ok);
+        if (owner)
+            owner->finishRecordIntent(generation);
+    };
+    auto *request = new RecordDeletion(unlocked, address, all, current, completed, this);
+    connect(owner, &EncryptedProfile::recordIntentsRetired, request,
+            &RecordDeletion::checkGeneration);
     request->advance();
 }
 

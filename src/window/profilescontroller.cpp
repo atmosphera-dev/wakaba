@@ -117,14 +117,29 @@ void ProfilesController::unlock(PasswordHandover *password)
     found->unlock(password->take());
 }
 
+void ProfilesController::selectIdForClosing(const QString &id)
+{
+    const QUuid uuid(id);
+    if (m_sessions.registry().profile(uuid))
+        selectId(uuid);
+}
+
 void ProfilesController::lock()
 {
+    if (m_lockDispatch) {
+        m_lockDispatch(m_selected);
+        return;
+    }
     if (ProfileSession *found = m_sessions.session(m_selected))
         found->lock(LockReason::Kid);
 }
 
 void ProfilesController::lockAll()
 {
+    if (m_lockDispatch) {
+        m_lockDispatch({});
+        return;
+    }
     m_sessions.lockAll(LockReason::Kid);
 }
 
@@ -269,6 +284,7 @@ void ProfilesController::onSessionChanged(const QUuid &id)
 {
     const ProfileSession *changed = m_sessions.session(id);
     if (changed && changed->state() == State::Unlocked) {
+        m_losses.remove(id);
         const ProfileSettings now = m_settings.settings(id).value_or(ProfileSettings());
         m_knownMinutes[id] = toMinutes(now.autoLock.time);
     }
@@ -276,6 +292,13 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         return;
     emit selectedChanged();
     emit settingsChanged();
+}
+
+void ProfilesController::noteChangesLost(const QUuid &id)
+{
+    m_losses.insert(id);
+    if (id == m_selected)
+        emit selectedChanged();
 }
 
 void ProfilesController::onUnlockRefused(const QUuid &id)

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "contexts.h"
+#include "profileclosing.h"
 
 #include <QAbstractListModel>
 #include <QHash>
@@ -25,6 +26,7 @@ class ProfileBrowsers : public QAbstractListModel
     QML_ELEMENT
     QML_UNCREATABLE("It belongs to the application's profile services")
     Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
+    Q_PROPERTY(wakaba::ProfileClosing *closing READ closing CONSTANT)
 
 public:
     enum Role { ProfileIdRole = Qt::UserRole + 1, GenerationRole, ContextRole };
@@ -38,9 +40,14 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
     int selectedRow() const;
+    ProfileClosing *closing() { return &m_closing; }
+    Q_INVOKABLE void prepareClose();
+    Q_INVOKABLE void retire(const QString &id, const QString &generation);
+    void noteActivity();
 
 signals:
     void selectionChanged();
+    void retiring(const QString &id, const QString &generation);
 
 private:
     struct Row
@@ -52,12 +59,18 @@ private:
 
     int rowOf(const QUuid &id) const;
     void update();
+    void requestLocks(const QUuid &id, ProfileClosing::Goal goal);
+    void lockRequested(const QString &id, const QString &generation);
+    void observeLocks();
 
     ProfileSessions &m_sessions;
     AlloyProfileBackend &m_backend;
     ProfilesController &m_controller;
     QList<Row> m_rows;
     QHash<QUuid, quint64> m_generations;
+    QHash<QUuid, QPointer<BrowsingContext>> m_retiredContexts;
+    QList<ProfileIdentity> m_lockTargets;
+    ProfileClosing m_closing;
 };
 
 } // namespace wakaba

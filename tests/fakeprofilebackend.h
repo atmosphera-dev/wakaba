@@ -44,6 +44,12 @@ public:
         requests.append({Kind::Lock, folder, std::move(answer)});
     }
 
+    void lockGracefully(const QString &folder, Answer answer) override
+    {
+        ++gracefulLocks;
+        lock(folder, std::move(answer));
+    }
+
     QList<Kind> kinds() const
     {
         QList<Kind> result;
@@ -66,6 +72,7 @@ public:
     // Everything that was asked, also after it was answered.
     QList<Request> requests;
     bool makesFolders = true;
+    int gracefulLocks = 0;
 
 private:
     static bool isRight(const wakaba::Password &password)

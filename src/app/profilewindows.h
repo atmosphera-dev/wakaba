@@ -34,6 +34,7 @@ public:
 private:
     void dispatchCreate(std::function<void()> work);
     void windowHidden();
+    void noteActivity(const QQuickWindow *window);
 
     ProfileRegistry m_registry;
     ProfileSessions m_sessions;

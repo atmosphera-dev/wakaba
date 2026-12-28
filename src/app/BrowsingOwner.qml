@@ -44,17 +44,19 @@ FocusScope {
     property url pendingAddress
     property url pendingOtherAddress
     property bool openingPending: false
+    property bool retired: false
 
     signal closeWanted()
     signal closingAsked()
     signal stayed()
     signal closeReady()
     signal closingStarted()
+    signal pagesReady()
 
     // The admission boundary. Today's context readiness stays behind this
     // interface until filters-first supplies the stronger browsing contract.
     function contextForBrowsing(): BrowsingContext {
-        return context?.ready ? context : null
+        return !retired && context?.ready ? context : null
     }
     readonly property BrowsingContext admittedContext: contextForBrowsing()
 
@@ -113,6 +115,8 @@ FocusScope {
         openPending()
     }
     function open(address: url, otherAddress: url) {
+        if (retired)
+            return
         pendingAddress = address
         pendingOtherAddress = otherAddress
         openingPending = true
@@ -149,6 +153,33 @@ FocusScope {
         closingStarted()
         closer.ask()
     }
+    function askPages() {
+        closingStarted()
+        closer.askPages()
+    }
+    function askDownloads() {
+        closer.askDownloads()
+    }
+    // Repeater-owned QObjects may be deleted later. Dispose their live data
+    // synchronously, before the backend is allowed to request a native lock.
+    function retire() {
+        if (retired)
+            return
+        retired = true
+        closingStarted()
+        closer.reset()
+        leaveSurface()
+        openingPending = false
+        pendingAddress = ""
+        pendingOtherAddress = ""
+        current = null
+        tabList.retire()
+        downloads.retire()
+    }
+    function retirePages() {
+        for (let row = 0; row < pages.count; ++row)
+            (pages.itemAt(row) as TabPage)?.retire()
+    }
     function resetClose() {
         closer.reset()
         preparingQuit = false
@@ -181,6 +212,7 @@ FocusScope {
 
         onActiveTabChanged: owner.showActiveTab()
         onWindowCloseWanted: owner.closeWanted()
+        onRetiring: owner.retirePages()
     }
     WindowClosing {
         id: closer
@@ -191,6 +223,7 @@ FocusScope {
         actionFill: owner.surface?.deep ?? Theme.onDeep
         onCloseWanted: owner.closeWanted()
         onReady: owner.closeReady()
+        onPagesReady: owner.pagesReady()
         onAsking: owner.closingAsked()
         onStayed: {
             if (tabList.activeTab === 0)

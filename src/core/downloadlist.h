@@ -109,6 +109,8 @@ public:
     Q_INVOKABLE void dismiss(qint64 id);
     // Cancels all that aren't finished.
     Q_INVOKABLE void cancelAll();
+    // End unfinished offers and discard completed names/paths as well.
+    Q_INVOKABLE void retire();
 
     // For the page the download comes from. What is not in the list anymore is ignored.
     Id add(Offer offer);
@@ -145,6 +147,7 @@ private:
     QList<Entry> m_entries;
     QList<Entry> m_waiting;
     Id m_lastId = 0;
+    bool m_retired = false;
 };
 
 } // namespace wakaba

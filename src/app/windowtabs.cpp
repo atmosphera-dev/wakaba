@@ -123,6 +123,23 @@ void WindowTabs::askToClose()
     askNext();
 }
 
+void WindowTabs::retire()
+{
+    m_asked = NoTab;
+    const auto pages = std::exchange(m_pages, {});
+    for (const Page &page : pages) {
+        if (page.view)
+            page.view->disconnect(this);
+    }
+    emit retiring();
+    for (const Page &page : pages) {
+        if (page.view)
+            page.view->retire();
+    }
+    closeAll();
+    emit popupBlockedChanged();
+}
+
 void WindowTabs::askNext()
 {
     // The kid sees the active one already.

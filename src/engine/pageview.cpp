@@ -53,6 +53,7 @@ QUrl nowhere()
 
 struct PageView::Private
 {
+    bool retired = false;
     explicit Private(PageView *item) : q(item)
     {
         ScriptWatch *scripts = transport->scripts();
@@ -607,7 +608,7 @@ BrowsingContext *PageView::context() const
 
 void PageView::setContext(BrowsingContext *context)
 {
-    if (d->context == context || d->client)
+    if (d->retired || d->context == context || d->client)
         return;
     if (d->context)
         d->context->disconnect(this);
@@ -628,7 +629,7 @@ QUrl PageView::address() const
 
 void PageView::setAddress(const QUrl &address)
 {
-    if (d->address == address)
+    if (d->retired || d->address == address)
         return;
     d->address = address;
     emit addressChanged();
@@ -637,6 +638,8 @@ void PageView::setAddress(const QUrl &address)
 
 void PageView::open(const QUrl &address, const QUrl &otherwise)
 {
+    if (d->retired)
+        return;
     if (std::exchange(d->address, address) != address)
         emit addressChanged();
     d->go(address, otherwise);
@@ -644,7 +647,7 @@ void PageView::open(const QUrl &address, const QUrl &otherwise)
 
 void PageView::adopt(const PopupRequest &request)
 {
-    if (d->client || !request.native || !d->context || !d->context->isReady())
+    if (d->retired || d->client || !request.native || !d->context || !d->context->isReady())
         return;
     const BrowsingContext::Native &native = d->context->native();
     d->makeClient();
@@ -656,6 +659,8 @@ void PageView::adopt(const PopupRequest &request)
 
 void PageView::showNotAnAddress()
 {
+    if (d->retired)
+        return;
     d->go(OwnPages::notAnAddress());
 }
 
@@ -757,6 +762,23 @@ void PageView::stay()
     if (std::exchange(d->owesAnswer, false) && d->browser)
         d->browser->StopLoad();
     d->dialogs.stay();
+}
+
+void PageView::retire()
+{
+    if (std::exchange(d->retired, true))
+        return;
+    if (d->context)
+        d->context->disconnect(this);
+    d->close();
+    d->context = nullptr;
+    d->wanted.clear();
+    d->otherwise.clear();
+    d->loadedAddress.clear();
+    d->address.clear();
+    d->forget();
+    emit contextChanged();
+    emit addressChanged();
 }
 
 bool PageView::isAwake() const

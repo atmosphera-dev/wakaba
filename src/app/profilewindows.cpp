@@ -4,6 +4,7 @@
 #include "profilewindows.h"
 
 #include "alloyprofilebackend.h"
+#include "activitywatcher.h"
 #include "engine.h"
 #include "frameaction.h"
 #include "openwindows.h"
@@ -24,6 +25,8 @@ ProfileWindows::ProfileWindows(Engine &engine, QQmlEngine &qml, QString director
 {
     connect(engine.profiles(), &AlloyProfileBackend::lockedByItself, &m_sessions,
             &ProfileSessions::backendLocked);
+    connect(engine.profiles(), &AlloyProfileBackend::changesLost, &m_controller,
+            &ProfilesController::noteChangesLost);
     m_controller.setCreateDispatch(
             [this](std::function<void()> work) { dispatchCreate(std::move(work)); });
 }
@@ -52,6 +55,7 @@ QQuickWindow *ProfileWindows::open()
         return nullptr;
     }
     const QQuickWindow *opened = m_window;
+    new ActivityWatcher(m_window, [this, opened] { noteActivity(opened); }, m_window);
     connect(m_window, &QWindow::visibleChanged, this, [this, opened](bool visible) {
         if (!visible && m_window == opened)
             windowHidden();
@@ -76,6 +80,12 @@ void ProfileWindows::windowHidden()
 {
     m_controller.cancelPendingCreate();
     m_window = nullptr;
+}
+
+void ProfileWindows::noteActivity(const QQuickWindow *window)
+{
+    if (m_window == window && m_window->isVisible())
+        m_browsing.noteActivity();
 }
 
 } // namespace wakaba

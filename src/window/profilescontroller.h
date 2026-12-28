@@ -48,6 +48,7 @@ class ProfilesController : public QObject
     Q_PROPERTY(int idleMinutes READ idleMinutes NOTIFY selectedChanged)
     // See LockPage.Attempt.
     Q_PROPERTY(int unlockAttempt READ unlockAttempt NOTIFY selectedChanged)
+    Q_PROPERTY(bool changesLost READ changesLost NOTIFY selectedChanged)
 
     // Its settings, or the defaults while it is locked. 0 minutes means never.
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
@@ -78,6 +79,8 @@ public:
     // default queued dispatch. The controller never knows its window.
     void setCreateDispatch(CreateDispatch dispatch);
     void cancelPendingCreate();
+    using LockDispatch = std::function<void(const QUuid &id)>;
+    void setLockDispatch(LockDispatch dispatch) { m_lockDispatch = std::move(dispatch); }
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
@@ -90,6 +93,8 @@ public:
     int lockReason() const;
     int idleMinutes() const;
     int unlockAttempt() const;
+    bool changesLost() const { return m_losses.contains(m_selected); }
+    void noteChangesLost(const QUuid &id);
 
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }
@@ -101,6 +106,7 @@ public:
     int createAttempt() const { return m_createAttempt; }
 
     Q_INVOKABLE void select(const QString &handle);
+    Q_INVOKABLE void selectIdForClosing(const QString &id);
     Q_INVOKABLE void unlock(wakaba::PasswordHandover *password);
     Q_INVOKABLE void lock();
     Q_INVOKABLE void lockAll();
@@ -151,6 +157,7 @@ private:
     QUuid m_selected;
     // Profiles that stayed locked at the last try, until the next one.
     QSet<QUuid> m_refused;
+    QSet<QUuid> m_losses;
     // The lock times, as they were while the profiles were unlocked.
     QHash<QUuid, int> m_knownMinutes;
 
@@ -158,6 +165,7 @@ private:
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;
     CreateDispatch m_createDispatch;
+    LockDispatch m_lockDispatch;
     std::shared_ptr<PendingCreate> m_pendingCreate;
     quint64 m_createGeneration = 0;
 };

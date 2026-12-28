@@ -4,8 +4,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Templates as T
 import Wakaba.Engine
 import Wakaba.Window
+import Wakaba.Ui
 
 // One shared profiles surface, with one live owner per unlocked generation.
 Window {
@@ -18,6 +20,10 @@ Window {
     readonly property LivePage livePage: currentOwner?.livePage ?? null
     readonly property WindowTabs tabs: currentOwner?.tabs ?? null
     readonly property DownloadList downloads: currentOwner?.downloads ?? null
+    property bool managedClosing: false
+    property bool pendingClose: false
+    property bool mayClose: false
+    property bool finishingClose: false
 
     signal guestWindowRequested()
     signal noProfileWindowRequested()
@@ -26,6 +32,7 @@ Window {
     signal closeRequested()
     signal closingAsked()
     signal stayed()
+    signal closeReady()
 
     function showSelectedOwner() {
         currentOwner = owners.itemAt(browsing.selectedRow) as ProfileTabs
@@ -33,6 +40,66 @@ Window {
     function ownerRemoved(removed: Item) {
         if (removed === currentOwner)
             currentOwner = null
+    }
+    function ownerFor(id: string, generation: string): ProfileTabs {
+        for (let row = 0; row < owners.count; ++row) {
+            const owner = owners.itemAt(row) as ProfileTabs
+            if (owner?.profileId === id && owner.generation === generation)
+                return owner
+        }
+        return null
+    }
+    function retireOwner(id: string, generation: string) {
+        const owner = ownerFor(id, generation)
+        if (!owner)
+            return
+        presentation.retireOwner(owner)
+        if (currentOwner === owner)
+            currentOwner = null
+        owner.retire()
+    }
+    function prepareClose() {
+        pendingClose = true
+        if (finishingClose) {
+            if (browsing.closing.phase === ProfileClosing.Unfinished)
+                closingStatus.open()
+            return
+        }
+        if (browsing.closing.phase === ProfileClosing.Idle)
+            browsing.prepareClose()
+        else if (browsing.closing.closeWhenFinished()) {
+            if (managedClosing)
+                closeReady()
+            else
+                finishClose()
+        }
+    }
+    function finishClose() {
+        finishingClose = true
+        if (browsing.closing.phase === ProfileClosing.Idle) {
+            mayClose = true
+            close()
+            return
+        }
+        browsing.closing.commit()
+        if (browsing.closing.phase === ProfileClosing.Unfinished)
+            closingStatus.open()
+    }
+    function resetClose() {
+        pendingClose = false
+        finishingClose = false
+        browsing.closing.cancel()
+    }
+    function finishLocking() {
+        if (browsing.closing.closingWindow) {
+            if (finishingClose) {
+                closingStatus.close()
+                mayClose = true
+                close()
+            }
+        } else if (pendingClose) {
+            browsing.prepareClose()
+        }
     }
 
     width: 1440
@@ -43,6 +110,15 @@ Window {
     title: !view || view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(view.title)
     Component.onCompleted: showSelectedOwner()
     onPictureRequested: pictureChooser.open()
+    onClosing: (event) => {
+        event.accepted = mayClose
+        if (!mayClose) {
+            if (managedClosing)
+                closeRequested()
+            else
+                prepareClose()
+        }
+    }
 
     ProfilePictureChooser {
         id: pictureChooser
@@ -53,6 +129,75 @@ Window {
         target: window.browsing
 
         function onSelectionChanged() { window.showSelectedOwner() }
+        function onRetiring(id: string, generation: string) { window.retireOwner(id, generation) }
+    }
+    Connections {
+        target: window.browsing.closing
+
+        function onPagesRequested(id: string, generation: string) {
+            const owner = window.ownerFor(id, generation)
+            if (owner) {
+                window.controller.selectIdForClosing(id)
+                owner.askPages()
+            } else {
+                window.browsing.closing.pagesReady(id, generation)
+            }
+        }
+        function onDownloadsRequested(id: string, generation: string) {
+            const owner = window.ownerFor(id, generation)
+            if (owner) {
+                window.controller.selectIdForClosing(id)
+                owner.askDownloads()
+            } else {
+                window.browsing.closing.downloadsReady(id, generation)
+            }
+        }
+        function onResetRequested(id: string, generation: string) {
+            window.ownerFor(id, generation)?.resetClose()
+        }
+        function onPrepared() {
+            if (window.browsing.closing.closingWindow) {
+                if (window.managedClosing)
+                    window.closeReady()
+                else
+                    window.finishClose()
+            }
+        }
+        function onStayed() { window.stayed() }
+        function onFinished() { window.finishLocking() }
+        function onUnfinished() {
+            if (window.finishingClose)
+                closingStatus.open()
+        }
+        function onAbandoned() {
+            closingStatus.close()
+            window.mayClose = true
+            window.close()
+        }
+    }
+    // Uses the existing window-close card. The status text is proposed copy.
+    T.Popup {
+        id: closingStatus
+
+        parent: T.Overlay.overlay
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
+        modal: true
+        focus: true
+        closePolicy: T.Popup.NoAutoClose
+        onOpened: {
+            window.closingAsked()
+            unfinishedCard.takeFocus()
+        }
+        contentItem: QuestionCard {
+            id: unfinishedCard
+
+            objectName: "unfinishedProfileLock"
+            kind: closingStatus.visible ? QuestionCard.Kind.EndSaving : QuestionCard.Kind.None
+            message: qsTr("Locking is not finished. You can close Wakaba anyway. The last changes may not be saved.")
+            onAccepted: window.browsing.closing.abandon()
+            onDismissed: closingStatus.close()
+        }
     }
     ProfilesWindow {
         id: profileSurface
@@ -67,6 +212,7 @@ Window {
         onPictureRequested: window.pictureRequested()
 
         BrowsingView {
+            id: presentation
             surface: profileSurface
             owner: window.currentOwner
         }
@@ -86,7 +232,9 @@ Window {
                 context: model.context
                 onCloseWanted: window.closeRequested()
                 onClosingAsked: window.closingAsked()
-                onStayed: window.stayed()
+                onPagesReady: window.browsing.closing.pagesReady(profileId, generation)
+                onCloseReady: window.browsing.closing.downloadsReady(profileId, generation)
+                onStayed: window.browsing.closing.refused(profileId, generation)
             }
         }
     }

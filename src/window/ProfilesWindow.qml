@@ -25,6 +25,7 @@ WindowView {
     profilePicture: controller.picture
     profileLocked: controller.locked
     lockProgress: controller.lockProgress
+    changesLost: controller.changesLost
     lockReason: LockReasons.reasonText(controller.lockReason, controller.idleMinutes)
     unlockAttempt: controller.unlockAttempt
     popupNotice: controller.popupNotice

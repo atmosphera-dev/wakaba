@@ -37,6 +37,13 @@ FocusScope {
     function takeFocus() {
         page.takeFocus()
     }
+    function retire() {
+        reader.view = null
+        typed = ""
+        draft = undefined
+        sourcePlace = undefined
+        view.retire()
+    }
 
     visible: shown
     focus: shown

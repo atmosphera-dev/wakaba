@@ -15,6 +15,7 @@ qt_add_qml_module(wakaba_app
         openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
         profilebrowsers.cpp profilebrowsers.h
+        profileclosing.cpp profileclosing.h
         profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
         windowtabs.cpp windowtabs.h

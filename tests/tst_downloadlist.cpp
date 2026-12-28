@@ -62,6 +62,32 @@ private:
     QStringList takeCalls() { return std::exchange(m_calls, {}); }
 
 private slots:
+    void retirementDiscardsFinishedAndPendingDataAndRefusesLateOffers()
+    {
+        const auto saved = add(u"finished.pdf"_s);
+        m_list->save(saved, u"finished.pdf"_s, 0);
+        m_list->setSaved(saved, u"/one/finished.pdf"_s);
+        const auto saving = add(u"saving.pdf"_s);
+        m_list->save(saving, u"saving.pdf"_s, 0);
+        add(u"asking.pdf"_s);
+        add(u"waiting.pdf"_s);
+        takeCalls();
+        m_list->retire();
+        QCOMPARE(m_list->rowCount(), 0);
+        QCOMPARE(m_list->saving(), 0);
+        const auto cancelled = takeCalls();
+        QCOMPARE(cancelled.size(), 3);
+        QVERIFY(cancelled.contains(u"cancel saving.pdf"_s));
+        QVERIFY(cancelled.contains(u"cancel asking.pdf"_s));
+        QVERIFY(cancelled.contains(u"cancel waiting.pdf"_s));
+        QCOMPARE(add(u"late.pdf"_s), 0);
+        QCOMPARE(takeCalls(), QStringList{u"cancel late.pdf"_s});
+        m_list->setSaved(saving, u"/one/late.pdf"_s);
+        QCOMPARE(m_list->rowCount(), 0);
+        m_list->retire();
+        QVERIFY(takeCalls().isEmpty());
+    }
+
     void init()
     {
         m_calls.clear();

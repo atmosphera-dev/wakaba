@@ -25,6 +25,7 @@ FocusScope {
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
     property alias lockProgress: lockPage.lockProgress
+    property alias changesLost: lockPage.changesLost
 
     // See TabStrip.
     property alias tabs: tabStrip.tabs

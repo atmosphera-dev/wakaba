@@ -49,6 +49,7 @@ public:
     void create(const QString &folder, Password password, Answer answer) override;
     void unlock(const QString &folder, Password password, Answer answer) override;
     void lock(const QString &folder, Answer answer) override;
+    void lockGracefully(const QString &folder, Answer answer) override;
 
     // Where the pages of an unlocked profile are opened. Null for every other one.
     // Every unlock makes a new one, and it is gone as soon as locking begins.

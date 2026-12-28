@@ -50,17 +50,25 @@ void OpenPages::creating()
 void OpenPages::notCreated()
 {
     --m_creating;
+    announceWhenEmpty();
 }
 
 void OpenPages::created(CefRefPtr<CefBrowser> browser)
 {
     --m_creating;
     m_browsers.push_back(browser);
+    if (m_closingNow)
+        m_close(browser);
 }
 
 void OpenPages::closed(CefRefPtr<CefBrowser> browser)
 {
     std::erase_if(m_browsers, [&](const auto &open) { return open->IsSame(browser); });
+    announceWhenEmpty();
+}
+
+void OpenPages::announceWhenEmpty()
+{
     if (isEmpty()) {
         m_closingNow = false;
         emit allClosed();
@@ -72,7 +80,7 @@ void OpenPages::closeNow()
     m_closingNow = !isEmpty();
     const auto browsers = m_browsers;
     for (const auto &browser : browsers)
-        closeAtOnce(browser);
+        m_close(browser);
 }
 
 } // namespace wakaba

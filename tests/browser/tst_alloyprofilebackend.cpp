@@ -29,6 +29,10 @@ private:
             result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
                 ready(true, nullptr);
             };
+            result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
+                flushes.push_back(std::move(done));
+                return true;
+            };
             return result;
         }
 
@@ -67,10 +71,30 @@ private:
         QList<bool> answers;
         QList<std::optional<QList<SiteRecord>>> listed;
         QList<bool> forgotten;
+        std::vector<std::function<void()>> flushes;
         AlloyProfileBackend backend{calls(), {}};
     };
 
 private slots:
+    void gracefulBackendRetiresContextThenAwaitsFlushAndNativeLock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.answers.clear();
+        setup.backend.lockGracefully(setup.folder(), [&](bool ok) { setup.answers << ok; });
+        QVERIFY(!setup.backend.context(setup.id));
+        QCOMPARE(setup.flushes.size(), size_t(1));
+        QCOMPARE(setup.alloy->lockTries, 0);
+        setup.flushes.front()();
+        QCOMPARE(setup.alloy->lockTries, 1);
+        QVERIFY(setup.answers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.answers, QList<bool>{true});
+        setup.backend.lockGracefully(u"not-a-profile-id"_s, [&](bool ok) { setup.answers << ok; });
+        QTRY_COMPARE(setup.answers, QList<bool>({true, true}));
+        QCOMPARE(setup.alloy->lockTries, 1);
+    }
+
     void waitsForTheEngine()
     {
         Setup setup;

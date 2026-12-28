@@ -114,6 +114,8 @@ Item {
         }
 
         function test_reasons() {
+            compare(LockReasons.reasonText(7, 0),
+                    "Locked because Wakaba could not read or save this profile")
             compare(LockReasons.reasonText(1, 0), "You locked it")
             compare(LockReasons.reasonText(2, 15), "Locked after 15 minutes without use")
             compare(LockReasons.reasonText(2, 1), "Locked after 1 minute without use")

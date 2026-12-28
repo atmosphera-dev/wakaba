@@ -21,6 +21,8 @@ function reasonText(reason, idleMinutes) {
         return qsTr("Locked when someone else used the computer")
     case 6:
         return qsTr("Locked when Wakaba was closed")
+    case 7:
+        return qsTr("Locked because Wakaba could not read or save this profile")
     default:
         return qsTr("Every profile is locked when Wakaba starts")
     }

@@ -54,7 +54,11 @@ public:
                 [this](const QUuid &) { tellState(); });
         connect(m_windows.profiles()->sessions(), &ProfileSessions::unlockRefused, this,
                 [](const QUuid &) { tell({{u"event"_s, u"refused"_s}}); });
+        connect(m_windows.windows(), &OpenWindows::allClosed, this,
+                [] { QCoreApplication::exit(); });
     }
+
+    void stop() { m_windows.windows()->quit(); }
 
     bool run(const QJsonObject &command)
     {
@@ -108,6 +112,15 @@ private:
     Password m_kept;
 };
 
+void stopProbe(QSocketNotifier &commands, Probe *probe)
+{
+    commands.setEnabled(false);
+    if (probe)
+        probe->stop();
+    else
+        QCoreApplication::exit();
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -132,7 +145,7 @@ int main(int argc, char **argv)
         char buffer[4096];
         const ssize_t count = read(STDIN_FILENO, buffer, sizeof(buffer));
         if (count <= 0) {
-            QCoreApplication::quit();
+            stopProbe(commands, probe.get());
             return;
         }
         input.append(buffer, count);
@@ -140,8 +153,7 @@ int main(int argc, char **argv)
             const QByteArray line = input.first(end);
             input.remove(0, end + 1);
             if (!probe || !probe->run(QJsonDocument::fromJson(line).object())) {
-                commands.setEnabled(false);
-                QCoreApplication::quit();
+                stopProbe(commands, probe.get());
                 return;
             }
         }

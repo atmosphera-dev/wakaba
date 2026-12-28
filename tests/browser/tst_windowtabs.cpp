@@ -63,6 +63,42 @@ private:
     const QUrl m_b{u"https://b.example/"_s};
 
 private slots:
+    void retiredTabsForgetViewsAndIgnoreLatePageSignals()
+    {
+        Setup setup;
+        setup.views.at(setup.first)->open(m_a);
+        setup.tabs.add();
+        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
+        setup.tabs.retire();
+        QCOMPARE(setup.tabs.rowCount(), 0);
+        QCOMPARE(setup.tabs.activeTab(), TabListModel::NoTab);
+        emit setup.views.at(setup.first)->closed();
+        emit setup.views.at(setup.first)->titleChanged();
+        QCOMPARE(setup.tabs.rowCount(), 0);
+        QCOMPARE(closeWanted.size(), 0);
+    }
+
+    void retiredPageDiscardsPendingAddressAndCannotBeReopened()
+    {
+        PageView view;
+        view.open(m_a, m_b);
+        QVERIFY(!view.address().isEmpty());
+        QSignalSpy closed(&view, &PageView::closed);
+        view.retire();
+        QCOMPARE(view.context(), nullptr);
+        QVERIFY(view.address().isEmpty());
+        QVERIFY(view.shownAddress().isEmpty());
+        QVERIFY(view.title().isEmpty());
+        QVERIFY(view.isEmpty());
+        QCOMPARE(closed.size(), 1);
+        view.open(m_a, m_b);
+        view.setAddress(m_b);
+        view.showNotAnAddress();
+        QVERIFY(view.address().isEmpty());
+        view.retire();
+        QCOMPARE(closed.size(), 1);
+    }
+
     void shownTabIsIndependentOfTheSourceSide()
     {
         PageReader reader;

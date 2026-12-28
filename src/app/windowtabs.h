@@ -52,6 +52,7 @@ public:
     // has to call stay().
     Q_INVOKABLE void askToClose();
     Q_INVOKABLE void stay();
+    Q_INVOKABLE void retire();
 
     bool isPopupBlocked() const;
     // Opens what was blocked in the active tab after all.
@@ -59,6 +60,7 @@ public:
     Q_INVOKABLE void dismissBlockedPopup();
 
 signals:
+    void retiring();
     void popupBlockedChanged();
     // The last tab is gone, or the user wants to close it.
     void windowCloseWanted();

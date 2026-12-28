@@ -142,9 +142,9 @@ void RowView::restart()
 {
     if (!isComponentComplete())
         return;
-    for (QQuickItem *item : std::as_const(m_items))
-        putAway(item);
-    m_items.clear();
+    // Reuse is only within one model's rows. A replacement/reset must not
+    // retain the old model's text in hidden, still-accessible delegates.
+    clear();
     m_roles.clear();
     if (m_model) {
         const QHash<int, QByteArray> names = m_model->roleNames();
@@ -453,10 +453,10 @@ void RowView::moveStart()
 
 void RowView::clear()
 {
-    qDeleteAll(m_items);
-    qDeleteAll(m_spareItems);
-    m_items.clear();
-    m_spareItems.clear();
+    const auto items = std::exchange(m_items, {});
+    const auto spare = std::exchange(m_spareItems, {});
+    qDeleteAll(items);
+    qDeleteAll(spare);
 }
 
 } // namespace wakaba
