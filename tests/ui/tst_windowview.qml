@@ -360,6 +360,9 @@ Item {
                                 "Kept on disk, encrypted, for this profile. Each site is forgotten a week after its last visit.",
                                 "To forget a site sooner, open Site records."])
                 verify(texts.includes(text), text)
+            window.hasRecords = false
+            verify(!Finder.all(window, (item) => item instanceof UiText && item.visible)
+                          .some((item) => item.text === "To forget a site sooner, open Site records."))
         }
 
         function test_strips() {

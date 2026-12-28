@@ -128,6 +128,15 @@ Item {
             tryVerify(() => inView(button("six")))
         }
 
+        function test_replacedBeforeReveal() {
+            fill(7)
+            column.selected = "six"
+            profiles.clear()
+            column.selected = "two"
+            fill(3)
+            tryVerify(() => inView(button("two")))
+        }
+
         // Pictures and locks only, but every profile still says who it is.
         function test_slim() {
             column.slim = true

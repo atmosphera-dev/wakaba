@@ -98,6 +98,16 @@ Rectangle {
                     id: list
 
                     ProfileButton {
+                        id: profile
+
+                        function revealSelection() {
+                            if (selected)
+                                area.show(y, height)
+                        }
+                        function requestReveal() {
+                            if (selected)
+                                reveal.restart()
+                        }
                         anchors.horizontalCenter: rows.horizontalCenter
                         width: column.slim ? Theme.profileSlim : rows.width
                         slim: column.slim
@@ -105,8 +115,18 @@ Rectangle {
                         onClicked: column.profileChosen(handle)
                         onVisualFocusChanged: if (visualFocus)
                             area.show(y, height)
-                        onSelectedChanged: if (selected)
-                            Qt.callLater(() => area.show(y, height))
+                        onSelectedChanged: requestReveal()
+                        onYChanged: requestReveal()
+                        onHeightChanged: requestReveal()
+                        Component.onCompleted: requestReveal()
+
+                        // Its pending reveal cannot outlive this delegate.
+                        Timer {
+                            id: reveal
+
+                            interval: 0
+                            onTriggered: profile.revealSelection()
+                        }
                     }
                 }
             }

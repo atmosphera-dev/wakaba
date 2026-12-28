@@ -6,13 +6,14 @@ qt_add_library(wakaba_app STATIC)
 qt_add_qml_module(wakaba_app
     URI Wakaba
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba"
-    DEPENDENCIES QtQuick Wakaba.Engine Wakaba.Ui
+    DEPENDENCIES QtQuick Wakaba.Engine Wakaba.Ui Wakaba.Window
     SOURCES
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
         browserwindows.cpp browserwindows.h
         openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
+        profilebrowsers.cpp profilebrowsers.h
         startaddress.cpp startaddress.h
         windowtabs.cpp windowtabs.h
     QML_FILES
@@ -22,12 +23,15 @@ qt_add_qml_module(wakaba_app
         DownloadStrips.qml
         FileChooser.qml
         Page.qml
+        ProfileBrowserWindow.qml
+        ProfileTabs.qml
         TabPage.qml
         WindowClosing.qml
 )
 target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app
     PUBLIC wakaba_core wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin wakaba_page
+        wakaba_window wakaba_windowplugin
 )
 
 # What "About" says. The commit is looked up at every build.

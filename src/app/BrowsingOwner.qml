@@ -20,6 +20,21 @@ FocusScope {
     property bool preparingQuit: false
     property WindowView surface: null
     readonly property bool shown: surface !== null
+    readonly property list<QtObject> notices: [
+        InfoBar {
+            objectName: "unprotectedNotice"
+            width: parent?.width ?? 0
+            visible: owner.context?.unprotected ?? false
+            color: Theme.notice
+            text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
+        },
+        DownloadStrips {
+            id: downloadStrips
+
+            downloads: owner.downloads
+            actionFill: owner.surface?.deep ?? Theme.onDeep
+        }
+    ]
 
     property TabPage current: null
     readonly property PageView view: current?.view ?? null
@@ -52,6 +67,7 @@ FocusScope {
     function leaveSurface() {
         rememberPlace()
         target?.close()
+        downloadStrips.closeChooser()
         goingToSource = false
         rest.stop()
         surface?.resetPointer()

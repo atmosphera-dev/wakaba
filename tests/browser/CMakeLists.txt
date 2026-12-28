@@ -114,6 +114,14 @@ foreach(name IN ITEMS browserwindow dialogs openbook tabs)
     )
 endforeach()
 
+# Two unlocked profiles using the production owners and shared screen.
+qt_add_executable(tst_profiletabs tst_profiletabs.cpp fileserver.h)
+target_include_directories(tst_profiletabs PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profiletabs PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profiletabs)
+add_test(NAME profiletabs COMMAND tst_profiletabs)
+set_tests_properties(profiletabs PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
 target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests)

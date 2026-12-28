@@ -23,19 +23,6 @@ Item {
     readonly property PageView view: displayedOwner?.view ?? null
     readonly property LivePage livePage: displayedOwner?.livePage ?? null
     readonly property PageTarget target: displayedOwner?.target ?? null
-    property list<QtObject> notices: [
-        InfoBar {
-            objectName: "unprotectedNotice"
-            width: parent?.width ?? 0
-            visible: browser.displayedOwner?.context?.unprotected ?? false
-            color: Theme.notice
-            text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
-        },
-        DownloadStrips {
-            downloads: browser.displayedOwner?.downloads ?? null
-            actionFill: browser.surface.deep
-        }
-    ]
 
     function showOwner() {
         displayedOwner?.leaveSurface()
@@ -84,7 +71,7 @@ Item {
     Binding {
         target: browser.surface
         property: "strips"
-        value: browser.notices
+        value: browser.displayedOwner?.notices ?? []
     }
     Binding {
         target: browser.surface

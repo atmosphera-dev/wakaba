@@ -469,7 +469,7 @@ FocusScope {
                     moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
                     hint: view.kind === Theme.WindowKind.Guest
                           ? qsTr("Each guest window starts fresh.")
-                          : view.withProfiles
+                          : view.withProfiles && view.hasRecords
                             ? qsTr("To forget a site sooner, open Site records.") : ""
                 }
             }
