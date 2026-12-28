@@ -12,6 +12,8 @@
 
 namespace wakaba {
 
+class ContextPrimer;
+
 struct BrowsingContext::Native
 {
     class Handler;
@@ -27,6 +29,9 @@ struct BrowsingContext::Native
     std::function<void()> activity;
     // Once there is a context.
     std::unique_ptr<ListsWatcher> lists;
+    std::unique_ptr<ContextPrimer> primer;
+    bool browsingWanted = false;
+    bool closed = false;
 };
 
 } // namespace wakaba

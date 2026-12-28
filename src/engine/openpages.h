@@ -37,6 +37,7 @@ signals:
     void allClosed();
 
 private:
+    void checkClosed();
     int m_creating = 0;
     bool m_closingNow = false;
     std::vector<CefRefPtr<CefBrowser>> m_browsers;

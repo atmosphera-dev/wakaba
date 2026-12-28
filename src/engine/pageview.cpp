@@ -207,8 +207,12 @@ struct PageView::Private
 
 void PageView::Private::openWhenPossible()
 {
-    if (client || !q->isComponentComplete() || !context || !context->isReady() || wanted.isEmpty()
-        || !q->window() || q->size().isEmpty())
+    if (client || !q->isComponentComplete() || !context || wanted.isEmpty() || !q->window()
+        || q->size().isEmpty())
+        return;
+    context->prepareToBrowse();
+    // Preparing an adopted context can synchronously notify this view.
+    if (client || !context->isBrowsingReady())
         return;
 
     CefWindowInfo window;
@@ -358,6 +362,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
     otherwise = alternative;
+    if (!browser && destination != OwnPages::notAnAddress()) {
+        shownAddress = destination.toString();
+        emit q->shownAddressChanged();
+    }
+    setStopped(false);
     setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
@@ -367,9 +376,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 
 void PageView::Private::setPage(bool isExpected, bool isThere)
 {
-    expecting = isExpected;
+    const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
+    if (changed)
+        emit q->loadingChanged();
 }
 
 void PageView::Private::updateEmpty()
@@ -382,6 +393,11 @@ void PageView::Private::updateEmpty()
 
 void PageView::Private::load()
 {
+    if (wanted.isEmpty() || !context)
+        return;
+    context->prepareToBrowse();
+    if (!context->isBrowsingReady())
+        return;
     loadedAddress = wanted;
     leave();
     ownPages.setAttempts(wanted, otherwise);
@@ -390,6 +406,8 @@ void PageView::Private::load()
 
 void PageView::Private::navigate(const QUrl &destination)
 {
+    if (!context || !context->isBrowsingReady())
+        return;
     // Going to where the view is would add a step to the history, and with a place in the
     // address it would only be a jump inside an own page.
     const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment);
@@ -613,7 +631,18 @@ void PageView::setContext(BrowsingContext *context)
         d->context->disconnect(this);
     d->context = context;
     if (context) {
-        connect(context, &BrowsingContext::readyChanged, this, [this] { d->openWhenPossible(); });
+        connect(context, &BrowsingContext::readyChanged, this, [this] {
+            if (d->context && d->context->isReady())
+                d->openWhenPossible();
+            else
+                d->forget();
+        });
+        connect(context, &BrowsingContext::browsingReadyChanged, this, [this] {
+            if (d->browser)
+                d->load();
+            else
+                d->openWhenPossible();
+        });
         // Its pages are closed with it. One that Alloy was still opening never says so.
         connect(context, &QObject::destroyed, this, [this] { d->forget(); });
     }
@@ -644,7 +673,7 @@ void PageView::open(const QUrl &address, const QUrl &otherwise)
 
 void PageView::adopt(const PopupRequest &request)
 {
-    if (d->client || !request.native || !d->context || !d->context->isReady())
+    if (d->client || !request.native || !d->context || !d->context->isBrowsingReady())
         return;
     const BrowsingContext::Native &native = d->context->native();
     d->makeClient();
@@ -686,7 +715,12 @@ bool PageView::isStopped() const
 
 void PageView::reload()
 {
-    if (!d->browser)
+    if (!d->browser) {
+        if (!d->client)
+            d->go(d->address, d->otherwise);
+        return;
+    }
+    if (!d->context || !d->context->isBrowsingReady())
         return;
     d->leave();
     d->browser->GetHost()->SetFocus(hasActiveFocus());
@@ -695,6 +729,14 @@ void PageView::reload()
 
 void PageView::stop()
 {
+    if (!d->browser) {
+        // Native creation (including an adopted popup) keeps its existing lifetime.
+        if (d->client)
+            return;
+        d->wanted.clear();
+        d->setPage(false, false);
+        return;
+    }
     // Wakaba's own page is not worth stopping, and what it is about is gone.
     if (d->browser && !d->ownPages.isComing())
         d->browser->StopLoad();
@@ -709,7 +751,7 @@ void PageView::setZoom(double zoom)
 
 void PageView::goBack()
 {
-    if (!d->browser || !canGoBack())
+    if (!d->browser || !canGoBack() || !d->context || !d->context->isBrowsingReady())
         return;
     d->leave();
     d->browser->GoBack();
@@ -717,7 +759,7 @@ void PageView::goBack()
 
 void PageView::goForward()
 {
-    if (!d->browser || !canGoForward())
+    if (!d->browser || !canGoForward() || !d->context || !d->context->isBrowsingReady())
         return;
     d->leave();
     d->browser->GoForward();
@@ -725,8 +767,12 @@ void PageView::goForward()
 
 bool PageView::requestClose()
 {
-    if (!d->browser)
+    if (!d->browser) {
+        d->wanted.clear();
+        d->close();
+        d->setPage(false, false);
         return false;
+    }
     // Asked again while the page still thinks about it, or while the user does.
     if (d->closingTime.isActive() || d->dialogs.kind() == PageDialogs::Kind::Close)
         return true;
@@ -816,7 +862,7 @@ QString PageView::title() const
 
 bool PageView::isLoading() const
 {
-    return d->loading.loading;
+    return d->expecting || d->loading.loading;
 }
 
 bool PageView::canGoBack() const

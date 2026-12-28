@@ -19,8 +19,9 @@ class BrowsingContext : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The engine creates contexts")
-    // Pages can only be opened once the context is ready.
+    // The native context exists. Settings can be read before it can browse.
     Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged)
+    Q_PROPERTY(bool browsingReady READ isBrowsingReady NOTIFY browsingReadyChanged)
     // Ads and trackers are not blocked, because the lists for that are missing or damaged.
     Q_PROPERTY(bool unprotected READ isUnprotected NOTIFY unprotectedChanged)
 
@@ -35,6 +36,8 @@ public:
     BrowsingContext(std::unique_ptr<Native> native, QObject *parent);
 
     void open();
+    // A page is wanted. Starts private native initialization if lists still load.
+    void prepareToBrowse();
     // Lets go of the context, so no more pages can be opened in it.
     void close();
 
@@ -48,15 +51,18 @@ public:
     Q_INVOKABLE void noteActivity();
 
     bool isReady() const;
+    bool isBrowsingReady() const;
     bool isUnprotected() const;
     const Native &native() const;
 
 signals:
     void readyChanged();
+    void browsingReadyChanged();
     void unprotectedChanged();
 
 private:
     void watchLists();
+    void listsChanged();
 
     std::unique_ptr<Native> d;
 };

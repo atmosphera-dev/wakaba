@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine.h"
+#include "contextprimer.h"
 
 #include "alloyprofilebackend.h"
 #include "clipboardbridge.h"
@@ -207,6 +208,7 @@ void Engine::stop()
     d->profiles->finish();
     d->profiles.reset();
     qDeleteAll(findChildren<BrowsingContext *>(Qt::FindDirectChildrenOnly));
+    finishContextPrimers();
     // Lets Alloy see that the last contexts are gone before it shuts down.
     CefDoMessageLoopWork();
     d->pump.stopWatching();

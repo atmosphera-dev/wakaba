@@ -7,10 +7,12 @@
 #include "alloyprofilebackend.h"
 #include "contexts_p.h"
 #include "openpages.h"
+#include "windowtabs.h"
 #include "windowfortests.h"
 
 #include "include/alloy/alloy_request_context.h"
 
+#include <QJsonArray>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QSocketNotifier>
@@ -31,6 +33,18 @@ void tell(const QJsonObject &what)
     std::fflush(stdout);
 }
 
+void tellLockFinished()
+{
+    tell({{"event"_L1, "locked"_L1}, {"ok"_L1, true}});
+}
+
+void tellLockAnswer(bool ok)
+{
+    tell({{"event"_L1, "lock answer"_L1}, {"ok"_L1, ok}});
+    if (ok)
+        tellLockFinished();
+}
+
 class Probe : public QObject
 {
     Q_OBJECT
@@ -39,6 +53,12 @@ public:
     Probe(Engine &engine, const QString &profile)
         : m_engine(engine), m_profile(profile), m_component(&m_qml, "Wakaba", "BrowserWindow")
     {
+        // A patience failure can be followed by successful native lock completion.
+        connect(m_engine.profiles(), &AlloyProfileBackend::lockedByItself, this,
+                [](const QUuid &, ProfileSession::LockReason reason) {
+                    if (reason == ProfileSession::LockReason::None)
+                        tellLockFinished();
+                });
     }
 
     ~Probe() override
@@ -67,6 +87,12 @@ public:
             m_engine.profiles()->create(m_profile, Password::take(password), [](bool ok) {
                 tell({{"event"_L1, "created"_L1}, {"ok"_L1, ok}});
             });
+        } else if (what == "lock profile"_L1) {
+            m_engine.profiles()->lock(m_profile, &tellLockAnswer);
+            tell({{"event"_L1, "locking"_L1},
+                  {"context"_L1,
+                   m_engine.profiles()->context(QUuid(QFileInfo(m_profile).fileName()))
+                           != nullptr}});
         } else if (what == "open"_L1) {
             // In place of the last one with this number.
             delete window;
@@ -76,7 +102,38 @@ public:
         } else if (what == "left"_L1) {
             tellWhatIsLeft();
         } else if (what == "go on"_L1) {
+            view(window)->open(QUrl(command["url"_L1].toString()),
+                               QUrl(command["otherwise"_L1].toString()));
+        } else if (what == "status"_L1) {
+            const auto *page = view(window);
+            tell({{"event"_L1, "status"_L1},
+                  {"exists"_L1, opened.context && opened.context->isReady()},
+                  {"browsing"_L1, opened.context && opened.context->isBrowsingReady()},
+                  {"loading"_L1, page->isLoading()},
+                  {"empty"_L1, page->isEmpty()},
+                  {"stopped"_L1, page->isStopped()},
+                  {"ownPage"_L1, page->isOwnPage()},
+                  {"visible"_L1, page->isVisible()},
+                  {"reader"_L1, window->property("livePage").value<LivePage *>() != nullptr},
+                  {"address"_L1, page->shownAddress()},
+                  {"title"_L1, page->title()},
+                  {"tabs"_L1, window->findChild<WindowTabs *>()->rowCount()},
+                  {"back"_L1, page->canGoBack()},
+                  {"popupBlocked"_L1, window->findChild<WindowTabs *>()->isPopupBlocked()},
+                  {"userPages"_L1, opened.context && !opened.context->native().pages->isEmpty()}});
+        } else if (what == "stop page"_L1) {
+            view(window)->stop();
+        } else if (what == "reload"_L1) {
+            view(window)->reload();
+        } else if (what == "when drawn"_L1) {
+            runWhenDrawn(view(window), command["text"_L1].toString());
+        } else if (what == "new tab"_L1) {
+            auto *tabs = window->findChild<WindowTabs *>();
+            tabs->add();
             view(window)->open(QUrl(command["url"_L1].toString()));
+        } else if (what == "close tab"_L1) {
+            auto *tabs = window->findChild<WindowTabs *>();
+            tabs->requestClose(tabs->activeTab());
         } else if (what == "click"_L1) {
             const QPoint place =
                     view(window)
@@ -102,6 +159,19 @@ public:
             const auto rules = lists ? lists->Get(ALLOY_DATA_PROVIDER_LOCAL_DATA_FILES) : nullptr;
             tell({{"event"_L1, "link rules"_L1},
                   {"ready"_L1, rules && rules->GetState() == ALLOY_DATA_READY}});
+        } else if (what == "readiness"_L1) {
+            const auto lists = opened.context->isReady()
+                    ? AlloyGetDataReadiness(opened.context->native().context)
+                    : nullptr;
+            QJsonArray states;
+            for (const auto provider :
+                 {ALLOY_DATA_PROVIDER_ADBLOCK_DEFAULT_RESOURCES,
+                  ALLOY_DATA_PROVIDER_ADBLOCK_FILTER_CATALOG, ALLOY_DATA_PROVIDER_ADBLOCK_FILTERS,
+                  ALLOY_DATA_PROVIDER_LOCAL_DATA_FILES}) {
+                const auto status = lists ? lists->Get(provider) : nullptr;
+                states.append(status ? int(status->GetState()) : -1);
+            }
+            tell({{"event"_L1, "readiness"_L1}, {"states"_L1, states}});
         } else if (what == "picture"_L1) {
             const bool ok = window->grabWindow().save(command["file"_L1].toString());
             tell({{"event"_L1, "picture"_L1}, {"ok"_L1, ok}});
@@ -191,7 +261,7 @@ private:
 
 } // namespace
 
-// windowprobe <folder of the profile, named by its id>
+// windowprobe <folder of the profile, named by its id> [initial address]
 int main(int argc, char **argv)
 {
     if (const auto exitCode = Engine::runHelperProcess(argc, argv))
@@ -207,6 +277,10 @@ int main(int argc, char **argv)
                          [] { tell({{"event"_L1, "ready"_L1}, {"pid"_L1, getpid()}}); });
         if (!engine.start(argc, argv))
             return 1;
+        // Like the real command-line entry: ask before Engine::initialized.
+        const QString initial = QCoreApplication::arguments().value(2);
+        if (!initial.isEmpty())
+            probe.run({{"do"_L1, "open"_L1}, {"mode"_L1, "no profile"_L1}, {"url"_L1, initial}});
 
         QByteArray input;
         QSocketNotifier commands(STDIN_FILENO, QSocketNotifier::Read);

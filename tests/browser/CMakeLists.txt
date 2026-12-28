@@ -29,6 +29,7 @@ wakaba_add_browser_test(filerequest)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(openpages)
 wakaba_add_browser_test(openwindows)
 wakaba_add_browser_test(ownpages)
 target_link_libraries(tst_ownpages PRIVATE wakaba_local)
@@ -195,3 +196,13 @@ foreach(name IN ITEMS contexts lists)
     )
     set_tests_properties(${name} PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endforeach()
+
+# Never linked into or packaged with the product.
+add_library(holdfilters SHARED holdfilters.cpp)
+target_link_libraries(holdfilters PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(holdfilters PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${WAKABA_BIN_DIR}")
+add_test(NAME filtersfirst
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_filtersfirst.py
+        $<TARGET_FILE:windowprobe> $<TARGET_FILE:holdfilters>
+)
+set_tests_properties(filtersfirst PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
