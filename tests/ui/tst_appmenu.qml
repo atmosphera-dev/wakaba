@@ -52,6 +52,8 @@ Item {
 
         readonly property var switches: ["canOpenTab", "canOpenGuestWindow",
                                          "canOpenNoProfileWindow", "hasSource", "hasSettings"]
+        readonly property MenuEntry currentEntry:
+            (menu.contentItem as ListView).currentItem as MenuEntry
 
         function items(type) {
             const found = []
@@ -172,11 +174,11 @@ Item {
             button.forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Return)
             tryVerify(() => menu.opened)
-            const reached = [menu.contentItem.currentItem.text]
+            const reached = [currentEntry.text]
             for (let i = 1; i < texts().length; ++i) {
                 keyClick(Qt.Key_Down)
-                verify(menu.contentItem.currentItem.activeFocus)
-                reached.push(menu.contentItem.currentItem.text)
+                verify(currentEntry.activeFocus)
+                reached.push(currentEntry.text)
             }
             compare(reached, texts())
             keyClick(Qt.Key_Return)
@@ -198,7 +200,7 @@ Item {
             menu.canOpenTab = menu.canOpenGuestWindow = false
             menu.toggle(button, true)
             tryVerify(() => menu.opened)
-            compare(menu.contentItem.currentItem.text, "New no-profile window")
+            compare(currentEntry.text, "New no-profile window")
             keyClick(Qt.Key_Escape)
             tryVerify(() => !menu.visible)
             verify(other.activeFocus && !other.visualFocus)
@@ -210,6 +212,29 @@ Item {
             keyClick(Qt.Key_Escape)
             tryVerify(() => !menu.visible)
             verify(other.visualFocus)
+        }
+
+        function test_focusAlreadyReturned_data() {
+            return [
+                { tag: "tab", reason: Qt.TabFocusReason, marked: true },
+                { tag: "backtab", reason: Qt.BacktabFocusReason, marked: true },
+                { tag: "shortcut", reason: Qt.ShortcutFocusReason, marked: true },
+                { tag: "mouse", reason: Qt.MouseFocusReason, marked: false }
+            ]
+        }
+        function test_focusAlreadyReturned(data) {
+            button.forceActiveFocus()
+            other.forceActiveFocus(data.reason)
+            compare(other.visualFocus, data.marked)
+            menu.focusKeeper.note(root)
+            button.forceActiveFocus()
+            // A popup may return the keyboard before its closed handler runs.
+            other.forceActiveFocus(Qt.OtherFocusReason)
+            verify(other.activeFocus && !other.visualFocus)
+            menu.focusKeeper.giveBack()
+            verify(other.activeFocus)
+            compare(other.visualFocus, data.marked)
+            compare(menu.focusKeeper.keeper, null)
         }
 
         function test_names() {
