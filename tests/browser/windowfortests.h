@@ -21,6 +21,26 @@ namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
+// Modal-window regressions observe Qt Quick's in-process dialog, not a portal.
+class ScopedQuickDialogs
+{
+public:
+    ScopedQuickDialogs()
+        : m_wasSet(QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs))
+    {
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+    }
+    ~ScopedQuickDialogs()
+    {
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, m_wasSet);
+    }
+
+    Q_DISABLE_COPY_MOVE(ScopedQuickDialogs)
+
+private:
+    bool m_wasSet;
+};
+
 inline QQuickItem *findItem(QQuickItem *item, const std::function<bool(QQuickItem *)> &matches)
 {
     if (!item->isVisible())

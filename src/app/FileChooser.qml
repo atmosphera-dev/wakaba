@@ -22,6 +22,14 @@ Item {
         onLoaded: (item as FileDialog).open()
         sourceComponent: FileDialog {
             objectName: "fileDialog"
+            property bool retiring: false
+
+            function retire() {
+                retiring = true
+                close()
+            }
+
+            Component.onDestruction: retire()
             title: chooser.request.kind === FileRequest.Files
                    ? qsTr("Choose files for this site") : qsTr("Choose a file for this site")
             fileMode: chooser.request.kind === FileRequest.Files ? FileDialog.OpenFiles
@@ -33,8 +41,14 @@ Item {
                 return patterns.length === 0 ? [all]
                      : [qsTr("Files that fit (%1)").arg(patterns.join(" ")), all]
             }
-            onAccepted: chooser.request.choose(selectedFiles)
-            onRejected: chooser.request.cancel()
+            onAccepted: {
+                if (!retiring)
+                    chooser.request.choose(selectedFiles)
+            }
+            onRejected: {
+                if (!retiring)
+                    chooser.request.cancel()
+            }
         }
     }
 }

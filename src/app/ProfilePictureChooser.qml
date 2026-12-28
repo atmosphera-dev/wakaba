@@ -24,16 +24,29 @@ Item {
         onLoaded: (item as FileDialog).open()
         sourceComponent: FileDialog {
             objectName: "profilePictureDialog"
+            property bool retiring: false
+
+            function retire() {
+                retiring = true
+                close()
+            }
+
+            Component.onDestruction: retire()
             title: qsTr("Choose a profile picture")
             fileMode: FileDialog.OpenFile
             currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
             nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp *.svg *.gif)"),
                           qsTr("All files (*)")]
             onAccepted: {
-                chooser.controller.choosePicture(selectedFile)
-                chooser.choosing = false
+                if (!retiring) {
+                    chooser.controller.choosePicture(selectedFile)
+                    chooser.choosing = false
+                }
             }
-            onRejected: chooser.choosing = false
+            onRejected: {
+                if (!retiring)
+                    chooser.choosing = false
+            }
         }
     }
 }
