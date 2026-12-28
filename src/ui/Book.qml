@@ -45,13 +45,19 @@ Item {
 
     // The mouse moves over the page. The source tells about itself.
     function movePointer(scenePosition: point) {
-        settling.cancel()
+        forgetMovement()
         aim.moveOnPage(book.mapFromItem(null, scenePosition))
     }
     // A corridor and delayed selection belong only to the page that was shown.
     function resetPointer() {
         sourcePane.resetPointer()
         aim.reset()
+        forgetMovement()
+    }
+
+    // Something was chosen, anywhere. The line that the mouse was on before doesn't count
+    // any more, however short its time still is.
+    function forgetMovement() {
         settling.cancel()
     }
 
@@ -71,7 +77,7 @@ Item {
         lineEnd: joiningLine.end
         styles: Geometry.placed(sourcePane.stylesBox, sourcePane)
         onAimingChanged: if (aiming)
-            settling.cancel()
+            book.forgetMovement()
     }
     SettlingNode {
         id: settling
@@ -161,9 +167,9 @@ Item {
             // The mouse doesn't stay on a line that moves away under it. It has to move
             // before it means one again, and only then it has to stay there.
             onPassingChanged: if (passing)
-                settling.cancel()
+                book.forgetMovement()
             onChosen: (nodeId) => {
-                settling.cancel()
+                book.forgetMovement()
                 book.sourceChosen(nodeId)
             }
             onTouched: book.sourceTouched()

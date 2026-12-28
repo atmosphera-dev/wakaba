@@ -167,6 +167,29 @@ Item {
             compare(pointed.count, 0)
         }
 
+        function test_waitingLineCancelled_data() {
+            return [
+                { tag: "choice", reset: false },
+                { tag: "tab switch", reset: true }
+            ]
+        }
+        function test_waitingLineCancelled(data) {
+            const place = rowPlace(4)
+            mouseMove(root, place.x + 300, place.y, -1)
+            compare(pointed.count, 0)
+            if (data.reset)
+                book.resetPointer()
+            else
+                book.forgetMovement()
+            wait(300)
+            compare(pointed.count, 0)
+            // Entering another line starts a fresh offer, after either cancellation.
+            const next = rowPlace(6)
+            mouseMove(root, next.x + 300, next.y, -1)
+            tryCompare(pointed, "count", 1)
+            compare(pointed.signalArguments[0][0], 6)
+        }
+
         function test_linesHaveToSettle() {
             const lines = [1, 4, 6].map((node) => rowPlace(node))
             // Upwards and downwards again, away from the page and the CSS part.
@@ -179,6 +202,13 @@ Item {
             tryVerify(() => pointed.count > 0)
             compare(pointed.signalArguments[0][0], 6)
             compare(pointed.count, 1)
+
+            // Something is chosen before that.
+            pointed.clear()
+            mouseMove(root, lines[0].x + 300, lines[0].y, -1)
+            book.forgetMovement()
+            wait(300)
+            compare(pointed.count, 0)
 
             // Nothing is pointed at: at once.
             book.pointedNode = 0

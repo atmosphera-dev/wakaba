@@ -182,6 +182,9 @@ FocusScope {
     function resetPointer() {
         book.resetPointer()
     }
+    function forgetMovement() {
+        book.forgetMovement()
+    }
     function followSource(nodeId: int, part: real) {
         book.followSource(nodeId, part)
     }

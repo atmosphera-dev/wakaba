@@ -13,6 +13,9 @@
 #include "sourcemodel.h"
 #include "stylemodel.h"
 
+#include <QRegularExpression>
+#include <QSignalSpy>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -70,6 +73,15 @@ public:
         return row < 0 ? QString() : rowText(row);
     }
 
+    // Whether the page has told about the element that is lit in the source. Until then the
+    // outline is still where the one before it was.
+    bool hasPageAnswered() const
+    {
+        static const QRegularExpression firstTag(u"<([\\w-]+)"_s);
+        const QString tag = firstTag.match(pointedText()).captured(1);
+        return !tag.isEmpty() && styles()->label() == tag;
+    }
+
     void openFold(const QString &text) const
     {
         source()->toggleFold(source()->rows().value(rowWith(text)).foldId);
@@ -81,11 +93,22 @@ public:
         return find(window->contentItem(),
                     [&](QQuickItem *item) { return item->objectName() == name; });
     }
+    QQuickItem *itemOfType(const char *type) const
+    {
+        return find(window->contentItem(),
+                    [&](QQuickItem *item) { return item->isVisible() && item->inherits(type); });
+    }
     QQuickItem *itemWith(const char *property, const QVariant &value) const
     {
         return find(window->contentItem(), [&](QQuickItem *item) {
             return item->isVisible() && item->property(property) == value;
         });
+    }
+    // A model update can rebuild these rows between events.
+    QColor colorShown(const QString &property) const
+    {
+        const QQuickItem *row = itemWith("name", property);
+        return row ? row->property("swatch").value<QColor>() : QColor();
     }
     // The line between the element and its source, if it is shown.
     QQuickItem *joiningLine() const { return itemWith("objectName", u"joiningLine"_s); }
@@ -278,9 +301,8 @@ private:
         QTRY_VERIFY2(book.rowWith(text) >= 0 && !book.page->isLoading(),
                      qPrintable(book.sourceTextNow()));
         const int link = book.rowWith(text);
-        QVERIFY(book.pointAtRow(link, [&] {
-            return book.pointedText().contains(text) && !book.live()->pointedBox().isEmpty();
-        }));
+        QVERIFY(book.pointAtRow(
+                link, [&] { return book.pointedText().contains(text) && book.hasPageAnswered(); }));
         QTest::mouseClick(book.window, Qt::LeftButton, {},
                           book.scenePoint(book.live()->pointedBox().center()).toPoint());
     }
@@ -454,7 +476,11 @@ private slots:
             book->openFold(fold);
 
         // From the page to the source.
-        QVERIFY2(book->pointAtPage(place, [&] { return book->pointedText().startsWith(source); }),
+        QVERIFY2(book->pointAtPage(place,
+                                   [&] {
+                                       return book->pointedText().startsWith(source)
+                                               && book->hasPageAnswered();
+                                   }),
                  qPrintable(book->pointedText()));
         const int node = book->live()->pointedNode();
         if (!box.isEmpty())
@@ -869,6 +895,33 @@ private slots:
         QVERIFY(book->pointAtRow(row, [&] { return book->styles()->label() == u"h2"_s; }));
     }
 
+    // Another line is still waiting to count when the kid presses on a number of the title.
+    void pressingBeforeALineCounts()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        for (const int pause : {0, 40}) {
+            QVERIFY(pointAtTitle(*book));
+            QTRY_VERIFY(book->hasRoomForStyles());
+            const int heading = book->live()->pointedNode();
+            const QPoint number = book->fontSizePlace().toPoint();
+            // The mouse is at home in the source, and not on its way from the page.
+            QTest::mouseMove(book->window, book->rowPoint(book->rowWith(u"<h1"_s)));
+            QTest::qWait(Book::rest);
+            QCOMPARE(book->live()->pointedNode(), heading);
+
+            QTest::mouseMove(book->window, book->rowPoint(book->rowWith(u"<header>"_s)));
+            QTest::qWait(pause);
+            QTest::mouseMove(book->window, number);
+            QTest::mousePress(book->window, Qt::LeftButton, {}, number);
+            // If the computer was slow, the line counted before the press.
+            const int pressed = book->live()->pointedNode();
+            QTest::qWait(400);
+            QCOMPARE(book->live()->pointedNode(), pressed);
+            QTest::mouseRelease(book->window, Qt::LeftButton, {}, number);
+        }
+    }
+
     void mixingAColor()
     {
         const auto book = openPointing();
@@ -881,15 +934,16 @@ private slots:
         const QPointF plain = book->scenePoint({210, 50});
         QCOMPARE(pixel(*book, plain.x(), plain.y()), QColor(0xff, 0xd0, 0xd0));
 
-        QQuickItem *row = book->itemWith("name", u"background-color"_s);
-        QVERIFY(row);
         // Whatever moves under the mouse is not what the kid points at.
         QTest::qWait(300);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QQuickItem *row = book->itemWith("name", u"background-color"_s);
+        QVERIFY(row);
         QTest::mouseClick(book->window, Qt::LeftButton, {},
                           centerOf(row->property("swatchButton").value<QQuickItem *>()));
         QQuickItem *red = nullptr;
         QTRY_VERIFY(red = book->itemWith("name", u"Red"_s));
-        const auto shown = [&] { return row->property("swatch").value<QColor>(); };
+        const auto shown = [&] { return book->colorShown(u"background-color"_s); };
         const auto onPage = [&] { return pixel(*book, plain.x(), plain.y()); };
 
         QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(red));
@@ -920,6 +974,60 @@ private slots:
         QTRY_VERIFY(undo = book->itemWith("text", u"Undo"_s));
         QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(undo));
         QTRY_COMPARE(onPage(), QColor(0xff, 0xd0, 0xd0));
+    }
+
+    // Unlike the small mixer test this uses the real browser, its page and its
+    // popup. Undo is clicked immediately after release, without closing the mixer.
+    void colorUndoRightAfterDragging()
+    {
+        const auto book = openPointing();
+        QVERIFY(book);
+        QVERIFY(pointAtHeading(*book));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        QVERIFY(!book->colorShown(u"missing-property"_s).isValid());
+        const QPointF plain = book->scenePoint({210, 50});
+        const QColor original(0xff, 0xd0, 0xd0);
+        QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), original);
+        QQuickItem *row = book->itemWith("name", u"background-color"_s);
+        QVERIFY(row);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(row->property("swatchButton").value<QQuickItem *>()));
+        QQuickItem *red = nullptr;
+        QTRY_VERIFY(red = book->itemWith("name", u"Red"_s));
+        QSignalSpy opened(book->window, &QQuickWindow::frameSwapped);
+        book->window->update();
+        QTRY_VERIFY(!opened.isEmpty());
+        QQuickItem *slider = book->itemOfType("QQuickSlider");
+        QVERIFY(slider && slider->parentItem() == red);
+        QVERIFY(slider->width() > 0 && slider->height() > 0);
+        const QPoint start =
+                slider->mapToScene({slider->width() - 10, slider->height() / 2}).toPoint();
+        const QPoint end =
+                slider->mapToScene({slider->width() / 3, slider->height() / 2}).toPoint();
+        QSignalSpy moved(red, SIGNAL(moved(QColor)));
+        QVERIFY(moved.isValid());
+        QTest::mousePress(book->window, Qt::LeftButton, {}, start);
+        drag(*book, start, end.x() - start.x());
+        QTRY_VERIFY(!moved.isEmpty());
+        QTRY_VERIFY(book->colorShown(u"background-color"_s).isValid()
+                    && book->colorShown(u"background-color"_s).red() < 150);
+        QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), book->colorShown(u"background-color"_s));
+        QQuickItem *undo = nullptr;
+        QTRY_VERIFY(undo = book->itemWith("text", u"Undo"_s));
+        // The kid can see the button before releasing the slider. No synthetic
+        // click at its pre-layout position, and no post-release settling delay.
+        QSignalSpy frames(book->window, &QQuickWindow::frameSwapped);
+        book->window->update();
+        QTRY_VERIFY(!frames.isEmpty());
+        undo = book->itemWith("text", u"Undo"_s);
+        QVERIFY(undo);
+        QVERIFY(undo->width() > 0 && undo->height() > 0);
+        const QPoint undoPlace = centerOf(undo);
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, end);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, undoPlace);
+        QTRY_COMPARE(book->colorShown(u"background-color"_s), original);
+        QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), original);
+        QTRY_VERIFY(!book->itemWith("text", u"Undo"_s));
     }
 
     void pageThatInsists()

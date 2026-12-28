@@ -363,6 +363,9 @@ Window {
     Connections {
         target: window.livePage
 
+        function onChosen() {
+            windowView.forgetMovement()
+        }
         function onRevealWanted() {
             windowView.revealMatch()
         }

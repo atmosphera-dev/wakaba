@@ -68,6 +68,9 @@ Item {
             styles.page = ""
             styles.page = "volcanoes"
             styles.nodeId = 3
+            // A line that was clicked is kept until the mouse leaves the source, which it
+            // never does here.
+            Finder.all(pane, (item) => item instanceof SourceView)[0].release()
             waitForPolish(root.Window.window)
         }
         function cleanup() {
@@ -94,6 +97,8 @@ Item {
                                 .map((item) => item.text)
             verify(texts.includes("#FF3653"))
             verify(texts.includes("was #263653"))
+            // It gets its place when it is drawn.
+            waitForPolish(root.Window.window)
             mouseClick(inMixer("Undo color"))
             compare(String(color()), "#263653")
         }
