@@ -115,9 +115,10 @@ std::optional<WheelSteps::Step> WheelSteps::stepOf(const QWheelEvent &event) con
 bool WheelSteps::scrollBy(const Step &step)
 {
     const double from = place();
-    double goal = (m_moving ? m_motion.endValue().toDouble() : from) + step.distance;
+    const double pending = m_moving ? m_motion.endValue().toDouble() - from : 0;
+    double goal = from + pending + step.distance;
     // Turning back counts from here and not from where it would have ended.
-    if ((goal - from) * step.distance < 0)
+    if (pending * step.distance < 0)
         goal = from + step.distance;
     goal = withinBounds(goal);
     if (goal == from) {

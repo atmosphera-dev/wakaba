@@ -105,6 +105,14 @@ private slots:
         QCOMPARE(y(), here - 48);
     }
 
+    void reversesBeforeTheFirstFrame()
+    {
+        QVERIFY(turn({0, -120}));
+        QVERIFY(turn({0, 120}));
+        QTRY_VERIFY(!m_wheel->isMoving());
+        QCOMPARE(y(), 152);
+    }
+
     void smallMovementsAtOnce()
     {
         QVERIFY(turn({0, -15}));
