@@ -94,7 +94,8 @@ private:
     void updateAsking(TabId tab);
     void askNext();
     void agreed(TabId tab);
-    void remove(TabId tab);
+    void remove(TabId tab, bool requested = true);
+    void viewClosed(TabId tab, const QPointer<PageView> &view, bool requested);
 
     QHash<TabId, Page> m_pages;
     // While the window should be closed: the tab whose page is being asked.

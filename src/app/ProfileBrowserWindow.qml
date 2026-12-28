@@ -205,6 +205,18 @@ Window {
         anchors.fill: parent
         focus: true
         controller: window.controller
+        backLabel: qsTr("Back to %1").arg(window.view?.title || window.controller.handle)
+        popupNotice: window.currentOwner?.settings?.popupNotice ?? true
+        places: Component {
+            ProfilePlaces {
+                records: window.currentOwner?.records ?? null
+                settings: window.currentOwner?.settings ?? null
+                place: profileSurface.place
+                handle: window.controller.locked ? "" : window.controller.handle
+                closeLabel: profileSurface.backLabel
+                onCloseRequested: profileSurface.place = PlaceButtons.Place.None
+            }
+        }
         Keys.onEscapePressed: window.currentOwner?.stop()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
@@ -215,6 +227,8 @@ Window {
             id: presentation
             surface: profileSurface
             owner: window.currentOwner
+            hasRecords: !window.controller.locked && (window.currentOwner?.records ?? null) !== null
+            hasSettings: !window.controller.locked && (window.currentOwner?.settings?.available ?? false)
         }
         Repeater {
             id: owners
@@ -230,6 +244,8 @@ Window {
                 profileId: model.profileId
                 generation: model.generation
                 context: model.context
+                records: model.records
+                settings: model.settings
                 onCloseWanted: window.closeRequested()
                 onClosingAsked: window.closingAsked()
                 onPagesReady: window.browsing.closing.pagesReady(profileId, generation)

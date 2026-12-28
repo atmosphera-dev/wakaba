@@ -206,7 +206,7 @@ void PageClient::notCreated()
 {
     m_pages->notCreated();
     if (!m_released)
-        m_callbacks.closed();
+        m_callbacks.closed(false);
 }
 
 void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
@@ -222,12 +222,13 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser)
 // Asked when a page closes itself, too.
 bool PageClient::DoClose(CefRefPtr<CefBrowser> browser)
 {
+    m_closeRequested = true;
     // Alloy may be told more than once to close a page.
     if (m_keptForDownload)
         return !m_pages->isClosingNow();
     if (m_released || !m_downloads.needPage())
         return false;
-    m_callbacks.closed();
+    m_callbacks.closed(true);
     release();
     m_keptForDownload = true;
     // Not while the page is still running the script that closes it.
@@ -240,7 +241,7 @@ void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser)
     m_downloads.pageGone();
     m_pages->closed(browser);
     if (!m_released)
-        m_callbacks.closed();
+        m_callbacks.closed(m_closeRequested);
 }
 
 void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool canGoBack,

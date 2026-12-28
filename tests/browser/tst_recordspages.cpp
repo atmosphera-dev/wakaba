@@ -115,9 +115,20 @@ private:
     bool lock()
     {
         closePages();
-        std::optional<bool> result;
-        m_engine.profiles()->lock(m_folder, [&](bool ok) { result = ok; });
-        return waitFor([&] { return result.has_value(); }) && *result;
+        QObject observation;
+        const auto confirmed = std::make_shared<bool>(false);
+        connect(m_engine.profiles(), &AlloyProfileBackend::lockedByItself, &observation,
+                [confirmed, id = m_id](const QUuid &profile, ProfileSession::LockReason reason) {
+                    if (profile == id && reason == ProfileSession::LockReason::None)
+                        *confirmed = true;
+                });
+        m_engine.profiles()->lock(m_folder, [confirmed](bool ok) {
+            if (ok)
+                *confirmed = true;
+        });
+        // A slow native commit can outlive the backend's honest "unfinished"
+        // answer. Observe this same request finishing, without asking again.
+        return waitFor([&] { return *confirmed; }, profilePatience);
     }
 
     void bindPages()

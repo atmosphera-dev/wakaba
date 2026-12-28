@@ -15,6 +15,8 @@ Item {
     objectName: "browsingView"
     required property WindowView surface
     required property BrowsingOwner owner
+    property bool hasRecords: false
+    property bool hasSettings: false
     // The page slot is hidden in an empty tab. Menus and shortcuts are not
     // page content and must keep working then.
     parent: surface
@@ -63,12 +65,12 @@ Item {
     Binding {
         target: browser.surface
         property: "hasRecords"
-        value: false
+        value: browser.hasRecords
     }
     Binding {
         target: browser.surface
         property: "hasSettings"
-        value: false
+        value: browser.hasSettings
     }
     Binding {
         target: browser.surface

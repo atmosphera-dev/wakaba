@@ -17,6 +17,8 @@ namespace wakaba {
 class AlloyProfileBackend;
 class ProfileSessions;
 class ProfilesController;
+class SiteRecordsModel;
+class ProfileSettingsEditor;
 
 // The live browsing owners, not the profile column's persistent metadata.
 // A row lasts for exactly one unlocked context generation.
@@ -29,12 +31,19 @@ class ProfileBrowsers : public QAbstractListModel
     Q_PROPERTY(wakaba::ProfileClosing *closing READ closing CONSTANT)
 
 public:
-    enum Role { ProfileIdRole = Qt::UserRole + 1, GenerationRole, ContextRole };
+    enum Role {
+        ProfileIdRole = Qt::UserRole + 1,
+        GenerationRole,
+        ContextRole,
+        RecordsRole,
+        SettingsRole
+    };
     Q_ENUM(Role)
 
     // All three services must outlive the model.
     ProfileBrowsers(ProfileSessions &sessions, AlloyProfileBackend &backend,
                     ProfilesController &controller, QObject *parent = nullptr);
+    ~ProfileBrowsers() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -55,9 +64,14 @@ private:
         QUuid id;
         quint64 generation;
         QPointer<BrowsingContext> context;
+        SiteRecordsModel *records;
+        ProfileSettingsEditor *settings;
     };
 
     int rowOf(const QUuid &id) const;
+    Row makeRow(const QUuid &id);
+    void refreshRowSettings(const QUuid &id, quint64 generation);
+    void retireRow(int row, bool graceful);
     void update();
     void requestLocks(const QUuid &id, ProfileClosing::Goal goal);
     void lockRequested(const QString &id, const QString &generation);

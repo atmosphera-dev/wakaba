@@ -33,6 +33,8 @@ wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
 wakaba_add_browser_test(openpages)
 wakaba_add_browser_test(openwindows)
+wakaba_add_browser_test(pageclient)
+target_link_libraries(tst_pageclient PRIVATE wakaba_local)
 wakaba_add_browser_test(ownpages)
 target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(pagedialogs)
@@ -155,6 +157,14 @@ wakaba_use_alloy_runtime(tst_startwindows)
 add_test(NAME startwindows COMMAND Python3::Interpreter -B
     ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_startwindows>)
 set_tests_properties(startwindows PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+qt_add_executable(tst_profileplaces tst_profileplaces.cpp profilewindowfortests.h)
+target_include_directories(tst_profileplaces PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profileplaces PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profileplaces)
+add_test(NAME profileplaces COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_profileplaces>)
+set_tests_properties(profileplaces PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
 qt_add_executable(profileflowprobe profileflowprobe.cpp profilewindowfortests.h)
 target_include_directories(profileflowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)

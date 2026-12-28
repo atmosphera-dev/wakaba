@@ -53,7 +53,12 @@ void WindowTabs::setView(qint64 tab, PageView *view)
         }
     });
     connect(view, &PageView::mayClose, this, [this, tab] { agreed(tab); });
-    connect(view, &PageView::closed, this, [this, tab] { remove(tab); });
+    connect(
+            view, &PageView::closed, this,
+            [this, tab, original = QPointer(view)](bool requested) {
+                viewClosed(tab, original, requested);
+            },
+            Qt::QueuedConnection);
     connect(view, &PageView::popupAsked, this,
             [this, tab](PopupRequest *request) { answerPopup(tab, *request); });
     update();
@@ -98,8 +103,21 @@ void WindowTabs::requestClose(qint64 tab)
         remove(tab);
 }
 
-void WindowTabs::remove(TabId tab)
+void WindowTabs::viewClosed(TabId tab, const QPointer<PageView> &view, bool requested)
 {
+    const auto found = m_pages.constFind(tab);
+    if (found != m_pages.cend() && found->view == view)
+        remove(tab, requested);
+}
+
+void WindowTabs::remove(TabId tab, bool requested)
+{
+    if (rowOf(tab) < 0)
+        return;
+    // A live owner never becomes empty just because the engine retired its
+    // last document. Publish the replacement before removing the old delegate.
+    if (!requested && rowCount() == 1 && tab != m_asked)
+        add();
     // The page can say that it is closed before requestClose() has returned.
     if (!close(tab))
         return;

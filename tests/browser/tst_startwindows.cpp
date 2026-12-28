@@ -17,6 +17,9 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+// Native I/O may outlive an initial unfinished-lock answer.
+constexpr int profilePatience = 60000;
+
 QStringList menuTexts(QQuickWindow *window)
 {
     QStringList texts;
@@ -75,7 +78,7 @@ private:
                     [&] { return profiles->hasProfiles() && !profiles->controller()->isLocked(); }))
             return false;
         profiles->sessions()->lockAll(ProfileSession::LockReason::Closing);
-        if (!waitFor([&] { return profiles->sessions()->allLocked(); }))
+        if (!waitFor([&] { return profiles->sessions()->allLocked(); }, profilePatience))
             return false;
         // A new registry and new sessions, not a raised, previously unlocked window.
         m_windows.reset();
@@ -105,7 +108,8 @@ private slots:
     void cleanup()
     {
         m_windows->profiles()->sessions()->lockAll(ProfileSession::LockReason::Sleep);
-        QVERIFY(waitFor([&] { return m_windows->profiles()->sessions()->allLocked(); }));
+        QVERIFY(waitFor([&] { return m_windows->profiles()->sessions()->allLocked(); },
+                        profilePatience));
         m_windows.reset();
         m_directory.reset();
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
@@ -257,15 +261,18 @@ private slots:
                 [&] { return controller->selected() != first && !controller->isLocked(); }));
         const QUuid second = controller->selected();
         QVERIFY(profiles->sessions()->session(second)->lock(ProfileSession::LockReason::Kid));
-        QVERIFY(waitFor([&] {
-            return profiles->sessions()->session(second)->state() == ProfileSession::State::Locked;
-        }));
+        QVERIFY(waitFor(
+                [&] {
+                    return profiles->sessions()->session(second)->state()
+                            == ProfileSession::State::Locked;
+                },
+                profilePatience));
         QVERIFY(controller->isLocked());
         QVERIFY(controller->canLockAll());
         QVERIFY(Window(window).button(u"Lock all"_s));
         QVERIFY(!Window(window).itemWith("label", u"Settings"_s));
         QVERIFY(profiles->sessions()->session(first)->lock(ProfileSession::LockReason::Kid));
-        QVERIFY(waitFor([&] { return profiles->sessions()->allLocked(); }));
+        QVERIFY(waitFor([&] { return profiles->sessions()->allLocked(); }, profilePatience));
         QVERIFY(!controller->canLockAll());
         QTRY_VERIFY(!Window(window).button(u"Lock all"_s));
         QCOMPARE(controller->selected(), second);

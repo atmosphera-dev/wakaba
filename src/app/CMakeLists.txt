@@ -28,6 +28,7 @@ qt_add_qml_module(wakaba_app
         Page.qml
         ProfileBrowserWindow.qml
         ProfilePictureChooser.qml
+        ProfilePlaces.qml
         ProfileTabs.qml
         TabPage.qml
         WindowClosing.qml

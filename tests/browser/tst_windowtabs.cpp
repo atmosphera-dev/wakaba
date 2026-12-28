@@ -99,6 +99,50 @@ private slots:
         QCOMPARE(closed.size(), 1);
     }
 
+    void nativeRetirementReplacesTheTabAfterTheCallback()
+    {
+        Setup setup;
+        const auto old = setup.first;
+        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
+        connect(&setup.tabs, &WindowTabs::rowsRemoved, &setup.tabs,
+                [&] { QCOMPARE(setup.tabs.rowCount(), 1); });
+        bool returned = false;
+        connect(setup.views.at(old).get(), &PageView::closed, &setup.tabs, [&] {
+            // Destructive model changes must not run inside the native callback.
+            QCOMPARE(setup.tabs.activeTab(), old);
+            QCOMPARE(setup.tabs.rowCount(), 1);
+            returned = true;
+        });
+        setup.views.at(old)->retire();
+        QVERIFY(returned);
+        QTRY_VERIFY(setup.tabs.activeTab() != old);
+        QCOMPARE(setup.tabs.rowCount(), 1);
+        QCOMPARE(closeWanted.size(), 0);
+        QCOMPARE(setup.title(0), u"New tab"_s);
+        QVERIFY(setup.address(setup.tabs.activeTab()).isEmpty());
+    }
+
+    void queuedNativeRetirementCannotRemoveAReplacementView()
+    {
+        Setup setup;
+        const auto tab = setup.first;
+        emit setup.views.at(tab)->closed(false);
+        auto replacement = std::make_unique<PageView>();
+        setup.tabs.setView(tab, replacement.get());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QCOMPARE(setup.tabs.activeTab(), tab);
+        QCOMPARE(setup.tabs.rowCount(), 1);
+    }
+
+    void queuedNativeRetirementCannotRecreateLockedTabs()
+    {
+        Setup setup;
+        emit setup.views.at(setup.first)->closed(false);
+        setup.tabs.retire();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QCOMPARE(setup.tabs.rowCount(), 0);
+    }
+
     void shownTabIsIndependentOfTheSourceSide()
     {
         PageReader reader;
@@ -162,7 +206,7 @@ private slots:
         QCOMPARE(setup.tabs.rowCount(), 1);
         // One that closes itself.
         emit setup.views.at(setup.tabs.activeTab())->closed();
-        QCOMPARE(setup.tabs.rowCount(), 0);
+        QTRY_COMPARE(setup.tabs.rowCount(), 0);
         QCOMPARE(closeWanted.count(), 2);
     }
 

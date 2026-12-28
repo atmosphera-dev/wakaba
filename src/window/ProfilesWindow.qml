@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Wakaba.Ui
 
@@ -15,6 +17,23 @@ WindowView {
     required property ProfilesController controller
     // Whether the form for a new profile is shown.
     property bool creating: false
+    // The application supplies its exact-unlock places. Standalone previews
+    // keep the controller-wired settings below.
+    property Component places: Component {
+        SettingsPage {
+            visible: window.place === PlaceButtons.Place.Settings
+            handle: window.profileLocked ? "" : window.selectedProfile
+            closeLabel: window.backLabel
+            lockChoices: window.controller.lockChoices
+            lockMinutes: window.controller.lockMinutes
+            lockWithComputer: window.controller.lockWithComputer
+            showPopupNotice: window.controller.popupNotice
+            onLockMinutesRequested: (minutes) => window.controller.setLockMinutes(minutes)
+            onLockWithComputerRequested: (on) => window.controller.setLockWithComputer(on)
+            onPopupNoticeRequested: (on) => window.controller.setPopupNotice(on)
+            onCloseRequested: window.place = PlaceButtons.Place.None
+        }
+    }
 
     // The kid wants to choose a picture; controller.choosePicture() takes it.
     signal pictureRequested()
@@ -75,18 +94,8 @@ WindowView {
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
     }
-    placeItem: SettingsPage {
+    placeItem: Loader {
         anchors.fill: parent
-        visible: window.place === PlaceButtons.Place.Settings
-        handle: window.profileLocked ? "" : window.selectedProfile
-        closeLabel: window.backLabel
-        lockChoices: window.controller.lockChoices
-        lockMinutes: window.controller.lockMinutes
-        lockWithComputer: window.controller.lockWithComputer
-        showPopupNotice: window.controller.popupNotice
-        onLockMinutesRequested: (minutes) => window.controller.setLockMinutes(minutes)
-        onLockWithComputerRequested: (on) => window.controller.setLockWithComputer(on)
-        onPopupNoticeRequested: (on) => window.controller.setPopupNotice(on)
-        onCloseRequested: window.place = PlaceButtons.Place.None
+        sourceComponent: window.places
     }
 }

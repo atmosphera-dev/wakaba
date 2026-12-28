@@ -97,6 +97,8 @@ public:
     int unlockAttempt() const;
     bool changesLost() const { return m_losses.contains(m_selected); }
     void noteChangesLost(const QUuid &id);
+    // An exact-unlock editor accepted new settings outside this adapter.
+    void refreshSettings(const QUuid &id);
 
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }

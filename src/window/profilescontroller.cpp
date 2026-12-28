@@ -303,6 +303,21 @@ void ProfilesController::noteChangesLost(const QUuid &id)
         emit selectedChanged();
 }
 
+void ProfilesController::refreshSettings(const QUuid &id)
+{
+    const auto *found = m_sessions.session(id);
+    if (!found || found->state() != State::Unlocked)
+        return;
+    const auto now = m_settings.settings(id);
+    if (!now)
+        return;
+    m_knownMinutes[id] = toMinutes(now->autoLock.time);
+    if (id == m_selected) {
+        emit selectedChanged();
+        emit settingsChanged();
+    }
+}
+
 void ProfilesController::onUnlockRefused(const QUuid &id)
 {
     m_refused.insert(id);

@@ -7,7 +7,10 @@
 #include "fakealloyprofile.h"
 #include "idtext.h"
 #include "profilewindows.h"
+#include "profilesettingseditor.h"
+#include "siterecordsmodel.h"
 #include "windowfortests.h"
+#include "windowtabs.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -114,6 +117,177 @@ private slots:
         QTest::keyClick(window, Qt::Key_Shift);
         QVERIFY(first->activities > 1);
         QCOMPARE(second->activities, 1);
+    }
+
+    void placesStayWithTheirUnlockAndRetireWhileHidden()
+    {
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        QVERIFY(setup.add(u"second"_s));
+        auto *controller = setup.services.controller();
+        auto *browsing = setup.services.browsing();
+        controller->select(u"first"_s);
+        const QUuid first = controller->selected();
+        const auto row = browsing->index(browsing->selectedRow());
+        const auto generation = row.data(ProfileBrowsers::GenerationRole).toString();
+        QPointer<SiteRecordsModel> records =
+                row.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>();
+        QPointer<ProfileSettingsEditor> settings =
+                row.data(ProfileBrowsers::SettingsRole).value<ProfileSettingsEditor *>();
+        QVERIFY(records && settings);
+        setup.native.value(first)->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        records->setActive(true);
+        QTRY_COMPARE(records->rowCount(), 1);
+        controller->select(u"second"_s);
+        const auto secondRecords =
+                browsing->index(browsing->selectedRow()).data(ProfileBrowsers::RecordsRole);
+        controller->select(u"first"_s);
+        QCOMPARE(browsing->index(browsing->selectedRow())
+                         .data(ProfileBrowsers::RecordsRole)
+                         .value<SiteRecordsModel *>(),
+                 records.data());
+        controller->select(u"second"_s);
+        auto *session = setup.services.sessions()->session(first);
+        QVERIFY(session->lock(ProfileSession::LockReason::Sleep));
+        // Synchronous retirement, before deferred object destruction, even hidden.
+        QVERIFY(records);
+        QCOMPARE(records->rowCount(), 0);
+        QVERIFY(!records->active());
+        QVERIFY(!settings->available());
+        records->setActive(true);
+        QVERIFY(!records->active());
+        QCOMPARE(browsing->index(browsing->selectedRow()).data(ProfileBrowsers::RecordsRole),
+                 secondRecords);
+        setup.native.value(first)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
+        QTRY_VERIFY(!records && !settings);
+        QString password = u"test password"_s;
+        QVERIFY(session->unlock(Password::take(password)));
+        QTRY_COMPARE(session->state(), ProfileSession::State::Unlocked);
+        controller->select(u"first"_s);
+        const auto fresh = browsing->index(browsing->selectedRow());
+        QVERIFY(fresh.data(ProfileBrowsers::GenerationRole).toString() != generation);
+        QVERIFY(fresh.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>());
+        QVERIFY(fresh.data(ProfileBrowsers::SettingsRole).value<ProfileSettingsEditor *>());
+    }
+
+    void gracefulPlaceRetirementKeepsAcceptedDeletion()
+    {
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        auto *browsing = setup.services.browsing();
+        const auto id = setup.services.controller()->selected();
+        const auto native = setup.native.value(id);
+        native->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        native->holdDeletions = true;
+        const auto row = browsing->index(browsing->selectedRow());
+        auto *records = row.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>();
+        QVERIFY(records);
+        records->refresh();
+        QTRY_COMPARE(records->rowCount(), 1);
+        records->forget(u"wikipedia.org"_s);
+        QTRY_COMPARE(native->waitingDeletions.size(), 1u);
+        browsing->retire(idToText(id), row.data(ProfileBrowsers::GenerationRole).toString());
+        QCOMPARE(records->rowCount(), 0);
+        QVERIFY(!records->active());
+        QVERIFY(setup.services.sessions()->session(id)->lock(ProfileSession::LockReason::Kid));
+        QVERIFY(setup.flushes.empty());
+        QCOMPARE(native->lockTries, 0);
+        native->waitingDeletions.front()->OnComplete(ALLOY_SETTINGS_OK, false);
+        QTRY_COMPARE(setup.flushes.size(), 1u);
+        setup.flushes.front()();
+        QCOMPARE(native->lockTries, 1);
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.services.sessions()->allLocked());
+    }
+
+    void deletionAnswerOrdersKeepTheOriginalOwner_data()
+    {
+        QTest::addColumn<int>("order");
+        QTest::newRow("at-once") << 0;
+        QTest::newRow("after-page-closed") << 1;
+        QTest::newRow("after-profile-switch") << 2;
+        QTest::newRow("during-safety-lock") << 3;
+    }
+
+    void deletionAnswerOrdersKeepTheOriginalOwner()
+    {
+        QFETCH(int, order);
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        QVERIFY(setup.add(u"second"_s));
+        auto *controller = setup.services.controller();
+        auto *browsing = setup.services.browsing();
+        controller->select(u"second"_s);
+        const QUuid second = controller->selected();
+        auto *secondRecords = browsing->index(browsing->selectedRow())
+                                      .data(ProfileBrowsers::RecordsRole)
+                                      .value<SiteRecordsModel *>();
+        setup.native.value(second)->records = {new FakeSiteRecord("other.test", 0)};
+        secondRecords->refresh();
+        QTRY_COMPARE(secondRecords->rowCount(), 1);
+        controller->select(u"first"_s);
+        const QUuid first = controller->selected();
+        QPointer<SiteRecordsModel> records = browsing->index(browsing->selectedRow())
+                                                     .data(ProfileBrowsers::RecordsRole)
+                                                     .value<SiteRecordsModel *>();
+        auto native = setup.native.value(first);
+        native->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        native->holdDeletions = order != 0;
+        native->holdListingsAfterDeletion = order == 0;
+        records->refresh();
+        QTRY_COMPARE(records->rowCount(), 1);
+        QQuickWindow *window = setup.services.open();
+        QVERIFY(window);
+        QTRY_VERIFY(window->property("view").value<PageView *>());
+        QPointer<WindowTabs> tabs = window->property("tabs").value<WindowTabs *>();
+        QVERIFY(tabs);
+        const auto oldTab = tabs->activeTab();
+        QPointer<PageView> view = window->property("view").value<PageView *>();
+        QSignalSpy closeWanted(tabs, &WindowTabs::windowCloseWanted);
+        records->forget(u"wikipedia.org"_s);
+        if (order == 0) {
+            QTRY_COMPARE(records->progress(), 0);
+            // The controlled fake does not mutate its catalogue on deletion.
+            // Release the model's readback only with the committed empty list.
+            native->records.clear();
+            native->holdListings = false;
+            native->answerListings(ALLOY_SETTINGS_OK);
+        } else {
+            QTRY_COMPARE(native->waitingDeletions.size(), 1u);
+        }
+        emit view->closed(false);
+        if (order >= 2)
+            controller->select(u"second"_s);
+        if (order == 3) {
+            QVERIFY(setup.services.sessions()->session(first)->lock(
+                    ProfileSession::LockReason::Sleep));
+            native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+            QTRY_COMPARE(setup.services.sessions()->session(first)->state(),
+                         ProfileSession::State::Locked);
+        } else {
+            QTRY_VERIFY(tabs && tabs->activeTab() != oldTab);
+            QCOMPARE(tabs->rowCount(), 1);
+            QCOMPARE(closeWanted.size(), 0);
+        }
+        if (order != 0) {
+            if (order != 3)
+                native->records.clear();
+            native->waitingDeletions.front()->OnComplete(ALLOY_SETTINGS_OK, false);
+        }
+        if (order != 3) {
+            QTRY_VERIFY(records && records->progress() == 0 && records->rowCount() == 0);
+        } else {
+            QVERIFY(!records || !records->active());
+            QVERIFY(!tabs || tabs->rowCount() == 0);
+        }
+        QVERIFY(window->isVisible());
+        QCOMPARE(secondRecords->rowCount(), 1);
+        if (order >= 2)
+            QCOMPARE(controller->selected(), second);
+        else
+            QCOMPARE(controller->selected(), first);
+        delete window;
     }
 
     void lossStaysWithItsProfileUntilFreshUnlock()

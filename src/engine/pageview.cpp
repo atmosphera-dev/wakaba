@@ -188,7 +188,7 @@ struct PageView::Private
     void close();
     void release();
     void clear();
-    void forget();
+    void forget(bool requested = false);
     void endRequests();
     void startClosing();
     void closeAnyway();
@@ -338,7 +338,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     // A link that the user opened behind this tab can turn out to be a file.
     result.inUse = [this] { return isShown() || (expecting && !hasPage); };
-    result.closed = [this] { forget(); };
+    result.closed = [this](bool requested) { forget(requested); };
     return result;
 }
 
@@ -454,7 +454,7 @@ void PageView::Private::clear()
 }
 
 // The page is gone, and with it everything that was known about it.
-void PageView::Private::forget()
+void PageView::Private::forget(bool requested)
 {
     closingTime.stop();
     const bool wasAsking = std::exchange(onlyAsking, false);
@@ -471,7 +471,7 @@ void PageView::Private::forget()
     emit q->shownAddressChanged();
     emit q->titleChanged();
     emit q->loadingChanged();
-    emit q->closed();
+    emit q->closed(requested);
     // It closed itself, or lost its context, while it was asked.
     if (wasAsking)
         emit q->mayClose();

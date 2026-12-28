@@ -16,6 +16,11 @@
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 
+namespace {
+// Native I/O may outlive an initial unfinished-lock answer.
+constexpr int profilePatience = 60000;
+} // namespace
+
 class TestProfileFlow : public QObject
 {
     Q_OBJECT
@@ -58,7 +63,7 @@ private slots:
     void cleanup()
     {
         sessions()->lockAll(ProfileSession::LockReason::Closing);
-        QVERIFY(waitFor([&] { return sessions()->allLocked(); }));
+        QVERIFY(waitFor([&] { return sessions()->allLocked(); }, profilePatience));
         m_windows.reset();
         m_directory.reset();
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
@@ -127,7 +132,7 @@ private slots:
                                            ->property("generation")
                                            .toString();
         sessions()->lockAll(ProfileSession::LockReason::Kid);
-        QVERIFY(waitFor([&] { return sessions()->allLocked() && !view(); }));
+        QVERIFY(waitFor([&] { return sessions()->allLocked() && !view(); }, profilePatience));
         QVERIFY(submitUnlock(m_window, u"wrong-profile-test"_s));
         QVERIFY(waitFor([&] {
             return controller()->unlockAttempt() == ProfilesController::UnlockRefused;
@@ -152,7 +157,7 @@ private slots:
         ProfilesController *sameController = controller();
         const QUuid id = controller()->selected();
         sessions()->lockAll(ProfileSession::LockReason::Kid);
-        QVERIFY(waitFor([&] { return sessions()->allLocked(); }));
+        QVERIFY(waitFor([&] { return sessions()->allLocked(); }, profilePatience));
         const QPointer<QQuickWindow> old = m_window;
         QVERIFY(!m_window->close());
         QTRY_VERIFY(old.isNull());

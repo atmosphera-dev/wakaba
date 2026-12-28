@@ -7,8 +7,11 @@
 #include "idtext.h"
 #include "profilescontroller.h"
 #include "profilesessions.h"
+#include "profilesettingseditor.h"
+#include "siterecordsmodel.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace wakaba {
 
@@ -34,6 +37,14 @@ ProfileBrowsers::ProfileBrowsers(ProfileSessions &sessions, AlloyProfileBackend 
     connect(&m_closing, &ProfileClosing::stayed, this, &ProfileBrowsers::update);
     connect(&sessions, &ProfileSessions::sessionChanged, this, &ProfileBrowsers::observeLocks);
     update();
+}
+
+ProfileBrowsers::~ProfileBrowsers()
+{
+    for (const Row &row : std::as_const(m_rows)) {
+        row.records->retire();
+        row.settings->retire();
+    }
 }
 
 void ProfileBrowsers::prepareClose()
@@ -74,12 +85,26 @@ void ProfileBrowsers::retire(const QString &id, const QString &generation)
     const int row = rowOf(uuid);
     if (row < 0 || QString::number(m_rows.at(row).generation) != generation)
         return;
-    m_retiredContexts[uuid] = m_rows.at(row).context;
-    emit retiring(id, generation);
+    retireRow(row, true);
+    emit selectionChanged();
+}
+
+void ProfileBrowsers::retireRow(int row, bool graceful)
+{
+    const Row old = m_rows.at(row);
+    const ProfileIdentity identity{old.id, QString::number(old.generation)};
+    if (graceful)
+        m_retiredContexts[old.id] = old.context;
+    emit retiring(idToText(old.id), identity.generation);
+    if (!graceful)
+        m_closing.ownerRetired(identity);
+    old.records->retire();
+    old.settings->retire();
     beginRemoveRows({}, row, row);
     m_rows.removeAt(row);
     endRemoveRows();
-    emit selectionChanged();
+    old.records->deleteLater();
+    old.settings->deleteLater();
 }
 
 void ProfileBrowsers::lockRequested(const QString &id, const QString &generation)
@@ -132,13 +157,21 @@ QVariant ProfileBrowsers::data(const QModelIndex &index, int role) const
         return QString::number(row.generation);
     case ContextRole:
         return QVariant::fromValue(row.context.data());
+    case RecordsRole:
+        return QVariant::fromValue(row.records);
+    case SettingsRole:
+        return QVariant::fromValue(row.settings);
     }
     return {};
 }
 
 QHash<int, QByteArray> ProfileBrowsers::roleNames() const
 {
-    return {{ProfileIdRole, "profileId"}, {GenerationRole, "generation"}, {ContextRole, "context"}};
+    return {{ProfileIdRole, "profileId"},
+            {GenerationRole, "generation"},
+            {ContextRole, "context"},
+            {RecordsRole, "records"},
+            {SettingsRole, "settings"}};
 }
 
 int ProfileBrowsers::rowOf(const QUuid &id) const
@@ -151,6 +184,29 @@ int ProfileBrowsers::rowOf(const QUuid &id) const
 int ProfileBrowsers::selectedRow() const
 {
     return rowOf(m_controller.selected());
+}
+
+ProfileBrowsers::Row ProfileBrowsers::makeRow(const QUuid &id)
+{
+    Row row{id, ++m_generations[id], m_backend.context(id),
+            new SiteRecordsModel(m_backend, id, this),
+            new ProfileSettingsEditor(m_backend, id, this)};
+    connect(row.context, &BrowsingContext::readyChanged, row.settings,
+            &ProfileSettingsEditor::reload);
+    connect(row.settings, &ProfileSettingsEditor::changed, this,
+            [this, id, generation = row.generation] { refreshRowSettings(id, generation); });
+    return row;
+}
+
+void ProfileBrowsers::refreshRowSettings(const QUuid &id, quint64 generation)
+{
+    const int index = rowOf(id);
+    if (index < 0)
+        return;
+    const Row &row = m_rows.at(index);
+    if (row.generation == generation && row.context == m_backend.context(id)
+        && row.settings->available())
+        m_controller.refreshSettings(id);
 }
 
 void ProfileBrowsers::update()
@@ -174,12 +230,7 @@ void ProfileBrowsers::update()
     for (int row = int(m_rows.size()) - 1; row >= 0; --row) {
         const Row &old = m_rows.at(row);
         if (!ids.contains(old.id) || old.context != m_backend.context(old.id)) {
-            const ProfileIdentity identity{old.id, QString::number(old.generation)};
-            emit retiring(idToText(old.id), identity.generation);
-            m_closing.ownerRetired(identity);
-            beginRemoveRows({}, row, row);
-            m_rows.removeAt(row);
-            endRemoveRows();
+            retireRow(row, false);
         }
     }
     for (int row = 0; row < ids.size(); ++row) {
@@ -187,8 +238,9 @@ void ProfileBrowsers::update()
         const int before = rowOf(id);
         if (before < 0) {
             beginInsertRows({}, row, row);
-            m_rows.insert(row, {id, ++m_generations[id], m_backend.context(id)});
+            m_rows.insert(row, makeRow(id));
             endInsertRows();
+            refreshRowSettings(id, m_rows.at(row).generation);
         } else if (before != row) {
             beginMoveRows({}, before, before, {}, row);
             m_rows.move(before, row);
