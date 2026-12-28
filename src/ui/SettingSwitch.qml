@@ -60,6 +60,7 @@ ColumnLayout {
             Accessible.name: words.words
             Accessible.checkable: true
             Accessible.checked: setting.on
+            Accessible.onToggleAction: click()
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
             onClicked: setting.changeRequested(!setting.on)
