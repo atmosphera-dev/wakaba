@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -203,6 +204,45 @@ class FetchDepsTest(ToolTest):
             fetch_deps.put_in_place(self.root / 'missing', destination)
         self.assertTrue((destination / 'old').exists())
 
+    def test_fetch_owns_creation_permissions(self):
+        executable, content = file_member('sdk-1/bin/tool', 'tool')
+        executable.mode = 0o755
+        entry = self.entry(self.make_archive('modes', [
+            file_member('sdk-1/include/api.h', 'header'), (executable, content),
+            link_member('sdk-1/bin/current', 'tool'),
+        ]))
+        original_cache = self.cache
+        for mask in (0o002, 0o022, 0o077, 0o777):
+            with self.subTest(umask=oct(mask)):
+                self.cache = original_cache / f'mask-{mask:o}' / 'cache'
+                old = os.umask(mask)
+                try:
+                    code, _, err = self.run_tool(entry)
+                    self.assertEqual(code, 0, err)
+                    observed = os.umask(mask)
+                    self.assertEqual(observed, mask)
+                    destination = self.cache / fetch_deps.entry_dir_name(entry)
+                    for path in [self.cache.parent, self.cache, destination,
+                                 *destination.rglob('*')]:
+                        if not path.is_symlink():
+                            self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o022, 0, path)
+                    tool = destination / 'files/sdk-1/bin/tool'
+                    self.assertEqual(tool.stat().st_mode & 0o111, 0o111)
+                    self.assertEqual((tool.parent / 'current').read_text(), 'tool')
+                    self.assertEqual(self.run_tool(entry)[0], 0)
+                finally:
+                    os.umask(old)
+        self.cache = original_cache
+
+    def test_creation_permissions_restore_after_failure(self):
+        entry = self.entry(self.make_files_archive('bad-mode', SDK), sha256='a' * 64)
+        old = os.umask(0o002)
+        try:
+            self.assertEqual(self.run_tool(entry)[0], 1)
+            self.assertEqual(os.umask(0o002), 0o002)
+        finally:
+            os.umask(old)
+
     def test_damaged_archive(self):
         archive = self.make_files_archive('sdk', {'sdk-1/data': 'x' * 100000})
         archive.write_bytes(archive.read_bytes()[:-8])
@@ -343,6 +383,22 @@ alloy_data_files = [
         self.assertEqual(self.shipped(folder), sorted([*self.SHIPPED, 'B2SUMS']))
         self.assertEqual((folder / 'B2SUMS').read_text(), self.sums(self.FILES))
         self.assertEqual((folder / 'data/lists/catalog.json').read_text(), '[]')
+
+    def test_lists_creation_permissions(self):
+        entry = self.lists_entry(self.commit(self.FILES))
+        for mask in (0o002, 0o022, 0o777):
+            with self.subTest(umask=oct(mask)):
+                self.cache = self.root / f'cache-{mask:o}'
+                old = os.umask(mask)
+                try:
+                    code, _, err = self.fetch(entry)
+                    self.assertEqual(code, 0, err)
+                    destination = self.cache / fetch_deps.entry_dir_name(entry)
+                    for path in [destination, *destination.rglob('*')]:
+                        self.assertEqual(path.stat().st_mode & 0o022, 0, path)
+                    self.assertEqual(self.fetch(entry)[0], 0)
+                finally:
+                    os.umask(old)
 
     def test_pinned_commit_and_not_what_is_checked_out(self):
         pinned = self.commit(self.FILES)

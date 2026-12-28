@@ -284,8 +284,23 @@ def put_in_place(staged, destination):
     staged.rename(destination)
 
 
+@contextlib.contextmanager
+def private_creations():
+    """The single-threaded fetcher owns its output modes, not the caller's umask.
+
+    New directories are 0700 and ordinary files 0600; tarfile's data filter
+    preserves safe archive executable modes. Existing cache paths are only
+    checked, never chmodded into being trusted.
+    """
+    previous = os.umask(0o077)
+    try:
+        yield
+    finally:
+        os.umask(previous)
+
+
 def fetch_entry(entry, cache_dir, repository=None):
-    with locked_cache(cache_dir):
+    with private_creations(), locked_cache(cache_dir):
         return fetch_locked_entry(entry, cache_dir, repository)
 
 
