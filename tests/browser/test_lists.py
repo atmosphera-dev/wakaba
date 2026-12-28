@@ -35,7 +35,7 @@ from ownnetwork import (MODES, ORDINARY, PATIENCE, PROFILE, SITES, SKIPPED, TRAC
 PAGE = '''<!doctype html><meta charset="utf-8"><title>Volcano</title>
 <style>body { margin: 0 } div, a { display: block; height: 50px }</style>
 <a href="%s">Next</a>
-<div class="ad">Buy this<img src="http://friendly.example.net/picture.png" alt=""></div>
+<div class="ad">Buy this<img src="/picture.png" alt=""></div>
 <a class="link" href="https://go.hpyrdr.com/">And this
 <img src="http://friendly.example.net/picture.png" alt=""></a>
 <div class="story">Lava</div>
@@ -146,6 +146,33 @@ class ListsTest(ListsNetworkTest):
 
     # Trackers and what is not one, elements, and the source of the page.
 
+    def test_first_page_and_new_tab_hide_initial_ads(self):
+        sources = []
+        for mode in MODES:
+            for intact in (True, False):
+                with self.subTest(mode=mode, intact=intact):
+                    self.forget()
+                    wakaba = self.start(None if intact else self.folder / 'none')
+                    display = 'none' if intact else 'block'
+                    address = page(site='www.familyhandyman.com')
+                    wakaba.open(mode, address)
+                    expected = f'familyhandyman.com/say?ad {display}, link {display}, story block'
+                    for new_tab in (False, True):
+                        if new_tab:
+                            self.forget()
+                            wakaba.send('new tab', url=address)
+                        self.wait_for_request(expected)
+                        first_layout = next(one for one in Server.requests if '/say?ad ' in one)
+                        self.assertEqual(first_layout, 'www.' + expected)
+                        sources.append(self.wait_for(
+                            lambda: self.whole_source(wakaba, attributes=True), 'the source'))
+                        self.assertIn('class="ad"', sources[-1])
+                        self.assertIn('src="/picture.png"', sources[-1])
+                        self.assertIn('Buy this', sources[-1])
+                    self.assertEqual(wakaba.stop(), 0)
+        self.assertEqual(len(sources), 4 * len(MODES))
+        self.assertEqual(len(set(sources)), 1, sources)
+
     def test_requests(self):
         wakaba = self.start()
         for mode in MODES:
@@ -171,12 +198,10 @@ class ListsTest(ListsNetworkTest):
             for mode in MODES:
                 with self.subTest(mode, lists=lists is None):
                     self.forget()
-                    # Alloy 0.2.0 hides nothing on the first page of a window: it gives the
-                    # rules to the empty document that was there before.
                     wakaba.open(mode, page())
                     self.wait_for_request('www.example.com/say?here')
-                    # The rule for the link is for all sites. It is not one for a class, because
-                    # Alloy misses those for what a page has from its beginning.
+                    self.wait_for_request(f'www.example.com/say?ad block, link {shown}, story block')
+                    # The rule for the link is for all sites.
                     wakaba.send('go on', url=page(site='www.example.org'))
                     self.wait_for_request(f'www.example.org/say?ad block, link {shown}, story')
                     # The ad has one for this site.
@@ -190,9 +215,9 @@ class ListsTest(ListsNetworkTest):
         self.assertEqual(len(set(sources.values())), 1, sources)
 
     @staticmethod
-    def whole_source(wakaba):
+    def whole_source(wakaba, attributes=False):
         """The source once all of the page has arrived there."""
-        text = wakaba.ask('source')['text']
+        text = wakaba.ask('source', attributes=attributes)['text']
         return text if 'Buy this' in text and text.count('<script>') == 4 else None
 
     def test_links(self):
@@ -208,9 +233,6 @@ class ListsTest(ListsNetworkTest):
                       'the rules for links')
         for mode in MODES:
             for kind, (link, clean) in links.items():
-                # Alloy 0.2.0 unwraps redirects only in password profiles.
-                if kind == 'wrapper' and mode != 'profile':
-                    continue
                 with self.subTest(f'{mode}: {kind}'):
                     self.assertEqual(self.leads_to(wakaba, mode, link), [clean])
                     self.assertEqual(self.contacted(WRAPPER), [])

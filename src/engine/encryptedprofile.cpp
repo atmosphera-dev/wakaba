@@ -449,13 +449,19 @@ void EncryptedProfile::dropContext()
     emit contextChanged();
 }
 
-// Alloy 0.1.0 has no way to leave out sleep, the locked screen and another user, so it
-// locks then even if the setting says otherwise.
+int systemLockReasons(const AutoLock &autoLock)
+{
+    return autoLock.withComputer
+            ? (1 << ALLOY_LOCK_SLEEP) | (1 << ALLOY_LOCK_SCREEN) | (1 << ALLOY_LOCK_USER_SWITCH)
+            : 0;
+}
+
 void EncryptedProfile::applyAutoLock(const AutoLock &autoLock)
 {
     using std::chrono::milliseconds;
     const milliseconds idle =
             m_times.idle ? *m_times.idle : toMilliseconds(autoLock.time).value_or(milliseconds(0));
+    m_profile->SetSystemLockReasons(systemLockReasons(autoLock));
     m_profile->SetAutoLock(idle.count(), m_handler);
 }
 

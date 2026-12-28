@@ -4,11 +4,13 @@
 #include "listswatcher.h"
 
 #include <QTest>
+#include <QStringList>
 
 #include <map>
 #include <tuple>
 
 using namespace wakaba;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -54,6 +56,91 @@ class TestListsWatcher : public QObject
     Q_OBJECT
 
 private slots:
+    void observesBeforeItsInitialReadAndUsesSnapshots()
+    {
+        const auto lists = CefRefPtr<FakeLists>(new FakeLists);
+        for (const auto provider :
+             {ALLOY_DATA_PROVIDER_ADBLOCK_DEFAULT_RESOURCES,
+              ALLOY_DATA_PROVIDER_ADBLOCK_FILTER_CATALOG, ALLOY_DATA_PROVIDER_ADBLOCK_FILTERS,
+              ALLOY_DATA_PROVIDER_LOCAL_DATA_FILES})
+            lists->states[provider] = ALLOY_DATA_LOADING;
+        CefRefPtr<AlloyDataReadinessObserver> observer;
+        QStringList events;
+        ListsReadiness access;
+        access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> next) {
+            events << (next ? u"observe"_s : u"clear"_s);
+            observer = next;
+            return true;
+        };
+        access.read = [&](auto) -> CefRefPtr<AlloyDataReadiness> {
+            events << u"read"_s;
+            return lists;
+        };
+        int changes = 0;
+        {
+            ListsWatcher watcher(nullptr, [&] { ++changes; }, access);
+            QCOMPARE(events, QStringList({u"observe"_s, u"read"_s}));
+            QCOMPARE(changes, 0);
+            for (auto &[provider, state] : lists->states)
+                state = ALLOY_DATA_READY;
+            observer->OnDataReadinessChanged(lists);
+            QCOMPARE(changes, 1);
+            QVERIFY(!watcher.failed());
+            observer->OnDataReadinessChanged(lists);
+            QCOMPARE(changes, 1);
+            lists->states[ALLOY_DATA_PROVIDER_LOCAL_DATA_FILES] = ALLOY_DATA_FAILED;
+            observer->OnDataReadinessChanged(lists);
+            QVERIFY(watcher.failed());
+            QCOMPARE(changes, 2);
+            // No timer or repeated query is needed for either transition.
+            QCOMPARE(events, QStringList({u"observe"_s, u"read"_s}));
+        }
+        QCOMPARE(events, QStringList({u"observe"_s, u"read"_s, u"clear"_s}));
+    }
+
+    void retiresCallbacksBeforeClearingAndAfterDestruction()
+    {
+        const auto lists = CefRefPtr<FakeLists>(new FakeLists);
+        CefRefPtr<AlloyDataReadinessObserver> retained;
+        int changes = 0, clears = 0;
+        ListsReadiness access;
+        access.read = [&](auto) -> CefRefPtr<AlloyDataReadiness> { return lists; };
+        access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> observer) {
+            if (observer) {
+                retained = observer;
+            } else {
+                ++clears;
+                // An already-running clear callback must not reach the dying owner.
+                retained->OnDataReadinessChanged(lists);
+            }
+            return true;
+        };
+        {
+            ListsWatcher watcher(nullptr, [&] { ++changes; }, access);
+            QVERIFY(watcher.failed());
+            QCOMPARE(changes, 1);
+        }
+        QCOMPARE(clears, 1);
+        retained->OnDataReadinessChanged(lists);
+        QCOMPARE(changes, 1);
+    }
+
+    void refusedBindingDoesNotClearSomebodyElsesObserver()
+    {
+        int bindings = 0, clears = 0;
+        ListsReadiness access;
+        access.read = [](auto) -> CefRefPtr<AlloyDataReadiness> { return nullptr; };
+        access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> observer) {
+            observer ? ++bindings : ++clears;
+            return false;
+        };
+        {
+            ListsWatcher watcher(nullptr, [] { }, access);
+        }
+        QCOMPARE(bindings, 1);
+        QCOMPARE(clears, 0);
+    }
+
     void state_data()
     {
         QTest::addColumn<alloy_data_provider_t>("provider");

@@ -4,13 +4,10 @@
 #include "listswatcher.h"
 
 #include <algorithm>
-#include <chrono>
 #include <iterator>
 #include <utility>
 
 namespace wakaba {
-
-using namespace std::chrono_literals;
 
 namespace {
 
@@ -53,22 +50,47 @@ ListsState listsState(AlloyDataReadiness &lists)
     return ListsState::Working;
 }
 
-ListsWatcher::ListsWatcher(CefRefPtr<CefRequestContext> context, std::function<void()> changed)
-    : m_context(std::move(context)), m_changed(std::move(changed))
+class ListsWatcher::Observer : public AlloyDataReadinessObserver
 {
-    m_again.setInterval(500ms);
-    QObject::connect(&m_again, &QTimer::timeout, &m_again, [this] { ask(); });
-    m_again.start();
-    ask();
+public:
+    explicit Observer(ListsWatcher *owner) : m_owner(owner) { }
+    void release() { m_owner = nullptr; }
+
+    void OnDataReadinessChanged(CefRefPtr<AlloyDataReadiness> readiness) override
+    {
+        if (m_owner)
+            m_owner->accept(readiness);
+    }
+
+private:
+    ListsWatcher *m_owner;
+    IMPLEMENT_REFCOUNTING(Observer);
+};
+
+ListsWatcher::ListsWatcher(CefRefPtr<CefRequestContext> context, std::function<void()> changed,
+                           ListsReadiness access)
+    : m_context(std::move(context)),
+      m_changed(std::move(changed)),
+      m_access(std::move(access)),
+      m_observer(new Observer(this))
+{
+    // Bind before reading so a change between the two cannot be lost.
+    m_bound = m_access.observe(m_context, m_observer);
+    accept(m_access.read(m_context));
 }
 
-void ListsWatcher::ask()
+ListsWatcher::~ListsWatcher()
 {
-    // Nothing when the profile is being locked.
-    const CefRefPtr<AlloyDataReadiness> lists = AlloyGetDataReadiness(m_context);
-    const ListsState state = lists ? listsState(*lists) : m_state;
-    if (!lists || state != ListsState::Loading)
-        m_again.stop();
+    m_observer->release();
+    if (m_bound)
+        m_access.observe(m_context, nullptr);
+}
+
+void ListsWatcher::accept(CefRefPtr<AlloyDataReadiness> readiness)
+{
+    if (!readiness)
+        return;
+    const ListsState state = listsState(*readiness);
     if (std::exchange(m_state, state) != state)
         m_changed();
 }

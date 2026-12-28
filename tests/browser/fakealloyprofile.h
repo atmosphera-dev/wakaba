@@ -133,7 +133,13 @@ public:
         return true;
     }
 
-    bool SetSystemLockReasons(int) override { return true; }
+    bool SetSystemLockReasons(int reasons) override
+    {
+        systemReasons.append(reasons);
+        return true;
+    }
+
+    QList<int> systemReasons;
 
     bool SetDecaySettings(int64_t seconds, alloy_decay_timebase_t) override
     {

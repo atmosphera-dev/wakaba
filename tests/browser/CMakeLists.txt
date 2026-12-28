@@ -94,6 +94,30 @@ foreach(name IN ITEMS browserwindow dialogs openbook quitting tabs)
     endforeach()
 endforeach()
 
+# Native waiting is qualified without an application-owned primer or gate.
+add_library(holdfilters SHARED holdfilters.cpp)
+target_link_libraries(holdfilters PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(holdfilters PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${WAKABA_BIN_DIR}")
+add_test(NAME filtersfirst
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_filtersfirst.py
+        $<TARGET_FILE:windowprobe> $<TARGET_FILE:holdfilters>
+)
+set_tests_properties(filtersfirst PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
+
+add_library(holdprovider SHARED holdprovider.cpp)
+target_link_libraries(holdprovider PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(holdprovider PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${WAKABA_BIN_DIR}")
+add_test(NAME providerdependencies
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_providerdependencies.py
+        $<TARGET_FILE:windowprobe> $<TARGET_FILE:holdprovider>
+)
+set_tests_properties(providerdependencies PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
+add_test(NAME nativecompatibility
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_nativecompatibility.py
+        $<TARGET_FILE:windowprobe>
+)
+set_tests_properties(nativecompatibility PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
+
 target_link_libraries(tst_browserwindow PRIVATE wakaba_local Alloy::wrapper)
 
 # Downloads and the order of questions are the same at every scale.

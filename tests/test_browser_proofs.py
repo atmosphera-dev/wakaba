@@ -14,9 +14,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 from proofchecks import (require_complete_scan, require_stored_outcome, retry_click, scan_memory,
                          windows_owned_by)
 from test_program import listening_sockets
+from test_profiles import Wakaba
 
 
 class BrowserProofs(unittest.TestCase):
+    def test_native_shutdown_crash_cannot_be_reported_as_success(self):
+        probe = Wakaba.__new__(Wakaba)
+        probe.wait = mock.Mock(side_effect=AssertionError("ended before stopped"))
+        probe.close = mock.Mock()
+        probe.process = mock.Mock(returncode=-6)
+        probe.errors = io.StringIO("Detected dangling raw_ptr in unretained")
+        with self.assertRaisesRegex(AssertionError, "ended before stopped"):
+            probe.stopped()
+        probe.close.assert_not_called()
+
+    def test_stopped_receipt_does_not_hide_a_bad_exit(self):
+        probe = Wakaba.__new__(Wakaba)
+        probe.wait = mock.Mock()
+        probe.close = mock.Mock()
+        probe.process = mock.Mock()
+        probe.process.wait.return_value = -11
+        probe.pid, probe.seen = 100, []
+        self.assertEqual(probe.stopped(), -11)
+        probe.close.assert_called_once()
+
     def test_incomplete_memory_scan_cannot_pass(self):
         require_complete_scan([])
         with self.assertRaises(unittest.SkipTest):

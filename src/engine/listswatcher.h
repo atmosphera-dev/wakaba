@@ -5,8 +5,6 @@
 
 #include "include/alloy/alloy_status.h"
 
-#include <QTimer>
-
 #include <functional>
 
 namespace wakaba {
@@ -21,14 +19,22 @@ enum class ListsState {
 
 ListsState listsState(AlloyDataReadiness &lists);
 
+struct ListsReadiness
+{
+    std::function<CefRefPtr<AlloyDataReadiness>(CefRefPtr<CefRequestContext>)> read =
+            AlloyGetDataReadiness;
+    std::function<bool(CefRefPtr<CefRequestContext>, CefRefPtr<AlloyDataReadinessObserver>)>
+            observe = AlloyObserveDataReadiness;
+};
+
 // Finds out whether the filter lists work in one context.
-//
-// It asks again and again until that is known. Alloy could also tell by itself, but in
-// 0.2.0 it still does when the profile of the context is gone, and crashes.
+// The observer is retired before unbinding, including after native profile locking.
 class ListsWatcher
 {
 public:
-    ListsWatcher(CefRefPtr<CefRequestContext> context, std::function<void()> changed);
+    ListsWatcher(CefRefPtr<CefRequestContext> context, std::function<void()> changed,
+                 ListsReadiness access = {});
+    ~ListsWatcher();
 
     ListsWatcher(const ListsWatcher &) = delete;
     ListsWatcher &operator=(const ListsWatcher &) = delete;
@@ -36,12 +42,15 @@ public:
     bool failed() const { return m_state == ListsState::Failed; }
 
 private:
-    void ask();
+    class Observer;
+    void accept(CefRefPtr<AlloyDataReadiness> readiness);
 
     const CefRefPtr<CefRequestContext> m_context;
     const std::function<void()> m_changed;
+    const ListsReadiness m_access;
+    const CefRefPtr<Observer> m_observer;
     ListsState m_state = ListsState::Loading;
-    QTimer m_again;
+    bool m_bound = false;
 };
 
 } // namespace wakaba
