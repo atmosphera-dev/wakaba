@@ -42,6 +42,7 @@ command; `program` needs the niri desktop and is skipped elsewhere.
 of their own with `Xvfb`, one of them with `openbox`, and are skipped without
 these; the second one also needs `xclip`. `downloads` tries out a full disk only when
 `WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
+`clipboardbridge` also skips headless Wayland seats with neither keyboard nor pointer, which cannot provide a clipboard input serial.
 `quit` is opt-in (`WAKABA_TEST_UINPUT=1`): it needs niri, Python evdev and writable `/dev/uinput` in an isolated test session, and skips otherwise.
 Kernel input is not confined to the test window; Wakaba's focus is checked before every key.
 

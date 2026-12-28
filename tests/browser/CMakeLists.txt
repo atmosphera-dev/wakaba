@@ -121,7 +121,7 @@ qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
 target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)
 wakaba_use_alloy_runtime(tst_clipboardbridge)
 add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
-set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Copying and pasting where Qt and the engine share the clipboard of an X server. Each
 # test gets a server of its own, one also a window manager.

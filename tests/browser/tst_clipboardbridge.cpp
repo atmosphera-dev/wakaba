@@ -10,6 +10,7 @@
 #include <QDeadlineTimer>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QtGui/qguiapplication_platform.h>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
@@ -351,6 +352,14 @@ int main(int argc, char **argv)
         return *exitCode;
     platform::prepareProcess();
     QGuiApplication app(argc, argv);
+#if QT_CONFIG(wayland)
+    if (auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
+        wayland && !wayland->keyboard() && !wayland->pointer()) {
+        qInfo("A headless Wayland seat with no keyboard or pointer cannot provide the input "
+              "serial needed to set the clipboard.");
+        return 77;
+    }
+#endif
     QGuiApplication::setQuitOnLastWindowClosed(false);
     Engine engine;
     if (!engine.start(argc, argv))
