@@ -62,6 +62,7 @@ private slots:
         row("no such name", ERR_NAME_NOT_RESOLVED, LocalPage::NoSuchPlace);
         row("refused", ERR_CONNECTION_REFUSED, LocalPage::NoAnswer);
         row("no network", ERR_INTERNET_DISCONNECTED, LocalPage::NoAnswer);
+        row("network process ended", ERR_FAILED, LocalPage::NoAnswer);
         row("too slow", ERR_CONNECTION_TIMED_OUT, LocalPage::NoAnswer);
         row("closed at once", ERR_EMPTY_RESPONSE, LocalPage::NoAnswer);
         row("no encryption there", ERR_SSL_PROTOCOL_ERROR, LocalPage::NoAnswer);

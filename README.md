@@ -46,8 +46,8 @@ these; the second one also needs `xclip`. `downloads` tries out a full disk only
 Kernel input is not confined to the test window; Wakaba's focus is checked before every key.
 
 `profiles` checks password profiles with the real engine, without a screen. It takes
-about ten minutes; its test of a full disk needs `sudo` without a password and is
-skipped otherwise.
+about ten minutes; its tests of a full disk need `sudo` without a password and
+`e2fsprogs` for the ext4 fixture, and are skipped without permission to mount it.
 
 `contexts` and `lists` check with the real engine, without a screen, what is left of a
 closed window and what is blocked. They give the program a network of its own with

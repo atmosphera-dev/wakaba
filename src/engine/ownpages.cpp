@@ -86,6 +86,7 @@ std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
     case ERR_SSL_SERVER_CERT_BAD_FORMAT:
         return LocalPage::NotSafe;
     case ERR_TIMED_OUT:
+    case ERR_FAILED:
     case ERR_NETWORK_CHANGED:
     case ERR_EMPTY_RESPONSE:
         return LocalPage::NoAnswer;

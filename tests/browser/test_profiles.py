@@ -61,6 +61,33 @@ open.onsuccess = () => {
 FOUND = f"found [stone={COOKIE}] [{STORED}] [{STORED}]"
 NOTHING = "found [] [] []"
 
+SIGNED_IN = f"account signed in [{STORED}] [{STORED}]"
+SIGNED_OUT = "account signed out [] []"
+LOGIN = """<!doctype html><meta charset="utf-8"><title>School sign in</title>
+<form method="post" action="/login"><input name="pupil" value="lava">
+<button autofocus>Sign in</button></form>
+<script>requestAnimationFrame(() => fetch('/say?login%20ready'));</script>"""
+LOGIN_COMPLETE = """<!doctype html><script>
+localStorage.setItem('stone', '%s');
+const open = indexedDB.open('stones', 1);
+open.onupgradeneeded = () => open.result.createObjectStore('stones');
+open.onsuccess = () => {
+    const transaction = open.result.transaction('stones', 'readwrite');
+    transaction.objectStore('stones').put('%s', 'kind');
+    transaction.oncomplete = () => { open.result.close(); location.replace('/account'); };
+};
+</script>""" % (STORED, STORED)
+ACCOUNT = """<!doctype html><meta charset="utf-8"><title>School account</title>
+<h1>%s</h1><script>
+const open = indexedDB.open('stones', 1);
+open.onupgradeneeded = () => open.result.createObjectStore('stones');
+open.onsuccess = () => {
+    const get = open.result.transaction('stones').objectStore('stones').get('kind');
+    get.onsuccess = () => fetch('/say?' + encodeURIComponent(
+        'account %s [' + (localStorage.getItem('stone') || '') + '] [' + (get.result || '') + ']'));
+};
+</script>"""
+
 
 def scrambled(password):
     units = password.encode("utf-16-be")
@@ -99,6 +126,15 @@ class Pages(http.server.ThreadingHTTPServer):
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.asked.append("POST " + self.path)
+        if self.path != "/login" or body != b"pupil=lava":
+            self.send_error(400)
+            return
+        self.answer(LOGIN_COMPLETE.encode(), keep="no-store",
+                    cookie=f"school={COOKIE}; HttpOnly; SameSite=Lax; Path=/; Max-Age=864000")
+
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path)
         self.server.asked.append(self.headers["Host"].split(":")[0] + path.path)
@@ -120,13 +156,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return None
         if path.path == "/cached.js":
             return self.answer(b"// pumice in the cache", "text/javascript")
+        if path.path == "/login":
+            return self.answer(LOGIN.encode(), keep="no-store")
+        if path.path == "/account":
+            signed_in = f"school={COOKIE}" in self.headers.get("Cookie", "").split("; ")
+            state = "signed in" if signed_in else "signed out"
+            return self.answer((ACCOUNT % (state, state)).encode(), keep="no-store")
         return self.answer(PAGE.encode())
 
-    def answer(self, body, kind="text/html", keep="max-age=3600"):
+    def answer(self, body, kind="text/html", keep="max-age=3600", cookie=None):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", keep)
         self.send_header("Content-Length", str(len(body)))
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -220,6 +264,8 @@ class Wakaba:
             self.close()
             return 0
         code = self.process.wait(PATIENCE)
+        report(check="process ended", pid=self.pid, exit=code,
+               changes_lost=any(item["event"] == "changes lost" for item in self.seen))
         self.close()
         return code
 
@@ -346,6 +392,37 @@ class Profiles(unittest.TestCase):
         self.assertIn(self.visit(wakaba, name), (FOUND, NOTHING))
         self.assertEqual(self.visit(wakaba, name), FOUND)
 
+    def account(self, wakaba, name, site=SITE):
+        self.pages.said.clear()
+        wakaba.send("open", name=name, url=self.pages.address(site, "/account"))
+        end = time.monotonic() + PATIENCE
+        while not (found := [said for said in self.pages.said if said.startswith("account ")]):
+            with wakaba.events.mutex:
+                pending = list(wakaba.events.queue)
+            self.assertLess(time.monotonic(), end, {"said": self.pages.said, "pending": pending})
+            time.sleep(0.05)
+        return found[-1]
+
+    def sign_in(self, wakaba, name):
+        self.pages.said.clear()
+        wakaba.send("open", name=name, url=self.pages.address(SITE, "/login"))
+        self.wait_said("login ready")
+        wakaba.send("enter")
+        self.wait_said(SIGNED_IN)
+        self.assertIn("POST /login", self.pages.asked)
+
+    def kill_browser(self, wakaba):
+        children = wakaba.processes()
+        wakaba.process.kill()
+        self.assertEqual(wakaba.process.wait(PATIENCE), -signal.SIGKILL)
+        for pid in children:
+            if pid != wakaba.pid:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        wakaba.close()
+
     def records(self, wakaba, name):
         wakaba.send("records", name=name)
         answer = wakaba.wait("records")
@@ -389,10 +466,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(self.records(wakaba, "school"), visited)
         self.assertEqual(wakaba.stop(), 0)
 
-    # Alloy 0.1.0 and 0.1.1 keep what sites store in memory only, also for password
-    # profiles. As soon as a newer one saves it, these fail as "unexpected success",
-    # and the marks have to go.
-    @unittest.expectedFailure
+    # These were expected failures before Alloy 0.2.1 persisted site stores.
     def test_site_data_is_there_after_a_restart(self):
         wakaba = self.start()
         wakaba.create("school")
@@ -405,7 +479,6 @@ class Profiles(unittest.TestCase):
         self.assertEqual(wakaba.stop(), 0)
         self.assertEqual(found, FOUND)
 
-    @unittest.expectedFailure
     def test_site_data_is_there_after_locking(self):
         wakaba = self.start()
         wakaba.create("school")
@@ -416,6 +489,179 @@ class Profiles(unittest.TestCase):
         report(check=1, when="after locking and unlocking", found=found)
         self.assertEqual(wakaba.stop(), 0)
         self.assertEqual(found, FOUND)
+
+    def test_sign_in_survives_quit_lock_and_site_deletion(self):
+        wakaba = self.start()
+        self.assertEqual(wakaba.create("school")["result"], "Created")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_OUT)
+        self.sign_in(wakaba, "school")
+        self.search_everything("signed in")
+        wakaba.lock("school")
+        self.search_everything("locked after signing in")
+        wakaba.unlock("school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+        report(check="sign-in", when="lock and unlock", found=SIGNED_IN)
+        self.assertEqual(wakaba.stop(), 0)
+        self.search_everything("quit after signing in")
+
+        wakaba = self.start()
+        before = content_of(self.folders()[0])
+        wakaba.refused("school")
+        self.assertEqual(content_of(self.folders()[0]), before)
+        wakaba.unlock("school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+        report(check="sign-in", when="quit, restart, wrong password, unlock", found=SIGNED_IN)
+        self.visit(wakaba, "school", OTHER)
+        wakaba.send("forget", name="school", site=SITE)
+        self.assertTrue(wakaba.wait("forgotten")["ok"])
+        self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_OUT)
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+        self.assertEqual(wakaba.stop(), 0)
+        self.search_everything("site deleted, then quit")
+
+        wakaba = self.start()
+        wakaba.unlock("school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_OUT)
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+        report(check="sign-in", when="deleted site, restart and unlock", found=SIGNED_OUT,
+               other_site=FOUND)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_sign_in_survives_a_kill_after_stores_settle(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        self.sign_in(wakaba, "school")
+        # Cookies save after about one second, localStorage after about five.
+        # This waits for that documented window; it is not a speed assertion.
+        time.sleep(7)
+        self.kill_browser(wakaba)
+        self.search_everything("killed after signing in")
+        wakaba = self.start()
+        wakaba.unlock("school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+        report(check="sign-in", when="kill after stores settle, restart and unlock",
+               found=SIGNED_IN)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_completed_indexeddb_sign_in_data_survives_an_immediate_kill(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        self.sign_in(wakaba, "school")
+        self.kill_browser(wakaba)
+        wakaba = self.start()
+        wakaba.unlock("school")
+        found = self.account(wakaba, "school")
+        self.assertRegex(found, rf"^account signed (in|out) \[({STORED})?\] \[{STORED}\]$")
+        report(check="sign-in", when="immediate kill after committed IndexedDB", found=found)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_sign_in_is_not_replaced_by_empty_storage_on_a_full_disk(self):
+        image, disk = self.home / "disk.img", self.home / "wakaba"
+        disk.mkdir()
+        subprocess.run(["truncate", "-s", "48M", str(image)], check=True)
+        formatter = shutil.which("mkfs.ext4", path=os.environ["PATH"] + ":/usr/sbin:/sbin")
+        self.assertIsNotNone(formatter, "the ext4 fixture needs e2fsprogs")
+        subprocess.run([formatter, "-q", "-F", "-m", "0", str(image)], check=True)
+        mounted = subprocess.run(["sudo", "-n", "mount", "-o", "loop", str(image), str(disk)],
+                                 capture_output=True)
+        if mounted.returncode:
+            self.skipTest("a small ext4 disk needs sudo without a password")
+        try:
+            subprocess.run(["sudo", "-n", "chown", f"{os.getuid()}:{os.getgid()}", str(disk)],
+                           check=True)
+            wakaba = self.start()
+            wakaba.create("school")
+            self.sign_in(wakaba, "school")
+            wakaba.lock("school")
+            wakaba.unlock("school")
+            self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+            self.fill_filesystem(disk)
+            self.check_full_disk_response(wakaba)
+            (disk / "filling").unlink()
+            wakaba.send("pages", name="school")
+            if wakaba.wait("pages")["context"]:
+                wakaba.lock("school")
+            elif [event for event in wakaba.seen if event["event"] == "state"][-1]["state"] != "Locked":
+                wakaba.wait("state", name="school", state="Locked")
+            wakaba.unlock("school")
+            self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+            self.assertEqual(wakaba.stop(), 0)
+            wakaba = self.start()
+            wakaba.unlock("school")
+            self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+            report(check="sign-in", when="disk freed, restart and unlock", found=SIGNED_IN)
+            self.assertEqual(wakaba.stop(), 0)
+        finally:
+            for wakaba in self.running:
+                if wakaba.process.poll() is None:
+                    wakaba.process.kill()
+                    wakaba.process.wait()
+            subprocess.run(["sudo", "-n", "umount", str(disk)], check=True)
+
+    def check_full_disk_response(self, wakaba):
+        """A pending read or an explicit refusal is allowed, never empty old data.
+
+        Each reply is handled by Wakaba's UI event loop while the disk is full.
+        This checks event processing, not an elapsed-time ceiling.
+        """
+        self.pages.said.clear()
+        wakaba.send("open", name="school", url=self.pages.address(SITE, "/account"))
+        answers = []
+        for _ in range(3):
+            wakaba.send("pages", name="school")
+            answers.append(wakaba.wait("pages"))
+            time.sleep(0.2)
+        accounts = [said for said in self.pages.said if said.startswith("account ")]
+        self.assertTrue(all(said == SIGNED_IN for said in accounts), accounts)
+        states = [event for event in wakaba.seen if event["event"] == "state"]
+        if states[-1]["state"] == "Locked":
+            self.assertEqual(states[-1]["reason"], "Trouble")
+            self.assertFalse(answers[-1]["context"])
+        report(check="sign-in", when="disk full, UI still answers", replies=answers,
+               account=accounts, state=states[-1],
+               changes_lost=any(event["event"] == "changes lost" for event in wakaba.seen))
+
+    def test_network_process_end_shows_our_page(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        for name in ("", "school"):
+            for later in (False, True):
+                with self.subTest(profile=name, later=later):
+                    self.check_network_process_end(wakaba, name, later)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def check_network_process_end(self, wakaba, name, later):
+        if later:
+            self.pages.said.clear()
+            wakaba.send("open", name=name, url=self.pages.address(SITE, "/login"))
+            self.wait_said("login ready")
+        self.pages.asked.clear()
+        address = self.pages.address(SITE, "/never")
+        wakaba.send("navigate" if later else "open", name=name, url=address)
+        end = time.monotonic() + PATIENCE
+        while SITE + "/never" not in self.pages.asked:
+            self.assertLess(time.monotonic(), end, self.pages.asked)
+            time.sleep(0.05)
+        network = []
+        for pid in wakaba.processes():
+            try:
+                arguments = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes()
+            except FileNotFoundError:
+                continue
+            if b"--utility-sub-type=network.mojom.NetworkService" in arguments:
+                network.append(pid)
+        self.assertEqual(len(network), 1)
+        os.kill(network[0], signal.SIGKILL)
+        while True:
+            wakaba.send("page")
+            page = wakaba.wait("page")
+            if page["own"] and page["title"] == "No answer" and not page["loading"]:
+                break
+            self.assertLess(time.monotonic(), end, page)
+            time.sleep(0.05)
+        self.assertEqual(page["address"], address)
+        report(check="network process ends", profile=name or "no profile", later=later, page=page)
 
     def search_everything(self, when):
         files = content_of(self.home)
@@ -747,12 +993,12 @@ class Profiles(unittest.TestCase):
         # The kid never gets another cookie or text than the one that was stored.
         self.assertEqual(wakaba.stop(), 0)
 
-    def test_folder_without_write_permission(self):
+    def test_read_only_folder_refuses_writes_without_losing_sign_in(self):
         if os.geteuid() == 0:
             self.skipTest("root can write everywhere")
         wakaba = self.start()
         wakaba.create("school")
-        self.visit(wakaba, "school")
+        self.sign_in(wakaba, "school")
         wakaba.lock("school")
         profiles = self.home / "wakaba" / "profiles"
         profiles.chmod(0o500)
@@ -768,18 +1014,39 @@ class Profiles(unittest.TestCase):
         while (event := wakaba.wait("state"))["state"] == "Unlocking":
             pass
         report(check=8, damage="folder of the profile is read-only", answer=event["state"])
-        self.assertEqual(event["state"], "Locked")
+        self.assertIn(event["state"], ("Locked", "Unlocked"))
+        self.assertEqual(content_of(folder), before)
+        if event["state"] == "Unlocked":
+            seen = len(wakaba.seen)
+            self.pages.said.clear()
+            wakaba.send("open", name="school", url=self.pages.address(SITE, "/account"))
+            wakaba.wait("locked by itself", reason="Trouble")
+            locked = wakaba.wait("state", name="school", state="Locked", reason="Trouble")
+            self.assertFalse(locked["context"])
+            self.assertIn("changes lost", [item["event"] for item in wakaba.seen[seen:]])
+            accounts = [said for said in self.pages.said if said.startswith("account ")]
+            self.assertTrue(all(said == SIGNED_IN for said in accounts), accounts)
+            report(check=8, damage="read-only folder, first use", state=locked,
+                   account=accounts, changes_lost=True)
         self.assertEqual(content_of(folder), before)
         subprocess.run(["chmod", "-R", "u+w", folder], check=True)
         wakaba.unlock("school")
-        self.check_pages_work(wakaba, "school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+        self.assertEqual(wakaba.stop(), 0)
+        wakaba = self.start()
+        wakaba.unlock("school")
+        self.assertEqual(self.account(wakaba, "school"), SIGNED_IN)
+        report(check=8, damage="read-only folder, permissions restored and restart",
+               account=SIGNED_IN, bytes_preserved=True)
         self.assertEqual(wakaba.stop(), 0)
 
     def test_full_disk(self):
         disk = self.home / "wakaba"
         disk.mkdir()
+        # Leave room to establish the native stores before deliberately filling it.
+        # In Alloy 0.3.1 IndexedDB refuses the old 24 MB fixture before any filler.
         mount = ["sudo", "-n", "mount", "-t", "tmpfs", "-o",
-                 f"size=24m,uid={os.getuid()},mode=700", "tmpfs", str(disk)]
+                 f"size=48m,uid={os.getuid()},mode=700", "tmpfs", str(disk)]
         if subprocess.run(mount, capture_output=True).returncode:
             self.skipTest("a small disk needs sudo without a password")
         try:
@@ -791,22 +1058,23 @@ class Profiles(unittest.TestCase):
                     wakaba.process.wait()
             subprocess.run(["sudo", "-n", "umount", str(disk)], check=True)
 
-    def fill_disk(self, disk):
-        def fill():
-            with open(disk / "filling", "ab", 0) as file:
-                for size in (1 << 20, 4096, 1):
-                    try:
-                        while True:
-                            file.write(b"x" * size)
-                    except OSError:
-                        pass
+    @staticmethod
+    def fill_filesystem(disk):
+        with open(disk / "filling", "ab", 0) as file:
+            for size in (1 << 20, 4096, 1):
+                try:
+                    while True:
+                        file.write(b"x" * size)
+                except OSError:
+                    pass
 
+    def fill_disk(self, disk):
         wakaba = self.start()
         wakaba.create("school")
         self.visit(wakaba, "school")
         wakaba.lock("school")
 
-        fill()
+        self.fill_filesystem(disk)
         # The list can't be written either, so the profile is refused before or after.
         created = wakaba.create("home")
         report(check=8, damage="full disk, creating", answer=created["result"],
@@ -825,7 +1093,7 @@ class Profiles(unittest.TestCase):
         # Full while it is in use.
         wakaba.unlock("school")
         self.check_pages_work(wakaba, "school")
-        fill()
+        self.fill_filesystem(disk)
         seen = len(wakaba.seen)
         self.pages.said.clear()
         wakaba.send("open", name="school", url=self.pages.address(OTHER))

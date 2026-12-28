@@ -60,6 +60,15 @@ QString descramble(const QString &hex)
     return text;
 }
 
+void pressKey(PageView *view, int key, quint32 scanCode, const QString &text)
+{
+    view->forceActiveFocus();
+    for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        QKeyEvent event(type, key, Qt::NoModifier, scanCode, 0, 0, text);
+        QCoreApplication::sendEvent(view, &event);
+    }
+}
+
 class Probe : public QObject
 {
     Q_OBJECT
@@ -135,18 +144,26 @@ public:
             });
         } else if (what == "open"_L1) {
             open(id, QUrl(command["url"_L1].toString()));
+        } else if (what == "navigate"_L1) {
+            m_views.last()->open(QUrl(command["url"_L1].toString()));
         } else if (what == "close pages"_L1) {
             qDeleteAll(std::exchange(m_views, {}));
         } else if (what == "pages"_L1) {
             tell({{"event"_L1, "pages"_L1},
                   {"context"_L1, backend->context(id) != nullptr},
                   {"views"_L1, m_views.size()}});
+        } else if (what == "page"_L1) {
+            const PageView *view = m_views.last();
+            tell({{"event"_L1, "page"_L1},
+                  {"own"_L1, view->isOwnPage()},
+                  {"title"_L1, view->title()},
+                  {"address"_L1, view->shownAddress()},
+                  {"stopped"_L1, view->isStopped()},
+                  {"loading"_L1, view->isLoading()}});
         } else if (what == "key"_L1) {
-            m_views.last()->forceActiveFocus();
-            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
-                QKeyEvent key(type, Qt::Key_A, Qt::NoModifier, 38, 0, 0, u"a"_s);
-                QCoreApplication::sendEvent(m_views.last(), &key);
-            }
+            pressKey(m_views.last(), Qt::Key_A, 38, u"a"_s);
+        } else if (what == "enter"_L1) {
+            pressKey(m_views.last(), Qt::Key_Return, 36, u"\r"_s);
         } else if (what == "input method"_L1) {
             // Only what has the keyboard gets these from Qt.
             m_views.last()->forceActiveFocus();
