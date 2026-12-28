@@ -142,6 +142,56 @@ private slots:
         QCOMPARE(setup.alloy->listings, 3);
     }
 
+    void readsDetailsAndRetries()
+    {
+        Setup setup;
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        QVERIFY(setup.open());
+        setup.alloy->refusedListings = 2;
+        QList<std::optional<SiteRecordDetails>> replies;
+        setup.backend.details(setup.id, u"wikipedia.org"_s,
+                              [&](const auto &details) { replies << details; });
+        QTRY_COMPARE(replies.size(), 1);
+        QVERIFY(replies.first());
+        QCOMPARE(*replies.first(), (SiteRecordDetails{0, 0, 0}));
+        QCOMPARE(setup.alloy->listings, 3);
+        QCOMPARE(setup.backend.memoryTime(), std::chrono::seconds(std::chrono::weeks(1)));
+        setup.backend.details(setup.id, u"missing.test"_s,
+                              [&](const auto &details) { replies << details; });
+        QCOMPARE(replies.size(), 2);
+        QVERIFY(!replies.last());
+    }
+
+    void queriesCannotCrossUnlocks_data()
+    {
+        QTest::addColumn<bool>("details");
+        QTest::newRow("catalogue") << false;
+        QTest::newRow("details") << true;
+    }
+
+    void queriesCannotCrossUnlocks()
+    {
+        QFETCH(bool, details);
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        QList<bool> results;
+        if (details)
+            setup.backend.details(setup.id, u"wikipedia.org"_s,
+                                  [&](const auto &answer) { results << answer.has_value(); });
+        else
+            setup.backend.list(setup.id,
+                               [&](const auto &answer) { results << answer.has_value(); });
+        QCOMPARE(setup.alloy->waitingListings.size(), 1u);
+        setup.backend.lock(setup.folder(), [](bool) { });
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QCOMPARE(results, QList<bool>{false});
+    }
+
     void recordsThatCannotBeRead()
     {
         Setup setup;

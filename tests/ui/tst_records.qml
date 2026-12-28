@@ -210,6 +210,27 @@ Item {
             verify(control("Keep site").visualFocus)
         }
 
+        function test_pendingRow_data() {
+            return [{ tag: "wide", width: 1294 }, { tag: "narrow", width: 754 }]
+        }
+        function test_pendingRow(data) {
+            open("wikipedia.org", data.width, 600)
+            page.forgettingSite = "wikipedia.org"
+            page.progress = ForgetQuestion.Progress.Working
+            const rows = all((item) => item instanceof SiteRow)
+            const pending = rows.find((row) => row.site === "wikipedia.org")
+            verify(pending.forgetting)
+            verify(!rows.find((row) => row.site === "atlas.example").forgetting)
+            const status = Finder.all(pending, (item) => item instanceof UiText
+                                      && item.visible && item.text === "Forgetting...")
+            compare(status.length, 1)
+            const place = Finder.placeIn(status[0], page)
+            verify(place.x >= 0 && place.x + place.width <= page.width)
+            verify(sites().includes("wikipedia.org"))
+            page.forgettingAll = true
+            verify(rows.every((row) => row.forgetting))
+        }
+
         function test_forgetAll() {
             open("wikipedia.org")
             const spy = spyOn("forgetAllConfirmed")

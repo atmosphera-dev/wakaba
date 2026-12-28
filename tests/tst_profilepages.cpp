@@ -1,0 +1,362 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profilesettingseditor.h"
+#include "siterecordsmodel.h"
+
+#include <QSignalSpy>
+#include <QTest>
+#include <QQmlComponent>
+#include <QQmlEngine>
+
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+struct Records : SiteRecords
+{
+    void list(const QUuid &id, Listed reply) override
+    {
+        profile = id;
+        listings << reply;
+    }
+    void details(const QUuid &id, const QString &site, Detailed reply) override
+    {
+        profile = id;
+        detailedSite = site;
+        detailsReplies << reply;
+    }
+    void forget(const QUuid &id, const QString &site, Forgotten reply) override
+    {
+        profile = id;
+        forgottenSite = site;
+        deletions << reply;
+    }
+    void forgetAll(const QUuid &id, Forgotten reply) override { forget(id, {}, reply); }
+    QUuid profile;
+    QString detailedSite;
+    QString forgottenSite;
+    QList<Listed> listings;
+    QList<Detailed> detailsReplies;
+    QList<Forgotten> deletions;
+};
+
+struct Settings : ProfileSettingsStore
+{
+    std::optional<ProfileSettings> settings(const QUuid &) const override { return value; }
+    bool setSettings(const QUuid &profile, const ProfileSettings &next) override
+    {
+        id = profile;
+        if (!works)
+            return false;
+        value = next;
+        return true;
+    }
+    std::optional<ProfileSettings> value{ProfileSettings()};
+    QUuid id;
+    bool works = true;
+};
+
+QList<SiteRecord> sample()
+{
+    return {{u"alpha.test"_s, QDateTime::fromMSecsSinceEpoch(1'700'000'000'000)},
+            {u"beta.test"_s, std::nullopt}};
+}
+
+} // namespace
+
+class TestProfilePages : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void listsAndUpdates()
+    {
+        Records backend;
+        const QUuid id = QUuid::createUuid();
+        SiteRecordsModel model(backend, id);
+        QVERIFY(model.loading());
+        model.refresh();
+        QCOMPARE(backend.profile, id);
+        backend.listings.takeFirst()(sample());
+        QVERIFY(!model.loading());
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::Site), u"alpha.test"_s);
+        const auto date = model.index(0).data(SiteRecordsModel::LastVisit).toDateTime();
+        QCOMPARE(model.index(0).data(SiteRecordsModel::ForgetDate).toDateTime(), date.addDays(7));
+        QVERIFY(!model.index(1).data(SiteRecordsModel::LastVisit).isValid());
+        QVERIFY(!model.index(1).data(SiteRecordsModel::ForgetDate).isValid());
+        QVERIFY(!model.index(0).data(SiteRecordsModel::VisitedPages).isValid());
+        model.choose(u"alpha.test"_s);
+        QCOMPARE(backend.detailedSite, u"alpha.test"_s);
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{4096, 2, 1});
+        QCOMPARE(model.index(0).data(SiteRecordsModel::CookieCount), 3);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::StoredSize), 4096);
+        QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+        model.refresh();
+        auto changed = sample();
+        changed[0].lastVisit = date.addSecs(10);
+        backend.listings.takeFirst()(changed);
+        QCOMPARE(model.chosenSite(), u"alpha.test"_s);
+        QCOMPARE(reset.size(), 0);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::LastVisit).toDateTime(), date.addSecs(10));
+        model.refresh();
+        backend.listings.takeFirst()(QList<SiteRecord>{sample().last()});
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.chosenSite().isEmpty());
+        // A late details answer cannot reintroduce the decayed record.
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{99, 9, 9});
+        QCOMPARE(model.rowCount(), 1);
+    }
+
+    void unknownDetailsAndReadFailure()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        backend.listings.takeFirst()(std::nullopt);
+        QVERIFY(!model.loading());
+        QVERIFY(!model.problem().isEmpty());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        QVERIFY(model.problem().isEmpty());
+        model.choose(u"alpha.test"_s);
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{100, -1, 2});
+        QVERIFY(!model.index(0).data(SiteRecordsModel::CookieCount).isValid());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        backend.detailsReplies.takeFirst()(std::nullopt);
+        QVERIFY(!model.index(0).data(SiteRecordsModel::StoredSize).isValid());
+    }
+
+    void latestVisitOrdersRowsWithoutLosingIdentity()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        auto records = sample();
+        records.append({u"aardvark.test"_s, {}});
+        backend.listings.takeFirst()(records);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::Site), u"alpha.test"_s);
+        QCOMPARE(model.index(1).data(SiteRecordsModel::Site), u"aardvark.test"_s);
+        QPersistentModelIndex alpha(model.index(0));
+        model.refresh();
+        records[1].lastVisit = records[0].lastVisit->addSecs(1);
+        backend.listings.takeFirst()(records);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::Site), u"beta.test"_s);
+        QCOMPARE(alpha.row(), 1);
+        QCOMPARE(alpha.data(SiteRecordsModel::Site), u"alpha.test"_s);
+    }
+
+    void cataloguePollingDoesNotSupersedeSlowDetails()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        model.choose(u"alpha.test"_s);
+        QCOMPARE(backend.detailsReplies.size(), 1);
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        // A later timer tick must not obsolete the still-pending size/count query.
+        QCOMPARE(backend.detailsReplies.size(), 1);
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{321, 2, 1});
+        QCOMPARE(model.index(0).data(SiteRecordsModel::StoredSize), 321);
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        QCOMPARE(backend.detailsReplies.size(), 1);
+    }
+
+    void detailsFollowTheChosenSite()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.setActive(true);
+        backend.listings.takeFirst()(sample());
+        model.setActive(false);
+        QVERIFY(!model.active());
+        model.choose(u"alpha.test"_s);
+        model.choose(u"beta.test"_s);
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{100, 2, 1});
+        QVERIFY(!model.index(0).data(SiteRecordsModel::CookieCount).isValid());
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{200, 1, 0});
+        QCOMPARE(model.index(1).data(SiteRecordsModel::CookieCount), 1);
+        QCOMPARE(model.index(1).data(SiteRecordsModel::StoredSize), 200);
+    }
+
+    void deletion_data()
+    {
+        QTest::addColumn<bool>("all");
+        QTest::addColumn<bool>("ok");
+        for (bool all : {false, true})
+            for (bool ok : {false, true})
+                QTest::newRow(qPrintable(QString::number(all) + QString::number(ok))) << all << ok;
+    }
+    void deletion()
+    {
+        QFETCH(bool, all);
+        QFETCH(bool, ok);
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        model.refresh(); // Overtaken catalogue must not remove the pending row.
+        if (all)
+            model.forgetAll();
+        else
+            model.forget(u"alpha.test"_s);
+        QCOMPARE(model.progress(), 1);
+        QCOMPARE(model.forgettingAll(), all);
+        QCOMPARE(model.forgettingSite(), all ? QString() : u"alpha.test"_s);
+        backend.listings.takeFirst()(QList<SiteRecord>{});
+        QCOMPARE(model.rowCount(), 2);
+        model.forgetAll();
+        QCOMPARE(backend.deletions.size(), 1);
+        backend.deletions.takeFirst()(ok);
+        QCOMPARE(model.rowCount(), ok ? (all ? 0 : 1) : 2);
+        QCOMPARE(model.progress(), ok ? 0 : 2);
+    }
+
+    void retireClearsAndRejectsLateAnswers()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.setActive(true);
+        backend.listings.takeFirst()(sample());
+        model.choose(u"alpha.test"_s);
+        model.forget(u"alpha.test"_s);
+        model.retire();
+        QVERIFY(!model.active());
+        QCOMPARE(model.rowCount(), 0);
+        backend.detailsReplies.takeFirst()(SiteRecordDetails{9, 9, 9});
+        backend.deletions.takeFirst()(true);
+        model.refresh();
+        model.setActive(true);
+        model.forgetAll();
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(backend.listings.isEmpty());
+        QVERIFY(backend.deletions.isEmpty());
+        QVERIFY(!model.active());
+    }
+
+    void destroyedModelIgnoresAnswers()
+    {
+        Records backend;
+        {
+            SiteRecordsModel model(backend, QUuid::createUuid());
+            model.refresh();
+        }
+        backend.listings.takeFirst()(sample());
+    }
+
+    void replacingThePageInputDoesNotTransferAConfirmation()
+    {
+        Records firstBackend;
+        Records secondBackend;
+        SiteRecordsModel first(firstBackend, QUuid::createUuid());
+        SiteRecordsModel second(secondBackend, QUuid::createUuid());
+        first.refresh();
+        second.refresh();
+        firstBackend.listings.takeFirst()(sample());
+        secondBackend.listings.takeFirst()(sample());
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import Wakaba.Window; "
+                          "ProfileRecordsPage { width: 900; height: 600; handle: 'school' }",
+                          QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const std::unique_ptr<QObject> page(component.createWithInitialProperties(
+                {{u"controller"_s, QVariant::fromValue(&first)}}));
+        QVERIFY(page);
+        QCoreApplication::processEvents();
+        QVERIFY(QMetaObject::invokeMethod(page.get(), "ask", Q_ARG(QString, u"alpha.test"_s)));
+        QCOMPARE(page->property("question").toInt(), 1);
+        QVERIFY(page->setProperty("controller", QVariant::fromValue(&second)));
+        QCoreApplication::processEvents();
+        QCOMPARE(page->property("question").toInt(), 0);
+        QCOMPARE(page->property("chosenSite").toString(), QString());
+        QVERIFY(!first.active());
+        QVERIFY(second.active());
+        QVERIFY(firstBackend.deletions.isEmpty());
+        QVERIFY(secondBackend.deletions.isEmpty());
+    }
+
+    void settingsPageStopsUsingAnInputThatWasRemoved()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        editor.setLockMinutes(30);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import Wakaba.Window; "
+                          "ProfileSettingsPage { width: 900; height: 600; handle: 'school' }",
+                          QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const std::unique_ptr<QObject> page(component.createWithInitialProperties(
+                {{u"controller"_s, QVariant::fromValue(&editor)}}));
+        QVERIFY(page);
+        QCOMPARE(page->property("lockMinutes").toInt(), 30);
+        QVERIFY(page->setProperty(
+                "controller", QVariant::fromValue(static_cast<ProfileSettingsEditor *>(nullptr))));
+        QVERIFY(!page->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(page.get(), "popupNoticeRequested", Q_ARG(bool, false)));
+        QVERIFY(store.value->popupNotice);
+        Settings otherStore;
+        ProfileSettingsEditor other(otherStore, QUuid::createUuid());
+        QVERIFY(page->setProperty("controller", QVariant::fromValue(&other)));
+        QVERIFY(page->property("enabled").toBool());
+        QCOMPARE(page->property("lockMinutes").toInt(), 15);
+        QCOMPARE(editor.lockMinutes(), 30);
+    }
+
+    void settingsApplyAndReportFailure()
+    {
+        Settings store;
+        const QUuid id = QUuid::createUuid();
+        ProfileSettingsEditor editor(store, id);
+        QVERIFY(editor.available());
+        QCOMPARE(editor.lockChoices(), QList<int>({1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 0}));
+        editor.setLockMinutes(30);
+        editor.setPopupNotice(false);
+        QCOMPARE(store.id, id);
+        QCOMPARE(editor.lockMinutes(), 30);
+        QVERIFY(!editor.popupNotice());
+        store.works = false;
+        editor.setLockMinutes(1);
+        QCOMPARE(editor.lockMinutes(), 30);
+        QVERIFY(!editor.lockProblem().isEmpty());
+        editor.setPopupNotice(true);
+        QVERIFY(!editor.popupNotice());
+        QVERIFY(!editor.popupProblem().isEmpty());
+        editor.setLockMinutes(-2);
+        QCOMPARE(editor.lockMinutes(), 30);
+        store.works = true;
+        editor.setLockMinutes(0);
+        QVERIFY(editor.lockProblem().isEmpty());
+        QVERIFY(!editor.popupProblem().isEmpty());
+        editor.setPopupNotice(true);
+        QVERIFY(editor.popupProblem().isEmpty());
+        editor.retire();
+        editor.setPopupNotice(false);
+        editor.setLockMinutes(1);
+        QVERIFY(!editor.available());
+        QCOMPARE(toMinutes(store.value->autoLock.time), 0);
+        QVERIFY(store.value->popupNotice);
+    }
+
+    void unavailableSettingsAreNotEditable()
+    {
+        Settings store;
+        store.value.reset();
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(!editor.available());
+        editor.setLockMinutes(30);
+        QVERIFY(store.id.isNull());
+    }
+};
+
+QTEST_MAIN(TestProfilePages)
+#include "tst_profilepages.moc"

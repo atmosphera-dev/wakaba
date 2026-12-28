@@ -30,6 +30,9 @@ Spread {
     property list<int> lockChoices
     // Whether it also locks with the computer: sleep, screen lock, another user.
     property bool lockWithComputer: true
+    property bool showComputerLock: true
+    property string lockProblem
+    property string popupProblem
     // Only about pages a site tries to open. Other blocks are always shown.
     property bool showPopupNotice: true
 
@@ -46,7 +49,7 @@ Spread {
     signal closeRequested()
 
     readonly property bool hasProfile: handle !== ""
-    readonly property bool global: scope === SettingsPage.Scope.Global || !hasProfile
+    readonly property bool global: (scope === SettingsPage.Scope.Global && groups.length > 0) || !hasProfile
     readonly property var group: groups[chosenGroup] ?? null
 
     leftLeaf: LeafPane {
@@ -84,6 +87,7 @@ Spread {
                     onClicked: page.scope = SettingsPage.Scope.Profile
                 }
                 ScopeButton {
+                    visible: page.groups.length > 0
                     glyph: "globe"
                     text: qsTr("Global settings")
                     chosen: page.global
@@ -114,7 +118,13 @@ Spread {
                     chosen: true
                     onClicked: lockTimes.focusChosen()
                 }
+                ProblemText {
+                    text: page.lockProblem
+                    Layout.fillWidth: true
+                    onTextChanged: if (text !== "") announce()
+                }
                 SettingSwitch {
+                    visible: page.showComputerLock
                     words: qsTr("Lock when the computer sleeps, the screen locks or someone switches users.")
                     on: page.lockWithComputer
                     onChangeRequested: (on) => page.lockWithComputerRequested(on)
@@ -132,6 +142,11 @@ Spread {
                     words: qsTr("Show a notice when a site tries to open another page.")
                     on: page.showPopupNotice
                     onChangeRequested: (on) => page.popupNoticeRequested(on)
+                }
+                ProblemText {
+                    text: page.popupProblem
+                    Layout.fillWidth: true
+                    onTextChanged: if (text !== "") announce()
                 }
             }
 

@@ -24,6 +24,7 @@ FocusScope {
     property bool current: false
     // Whether it is forgotten after a while.
     property bool decays: true
+    property bool forgetting: false
     // Whether the dates have to go below the name.
     property bool narrow: false
     // How far it is from the edges of the list, which it fills.
@@ -152,8 +153,16 @@ FocusScope {
                 date: row.lastVisit
             }
             Moment {
-                visible: row.decays
+                visible: row.decays && !row.forgetting
                 date: row.forgetDate
+            }
+            UiText {
+                visible: row.forgetting
+                text: qsTr("Forgetting...")
+                font: Theme.timeFont
+                wrapMode: Text.Wrap
+                Layout.preferredWidth: Theme.recordDate
+                Layout.fillWidth: row.narrow
             }
         }
         FlatButton {
@@ -162,6 +171,7 @@ FocusScope {
             glyph: "forget"
             label: qsTr("Forget %1").arg(row.site)
             ink: Theme.danger
+            enabled: !row.forgetting
             activeFocusOnTab: row.current || activeFocus
             Layout.preferredWidth: 42
             Layout.row: 0

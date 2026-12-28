@@ -14,9 +14,13 @@ qt_add_qml_module(wakaba_window
     DEPENDENCIES QtQuick Wakaba.Ui
     SOURCES
         profilescontroller.cpp profilescontroller.h
+        profilesettingseditor.cpp profilesettingseditor.h
+        siterecordsmodel.cpp siterecordsmodel.h
     QML_FILES
         LockReasons.js
         ProfilesWindow.qml
+        ProfileRecordsPage.qml
+        ProfileSettingsPage.qml
 )
 target_include_directories(wakaba_window PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_window PUBLIC

@@ -21,6 +21,7 @@ LeafColumn {
     property bool asking: false
     property int progress: ForgetQuestion.Progress.Idle
     property var language: Qt.locale()
+    property bool historyUnavailable: false
 
     signal forgetRequested()
     signal kept()
@@ -93,6 +94,10 @@ LeafColumn {
     Entry {
         title: qsTr("History")
         value: Records.historyText(details.record?.visitedPages)
+    }
+    LeafNote {
+        visible: details.historyUnavailable
+        words: qsTr("Wakaba cannot list the pages you visited yet.")
     }
     Entry {
         title: qsTr("Cookies")
