@@ -7,6 +7,7 @@
 #include "activitywatcher.h"
 #include "alloyprofilebackend.h"
 #include "contexts.h"
+#include "contexts_p.h"
 #include "encryptedprofile.h"
 #include "engine.h"
 #include "pageview.h"
@@ -23,6 +24,7 @@
 #include <QMetaEnum>
 #include <QQuickWindow>
 #include <QSocketNotifier>
+#include <QThreadPool>
 
 #include <unistd.h>
 
@@ -69,13 +71,64 @@ void pressKey(PageView *view, int key, quint32 scanCode, const QString &text)
     }
 }
 
+// Test-only access to the original SDK owner, without opening a second coordinator.
+// makeContext and its completion run on browser UI, like the probe commands.
+class NativeProfiles
+{
+public:
+    AlloyCalls calls()
+    {
+        AlloyCalls calls = AlloyCalls::real();
+        calls.makeContext = [this, make = calls.makeContext](CefRefPtr<AlloyProfile> profile,
+                                                             AlloyCalls::ContextReady ready) {
+            make(profile, [this, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
+                if (ok && context)
+                    m_profiles.insert(context.get(), profile);
+                ready(ok, context);
+            });
+        };
+        return calls;
+    }
+
+    CefRefPtr<AlloyProfile> forContext(const BrowsingContext *context) const
+    {
+        return context ? m_profiles.value(context->native().context.get()) : nullptr;
+    }
+
+    void clear() { m_profiles.clear(); }
+
+private:
+    QHash<CefRequestContext *, CefRefPtr<AlloyProfile>> m_profiles;
+};
+
+class RawDeletionReply : public AlloyRecordDeletionCallback
+{
+public:
+    explicit RawDeletionReply(QString token) : m_token(std::move(token)) { }
+
+    void OnComplete(alloy_site_settings_result_t result, bool pending) override
+    {
+        tell({{"event"_L1, "raw forgotten"_L1},
+              {"token"_L1, m_token},
+              {"result"_L1, int(result)},
+              {"files pending"_L1, pending}});
+    }
+
+private:
+    const QString m_token;
+    IMPLEMENT_REFCOUNTING(RawDeletionReply);
+};
+
 class Probe : public QObject
 {
     Q_OBJECT
 
 public:
-    Probe(Engine &engine, const QString &directory)
-        : m_engine(engine), m_registry(directory), m_sessions(m_registry, *engine.profiles())
+    Probe(Engine &engine, NativeProfiles &native, const QString &directory)
+        : m_engine(engine),
+          m_native(native),
+          m_registry(directory),
+          m_sessions(m_registry, *engine.profiles())
     {
         AlloyProfileBackend *backend = engine.profiles();
         connect(backend, &AlloyProfileBackend::lockedByItself, this,
@@ -203,11 +256,21 @@ public:
                       {"records"_L1, list}});
             });
         } else if (what == "forget"_L1) {
-            backend->forget(id, command["site"_L1].toString(),
-                            [](bool ok) { tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}}); });
+            const QString token = command["token"_L1].toString();
+            backend->forget(id, command["site"_L1].toString(), [token](bool ok) {
+                tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}, {"token"_L1, token}});
+            });
         } else if (what == "forget all"_L1) {
-            backend->forgetAll(
-                    id, [](bool ok) { tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}}); });
+            const QString token = command["token"_L1].toString();
+            backend->forgetAll(id, [token](bool ok) {
+                tell({{"event"_L1, "forgotten"_L1}, {"ok"_L1, ok}, {"token"_L1, token}});
+            });
+        } else if (what == "raw forget"_L1 || what == "raw forget all"_L1) {
+            rawForget(id, command, what == "raw forget all"_L1);
+        } else if (what == "decay"_L1) {
+            setDecay(id, command["seconds"_L1].toInteger());
+        } else if (what == "on close"_L1) {
+            whenClosed(command);
         } else {
             tell({{"event"_L1, "unknown command"_L1}, {"do"_L1, what}});
         }
@@ -215,6 +278,51 @@ public:
     }
 
 private:
+    void rawForget(const QUuid &id, const QJsonObject &command, bool all)
+    {
+        const auto profile = m_native.forContext(m_engine.profiles()->context(id));
+        const QString token = command["token"_L1].toString();
+        CefRefPtr<RawDeletionReply> reply = new RawDeletionReply(token);
+        const bool accepted = profile
+                && (all ? profile->DeleteAllSiteRecords(reply)
+                        : profile->DeleteSiteRecord(command["url"_L1].toString().toStdString(),
+                                                    reply));
+        tell({{"event"_L1, "raw accepted"_L1}, {"token"_L1, token}, {"ok"_L1, accepted}});
+    }
+
+    void setDecay(const QUuid &id, qint64 seconds)
+    {
+        const auto profile = m_native.forContext(m_engine.profiles()->context(id));
+        QThreadPool::globalInstance()->start([profile, seconds, self = QPointer(this)] {
+            const bool ok =
+                    profile && profile->SetDecaySettings(seconds, ALLOY_DECAY_SINCE_LAST_VISIT);
+            if (self) {
+                QMetaObject::invokeMethod(self, [ok, seconds] {
+                    tell({{"event"_L1, "decay set"_L1}, {"ok"_L1, ok}, {"seconds"_L1, seconds}});
+                });
+            }
+        });
+    }
+
+    void whenClosed(const QJsonObject &command)
+    {
+        const int index = command["view"_L1].toInt(m_views.size() - 1);
+        if (index < 0 || index >= m_views.size()) {
+            tell({{"event"_L1, "hook armed"_L1}, {"ok"_L1, false}});
+            return;
+        }
+        const auto commands = command["commands"_L1].toArray();
+        connect(
+                m_views[index], &PageView::closed, this,
+                [this, commands] {
+                    tell({{"event"_L1, "close hook"_L1}});
+                    for (const auto &next : commands)
+                        run(next.toObject());
+                },
+                Qt::SingleShotConnection);
+        tell({{"event"_L1, "hook armed"_L1}, {"ok"_L1, true}});
+    }
+
     QUuid idOf(const QString &name) const
     {
         for (const Profile &profile : m_registry.profiles()) {
@@ -283,6 +391,7 @@ private:
     }
 
     Engine &m_engine;
+    NativeProfiles &m_native;
     ProfileRegistry m_registry;
     ProfileSessions m_sessions;
     QQuickWindow m_window;
@@ -311,11 +420,12 @@ int main(int argc, char **argv)
     if (const int milliseconds = arguments.value(3).toInt(); milliseconds > 0)
         times.idle = std::chrono::milliseconds(milliseconds);
 
-    Engine engine(std::make_unique<AlloyProfileBackend>(AlloyCalls::real(), times));
+    NativeProfiles native;
+    Engine engine(std::make_unique<AlloyProfileBackend>(native.calls(), times));
     {
         // Commands wait in the pipe until Alloy is ready, except for those of a test
         // that wants them earlier.
-        auto probe = std::make_unique<Probe>(engine, arguments.value(1));
+        auto probe = std::make_unique<Probe>(engine, native, arguments.value(1));
         QObject::connect(&engine, &Engine::initialized,
                          [] { tell({{"event"_L1, "ready"_L1}, {"pid"_L1, getpid()}}); });
         if (!engine.start(argc, argv))
@@ -343,6 +453,7 @@ int main(int argc, char **argv)
         });
         QGuiApplication::exec();
     }
+    native.clear();
     // Whatever was going on, it is the engine that has to end it well.
     engine.stop();
     tell({{"event"_L1, "stopped"_L1}});

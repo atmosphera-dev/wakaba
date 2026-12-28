@@ -52,12 +52,21 @@ private:
         {
             backend.list(id, [this](const auto &records) { listed << records; });
         }
+        void forget(bool all)
+        {
+            const auto answer = [this](bool ok) { forgotten << ok; };
+            if (all)
+                backend.forgetAll(id, answer);
+            else
+                backend.forget(id, u"wikipedia.org"_s, answer);
+        }
 
         const QUuid id = QUuid::createUuid();
         QTemporaryDir directory;
         CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
         QList<bool> answers;
         QList<std::optional<QList<SiteRecord>>> listed;
+        QList<bool> forgotten;
         AlloyProfileBackend backend{calls(), {}};
     };
 
@@ -160,6 +169,7 @@ private slots:
     void forgets()
     {
         Setup setup;
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
         QList<bool> forgotten;
         const auto answer = [&](bool ok) { forgotten << ok; };
         setup.backend.forget(setup.id, u"wikipedia.org"_s, answer);
@@ -168,11 +178,208 @@ private slots:
 
         QVERIFY(setup.open());
         setup.backend.forget(setup.id, u"wikipedia.org"_s, answer);
-        QCOMPARE(forgotten, QList<bool>({false, true}));
+        QTRY_COMPARE(forgotten, QList<bool>({false, true}));
         QCOMPARE(setup.alloy->deleted, std::string("https://wikipedia.org/"));
         setup.alloy->deletionResult = ALLOY_SETTINGS_IO;
         setup.backend.forget(setup.id, u"wikipedia.org"_s, answer);
-        QCOMPARE(forgotten, QList<bool>({false, true, false}));
+        QTRY_COMPARE(forgotten, QList<bool>({false, true, false}));
+    }
+
+    void waitsForDeletionBarrier_data()
+    {
+        QTest::addColumn<bool>("all");
+        QTest::addColumn<int>("result");
+        for (bool all : {false, true}) {
+            for (int result : {-1, int(ALLOY_SETTINGS_CANCELLED), int(ALLOY_SETTINGS_CONFLICT)})
+                QTest::addRow("%s/%d", all ? "all" : "site", result) << all << result;
+        }
+    }
+
+    void waitsForDeletionBarrier()
+    {
+        QFETCH(bool, all);
+        QFETCH(int, result);
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->holdListingsAfterDeletion = true;
+        setup.alloy->acceptDeletions = result != -1;
+        if (result >= 0)
+            setup.alloy->deletionResult = static_cast<alloy_site_settings_result_t>(result);
+        setup.forget(all);
+        QVERIFY(setup.forgotten.isEmpty());
+        QTRY_COMPARE(setup.alloy->waitingListings.size(), 1);
+        QCOMPARE(setup.alloy->deletions, 1);
+        QVERIFY(setup.forgotten.isEmpty());
+
+        setup.alloy->deletionResult = ALLOY_SETTINGS_OK;
+        setup.alloy->acceptDeletions = true;
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{true});
+        QCOMPARE(setup.alloy->deletions, 2);
+        QCOMPARE(setup.alloy->allDeletions, all ? 2 : 0);
+    }
+
+    void deletionFailureIsNotRetried_data()
+    {
+        QTest::addColumn<int>("result");
+        for (int result : {ALLOY_SETTINGS_INVALID, ALLOY_SETTINGS_IO, ALLOY_SETTINGS_INTEGRITY})
+            QTest::addRow("%d", result) << result;
+    }
+
+    void deletionFailureIsNotRetried()
+    {
+        QFETCH(int, result);
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->deletionResult = static_cast<alloy_site_settings_result_t>(result);
+        setup.forget(false);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{false});
+        QCOMPARE(setup.alloy->deletions, 1);
+        QCOMPARE(setup.alloy->listings, 1);
+    }
+
+    void deletionDoesNotCrossAnUnlock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->deletionResult = ALLOY_SETTINGS_CANCELLED;
+        setup.alloy->holdListingsAfterDeletion = true;
+        setup.forget(false);
+        QTRY_COMPARE(setup.alloy->waitingListings.size(), 1);
+        setup.backend.lock(setup.folder(), [](bool) { });
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        setup.unlock(setup.folder());
+        QTRY_VERIFY(setup.backend.context(setup.id));
+        setup.alloy->deletionResult = ALLOY_SETTINGS_OK;
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{false});
+        QCOMPARE(setup.alloy->deletions, 1);
+    }
+
+    void siteAlreadyGoneAtTheBarrier()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        setup.forget(false);
+        QVERIFY(setup.forgotten.isEmpty());
+        QCOMPARE(setup.alloy->deletions, 0);
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{true});
+        QCOMPARE(setup.alloy->deletions, 0);
+    }
+
+    void refusedAdmissionIsRetried()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->acceptListings = false;
+        setup.forget(false);
+        QTRY_VERIFY(setup.alloy->listings >= 2);
+        QVERIFY(setup.forgotten.isEmpty());
+        QCOMPARE(setup.alloy->deletions, 0);
+        setup.alloy->acceptListings = true;
+        QTRY_COMPARE(setup.forgotten, QList<bool>{true});
+        QCOMPARE(setup.alloy->deletions, 1);
+    }
+
+    void failedAdmissionDoesNotMeanAbsent()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        setup.forget(false);
+        setup.alloy->answerListings(ALLOY_SETTINGS_IO);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{false});
+        QCOMPARE(setup.alloy->deletions, 0);
+    }
+
+    void oldCompletionDoesNotCrossAnUnlock()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        setup.alloy->holdDeletions = true;
+        setup.forget(false);
+        QTRY_COMPARE(setup.alloy->waitingDeletions.size(), 1);
+        setup.backend.lock(setup.folder(), [](bool) { });
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        setup.unlock(setup.folder());
+        QTRY_VERIFY(setup.backend.context(setup.id));
+        setup.alloy->waitingDeletions.front()->OnComplete(ALLOY_SETTINGS_OK, false);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{false});
+        QCOMPARE(setup.alloy->deletions, 1);
+    }
+
+    void catalogueMatchesCanonicalSites_data()
+    {
+        QTest::addColumn<QString>("listed");
+        QTest::addColumn<QString>("site");
+        QTest::addColumn<bool>("deletes");
+        QTest::newRow("domain") << u"wikipedia.org"_s << u"wikipedia.org"_s << true;
+        QTest::newRow("subdomain") << u"wikipedia.org"_s << u"en.wikipedia.org"_s << true;
+        QTest::newRow("ipv4") << u"127.0.0.1"_s << u"127.0.0.1"_s << true;
+        QTest::newRow("ipv6") << u"2001:db8::1"_s << u"2001:db8::1"_s << true;
+        QTest::newRow("encoded domain") << u"xn--bcher-kva.de"_s << u"xn--bcher-kva.de"_s << true;
+        QTest::newRow("unicode domain") << u"xn--bcher-kva.de"_s << u"b\u00fccher.de"_s << true;
+        QTest::newRow("exact trailing dot")
+                << u"school.localhost."_s << u"school.localhost."_s << true;
+        QTest::newRow("distinct trailing dot")
+                << u"school.localhost."_s << u"school.localhost"_s << false;
+    }
+
+    void catalogueMatchesCanonicalSites()
+    {
+        QFETCH(QString, listed);
+        QFETCH(QString, site);
+        QFETCH(bool, deletes);
+        const std::string domain = listed.toStdString();
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->records = {new FakeSiteRecord(domain.c_str(), 0)};
+        setup.alloy->recordDomains.insert(u"en.wikipedia.org"_s, u"wikipedia.org"_s);
+        setup.backend.forget(setup.id, site, [&](bool ok) { setup.forgotten << ok; });
+        QTRY_COMPARE(setup.forgotten, QList<bool>{true});
+        QCOMPARE(setup.alloy->deletions, deletes ? 1 : 0);
+    }
+
+    void finishCancelsPendingDeletion()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        setup.forget(true);
+        QCOMPARE(setup.alloy->waitingListings.size(), 1);
+        QTimer::singleShot(0, &setup.backend, [&] {
+            setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        });
+        setup.backend.finish();
+        QCOMPARE(setup.forgotten, QList<bool>{false});
+        setup.alloy->answerListings(ALLOY_SETTINGS_OK);
+        QCOMPARE(setup.forgotten, QList<bool>{false});
+        QCOMPARE(setup.alloy->deletions, 0);
+    }
+
+    void destructionCancelsPendingDeletion()
+    {
+        QList<bool> forgotten;
+        CefRefPtr<FakeAlloyProfile> native;
+        {
+            Setup setup;
+            QVERIFY(setup.open());
+            native = setup.alloy;
+            native->holdListings = true;
+            setup.backend.forgetAll(setup.id, [&](bool ok) { forgotten << ok; });
+            QCOMPARE(native->waitingListings.size(), 1);
+        }
+        QCOMPARE(forgotten, QList<bool>{false});
+        native->answerListings(ALLOY_SETTINGS_OK);
+        QCOMPARE(forgotten, QList<bool>{false});
+        QCOMPARE(native->deletions, 0);
     }
 
     void finishWaitsUntilItIsLocked()

@@ -74,6 +74,8 @@ private:
     EncryptedProfile *profileIn(const QString &folder);
     void whenStarted(std::function<void()> request);
     void askForRecords(const QUuid &profile, const Listed &listed, int triesLeft);
+    void startDeletion(const QUuid &profile, const QString &address, bool all, Forgotten forgotten);
+    void cancelDeletions();
 
     std::unique_ptr<Private> d;
 };
