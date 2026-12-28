@@ -23,7 +23,7 @@ import time
 import unittest
 import urllib.parse
 
-from proofchecks import require_complete_scan, require_stored_outcome, scan_memory
+from proofchecks import proof_exit_code, require_complete_scan, require_stored_outcome, scan_memory
 
 PROBE = sys.argv.pop(1)
 
@@ -1282,4 +1282,5 @@ class Profiles(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    program = unittest.main(verbosity=2, exit=False)
+    sys.exit(proof_exit_code(program.result))

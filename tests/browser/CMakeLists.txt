@@ -252,7 +252,7 @@ set_tests_properties(recordspages PROPERTIES RUN_SERIAL ON TIMEOUT 300
 add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )
-set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
+set_tests_properties(profiles PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 2400)
 
 # The window of the program with the real Alloy and any kind of context. The scripts give
 # it a network of its own, with names that lead back to them, so nobody else is contacted.
