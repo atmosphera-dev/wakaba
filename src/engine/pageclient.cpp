@@ -326,11 +326,20 @@ void PageClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const Rec
         m_callbacks.pagePainted(pixels, QSize(width, height));
 }
 
-void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>, const CefRange &,
+void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>, const CefRange &range,
                                               const RectList &characters)
 {
+    if (!m_released && m_callbacks.compositionChanged)
+        m_callbacks.compositionChanged(range);
     if (!m_released && !characters.empty())
         m_callbacks.compositionMoved(toQRect(characters.back()));
+}
+
+void PageClient::OnTextSelectionChanged(CefRefPtr<CefBrowser>, const CefString &,
+                                        const CefRange &range)
+{
+    if (!m_released && m_callbacks.selectionChanged)
+        m_callbacks.selectionChanged(range);
 }
 
 void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode mode)

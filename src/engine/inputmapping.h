@@ -51,12 +51,17 @@ struct Composition
 {
     // Text to enter for good.
     QString commit;
+    int replacementStart = 0;
+    int replacementLength = 0;
     // Text still being composed.
     QString preedit;
     std::vector<CefCompositionUnderline> underlines;
     CefRange selection;
 };
 Composition composition(const QInputMethodEvent &event);
+// Qt offsets are relative to the start of preedit, or the current selection.
+CefRange replacementRange(const Composition &input, const CefRange &selection,
+                          const CefRange &preedit = CefRange::InvalidRange());
 
 Qt::CursorShape cursorShape(cef_cursor_type_t type);
 QCursor cursor(cef_cursor_type_t type, const CefCursorInfo &custom);

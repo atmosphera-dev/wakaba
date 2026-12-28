@@ -53,6 +53,8 @@ public:
         std::function<void(const QCursor &cursor)> cursorChanged;
         std::function<void(bool wanted)> textInputChanged;
         std::function<void(const QRect &area)> compositionMoved;
+        std::function<void(const CefRange &range)> selectionChanged;
+        std::function<void(const CefRange &range)> compositionChanged;
         std::function<void(const QString &title)> titleChanged;
         std::function<void(const QString &address)> addressChanged;
         std::function<void(const Loading &state)> loadingChanged;
@@ -154,6 +156,8 @@ public:
     void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser, const CefRange &range,
                                       const RectList &characters) override;
     void OnVirtualKeyboardRequested(CefRefPtr<CefBrowser> browser, TextInputMode mode) override;
+    void OnTextSelectionChanged(CefRefPtr<CefBrowser> browser, const CefString &text,
+                                const CefRange &range) override;
 
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                         CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect) override;

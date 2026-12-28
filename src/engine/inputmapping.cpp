@@ -3,6 +3,8 @@
 
 #include "inputmapping.h"
 
+#include <climits>
+
 #include "platform.h"
 
 #include <QImage>
@@ -233,6 +235,8 @@ Composition composition(const QInputMethodEvent &event)
 {
     Composition result;
     result.commit = event.commitString();
+    result.replacementStart = event.replacementStart();
+    result.replacementLength = event.replacementLength();
     result.preedit = event.preeditString();
     const int length = int(result.preedit.size());
     result.selection = CefRange(length, length);
@@ -247,6 +251,20 @@ Composition composition(const QInputMethodEvent &event)
     if (length > 0 && result.underlines.empty())
         result.underlines.push_back(underline(0, length, {}));
     return result;
+}
+
+CefRange replacementRange(const Composition &input, const CefRange &selection,
+                          const CefRange &preedit)
+{
+    if (input.replacementStart == 0 && input.replacementLength == 0)
+        return CefRange::InvalidRange();
+    const CefRange &base = preedit != CefRange::InvalidRange() ? preedit : selection;
+    if (base == CefRange::InvalidRange())
+        return CefRange::InvalidRange();
+    const qint64 start = qint64(std::min(base.from, base.to)) + input.replacementStart;
+    const qint64 end = start + qMax(0, input.replacementLength);
+    return CefRange(int(qBound(qint64(0), start, qint64(INT_MAX))),
+                    int(qBound(qint64(0), end, qint64(INT_MAX))));
 }
 
 Qt::CursorShape cursorShape(cef_cursor_type_t type)

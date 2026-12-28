@@ -145,6 +145,8 @@ struct PageView::Private
 
     bool takesText = false;
     bool composing = false;
+    CefRange textSelection = CefRange::InvalidRange();
+    CefRange compositionRange = CefRange::InvalidRange();
     QRectF textCursor;
     // Where the mouse was last, while it is over the page.
     std::optional<QPointF> lastHover;
@@ -202,7 +204,7 @@ struct PageView::Private
     void moveMouse(const QPointF &position, Qt::KeyboardModifiers modifiers,
                    Qt::MouseButtons buttons, bool left = false);
     void sendKey(const QKeyEvent &event);
-    void enterText(const QString &text);
+    void enterText(const QString &text, const CefRange &replacement = CefRange::InvalidRange());
 };
 
 void PageView::Private::openWhenPossible()
@@ -270,6 +272,11 @@ PageClient::Callbacks PageView::Private::callbacks()
         textCursor = area;
         q->updateInputMethod(Qt::ImCursorRectangle);
     };
+    result.selectionChanged = [this](const CefRange &range) {
+        textSelection = range;
+        q->updateInputMethod(Qt::ImCursorPosition | Qt::ImAnchorPosition);
+    };
+    result.compositionChanged = [this](const CefRange &range) { compositionRange = range; };
     result.addressChanged = [this](const QString &shown) {
         shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
         emit q->shownAddressChanged();
@@ -446,6 +453,8 @@ void PageView::Private::release()
 // Leaves nothing of the last page behind in the item.
 void PageView::Private::clear()
 {
+    textSelection = CefRange::InvalidRange();
+    compositionRange = CefRange::InvalidRange();
     frames.clear();
     q->unsetCursor();
     setTakesText(false);
@@ -582,10 +591,11 @@ void PageView::Private::sendKey(const QKeyEvent &event)
         enterText(input.text);
 }
 
-void PageView::Private::enterText(const QString &text)
+void PageView::Private::enterText(const QString &text, const CefRange &replacement)
 {
-    host()->ImeCommitText(text.toStdU16String(), CefRange::InvalidRange(), 0);
+    host()->ImeCommitText(text.toStdU16String(), replacement, 0);
     composing = false;
+    compositionRange = CefRange::InvalidRange();
 }
 
 PageView::PageView(QQuickItem *parent) : QQuickItem(parent), d(std::make_unique<Private>(this))
@@ -1022,8 +1032,16 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     if (d->context)
         d->context->noteActivity();
     const Composition input = composition(*event);
-    if (!input.commit.isEmpty())
-        d->enterText(input.commit);
+    if (!input.commit.isEmpty() || input.replacementLength != 0) {
+        const CefRange replacement = replacementRange(input, d->textSelection,
+                                                       d->compositionRange);
+        // Without a current caret, applying an explicit replacement as an ordinary
+        // insertion would change the wrong text. Wait for the engine's selection report.
+        if ((input.replacementStart != 0 || input.replacementLength != 0)
+            && replacement == CefRange::InvalidRange())
+            return;
+        d->enterText(input.commit, replacement);
+    }
     if (!input.preedit.isEmpty()) {
         page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines,
                                 CefRange::InvalidRange(), input.selection);

@@ -210,6 +210,26 @@ private slots:
         QTRY_COMPARE(m_server.said().count(u"text 日"_s), 2);
     }
 
+    void inputMethodReplacesCommittedText()
+    {
+        const auto browser = openInputPage();
+        QVERIFY(browser);
+        QQuickItem *item = browser->window->activeFocusItem();
+        click(*browser, {100, 110});
+        QTRY_VERIFY(item->inputMethodQuery(Qt::ImEnabled).toBool());
+        QInputMethodEvent event;
+        event.setCommitString(u"ab"_s);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text ab"_s));
+        event.setCommitString(u"X"_s, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text aX"_s));
+        // CEF preserves the caret for an explicit replacement range.
+        event.setCommitString({}, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text a"_s));
+    }
+
     void wheel()
     {
         const auto browser = openInputPage();

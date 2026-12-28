@@ -248,6 +248,21 @@ private slots:
         QVERIFY(CefRange(result.underlines[0].range) == CefRange(0, 3));
     }
 
+    void inputMethodReplacementRanges()
+    {
+        QInputMethodEvent event;
+        event.setCommitString({}, -1, 1);
+        const Composition input = composition(event);
+        QCOMPARE(input.replacementStart, -1);
+        QCOMPARE(input.replacementLength, 1);
+        QVERIFY(replacementRange(input, CefRange(2, 2)) == CefRange(1, 2));
+        QVERIFY(replacementRange(input, CefRange(10, 10), CefRange(4, 7)) == CefRange(3, 4));
+        QVERIFY(replacementRange(input, CefRange::InvalidRange()) == CefRange::InvalidRange());
+        event.setCommitString(u"X"_s, -20, 20);
+        QVERIFY(replacementRange(composition(event), CefRange(2, 2)) == CefRange(0, 2));
+        QVERIFY(replacementRange(Composition(), CefRange(2, 2)) == CefRange::InvalidRange());
+    }
+
     void cursorShapes_data()
     {
         QTest::addColumn<int>("type");
