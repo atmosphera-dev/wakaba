@@ -585,8 +585,15 @@ private slots:
         QCOMPARE(m_downloads->saving(), 1);
     }
 
+    void newDownloadTakesBackQuitApproval_data()
+    {
+        QTest::addColumn<bool>("downloadFirst");
+        QTest::newRow("download window active") << true;
+        QTest::newRow("page window active") << false;
+    }
     void newDownloadTakesBackQuitApproval()
     {
+        QFETCH(bool, downloadFirst);
         const Open second = openAsking();
         const Open first = openWindow();
         QVERIFY(first && second);
@@ -611,7 +618,14 @@ private slots:
         QVERIFY(first->isVisible() && second->isVisible());
 
         // A fresh attempt asks about the new download rather than using the old approval.
+        // Quit starts with the focused window, which the earlier question brought forward.
+        QVERIFY(use(downloadFirst ? first : second));
         m_windows->windows()->quit();
+        if (!downloadFirst) {
+            QTRY_VERIFY_WITH_TIMEOUT(question(second, u"Close this page?"_s), patience);
+            QVERIFY(!question(first, u"Close this window?"_s));
+            QVERIFY(Window(second).press(u"Close"_s));
+        }
         QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
         QVERIFY(Window(first).press(u"Stay here"_s));
         QTRY_VERIFY(!m_windows->windows()->isQuitting());
