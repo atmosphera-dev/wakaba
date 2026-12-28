@@ -26,6 +26,8 @@ import unittest
 import urllib.parse
 from pathlib import Path
 
+from proofchecks import retry_click
+
 from ownnetwork import (MODES, ORDINARY, PATIENCE, PROFILE, SITES, SKIPPED, TRACKERS, WRAPPER,
                         Names, Wakaba, Wire, enter_network)
 
@@ -226,9 +228,8 @@ class ListsTest(ListsNetworkTest):
                     and not one.endswith('/favicon.ico')]
         # A page that was only just drawn doesn't take a click yet. A second click on the
         # same link would be another case: the engine doesn't unwrap that, to end circles.
-        while not any('/say?pressed' in one for one in list(Server.requests)):
-            wakaba.send('click', x=20, y=20)
-            time.sleep(3)
+        retry_click(lambda: wakaba.send('click', x=20, y=20),
+                    lambda: any('/say?pressed' in one for one in list(Server.requests)), PATIENCE)
         self.wait_for(found, link)
         # In case somebody else is contacted, too.
         time.sleep(1)

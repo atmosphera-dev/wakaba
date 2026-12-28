@@ -19,6 +19,8 @@ import time
 import unittest
 from pathlib import Path
 
+from proofchecks import windows_owned_by
+
 SKIPPED = 77
 ROUNDS = 20
 PAGE = b'''<!doctype html><meta charset="utf-8"><body style="background: #ffff00">
@@ -90,13 +92,27 @@ def processes():
     return found
 
 
-def listening_sockets():
-    """Return all TCP sockets on this computer that wait for connections."""
+def listening_sockets(pids=None, proc=Path('/proc')):
+    """Return TCP listeners whose socket descriptors belong to the tested program."""
+    owned = set()
+    for pid in processes() if pids is None else pids:
+        try:
+            for fd in (proc / str(pid) / 'fd').iterdir():
+                try:
+                    name = os.readlink(fd)
+                except FileNotFoundError:
+                    continue
+                if name.startswith('socket:[') and name.endswith(']'):
+                    owned.add(name[8:-1])
+        except FileNotFoundError:
+            continue
+        except PermissionError as error:
+            raise unittest.SkipTest(f'cannot inspect sockets of process {pid}: {error}') from error
     found = set()
-    for table in ('/proc/net/tcp', '/proc/net/tcp6'):
-        for line in Path(table).read_text(encoding='ascii').splitlines()[1:]:
+    for table in ('tcp', 'tcp6'):
+        for line in (proc / 'net' / table).read_text(encoding='ascii').splitlines()[1:]:
             fields = line.split()
-            if fields[3] == '0A':
+            if fields[3] == '0A' and fields[9] in owned:
                 found.add(fields[1])
     return found
 
@@ -127,7 +143,10 @@ class Run:
         self.process = subprocess.Popen(arguments, env=environment, cwd=self.home)
 
     def window(self):
-        return next((w for w in niri('windows') if w['pid'] == self.process.pid), None)
+        return next(iter(self.windows()), None)
+
+    def windows(self):
+        return windows_owned_by(niri('windows'), self.process.pid)
 
     def close(self):
         niri('action', 'close-window', '--id', str(self.window()['id']))
@@ -171,10 +190,9 @@ class TestProgram(unittest.TestCase):
 
     def test_nothing_is_left(self):
         program_files = files(Path(program).parent)
-        sockets = listening_sockets()
         run = self.start('traces')
         time.sleep(5)
-        self.assertEqual(listening_sockets(), sockets)
+        self.assertEqual(listening_sockets(), set())
         self.assertFalse((run.home / '.config').exists())
         self.assertEqual(run.close(), 0)
 

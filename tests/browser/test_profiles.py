@@ -23,6 +23,8 @@ import time
 import unittest
 import urllib.parse
 
+from proofchecks import require_complete_scan, require_stored_outcome
+
 PROBE = sys.argv.pop(1)
 
 PASSWORD = "correct hors\u00e9 battery staple"
@@ -702,6 +704,7 @@ class Profiles(unittest.TestCase):
         places, _ = wakaba.search(PASSWORD)
         self.assertEqual({place["form"] for place in places} & {"utf-16"}, {"utf-16"})
         self.assertEqual({when: places for when, (places, _) in found.items() if places}, {})
+        require_complete_scan({when: unread for when, (_, unread) in found.items() if unread})
         self.assertEqual(wakaba.stop(), 0)
 
     # 4
@@ -968,23 +971,29 @@ class Profiles(unittest.TestCase):
             while (event := wakaba.wait("state"))["state"] == "Unlocking":
                 pass
             outcome = event["state"]
+            state = outcome
+            observation = None
+            locked_itself = False
             if outcome == "Unlocked":
-                wakaba.send("open", name="school", url=self.pages.address(SITE))
                 self.pages.said.clear()
+                wakaba.send("open", name="school", url=self.pages.address(SITE))
                 end = time.monotonic() + 8
                 while time.monotonic() < end and not self.pages.said:
                     time.sleep(0.05)
                 outcome = self.pages.said[0] if self.pages.said else "page says nothing"
+                observation = self.pages.said[0] if self.pages.said else None
                 time.sleep(0.5)
                 events = []
                 while not wakaba.events.empty():
                     events.append(wakaba.events.get())
                 if any(event["event"] == "locked by itself" for event in events):
+                    locked_itself = True
                     outcome += "; then locked by itself"
                     if events[-1].get("state") != "Locked":
                         wakaba.wait("state", state="Locked")
                 else:
                     wakaba.lock("school")
+            require_stored_outcome(state, observation, FOUND, locked_itself)
             outcomes.setdefault(outcome, []).append(str(path)[-20:])
             shutil.rmtree(folder)
             shutil.copytree(good, folder)
