@@ -133,6 +133,8 @@ public:
         return true;
     }
 
+    bool SetSystemLockReasons(int) override { return true; }
+
     bool SetDecaySettings(int64_t seconds, alloy_decay_timebase_t) override
     {
         if (decayWorks)
