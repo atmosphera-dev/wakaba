@@ -127,6 +127,11 @@ FocusScope {
         onSilenced: pageView.dialogs.silence()
     }
 
+    BusyCard {
+        anchors.fill: parent
+        visible: pageView.dialogs.stopping
+    }
+
     Connections {
         target: pageView.dialogs
 

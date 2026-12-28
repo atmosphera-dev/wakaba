@@ -471,20 +471,27 @@ private slots:
     {
         QTest::addColumn<bool>("prompt");
         QTest::addColumn<bool>("wholeWindow");
-        QTest::addRow("confirm, tab removed") << false << false;
-        QTest::addRow("prompt, tab removed") << true << false;
-        QTest::addRow("confirm, window removed") << false << true;
-        QTest::addRow("prompt, window removed") << true << true;
+        QTest::addColumn<bool>("hidden");
+        for (const bool hidden : {false, true}) {
+            QTest::addRow("confirm, tab removed, hidden=%d", hidden) << false << false << hidden;
+            QTest::addRow("prompt, tab removed, hidden=%d", hidden) << true << false << hidden;
+            QTest::addRow("confirm, window removed, hidden=%d", hidden) << false << true << hidden;
+            QTest::addRow("prompt, window removed, hidden=%d", hidden) << true << true << hidden;
+        }
     }
 
     void removedQuestionsDoNotAnswerForTheKid()
     {
         QFETCH(bool, prompt);
         QFETCH(bool, wholeWindow);
+        QFETCH(bool, hidden);
         auto window = open(page(u"strict.html"_s));
         QVERIFY(window);
         QPointer<PageView> asking = window->open(page(u"dialogs.html"_s, u"localhost"_s));
         QVERIFY(asking);
+        QVERIFY(window->open(page(u"volcano.html"_s)));
+        QCOMPARE(window->tabs->rowCount(), 3);
+        window->showTab(hidden ? 2 : 1);
         const QString question =
                 prompt ? u"prompt('Your name?', 'suggestion')"_s : u"confirm('Shall I?')"_s;
         run(asking,
@@ -494,17 +501,23 @@ private slots:
             window.reset();
         } else {
             emit asking->closed();
-            QTRY_COMPARE(window->tabs->rowCount(), 1);
+            QTRY_COMPARE(window->tabs->rowCount(), 2);
         }
         QTRY_VERIFY_WITH_TIMEOUT(!asking, patience);
-        QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= (wholeWindow ? 1 : 2), patience);
+        // One renderer for each remaining simple page, and the engine's spare.
+        const int remainingPages = window ? window->tabs->rowCount() : 0;
+        QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= remainingPages + 1, patience);
         // A live page provides an event-loop barrier after teardown. Neither a positive
         // answer nor the cancelled branch of the removed page may have run.
         if (!window)
             window = open(page(u"dialogs.html"_s));
         QVERIFY(window);
-        run(window->page(), u"document.title = 'alive'"_s);
-        QTRY_COMPARE(window->page()->title(), u"alive"_s);
+        for (int row = 0; row < window->tabs->rowCount(); ++row) {
+            window->showTab(row);
+            const QString title = u"alive %1"_s.arg(row);
+            run(window->page(), u"document.title = '%1'"_s.arg(title));
+            QTRY_COMPARE(window->page()->title(), title);
+        }
         QVERIFY(!m_server.said().contains(u"accepted"_s));
         QVERIFY(!m_server.said().contains(u"cancelled"_s));
         QVERIFY(!m_server.said().contains(u"continued"_s));

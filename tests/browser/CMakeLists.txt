@@ -37,6 +37,7 @@ wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(pagetarget)
 wakaba_add_browser_test(platform)
 wakaba_add_browser_test(pumpschedule)
+wakaba_add_browser_test(scriptwatch)
 wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
 wakaba_add_browser_test(windowtabs)
@@ -67,6 +68,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/input.html
     pages/insisting.html
     pages/long.html
+    pages/looping.html
     pages/menu.html
     pages/nagging.html
     pages/opened.html
@@ -93,7 +95,7 @@ foreach(name IN ITEMS browserwindow dialogs openbook quitting tabs)
 endforeach()
 
 # Downloads and the order of questions are the same at every scale.
-foreach(name IN ITEMS downloads tabquestions windowdownloads)
+foreach(name IN ITEMS downloads stopmessages tabquestions windowdownloads)
     qt_add_executable(tst_${name} tst_${name}.cpp fileserver.h)
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests Alloy::wrapper)
@@ -180,6 +182,9 @@ set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
 
 # The window of the program with the real Alloy and any kind of context. The scripts give
 # it a network of its own, with names that lead back to them, so nobody else is contacted.
+add_test(NAME installedlists
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_installedlists.py
+)
 qt_add_executable(windowprobe windowprobe.cpp)
 target_include_directories(windowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(windowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)

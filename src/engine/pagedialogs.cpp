@@ -13,10 +13,7 @@ namespace {
 // Longer than anything that is read, and short enough to lay out at once.
 constexpr qsizetype longestMessage = 2000;
 
-// A page that works does something between its questions. This many, each this quickly
-// after the last one, come from a loop.
-constexpr int refusalsOfALoop = 15;
-constexpr auto quickly = std::chrono::milliseconds(200);
+constexpr std::chrono::milliseconds noticedAfter{400};
 
 } // namespace
 
@@ -72,7 +69,15 @@ QString shownMessage(const QString &message)
     return isCut ? result + QStringLiteral("...") : result;
 }
 
-PageDialogs::PageDialogs(QObject *parent) : QObject(parent) { }
+PageDialogs::PageDialogs(QObject *parent) : QObject(parent)
+{
+    m_untilNoticed.setSingleShot(true);
+    m_untilNoticed.setInterval(noticedAfter);
+    connect(&m_untilNoticed, &QTimer::timeout, this, [this] {
+        m_isStopping = true;
+        emit stoppingChanged();
+    });
+}
 
 PageDialogs::~PageDialogs()
 {
@@ -98,14 +103,16 @@ void PageDialogs::dismiss()
 void PageDialogs::silence()
 {
     m_silenced = true;
+    emit silenced();
     finish(false);
+    checkStopping();
 }
 
 bool PageDialogs::ask(Kind kind, const QString &site, const QString &message,
                       const QString &suggestion, Answer answer)
 {
     if (m_silenced || m_leaving || m_question) {
-        noteRefusal();
+        emit refused();
         return false;
     }
     ++m_asked;
@@ -147,7 +154,7 @@ void PageDialogs::leave(bool closing)
     m_leaving = true;
     m_closing = closing;
     m_startsOver = true;
-    if (m_question)
+    if (m_question || m_silenced)
         emit endScriptWanted();
     dismiss();
 }
@@ -169,12 +176,18 @@ void PageDialogs::pageStarted()
     withdraw();
     m_leaving = false;
     m_closing = false;
-    m_refused = 0;
     if (std::exchange(m_startsOver, false)) {
         m_asked = 0;
         m_silenced = false;
         emit startedOver();
     }
+    checkStopping();
+}
+
+void PageDialogs::setPageBusy(bool busy)
+{
+    m_isPageBusy = busy;
+    checkStopping();
 }
 
 void PageDialogs::loadingEnded()
@@ -205,15 +218,16 @@ void PageDialogs::finish(bool accepted, const QString &text)
         emit stayed();
 }
 
-void PageDialogs::noteRefusal()
+void PageDialogs::checkStopping()
 {
-    const bool isNext = m_refusing.isValid() && m_refusing.durationElapsed() < quickly;
-    m_refusing.start();
-    m_refused = isNext ? m_refused + 1 : 1;
-    if (m_refused >= refusalsOfALoop) {
-        m_refused = 0;
-        emit endScriptWanted();
+    if (m_silenced && m_isPageBusy) {
+        if (!m_isStopping && !m_untilNoticed.isActive())
+            m_untilNoticed.start();
+        return;
     }
+    m_untilNoticed.stop();
+    if (std::exchange(m_isStopping, false))
+        emit stoppingChanged();
 }
 
 } // namespace wakaba

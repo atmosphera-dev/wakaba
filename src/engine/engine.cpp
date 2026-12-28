@@ -179,9 +179,8 @@ bool Engine::start(int argc, char **argv)
     if (d->temporary->path().isEmpty())
         return false;
     platform::setTemporaryFolder(d->temporary->path());
-    d->app->setLists(
-            usableLists(QCoreApplication::applicationDirPath() + QStringLiteral("/wakaba-lists"),
-                        QByteArrayLiteral(WAKABA_LISTS_CHECKSUM)));
+    d->app->setLists(usableListsBeside(QCoreApplication::applicationFilePath(),
+                                       QByteArrayLiteral(WAKABA_LISTS_CHECKSUM)));
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
     if (d->running) {
         d->clipboard = ClipboardBridge::create(

@@ -5,11 +5,7 @@
 
 #include "include/cef_devtools_message_observer.h"
 
-#include <utility>
-
 namespace wakaba {
-
-using namespace Qt::StringLiterals;
 
 class DevToolsTransport::Observer : public CefDevToolsMessageObserver
 {
@@ -34,7 +30,10 @@ private:
     IMPLEMENT_REFCOUNTING(Observer);
 };
 
-DevToolsTransport::DevToolsTransport() : m_observer(new Observer(this)) { }
+DevToolsTransport::DevToolsTransport()
+    : m_observer(new Observer(this)), m_scripts([this](const QByteArray &json) { send(json); })
+{
+}
 
 DevToolsTransport::~DevToolsTransport()
 {
@@ -46,11 +45,12 @@ void DevToolsTransport::connect(CefRefPtr<CefBrowser> browser)
 {
     m_browser = browser;
     m_registration = browser->GetHost()->AddDevToolsMessageObserver(m_observer);
+    m_scripts.connected();
 }
 
 void DevToolsTransport::disconnect()
 {
-    m_endingScript = false;
+    m_scripts.disconnected();
     m_registration = nullptr;
     m_browser = nullptr;
 }
@@ -61,19 +61,10 @@ void DevToolsTransport::send(const QByteArray &json)
         m_browser->GetHost()->SendDevToolsMessage(json.constData(), size_t(json.size()));
 }
 
-void DevToolsTransport::endScript()
-{
-    if (!m_browser || std::exchange(m_endingScript, true))
-        return;
-    send(R"({"id":%1,"method":"Runtime.terminateExecution"})"_ba.replace(
-            "%1", QByteArray::number(++m_orders)));
-}
-
 void DevToolsTransport::onMessage(const QByteArray &json)
 {
-    // Answers start with their number.
-    if (m_endingScript && json.startsWith("{\"id\":" + QByteArray::number(m_orders)))
-        m_endingScript = false;
+    if (m_scripts.receive(json))
+        return;
     // The receiver may end this transport, so nothing is touched afterwards.
     receive(json);
 }
