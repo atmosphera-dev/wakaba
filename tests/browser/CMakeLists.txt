@@ -195,3 +195,9 @@ foreach(name IN ITEMS contexts lists)
     )
     set_tests_properties(${name} PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endforeach()
+
+# The expensive fresh-cookie investigation is opt-in; its matrix and transition
+# contracts have fast unit checks in the normal suite.
+add_test(NAME cookie_shutdown_unit
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_cookie_shutdown_unit.py
+)
