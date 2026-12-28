@@ -54,7 +54,14 @@ private:
             qFatal("can't write a test page");
         return QUrl::fromLocalFile(file.fileName()).toString();
     }
-    void show(const QString &html) { m_browser->open(write(u"page.html"_s, html)); }
+    void show(const QString &html)
+    {
+        // Setup and navigation use separate protocol sessions. Let the watcher
+        // finish installing before a child frame can navigate past that setup.
+        if (m_inspector)
+            QTRY_VERIFY(world() != 0);
+        m_browser->open(write(u"page.html"_s, html));
+    }
 
     void startCode()
     {
