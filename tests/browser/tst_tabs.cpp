@@ -13,6 +13,8 @@
 #include "stylemodel.h"
 #include "windowtabs.h"
 
+#include <QJSValue>
+#include <QQmlComponent>
 #include <QRandomGenerator>
 #include <QTcpServer>
 
@@ -220,6 +222,54 @@ private slots:
     {
         // Every page ends with its window. The engine keeps one process ready for the next.
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
+    }
+
+    void ownerAdmission()
+    {
+        const auto browser = openEmpty();
+        QVERIFY(browser);
+        QQmlComponent component(qmlEngine(browser->window), "Wakaba", "BrowsingOwner");
+        const std::unique_ptr<QObject> owner(component.createWithInitialProperties({
+                {u"context"_s, QVariant::fromValue<BrowsingContext *>(nullptr)},
+        }));
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QCOMPARE(owner->property("admittedContext").value<BrowsingContext *>(), nullptr);
+        const auto context = browser->window->property("context").value<BrowsingContext *>();
+        QVERIFY(context);
+        QVERIFY(owner->setProperty("context", QVariant::fromValue(context)));
+        QTRY_COMPARE(owner->property("admittedContext").value<BrowsingContext *>(), context);
+        QVERIFY(!owner->property("shown").toBool());
+        QVERIFY(owner->setProperty("context", QVariant::fromValue<BrowsingContext *>(nullptr)));
+        QCOMPARE(owner->property("admittedContext").value<BrowsingContext *>(), nullptr);
+    }
+
+    void ownerKeepsItsPages()
+    {
+        const auto browser = open(u"volcano.html"_s, u"Volcanoes"_s);
+        QVERIFY(browser);
+        auto *surface = browser->window->findChild<QQuickItem *>(u"browsingView"_s);
+        auto *owner = browser->window->findChild<QQuickItem *>(u"browsingOwner"_s);
+        QVERIFY(surface && owner);
+        auto *windowView =
+                qobject_cast<QQuickItem *>(surface->property("surface").value<QObject *>());
+        QVERIFY(windowView);
+        const QPointer<PageView> page = browser->page();
+        const QPointer<LivePage> live = browser->live();
+        browser->type(u"unfinished address"_s);
+        const QString draft = browser->fieldText();
+        auto *engine = qmlEngine(surface);
+        QJSValue wired = engine->newQObject(surface);
+        wired.setProperty(u"owner"_s, QJSValue(QJSValue::NullValue));
+        QVERIFY(!owner->property("shown").toBool());
+        QVERIFY(!page->hasActiveFocus());
+        QCOMPARE(windowView->property("sourceModel").value<QObject *>(), nullptr);
+        wired.setProperty(u"owner"_s, engine->newQObject(owner));
+        QTRY_VERIFY(owner->property("shown").toBool());
+        QCOMPARE(browser->page(), page.data());
+        QCOMPARE(browser->live(), live.data());
+        QCOMPARE(browser->tabs->rowCount(), 1);
+        QCOMPARE(browser->fieldText(), draft);
+        QVERIFY(browser->shows(u"Volcanoes"_s));
     }
 
     void newTab()

@@ -1,0 +1,294 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Wakaba.Engine
+import Wakaba.Ui
+
+// Connects an owner to a WindowView, including the existing ProfilesWindow
+// adapter. Neither the owner nor this wiring knows which window consumes it.
+Item {
+    id: browser
+
+    objectName: "browsingView"
+    required property WindowView surface
+    required property BrowsingOwner owner
+    // The page slot is hidden in an empty tab. Menus and shortcuts are not
+    // page content and must keep working then.
+    parent: surface
+    property BrowsingOwner displayedOwner: null
+    property bool complete: false
+    readonly property PageView view: displayedOwner?.view ?? null
+    readonly property LivePage livePage: displayedOwner?.livePage ?? null
+    readonly property PageTarget target: displayedOwner?.target ?? null
+    property list<QtObject> notices: [
+        InfoBar {
+            objectName: "unprotectedNotice"
+            width: parent?.width ?? 0
+            visible: browser.displayedOwner?.context?.unprotected ?? false
+            color: Theme.notice
+            text: qsTr("Wakaba can't block ads and trackers: its lists for that are missing or damaged. Installing Wakaba again helps")
+        },
+        DownloadStrips {
+            downloads: browser.displayedOwner?.downloads ?? null
+            actionFill: browser.surface.deep
+        }
+    ]
+
+    function showOwner() {
+        displayedOwner?.leaveSurface()
+        menu.close()
+        displayedOwner = owner
+        displayedOwner?.showOn(surface)
+    }
+    function closeTransient() {
+        about.close()
+        menu.close()
+        surface.closeMenu()
+    }
+    function stop() {
+        displayedOwner?.stop()
+    }
+    function focusPage() {
+        displayedOwner?.current?.takeFocus()
+    }
+    onOwnerChanged: if (complete)
+        showOwner()
+    Component.onCompleted: {
+        complete = true
+        showOwner()
+    }
+
+    Binding {
+        target: browser.surface
+        property: "hasRecords"
+        value: false
+    }
+    Binding {
+        target: browser.surface
+        property: "hasSettings"
+        value: false
+    }
+    Binding {
+        target: browser.surface
+        property: "tabs"
+        value: browser.displayedOwner?.tabs ?? null
+    }
+    Binding {
+        target: browser.surface
+        property: "activeTab"
+        value: browser.displayedOwner?.tabs.activeTab ?? 0
+    }
+    Binding {
+        target: browser.surface
+        property: "strips"
+        value: browser.notices
+    }
+    Binding {
+        target: browser.surface
+        property: "address"
+        value: browser.displayedOwner?.current?.address ?? ""
+    }
+    Binding {
+        target: browser.surface
+        property: "canGoBack"
+        value: browser.view?.canGoBack ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "canGoForward"
+        value: browser.view?.canGoForward ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "canReload"
+        value: browser.surface.hasPage
+    }
+    Binding {
+        target: browser.surface
+        property: "loading"
+        value: browser.view?.loading ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "popupBlocked"
+        value: browser.displayedOwner?.tabs.popupBlocked ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "hasPage"
+        value: !(browser.view?.empty ?? true)
+    }
+    Binding {
+        target: browser.surface
+        property: "ownPage"
+        value: browser.view?.ownPage ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "darkPage"
+        value: browser.livePage?.dark ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "glimpse"
+        value: browser.livePage?.glimpse ?? ""
+    }
+    Binding {
+        target: browser.surface
+        property: "pointedBox"
+        value: !browser.displayedOwner?.current?.asking && browser.livePage?.pointedBox
+               || Qt.rect(0, 0, 0, 0)
+    }
+    Binding {
+        target: browser.surface
+        property: "pointedHidden"
+        value: !browser.displayedOwner?.current?.asking && (browser.livePage?.pointedHidden ?? false)
+    }
+    Binding {
+        target: browser.surface
+        property: "pointedNode"
+        value: browser.livePage?.pointedNode ?? 0
+    }
+    Binding {
+        target: browser.surface
+        property: "sourceModel"
+        value: browser.livePage?.sourceModel ?? null
+    }
+    Binding {
+        target: browser.surface
+        property: "stylesModel"
+        value: browser.livePage?.stylesModel ?? null
+    }
+    Connections {
+        target: browser.surface
+
+        function onTabChosen(tabId: int) { browser.displayedOwner?.tabs.choose(tabId) }
+        function onTabCloseRequested(tabId: int) { browser.displayedOwner?.tabs.requestClose(tabId) }
+        function onTabMoved(tabId: int, row: int) { browser.displayedOwner?.tabs.moveTo(tabId, row) }
+        function onNewTabRequested() { browser.displayedOwner?.tabs.add() }
+        function onBackRequested() { browser.view?.goBack() }
+        function onForwardRequested() { browser.view?.goForward() }
+        function onReloadRequested() { browser.view?.reload() }
+        function onStopRequested() { browser.stop() }
+        function onAddressEntered(text: string) { browser.displayedOwner?.go(text) }
+        function onAddressLeft() {
+            browser.stop()
+            if (browser.surface.hasPage)
+                browser.focusPage()
+        }
+        function onExplanationToggled() {
+            browser.surface.explained = !browser.surface.explained
+        }
+        function onPopupOpenRequested() { browser.displayedOwner?.tabs.openBlockedPopup() }
+        function onPopupDismissed() { browser.displayedOwner?.tabs.dismissBlockedPopup() }
+        function onAboutRequested(byKeyboard: bool) { about.show(byKeyboard) }
+        function onPointed(nodeId: int) { browser.livePage?.pointFromSource(nodeId) }
+        function onHeldChanged() {
+            if (browser.surface.held)
+                browser.livePage?.passBy()
+        }
+        function onSourceChosen(nodeId: int) { browser.livePage?.showOnPage(nodeId) }
+        function onSourceTouched() { browser.displayedOwner?.sourceTouched() }
+    }
+
+    AboutWakaba {
+        id: wakaba
+    }
+    AboutCard {
+        id: about
+
+        facts: wakaba.facts
+        licenses: wakaba.licenses
+        licenseTextOf: (row) => wakaba.licenseText(row)
+    }
+    PageMenu {
+        id: menu
+
+        property PageView page: null
+
+        objectName: "pageMenu"
+        canGoBack: browser.view?.canGoBack ?? false
+        canGoForward: browser.view?.canGoForward ?? false
+        hasLink: browser.target?.hasLink ?? false
+        hasPicture: browser.target?.hasPicture ?? false
+        canCopy: browser.target?.canCopy ?? false
+        takesText: browser.target?.takesText ?? false
+        canPaste: browser.target?.canPaste ?? false
+        onClosed: {
+            page?.target.close()
+            if (page === browser.view)
+                browser.focusPage()
+        }
+        onShowSourceRequested: browser.displayedOwner?.showInSource()
+        onCopyLinkRequested: browser.target.copyLink()
+        onCopyPictureRequested: browser.target.copyPicture()
+        onCopyRequested: browser.target.copy()
+        onPasteRequested: browser.target.paste()
+        onBackRequested: browser.view.goBack()
+        onForwardRequested: browser.view.goForward()
+        onReloadRequested: browser.view.reload()
+    }
+    Connections {
+        target: browser.target
+
+        function onAsked() {
+            browser.displayedOwner.goingToSource = false
+            browser.livePage?.notePlace(browser.target.position)
+            menu.page = browser.view
+            menu.popup(browser.view, browser.target.position)
+        }
+        function onChanged() {
+            if (!browser.target.active)
+                menu.close()
+        }
+    }
+    onTargetChanged: menu.close()
+    Connections {
+        target: browser.displayedOwner
+
+        function onClosingStarted() { browser.closeTransient() }
+    }
+    Shortcut {
+        sequence: "F10"
+        autoRepeat: false
+        onActivated: browser.surface.toggleMenu()
+    }
+    Shortcut {
+        sequence: "Ctrl+T"
+        autoRepeat: false
+        onActivated: browser.displayedOwner?.tabs.add()
+    }
+    Shortcut {
+        sequence: "Ctrl+W"
+        autoRepeat: false
+        onActivated: browser.displayedOwner?.tabs.requestClose(browser.displayedOwner.tabs.activeTab)
+    }
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        onActivated: browser.displayedOwner?.tabs.chooseNext(1)
+    }
+    Shortcut {
+        sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab"]
+        onActivated: browser.displayedOwner?.tabs.chooseNext(-1)
+    }
+    Shortcut {
+        sequence: "Ctrl+L"
+        onActivated: browser.surface.focusAddress(Qt.ShortcutFocusReason)
+    }
+    Shortcut {
+        sequence: "Alt+Left"
+        onActivated: browser.view?.goBack()
+    }
+    Shortcut {
+        sequence: "Alt+Right"
+        onActivated: browser.view?.goForward()
+    }
+    Shortcut {
+        sequences: ["F5", "Ctrl+R"]
+        autoRepeat: false
+        onActivated: browser.view?.reload()
+    }
+}

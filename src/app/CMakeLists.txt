@@ -17,6 +17,8 @@ qt_add_qml_module(wakaba_app
         windowtabs.cpp windowtabs.h
     QML_FILES
         BrowserWindow.qml
+        BrowsingOwner.qml
+        BrowsingView.qml
         DownloadStrips.qml
         FileChooser.qml
         Page.qml
