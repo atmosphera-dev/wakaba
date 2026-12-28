@@ -21,7 +21,7 @@ FocusScope {
     // The element that is pointed at, or 0.
     property alias pointedNode: matchedRows.nodeId
 
-    signal pointed(int nodeId)
+    signal pointed(int nodeId, bool byMouse)
     // The element of this line was clicked.
     signal chosen(int nodeId)
     // Whoever looks at the source moved the mouse over it, scrolled it or used a key.
@@ -123,7 +123,8 @@ FocusScope {
             list.scrollTo(list.beginning)
             return
         }
-        const row = Math.min(first + place.below, lines.count - 1)
+        const row = Math.max(first, Math.min(first + place.below,
+                                             model.lastRow(place.nodeId), lines.count - 1))
         // A row can begin between pixels after wrapping at another width. Rounding here
         // would slowly lose the saved offset with each switch.
         list.contentY = list.bounded(lines.rowTop(row) + place.hidden)
@@ -158,7 +159,7 @@ FocusScope {
     }
     function pointAtHovered() {
         if (!passing && !scrolled && !held && !kept && mouse.hovered && hoveredNode !== 0)
-            pointed(hoveredNode)
+            pointed(hoveredNode, true)
     }
     function choose(nodeId: int) {
         kept = true
@@ -228,7 +229,7 @@ FocusScope {
             lines.currentRow = Math.max(0, Math.min(lines.count - 1, row))
             show(lines.currentRow)
             view.touched()
-            view.pointed(lines.value(lines.currentRow, "nodeId"))
+            view.pointed(lines.value(lines.currentRow, "nodeId"), false)
         }
         function useCurrent() {
             view.touched()

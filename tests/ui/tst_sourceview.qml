@@ -307,6 +307,15 @@ Item {
             view.width = Qt.binding(() => root.width)
         }
 
+        function test_staleOffsetStaysWithinItsElement() {
+            source.addLine(400, 0, [{ kind: "text", text: "A short element" }])
+            for (let row = 0; row < 200; ++row)
+                source.addLine(500 + row, 0, [{ kind: "text", text: "A following element" }])
+            waitForPolish(root.Window.window)
+            view.goToPlace({ nodeId: 400, below: 50, hidden: 0 })
+            fuzzyCompare(list().contentY, lines().rowTop(source.lastRow(400)), 0.01)
+        }
+
         function test_foldWithMouse() {
             mouseClick(foldButton(4))
             compare(source.rowCount(), 11)
@@ -552,7 +561,9 @@ Item {
                 pointed.clear()
                 const offset = list().contentY
                 way()
-                wait(250)
+                if (way !== ways[4])
+                    tryVerify(() => list().contentY !== offset)
+                tryVerify(() => !view.scrolled)
                 compare(pointed.count, 0)
                 if (way !== ways[4])
                     verify(list().contentY !== offset)

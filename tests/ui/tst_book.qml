@@ -122,6 +122,14 @@ Item {
             verify(!note())
         }
 
+        function test_keyboardDoesNotInheritMouseSettling() {
+            const sourceView = only(SourceView)
+            sourceView.hoveredNode = 4
+            sourceView.pointed(4, false)
+            compare(pointed.count, 1)
+            compare(pointed.signalArguments[0][0], 4)
+        }
+
         // The page tells about the mouse, the source hears of it itself.
         function test_wayToTheSource() {
             const end = rowPlace(3)
@@ -194,7 +202,7 @@ Item {
             const lines = [1, 4, 6].map((node) => rowPlace(node))
             // Upwards and downwards again, away from the page and the CSS part.
             tryCompare(book, "held", false)
-            book.pointInSource(3)
+            book.pointInSource(3, false)
             pointed.clear()
             for (const place of lines)
                 mouseMove(root, place.x + 300, place.y, -1)

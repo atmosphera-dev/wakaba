@@ -87,8 +87,7 @@ Item {
 
     // The mouse has to stay on a line of the source before that counts, unless nothing is
     // pointed at yet or the mouse has rested already. The keyboard counts at once.
-    function pointInSource(nodeId: int) {
-        const byMouse = nodeId === sourcePane.hoveredNode
+    function pointInSource(nodeId: int, byMouse: bool) {
         if (byMouse && pointedNode !== 0 && nodeId !== pointedNode && !aim.hasJustRested())
             settling.offer(nodeId)
         else
@@ -163,7 +162,7 @@ Item {
             visible: book.showSource
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => book.pointInSource(nodeId)
+            onPointed: (nodeId, byMouse) => book.pointInSource(nodeId, byMouse)
             // The mouse doesn't stay on a line that moves away under it. It has to move
             // before it means one again, and only then it has to stay there.
             onPassingChanged: if (passing)

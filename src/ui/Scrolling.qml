@@ -35,6 +35,9 @@ QtObject {
         target: scrolling.sideways ? null : scrolling.target
         source: ScrollAppearance {}
         // From then on it keeps the fingers to itself.
-        onMovementStarted: scrolling.used()
+        onMovementStarted: {
+            steps.stop()
+            scrolling.used()
+        }
     }
 }
