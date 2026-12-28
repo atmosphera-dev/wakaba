@@ -44,6 +44,77 @@ private:
     }
 
 private slots:
+    void creatingIsPublishedBeforeDeferredBackendWork()
+    {
+        FakeProfiles fake;
+        ProfilesController &controller = *fake.controller();
+        std::function<void()> work;
+        controller.setCreateDispatch([&](std::function<void()> next) {
+            QCOMPARE(controller.createAttempt(), int(ProfilesController::CreateWorking));
+            QVERIFY(fake.receivedPasswords().isEmpty());
+            work = std::move(next);
+        });
+        submit(u"caf\u00e9"_s,
+               [&](PasswordHandover *password) { controller.create(u"school"_s, password); });
+        QVERIFY(work);
+        QVERIFY(fake.receivedPasswords().isEmpty());
+        work();
+        QCOMPARE(fake.receivedPasswords(), QStringList{u"caf\u00e9"_s});
+        QTRY_VERIFY(controller.hasProfiles());
+        QVERIFY(!controller.isLocked());
+    }
+
+    void cancelledDispatchCannotCreateLater()
+    {
+        FakeProfiles fake;
+        ProfilesController &controller = *fake.controller();
+        std::function<void()> work;
+        controller.setCreateDispatch([&](std::function<void()> next) { work = std::move(next); });
+        submit(u"not retained"_s,
+               [&](PasswordHandover *password) { controller.create(u"school"_s, password); });
+        controller.cancelPendingCreate();
+        QCOMPARE(controller.createAttempt(), int(ProfilesController::CreateIdle));
+        work();
+        QVERIFY(fake.receivedPasswords().isEmpty());
+        QVERIFY(!controller.hasProfiles());
+    }
+
+    void dispatchCannotOutliveItsController()
+    {
+        std::function<void()> work;
+        {
+            FakeProfiles fake;
+            ProfilesController &controller = *fake.controller();
+            controller.setCreateDispatch(
+                    [&](std::function<void()> next) { work = std::move(next); });
+            submit(u"not retained"_s,
+                   [&](PasswordHandover *password) { controller.create(u"school"_s, password); });
+        }
+        // QPointer prevents a stale controller call and releases the secret.
+        work();
+        work = {};
+    }
+
+    void cancelledGenerationCannotReplaceNewSubmission()
+    {
+        FakeProfiles fake;
+        ProfilesController &controller = *fake.controller();
+        QList<std::function<void()>> work;
+        controller.setCreateDispatch(
+                [&](std::function<void()> next) { work.append(std::move(next)); });
+        submit(u"old"_s,
+               [&](PasswordHandover *password) { controller.create(u"old"_s, password); });
+        controller.cancelPendingCreate();
+        submit(u"new"_s,
+               [&](PasswordHandover *password) { controller.create(u"new"_s, password); });
+        work.first()();
+        QVERIFY(fake.receivedPasswords().isEmpty());
+        work.last()();
+        QTRY_VERIFY(controller.hasProfiles());
+        QCOMPARE(controller.handle(), u"new"_s);
+        QCOMPARE(fake.receivedPasswords(), QStringList{u"new"_s});
+    }
+
     void spellings_data()
     {
         QTest::addColumn<QString>("chosen");

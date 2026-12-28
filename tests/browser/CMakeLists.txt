@@ -26,6 +26,7 @@ wakaba_add_browser_test(encryptedprofile)
 wakaba_add_browser_test(engine)
 target_link_libraries(tst_engine PRIVATE PkgConfig::TESTGLIB)
 wakaba_add_browser_test(filerequest)
+wakaba_add_browser_test(frameaction)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
@@ -121,6 +122,23 @@ target_link_libraries(tst_profiletabs PRIVATE wakaba_browserfortests Alloy::wrap
 wakaba_use_alloy_runtime(tst_profiletabs)
 add_test(NAME profiletabs COMMAND tst_profiletabs)
 set_tests_properties(profiletabs PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
+qt_add_executable(tst_profileflow tst_profileflow.cpp profilewindowfortests.h)
+target_include_directories(tst_profileflow PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_profileflow PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_profileflow)
+add_test(NAME profileflow COMMAND tst_profileflow)
+set_tests_properties(profileflow PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
+
+qt_add_executable(profileflowprobe profileflowprobe.cpp profilewindowfortests.h)
+target_include_directories(profileflowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(profileflowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(profileflowprobe)
+add_test(NAME profileflow_memory
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profileflow_memory.py
+        $<TARGET_FILE:profileflowprobe>
+)
+set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600)
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)

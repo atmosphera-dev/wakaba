@@ -5,21 +5,44 @@
 
 #include "contexts.h"
 #include "engine.h"
+#include "profilewindows.h"
 
 #include <QKeySequence>
 #include <QQuickWindow>
+#include <QStandardPaths>
 
 namespace wakaba {
 
 BrowserWindows::BrowserWindows(Engine *engine, QObject *parent)
+    : BrowserWindows(engine, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
+                     parent)
+{
+}
+
+BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, QObject *parent)
     : QObject(parent),
       m_engine(engine),
       m_component(&m_qml, "Wakaba", "BrowserWindow"),
+      m_profiles(std::make_unique<ProfileWindows>(*engine, m_qml, profileDirectory)),
       m_quit(QKeySequence(Qt::CTRL | Qt::Key_Q), this)
 {
     m_quit.setContext(Qt::ApplicationShortcut);
     m_quit.setAutoRepeat(false);
     connect(&m_quit, &QShortcut::activated, &m_windows, &OpenWindows::quit);
+}
+
+BrowserWindows::~BrowserWindows() = default;
+
+QQuickWindow *BrowserWindows::openProfiles()
+{
+    QQuickWindow *window = m_profiles->open();
+    if (!window || m_windows.windows().contains(window))
+        return window;
+    connect(window, SIGNAL(guestWindowRequested()), this, SLOT(openEmptyGuest()));
+    connect(window, SIGNAL(noProfileWindowRequested()), this, SLOT(openEmpty()));
+    connect(window, SIGNAL(quitRequested()), &m_windows, SLOT(quit()));
+    m_windows.add(window);
+    return window;
 }
 
 QQuickWindow *BrowserWindows::open(const QUrl &address, const QUrl &otherAddress)

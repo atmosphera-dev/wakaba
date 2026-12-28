@@ -20,6 +20,8 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <optional>
+#include <functional>
+#include <memory>
 
 namespace wakaba {
 
@@ -69,6 +71,13 @@ public:
     // Both must outlive this object.
     ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
                        QObject *parent = nullptr);
+    ~ProfilesController() override;
+
+    using CreateDispatch = std::function<void(std::function<void()>)>;
+    // The application supplies a frame boundary; non-visual consumers use the
+    // default queued dispatch. The controller never knows its window.
+    void setCreateDispatch(CreateDispatch dispatch);
+    void cancelPendingCreate();
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
@@ -117,6 +126,15 @@ signals:
     void created();
 
 private:
+    struct PendingCreate
+    {
+        QString handle;
+        std::optional<ProfilePicture> picture;
+        Password password;
+        quint64 generation;
+    };
+
+    void startCreating(const std::shared_ptr<PendingCreate> &request);
     const ProfileSession *session() const { return m_sessions.session(m_selected); }
     std::optional<Profile> profile() const { return m_sessions.registry().profile(m_selected); }
     ProfileSettings settings() const;
@@ -139,6 +157,9 @@ private:
     std::optional<ProfilePicture> m_newPicture;
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;
+    CreateDispatch m_createDispatch;
+    std::shared_ptr<PendingCreate> m_pendingCreate;
+    quint64 m_createGeneration = 0;
 };
 
 } // namespace wakaba

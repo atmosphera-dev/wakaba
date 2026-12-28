@@ -11,9 +11,11 @@ qt_add_qml_module(wakaba_app
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
         browserwindows.cpp browserwindows.h
+        frameaction.cpp frameaction.h
         openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
         profilebrowsers.cpp profilebrowsers.h
+        profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
         windowtabs.cpp windowtabs.h
     QML_FILES
@@ -24,6 +26,7 @@ qt_add_qml_module(wakaba_app
         FileChooser.qml
         Page.qml
         ProfileBrowserWindow.qml
+        ProfilePictureChooser.qml
         ProfileTabs.qml
         TabPage.qml
         WindowClosing.qml

@@ -24,6 +24,8 @@ Window {
     signal quitRequested()
     signal pictureRequested()
     signal closeRequested()
+    signal closingAsked()
+    signal stayed()
 
     function showSelectedOwner() {
         currentOwner = owners.itemAt(browsing.selectedRow) as ProfileTabs
@@ -40,7 +42,13 @@ Window {
     visible: true
     title: !view || view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(view.title)
     Component.onCompleted: showSelectedOwner()
+    onPictureRequested: pictureChooser.open()
 
+    ProfilePictureChooser {
+        id: pictureChooser
+
+        controller: window.controller
+    }
     Connections {
         target: window.browsing
 
@@ -77,6 +85,8 @@ Window {
                 generation: model.generation
                 context: model.context
                 onCloseWanted: window.closeRequested()
+                onClosingAsked: window.closingAsked()
+                onStayed: window.stayed()
             }
         }
     }

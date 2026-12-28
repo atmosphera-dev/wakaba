@@ -10,12 +10,15 @@
 #include <QShortcut>
 #include <QUrl>
 
+#include <memory>
+
 class QQuickWindow;
 
 namespace wakaba {
 
 class Engine;
 class BrowsingContext;
+class ProfileWindows;
 
 // Makes the browser windows of the program and does what their menus want of it. The
 // engine has to run longer.
@@ -25,6 +28,8 @@ class BrowserWindows : public QObject
 
 public:
     explicit BrowserWindows(Engine *engine, QObject *parent = nullptr);
+    BrowserWindows(Engine *engine, const QString &profileDirectory, QObject *parent = nullptr);
+    ~BrowserWindows() override;
 
     // Opens a window without a profile, with this page unless the address is empty. Its
     // pages share nothing with those of other windows. Null when it can't be made.
@@ -32,6 +37,9 @@ public:
 
     // A new guest session, never shared with another window.
     QQuickWindow *openGuest(const QUrl &address = {});
+
+    QQuickWindow *openProfiles();
+    ProfileWindows *profiles() { return m_profiles.get(); }
 
     OpenWindows *windows() { return &m_windows; }
 
@@ -46,6 +54,7 @@ private:
     Engine *m_engine;
     QQmlEngine m_qml;
     QQmlComponent m_component;
+    std::unique_ptr<ProfileWindows> m_profiles;
     // After the rest, which the windows need until they are gone.
     OpenWindows m_windows;
     // Of the whole program: that of a window doesn't work while a menu is open.
