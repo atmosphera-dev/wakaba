@@ -123,6 +123,29 @@ QStringList possiblyAutomaticProperties()
     return {u"width"_s, u"margin-top"_s, u"margin-right"_s, u"margin-bottom"_s, u"margin-left"_s};
 }
 
+static QString radiusShorthand(const std::array<QString, 4> &parts)
+{
+    std::array<QString, 4> horizontal;
+    std::array<QString, 4> vertical;
+    for (size_t corner = 0; corner < parts.size(); ++corner) {
+        const QString &part = parts[corner];
+        qsizetype split = 0;
+        int depth = 0;
+        for (; split < part.size(); ++split) {
+            if (part[split] == u'(')
+                ++depth;
+            else if (part[split] == u')')
+                --depth;
+            else if (depth == 0 && part[split].isSpace())
+                break;
+        }
+        horizontal[corner] = part.first(split);
+        vertical[corner] = split < part.size() ? part.sliced(split).trimmed() : part;
+    }
+    const QString across = shorthand(horizontal);
+    return horizontal == vertical ? across : across + u" / "_s + shorthand(vertical);
+}
+
 StyleValue styleValueOf(const QString &property, const QHash<QString, QString> &computed,
                         const QStringList &automatic)
 {
@@ -135,7 +158,7 @@ StyleValue styleValueOf(const QString &property, const QHash<QString, QString> &
     std::ranges::transform(it->parts, parts.begin(), [&](const QString &part) {
         return longValueOf(part, computed, automatic).text;
     });
-    return readStyleValue(shorthand(parts));
+    return readStyleValue(property == u"border-radius" ? radiusShorthand(parts) : shorthand(parts));
 }
 
 QList<StyleRow> styleRows(const QHash<QString, QString> &computed, const QStringList &automatic,
