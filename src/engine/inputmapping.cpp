@@ -288,6 +288,30 @@ std::optional<InputMethodEdits> inputMethodEdits(const Composition &input,
     return result;
 }
 
+void PendingInputMethods::append(Composition input)
+{
+    m_inputs.append(std::move(input));
+}
+
+std::optional<ReadyInputMethod> PendingInputMethods::take(const CefRange &selection,
+                                                          const CefRange &preedit, bool composing)
+{
+    if (m_inputs.isEmpty())
+        return std::nullopt;
+    const Composition &input = m_inputs.first();
+    const auto edits = !input.commit.isEmpty() || input.replacementLength != 0
+            ? inputMethodEdits(input, selection, preedit, composing)
+            : std::optional<InputMethodEdits>(InputMethodEdits());
+    if (!edits)
+        return std::nullopt;
+    return ReadyInputMethod{m_inputs.takeFirst(), *edits};
+}
+
+void PendingInputMethods::clear()
+{
+    m_inputs.clear();
+}
+
 Qt::CursorShape cursorShape(cef_cursor_type_t type)
 {
     switch (type) {
