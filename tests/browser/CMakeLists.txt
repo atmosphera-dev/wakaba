@@ -153,6 +153,9 @@ set_tests_properties(program PROPERTIES
 )
 
 # Quitting it with real keys.
+add_test(NAME uinputkeys
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_uinputkeys.py
+)
 add_test(NAME quit
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_quit.py $<TARGET_FILE:wakaba>
 )
