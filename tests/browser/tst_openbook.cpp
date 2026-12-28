@@ -1336,18 +1336,25 @@ private slots:
         const auto book = open(u"volcano.html#there"_s, u"</body>"_s);
         QVERIFY(book);
         QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
         for (const pid_t process : pageProcesses())
             kill(process, SIGKILL);
         QTRY_VERIFY(book->sourceTextNow().contains(u"<h1>This page stopped working</h1>"_s));
         QVERIFY(book->page->isOwnPage());
         QCOMPARE(book->page->shownAddress(), m_server.address(u"volcano.html#there"_s).toString());
         QCOMPARE(book->live()->pointedNode(), 0);
+        QCOMPARE(book->live()->pointedBox(), QRectF());
+        QCOMPARE(book->styles()->label(), QString());
         QCOMPARE(book->styles()->rowCount(), 0);
+        QTRY_VERIFY(!book->itemWith("label", u"Drag font size"_s));
+        QVERIFY(!book->joiningLine());
         clickOnPage(*book, u">Reload</a>"_s);
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
         QVERIFY(!book->page->isOwnPage());
         QTRY_VERIFY(!book->page->isLoading());
         QVERIFY(!book->page->canGoBack());
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
+        QTRY_VERIFY(book->hasRoomForStyles());
 
         // When that page stops as well, there is only the window left to say so.
         for (int stopped = 0; stopped < 2; ++stopped) {

@@ -17,7 +17,13 @@ QtObject {
         marked = (keeper as T.Control)?.visualFocus ?? false
     }
     function giveBack() {
-        keeper?.forceActiveFocus(marked ? Qt.TabFocusReason : Qt.PopupFocusReason)
+        const reason = marked ? Qt.TabFocusReason : Qt.PopupFocusReason
+        keeper?.forceActiveFocus(reason)
+        // Qt may have returned focus already. forceActiveFocus then does nothing,
+        // including leaving the popup's focus reason on the control.
+        const control = keeper as T.Control
+        if (control)
+            control.focusReason = reason
         keeper = null
     }
 }

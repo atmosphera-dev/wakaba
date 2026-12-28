@@ -285,6 +285,9 @@ private slots:
         const Open second = m_windows->open();
         QVERIFY(first && second);
         QVERIFY(QTest::qWaitForWindowExposed(first) && QTest::qWaitForWindowExposed(second));
+        // Let the second window take the keyboard before closing it. Otherwise use(first)
+        // can see its old focus while the compositor's leave/enter events are still coming.
+        QVERIFY(use(second));
         second->close();
         QTRY_VERIFY(!second);
         QVERIFY(use(first));
@@ -356,9 +359,10 @@ private slots:
             }));
             QVERIFY(!window.view->hasActiveFocus());
         } else if (place == u"source") {
-            findItem(open->contentItem(), [](QQuickItem *item) {
-                return item->objectName() == "sourceLines";
-            })->forceActiveFocus();
+            QQuickItem *source = window.itemWith("objectName", u"sourceLines"_s);
+            QVERIFY(source);
+            source->forceActiveFocus();
+            QVERIFY(source->hasActiveFocus());
             QVERIFY(!window.view->hasActiveFocus());
         } else if (place == u"menu") {
             QVERIFY(openMenu(open));

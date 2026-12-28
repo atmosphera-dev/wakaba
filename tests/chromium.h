@@ -18,8 +18,10 @@
 #include <QTimer>
 
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -66,16 +68,8 @@ public:
             qFatal("no pipe");
         m_write = toChild[1];
         m_read = fromChild[0];
-        // Chromium reads from 3 and writes to 4. The copies come first, as the pipes may
-        // themselves sit on these numbers.
-        m_process.setChildProcessModifier([in = toChild[0], out = fromChild[1]] {
-            const int inCopy = ::fcntl(in, F_DUPFD, 10);
-            const int outCopy = ::fcntl(out, F_DUPFD, 10);
-            ::dup2(inCopy, 3);
-            ::dup2(outCopy, 4);
-            ::close(inCopy);
-            ::close(outCopy);
-        });
+        m_process.setChildProcessModifier(
+                [this, in = toChild[0], out = fromChild[1]] { prepareChild(in, out); });
         m_process.setStandardErrorFile(QProcess::nullDevice());
         m_process.setStandardOutputFile(QProcess::nullDevice());
         m_process.start(program,
@@ -193,6 +187,23 @@ public:
     PageTransport transport{this};
 
 private:
+    void prepareChild(int input, int output)
+    {
+        // Page.crash is deliberate. Dumping the renderer can fill the test disk and
+        // keeps it alive until the dump finishes, delaying the crash notification.
+        const rlimit limit{0, 0};
+        if (::setrlimit(RLIMIT_CORE, &limit) != 0)
+            m_process.failChildProcessModifier("setrlimit(RLIMIT_CORE)", errno);
+        // Chromium reads from 3 and writes to 4. The copies come first, as the pipes may
+        // themselves sit on these numbers.
+        const int inCopy = ::fcntl(input, F_DUPFD, 10);
+        const int outCopy = ::fcntl(output, F_DUPFD, 10);
+        ::dup2(inCopy, 3);
+        ::dup2(outCopy, 4);
+        ::close(inCopy);
+        ::close(outCopy);
+    }
+
     QJsonObject call(const QString &method, const QJsonObject &params, const QString &session)
     {
         const int id = ++m_lastId;
