@@ -185,8 +185,8 @@ TestCase {
     }
 
     function test_sizeText() {
-        compare([0, 999, 1000, 1540, 2000000, 12600000, 999600, 1400000000].map(Numbers.sizeText),
-                ["0 bytes", "999 bytes", "1 kB", "1.5 kB", "2 MB", "13 MB", "1 MB", "1.4 GB"])
+        compare([0, 1, 999, 1000, 1540, 2000000, 12600000, 999600, 1400000000].map(Numbers.sizeText),
+                ["0 bytes", "1 byte", "999 bytes", "1 kB", "1.5 kB", "2 MB", "13 MB", "1 MB", "1.4 GB"])
     }
 
     function test_escaped_data() {
