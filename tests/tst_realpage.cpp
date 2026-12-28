@@ -149,6 +149,17 @@ private:
         }
         return id;
     }
+    QJsonValue inWatcher(const QString &script)
+    {
+        return m_browser
+                ->call(u"Runtime.evaluate"_s,
+                       {{u"contextId"_s, world()},
+                        {u"expression"_s, script},
+                        {u"returnByValue"_s, true}})
+                .value("result"_L1)
+                .toObject()
+                .value("value"_L1);
+    }
     void waitForFrames(int count)
     {
         m_browser->run(u"new Promise(done => { let left = %1; const tick = () =>"
@@ -559,6 +570,40 @@ private slots:
         QVERIFY(std::abs(got.y() - expected.y()) < 0.01);
         QVERIFY(std::abs(got.width() - expected.width()) < 0.01);
         QVERIFY(std::abs(got.height() - expected.height()) < 0.01);
+    }
+
+    void sameScreenPointAcrossFrames_data()
+    {
+        QTest::addColumn<bool>("frameHandoff");
+        QTest::newRow("same frame stays still") << false;
+        QTest::newRow("child frame takes over") << true;
+    }
+
+    void sameScreenPointAcrossFrames()
+    {
+        QFETCH(bool, frameHandoff);
+        startCode();
+        const auto find =
+                showAndFind(u"<!doctype html><style>body {margin: 0} iframe {position: absolute;"
+                            "left: 100px; top: 100px; width: 200px; height: 150px; border: 0;"
+                            "transform: scale(2); transform-origin: 0 0}</style>"
+                            "<iframe srcdoc=\"<style>body {margin: 0} em {position: absolute;"
+                            "left: 20px; top: 30px; width: 60px; height: 40px}</style>"
+                            "<em>inside</em>\"></iframe>"_s);
+        QTRY_VERIFY(world() != 0);
+        m_inspector->setEntered(find(u"IFRAME"_s), true);
+        QTRY_COMPARE(inWatcher(u"wakaba.at(200, 200)?.tagName"_s).toString(), u"EM"_s);
+
+        // Exercise the listener boundary: the parent event and child handoff
+        // have the same screen point, but different view-local coordinates.
+        inWatcher(u"(() => { const child = document.querySelector('iframe').contentWindow;"
+                  "const target = %1;"
+                  "wakaba.listener.pointerMoved({screenX: 200, screenY: 200,"
+                  "clientX: 200, clientY: 200, timeStamp: performance.now()}, window);"
+                  "wakaba.listener.pointerMoved({screenX: 200, screenY: 200,"
+                  "clientX: 50, clientY: 50, timeStamp: target.performance.now()}, target);"
+                  "})()"_s.arg(frameHandoff ? u"child"_s : u"window"_s));
+        QTRY_COMPARE(m_styles->label(), frameHandoff ? u"em"_s : u"iframe"_s);
     }
 
     // A link that can be clicked all over a card is not what lies there for the eye.

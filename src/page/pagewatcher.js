@@ -610,9 +610,10 @@
     }
 
     function pointerMoved(event, view) {
-        // The same place again is not the mouse: the page moved under it. See tick().
+        // The same place in the same view is not the mouse: the page moved under it.
+        // A parent/child frame handoff can keep the screen point but change its target.
         const { screenX: x, screenY: y } = event;
-        if (place?.x === x && place.y === y)
+        if (place?.x === x && place.y === y && place.view === view)
             return;
         place = { x, y, view };
         // Each frame has a clock of its own.
