@@ -28,9 +28,9 @@ ctest --test-dir build --output-on-failure
 build/bin/wakaba wikipedia.org
 ```
 
-The `browserwindow`, `dialogs`, `downloads`, `openbook` and `windowdownloads`
-tests open windows and need a desktop session, and `openbook` the `openssl`
-command; `program` needs the niri desktop and is skipped elsewhere.
+The `browserwindow`, `dialogs`, `downloads`, `openbook`, `stopmessages` and
+`windowdownloads` tests open windows and need a desktop session, and `openbook` the
+`openssl` command; `program` needs the niri desktop and is skipped elsewhere.
 `clipboardbridge` is skipped without a Wayland desktop with an X server,
 `wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
 of their own with `Xvfb`, one of them with `openbox`, and are skipped without

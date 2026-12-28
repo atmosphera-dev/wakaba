@@ -4,6 +4,7 @@
 #pragma once
 
 #include "protocoltransport.h"
+#include "scriptwatch.h"
 
 #include "include/cef_browser.h"
 #include "include/cef_registration.h"
@@ -24,11 +25,8 @@ public:
 
     void send(const QByteArray &json) override;
 
-    // Ends the script that runs in the page, however busy it is. The page can go on
-    // afterwards. Does nothing while the last order is still on its way.
-    void endScript();
-    // An order to the last page is void.
-    void pageStarted() { m_endingScript = false; }
+    // Its messages don't get to the receiver.
+    ScriptWatch *scripts() { return &m_scripts; }
 
 private:
     void onMessage(const QByteArray &json);
@@ -38,10 +36,7 @@ private:
     CefRefPtr<Observer> m_observer;
     CefRefPtr<CefBrowser> m_browser;
     CefRefPtr<CefRegistration> m_registration;
-    // DevTools wants another number for each message. These are far from those of
-    // ProtocolClient.
-    int m_orders = 2000000000;
-    bool m_endingScript = false;
+    ScriptWatch m_scripts;
 };
 
 } // namespace wakaba

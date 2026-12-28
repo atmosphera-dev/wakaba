@@ -113,6 +113,11 @@ FocusScope {
         }
     }
 
+    BusyCard {
+        anchors.fill: parent
+        visible: pageView.dialogs.stopping
+    }
+
     Connections {
         target: pageView.dialogs
 

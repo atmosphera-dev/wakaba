@@ -260,18 +260,46 @@ private slots:
         QCOMPARE(m_answers, {u"no "_s});
     }
 
-    void loops()
+    void refusedOnes()
     {
         PageDialogs dialogs;
-        QSignalSpy ending(&dialogs, &PageDialogs::endScriptWanted);
+        QSignalSpy refused(&dialogs, &PageDialogs::refused);
+        connect(&dialogs, &PageDialogs::silenced, this, [this] { m_answers << u"silenced"_s; });
         ask(dialogs);
         dialogs.silence();
-        for (int i = 0; i < 5; ++i)
-            ask(dialogs);
-        QCOMPARE(ending.size(), 0);
-        for (int i = 0; i < 1000 && ending.isEmpty(); ++i)
-            ask(dialogs);
+        // Before the page hears the answer and goes on.
+        QCOMPARE(m_answers, QStringList({u"silenced"_s, u"no "_s}));
+        QCOMPARE(refused.size(), 0);
+        ask(dialogs);
+        QCOMPARE(refused.size(), 1);
+    }
+
+    void stopping()
+    {
+        PageDialogs dialogs;
+        QSignalSpy changed(&dialogs, &PageDialogs::stoppingChanged);
+        ask(dialogs);
+        dialogs.setPageBusy(true);
+        dialogs.silence();
+        // Most scripts are done before anybody notices.
+        QVERIFY(!dialogs.isStopping());
+        dialogs.setPageBusy(false);
+        QTest::qWait(600);
+        QCOMPARE(changed.size(), 0);
+
+        dialogs.setPageBusy(true);
+        QTRY_VERIFY(dialogs.isStopping());
+        dialogs.setPageBusy(false);
+        QVERIFY(!dialogs.isStopping());
+        dialogs.setPageBusy(true);
+        QTRY_VERIFY(dialogs.isStopping());
+        // Also when the kid leaves instead of waiting.
+        QSignalSpy ending(&dialogs, &PageDialogs::endScriptWanted);
+        dialogs.leave();
         QCOMPARE(ending.size(), 1);
+        dialogs.pageStarted();
+        QVERIFY(!dialogs.isStopping());
+        QCOMPARE(changed.size(), 4);
     }
 };
 

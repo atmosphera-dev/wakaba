@@ -54,8 +54,21 @@ struct PageView::Private
 {
     explicit Private(PageView *item) : q(item)
     {
-        QObject::connect(&dialogs, &PageDialogs::endScriptWanted, q,
-                         [this] { transport->endScript(); });
+        ScriptWatch *scripts = transport->scripts();
+        QObject::connect(&dialogs, &PageDialogs::refused, scripts, &ScriptWatch::questionRefused);
+        QObject::connect(&dialogs, &PageDialogs::silenced, scripts, &ScriptWatch::beImpatient);
+        QObject::connect(&dialogs, &PageDialogs::endScriptWanted, scripts,
+                         &ScriptWatch::endScripts);
+        QObject::connect(scripts, &ScriptWatch::pageBusyChanged, &dialogs,
+                         [this, scripts] { dialogs.setPageBusy(scripts->isPageBusy()); });
+        // Not from inside of Alloy's own work.
+        QObject::connect(
+                scripts, &ScriptWatch::pageHopeless, q,
+                [this] {
+                    if (browser && !ownPages.showStopped(QUrl(shownAddress)))
+                        setStopped(true);
+                },
+                Qt::QueuedConnection);
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
@@ -270,7 +283,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     result.arrived = [this] {
         processGone = false;
         ownPages.arrived();
-        transport->pageStarted();
+        transport->scripts()->pageStarted();
         // The new page may already be on its way when the user closes the last one.
         const bool wasClosing = closingTime.isActive();
         endRequests();

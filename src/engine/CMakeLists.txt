@@ -36,6 +36,7 @@ qt_add_qml_module(wakaba_engine
         platform.h platform_linux.cpp
         profilepreferences.cpp profilepreferences.h
         pumpschedule.cpp pumpschedule.h
+        scriptwatch.cpp scriptwatch.h
         siteaddress.cpp siteaddress.h
 )
 

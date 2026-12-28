@@ -25,6 +25,7 @@ qt_add_qml_module(wakaba_ui
         Book.qml
         Brand.qml
         BrandMark.qml
+        BusyCard.qml
         CardPlate.qml
         ChoiceList.qml
         CodeText.qml

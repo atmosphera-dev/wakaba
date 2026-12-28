@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -51,6 +51,9 @@ class PageDialogs : public QObject
     Q_PROPERTY(QString suggestion READ suggestion NOTIFY changed)
     // Whether the page asked before, so that silence() can be offered.
     Q_PROPERTY(bool canSilence READ canSilence NOTIFY changed)
+    // The messages are stopped, but the script behind them still runs, and nothing else can
+    // happen on the page. Usually that is over before anybody notices, and this stays false.
+    Q_PROPERTY(bool stopping READ isStopping NOTIFY stoppingChanged)
 
 public:
     enum class Kind {
@@ -77,6 +80,7 @@ public:
     QString message() const { return m_question ? m_question->message : QString(); }
     QString suggestion() const { return m_question ? m_question->suggestion : QString(); }
     bool canSilence() const;
+    bool isStopping() const { return m_isStopping; }
 
     Q_INVOKABLE void accept(const QString &text = {});
     Q_INVOKABLE void dismiss();
@@ -105,17 +109,23 @@ public:
     void pageStarted();
     // Nothing is on its way any more, whether or not there is a new page.
     void loadingEnded();
+    // Whether a script that asked something still runs in the page.
+    void setPageBusy(bool busy);
 
 signals:
     void changed();
+    void stoppingChanged();
+    // A question isn't shown. Sent before it is answered, like the next one.
+    void refused();
+    // The kid stopped the messages.
+    void silenced();
     // The kid went somewhere: what they said about the questions of the last page doesn't
     // count any more.
     void startedOver();
     // The kid stays on the page after asking to close it.
     void stayed();
-    // The script that asks has to end: it asks again and again without a pause although
-    // nobody listens, or it asked something when the kid left. A loop would hold up what
-    // comes next. Sent before the question is answered.
+    // The kid leaves a page that asked something. Whatever script did and still runs has to
+    // end: a loop would hold up what comes next. Sent before the question is answered.
     void endScriptWanted();
 
 private:
@@ -130,7 +140,7 @@ private:
 
     void show(Question question);
     void finish(bool accepted, const QString &text = {});
-    void noteRefusal();
+    void checkStopping();
 
     std::optional<Question> m_question;
     // Questions since the kid last went somewhere.
@@ -139,10 +149,9 @@ private:
     bool m_leaving = false;
     bool m_closing = false;
     bool m_startsOver = false;
-
-    // Since the last question that was refused.
-    QElapsedTimer m_refusing;
-    int m_refused = 0;
+    bool m_isPageBusy = false;
+    bool m_isStopping = false;
+    QTimer m_untilNoticed;
 };
 
 } // namespace wakaba
