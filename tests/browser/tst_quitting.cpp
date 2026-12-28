@@ -22,6 +22,10 @@ using Kind = PageDialogs::Kind;
 
 namespace {
 
+// A new window is drawn before its page gets any time, which takes long where there is no
+// graphics card or the computer is busy.
+constexpr int openingPatience = 60000;
+
 const QString hideSource = u"Hide the source"_s;
 const QStringList entries{u"New tab"_s, u"New no-profile window"_s, hideSource, u"About Wakaba"_s,
                           u"Quit"_s};
@@ -63,12 +67,50 @@ private:
 
     using Open = QPointer<QQuickWindow>;
 
-    bool isReady(const Open &open, const QString &title) const
+    // What did not happen in time, and how everything was then.
+    QString m_missing;
+
+    template <typename Condition>
+    bool comes(const char *what, Condition condition, int timeout = patience)
+    {
+        if (QTest::qWaitFor(condition, timeout))
+            return true;
+        // What comes later may only be missing because of it.
+        if (m_missing.isEmpty())
+            m_missing = u"waited for %1; %2"_s.arg(QLatin1StringView(what), state());
+        return false;
+    }
+    QString state() const
+    {
+        QStringList parts;
+        for (QWindow *window : m_windows->windows()->windows()) {
+            const auto *view = window->property("view").value<PageView *>();
+            parts << u"window '%1'%2%3%4%5 question %6"_s.arg(
+                    view->title(), window->isVisible() ? u""_s : u" hidden"_s,
+                    window->isExposed() ? u""_s : u" not exposed"_s,
+                    window->isActive() ? u" active"_s : u""_s,
+                    view->isLoading() ? u" loading"_s : u""_s,
+                    QVariant::fromValue(view->dialogs()->kind()).toString());
+        }
+        for (int row = 0; row < m_downloads->rowCount(); ++row) {
+            const QModelIndex index = m_downloads->index(row);
+            parts << u"download phase %1 progress %2"_s
+                             .arg(m_downloads->data(index, DownloadList::PhaseRole).toInt())
+                             .arg(m_downloads->data(index, DownloadList::ProgressRole).toDouble());
+        }
+        parts << u"files asked for %1, stopped halfway %2"_s.arg(m_files.filesAskedFor)
+                         .arg(m_files.stopped());
+        parts << u"page requests %1"_s.arg(m_server.requests().size());
+        parts << (m_windows->windows()->isQuitting() ? u"quitting"_s : u"not quitting"_s);
+        return parts.join(u"; "_s);
+    }
+
+    bool isReady(const Open &open, const QString &title)
     {
         const PageView *view = Window(open).view;
-        return QTest::qWaitFor([&] { return view->title() == title && !view->isLoading(); },
-                               patience)
-                && QTest::qWaitForWindowExposed(open);
+        const auto isThere = [&] { return view->title() == title && !view->isLoading(); };
+        return comes("the page", isThere, openingPatience)
+                && comes("the window on screen", [&] { return open->isExposed(); });
     }
     Open openWindow(const QString &page = u"dialogs.html"_s, const QString &title = u"Dialogs"_s)
     {
@@ -100,7 +142,7 @@ private:
     }
     // Until the engine has drawn a page it drops clicks. Asked again, because the page may
     // still be arriving.
-    static bool isDrawn(const Window &window)
+    bool isDrawn(const Window &window)
     {
         const auto says = [&] {
             run(window.view,
@@ -108,7 +150,7 @@ private:
                 "() => { document.title = 'drawn' }))"_s);
             return QTest::qWaitFor([&] { return window.view->title() == u"drawn"; }, 300);
         };
-        return QTest::qWaitFor(says, patience);
+        return comes("the page to be drawn", says, openingPatience);
     }
     // One that is saving a file, which goes no further by itself.
     Open openSaving()
@@ -121,31 +163,30 @@ private:
         const Window window(open);
         const QPoint button = window.place(50, 50);
         const auto phase = [&] {
-            return m_downloads->data(m_downloads->index(0), DownloadList::PhaseRole).toInt();
+            return m_downloads->rowCount() == 0
+                    ? -1
+                    : m_downloads->data(m_downloads->index(0), DownloadList::PhaseRole).toInt();
         };
-        if (!QTest::qWaitFor(
-                    [&] { return pixel(window, button.x(), button.y()) == QColor(0, 0xa0, 0); },
-                    patience)
-            || !use(open) || !isDrawn(window))
+        // Not by looking for its color: taking pictures of a window keeps the engine from
+        // working, on a slow computer for seconds each.
+        if (!use(open) || !isDrawn(window))
             return nullptr;
         QTest::mouseMove(open, button);
         QTest::mouseClick(open, Qt::LeftButton, {}, button);
-        if (!QTest::qWaitFor(
-                    [&] { return m_downloads->rowCount() > 0 && phase() == DownloadList::Asking; },
-                    patience))
+        if (!comes("the question where to save", [&] { return phase() == DownloadList::Asking; }))
             return nullptr;
         m_downloads->save(
                 m_downloads->data(m_downloads->index(0), DownloadList::IdRole).toLongLong(),
                 u"volcano.bin"_s, 0);
         const bool saves =
-                QTest::qWaitFor([&] { return phase() == DownloadList::Saving; }, patience);
+                comes("the file being saved", [&] { return phase() == DownloadList::Saving; });
         return saves ? open : nullptr;
     }
 
-    bool use(const Open &open) const
+    bool use(const Open &open)
     {
         open->requestActivate();
-        return QTest::qWaitFor([&] { return open->isActive(); }, patience);
+        return comes("the window to become active", [&] { return open->isActive(); });
     }
     // The window can be gone before the key is let go.
     static void press(const Open &open, Qt::Key key)
@@ -196,7 +237,9 @@ private:
 private slots:
     void init()
     {
+        m_missing.clear();
         m_server.clear();
+        m_files.filesAskedFor = 0;
         m_folder = std::make_unique<QTemporaryDir>();
         m_downloads = std::make_unique<DownloadList>(QStringList{m_folder->path()});
         m_windows = std::make_unique<BrowserWindows>(&m_engine);
@@ -213,7 +256,7 @@ private slots:
     void entriesOfTheMenu()
     {
         const Open open = openWindow();
-        QVERIFY(open);
+        QVERIFY2(open, qPrintable(m_missing));
         QVERIFY(openMenu(open));
         QCOMPARE(menuTexts(open), entries);
         press(open, Qt::Key_Escape);
@@ -283,7 +326,7 @@ private slots:
     void anotherWindow()
     {
         const Open first = openWindow();
-        QVERIFY(first);
+        QVERIFY2(first, qPrintable(m_missing));
         QVERIFY(choose(first, u"New no-profile window"_s));
         QTRY_COMPARE(count(), 2);
         const Open second = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
@@ -291,7 +334,7 @@ private slots:
         // It is empty, and it is a whole window with a menu of its own.
         QVERIFY(second->property("address").toUrl().isEmpty());
         QVERIFY(second->property("context") != first->property("context"));
-        QVERIFY(use(second));
+        QVERIFY2(use(second), qPrintable(m_missing));
         QVERIFY(openMenu(second));
         QCOMPARE(menuTexts(second), entries);
         press(second, Qt::Key_Escape);
@@ -309,7 +352,7 @@ private slots:
         run(Window(first).view, u"say('still here')"_s);
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"still here"_s), patience);
         first->close();
-        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
     }
 
     // Nothing is in it that could be asked, so it goes the first time.
@@ -324,7 +367,7 @@ private slots:
         QVERIFY(use(second));
         second->close();
         QTRY_VERIFY(!second);
-        QVERIFY(use(first));
+        QVERIFY2(use(first), qPrintable(m_missing));
         quit(first);
         QTRY_COMPARE(m_allClosed->size(), 1);
         QTRY_VERIFY(!first);
@@ -333,7 +376,7 @@ private slots:
     void source()
     {
         const Open open = openWindow();
-        QVERIFY(open);
+        QVERIFY2(open, qPrintable(m_missing));
         const auto isShown = [&] { return Window(open).itemWith("label", u"Close source"_s); };
         QVERIFY(isShown());
         QVERIFY(choose(open, hideSource));
@@ -349,7 +392,7 @@ private slots:
     void about()
     {
         const Open open = openWindow();
-        QVERIFY(open);
+        QVERIFY2(open, qPrintable(m_missing));
         QVERIFY(choose(open, u"About Wakaba"_s));
         QTRY_VERIFY(question(open, u"Chromium"_s));
         QVERIFY(question(open, QString::fromLatin1(qVersion())));
@@ -380,8 +423,8 @@ private slots:
         QFETCH(QString, place);
         const Open other = openWindow();
         const Open open = openWindow();
-        QVERIFY(other && open);
-        QVERIFY(use(open));
+        QVERIFY2(other && open, qPrintable(m_missing));
+        QVERIFY2(use(open), qPrintable(m_missing));
         const Window window(open);
         QTRY_VERIFY_WITH_TIMEOUT(window.source() && window.source()->rowCount() > 5, patience);
         if (place == u"field in the page") {
@@ -407,18 +450,18 @@ private slots:
             QTRY_VERIFY(question(open, u"Chromium"_s));
         }
         quit(open);
-        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
         QTRY_VERIFY(!open && !other);
     }
 
     void quitFromTheMenu()
     {
-        QVERIFY(openWindow());
+        QVERIFY2(openWindow(), qPrintable(m_missing));
         const Open open = openWindow();
-        QVERIFY(open);
-        QVERIFY(use(open));
+        QVERIFY2(open, qPrintable(m_missing));
+        QVERIFY2(use(open), qPrintable(m_missing));
         QVERIFY(choose(open, u"Quit"_s));
-        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
         QCOMPARE(count(), 0);
     }
 
@@ -428,10 +471,10 @@ private slots:
         const Open plain = openWindow();
         const Open saving = openSaving();
         const Open asking = openAsking();
-        QVERIFY(plain && saving && asking);
-        QVERIFY(use(asking));
+        QVERIFY2(plain && saving && asking, qPrintable(m_missing));
+        QVERIFY2(use(asking), qPrintable(m_missing));
         quit(asking);
-        QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+        QVERIFY2(comes("the question", [&] { return isAsked(asking); }), qPrintable(m_missing));
         QVERIFY(question(asking, u"Close this page?"_s));
         QTest::qWait(500);
         QCOMPARE(count(), 3);
@@ -441,12 +484,12 @@ private slots:
         QCOMPARE(asking->activeFocusItem()->property("text").toString(), u"Stay here"_s);
         press(asking, Qt::Key_Tab);
         press(asking, Qt::Key_Return);
-        QTRY_VERIFY_WITH_TIMEOUT(isAsked(saving), patience);
+        QVERIFY2(comes("the question", [&] { return isAsked(saving); }), qPrintable(m_missing));
         QVERIFY(asking && asking->isVisible());
         QVERIFY(question(saving, u"Close this window?"_s));
         QCOMPARE(m_allClosed->size(), 0);
         QVERIFY(Window(saving).press(u"Close"_s));
-        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
         QTRY_COMPARE(QDir(m_folder->path())
                              .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
                      QStringList());
@@ -572,11 +615,11 @@ private slots:
         QFETCH(bool, isPage);
         const Open other = openWindow();
         const Open asking = isPage ? openAsking() : openSaving();
-        QVERIFY(other && asking);
-        QVERIFY(use(asking));
+        QVERIFY2(other && asking, qPrintable(m_missing));
+        QVERIFY2(use(asking), qPrintable(m_missing));
         for (int round = 0; round < 2; ++round) {
             quit(asking);
-            QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+            QVERIFY2(comes("the question", [&] { return isAsked(asking); }), qPrintable(m_missing));
             QVERIFY(m_windows->windows()->isQuitting());
             QVERIFY(Window(asking).press(u"Stay here"_s));
             QTRY_VERIFY(!m_windows->windows()->isQuitting());
@@ -589,7 +632,7 @@ private slots:
 
         // Closing this one alone later is not quitting.
         asking->close();
-        QTRY_VERIFY_WITH_TIMEOUT(isAsked(asking), patience);
+        QVERIFY2(comes("the question", [&] { return isAsked(asking); }), qPrintable(m_missing));
         QVERIFY(Window(asking).press(u"Close"_s));
         QTRY_VERIFY_WITH_TIMEOUT(!asking, patience);
         QTest::qWait(500);
@@ -597,11 +640,31 @@ private slots:
         QCOMPARE(m_allClosed->size(), 0);
     }
 
+    // Whoever stays gets the whole file, and then nothing is in the way of quitting.
+    void fileOfWhoeverStayed()
+    {
+        const Open saving = openSaving();
+        QVERIFY2(saving, qPrintable(m_missing));
+        quit(saving);
+        QVERIFY2(comes("the question", [&] { return isAsked(saving); }), qPrintable(m_missing));
+        QVERIFY(Window(saving).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        m_files.sendRest();
+        const auto isSaved = [&] {
+            return m_downloads->data(m_downloads->index(0), DownloadList::PhaseRole)
+                    == DownloadList::Saved;
+        };
+        QVERIFY2(comes("the end of the download", isSaved), qPrintable(m_missing));
+        quit(saving);
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
+        QCOMPARE(readFile(m_folder->filePath(u"volcano.bin"_s)), fileContent());
+    }
+
     // What a screen reader finds, and what it can do by itself.
     void accessibleMenu()
     {
         const Open open = openWindow();
-        QVERIFY(open);
+        QVERIFY2(open, qPrintable(m_missing));
         QQuickItem *menuButton = Window(open).itemWith("label", u"Menu"_s);
         QVERIFY(menuButton);
         QAccessibleInterface *button = accessible(menuButton);
