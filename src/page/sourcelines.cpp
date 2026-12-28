@@ -59,6 +59,7 @@ struct SourceWriter::Verbatim
     QList<QList<SourceSpan>> lines = {QList<SourceSpan>()};
     // The lines with a fold for attributes.
     QSet<int> folds;
+    QSet<int> changed;
     int first = -1;
     int last = -1;
 
@@ -395,10 +396,13 @@ SourceWriter::Verbatim SourceWriter::writeVerbatim(int rootId, int wantedId) con
     };
 
     Verbatim written;
+    QHash<int, int> changedStarts;
     QList<Task> tasks{{rootId, false}};
     while (!tasks.isEmpty()) {
         const Task task = tasks.takeLast();
         const DomNode &current = node(task.node);
+        if (!task.closing && current.id != rootId && m_state.changed.contains(current.id))
+            changedStarts.insert(current.id, written.current());
         if (!task.closing && current.id == wantedId)
             written.first = written.current();
         if (isText(current)) {
@@ -415,6 +419,10 @@ SourceWriter::Verbatim SourceWriter::writeVerbatim(int rootId, int wantedId) con
         }
         if (current.id == wantedId)
             written.last = written.current();
+        if (task.closing && changedStarts.contains(current.id)) {
+            for (int line = changedStarts.take(current.id); line <= written.current(); ++line)
+                written.changed.insert(line);
+        }
     }
     return written;
 }
@@ -478,7 +486,8 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
                       .element = node.id,
                       .indent = indent,
                       .spans = written.lines.at(line),
-                      .changed = line == 0 && m_state.changed.contains(node.id)};
+                       .changed = written.changed.contains(line)
+                               || (line == 0 && m_state.changed.contains(node.id))};
         if (written.folds.contains(line))
             addAttributeFold(row, node.id);
         rows.append(row);

@@ -404,6 +404,20 @@ private slots:
         QVERIFY(f.mirror.isCurrent());
     }
 
+    void verbatimDescendantsKeepTheirChangeMarkers()
+    {
+        Followed f(Followed::bodyOf(u"<pre>a\n<b>b\nc</b>\nd</pre>"_s));
+        const int bold = f.id(u"b"_s);
+        f.model.setChanged(bold, true);
+        for (int row = 0; row < f.model.rowCount(); ++row)
+            QCOMPARE(f.model.index(row).data(SourceModel::ChangedRole).toBool(),
+                     row >= f.model.firstRow(bold) && row <= f.model.lastRow(bold));
+        f.model.setChanged(bold, false);
+        for (int row = 0; row < f.model.rowCount(); ++row)
+            QVERIFY(!f.model.index(row).data(SourceModel::ChangedRole).toBool());
+        QVERIFY(f.mirror.isCurrent());
+    }
+
     void ranges_data()
     {
         QTest::addColumn<QString>("html");
