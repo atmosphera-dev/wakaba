@@ -82,6 +82,13 @@ Item {
     Connections {
         target: closing.downloads
 
+        // Approval belongs to the work present when it was given. New offers take it
+        // back while another window is still asking; no download is cancelled yet.
+        function onRowsInserted() {
+            if (closing.preparing && closing.agreed)
+                closing.stay()
+        }
+
         // Done while the question was there: nothing would be lost any more.
         function onSavingChanged() {
             if (question.opened && !closing.agreed && closing.downloads.saving === 0)

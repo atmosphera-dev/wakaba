@@ -23,7 +23,7 @@ function written(number) {
 // A file size for people, in steps of a thousand: 640 bytes, 2 MB, 1.4 GB.
 function sizeText(bytes) {
     if (bytes < 1000)
-        return bytes + " bytes"
+        return bytes + (bytes === 1 ? " byte" : " bytes")
     const units = ["kB", "MB", "GB", "TB"]
     let amount = bytes
     let unit = -1

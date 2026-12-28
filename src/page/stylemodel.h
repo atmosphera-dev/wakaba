@@ -94,6 +94,7 @@ private:
     void onDomEvent(const QString &method, const QJsonObject &params);
     void onBoxChanged();
     void refresh();
+    void reconcileRows(const QHash<QString, QString> &computed, const QStringList &automatic);
     void compareWithWishes(const QHash<QString, QString> &computed);
 
     PageInspector *m_inspector;

@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <limits>
+
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 
@@ -85,6 +87,18 @@ private slots:
 
         QCOMPARE(layout.save({}), WindowLayout::SaveResult::Saved);
         QVERIFY(WindowLayout(m_path).windows().isEmpty());
+    }
+
+    void inclusiveEndpointsSurviveReopening()
+    {
+        constexpr int max = std::numeric_limits<int>::max();
+        auto window = plainWindow(WindowKind::NoProfile);
+        window.geometry = QRect(QPoint(max - 1, max - 1), QPoint(max, max));
+        WindowLayout layout(m_path);
+        QCOMPARE(layout.save({window}), WindowLayout::SaveResult::Saved);
+        const WindowLayout reopened(m_path);
+        QCOMPARE(reopened.fileStatus(), JsonFileStatus::Ok);
+        QCOMPARE(reopened.windows(), QList<WindowState>{window});
     }
 
     // The file is not encrypted: anything added here must not reveal browsing.

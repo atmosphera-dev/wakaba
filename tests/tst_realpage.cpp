@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 
 using namespace wakaba;
@@ -53,7 +54,14 @@ private:
             qFatal("can't write a test page");
         return QUrl::fromLocalFile(file.fileName()).toString();
     }
-    void show(const QString &html) { m_browser->open(write(u"page.html"_s, html)); }
+    void show(const QString &html)
+    {
+        // Setup and navigation use separate protocol sessions. Let the watcher
+        // finish installing before a child frame can navigate past that setup.
+        if (m_inspector)
+            QTRY_VERIFY(world() != 0);
+        m_browser->open(write(u"page.html"_s, html));
+    }
 
     void startCode()
     {
@@ -148,6 +156,17 @@ private:
         }
         return id;
     }
+    QJsonValue inWatcher(const QString &script)
+    {
+        return m_browser
+                ->call(u"Runtime.evaluate"_s,
+                       {{u"contextId"_s, world()},
+                        {u"expression"_s, script},
+                        {u"returnByValue"_s, true}})
+                .value("result"_L1)
+                .toObject()
+                .value("value"_L1);
+    }
     void waitForFrames(int count)
     {
         m_browser->run(u"new Promise(done => { let left = %1; const tick = () =>"
@@ -194,6 +213,28 @@ private slots:
         QCOMPARE(value(u"padding"_s), u"10px 20px"_s);
         QCOMPARE(value(u"border-radius"_s), u"8px"_s);
         QCOMPARE(value(u"background-color"_s), u"#FF000080"_s);
+    }
+
+    void nativeRootAccess()
+    {
+        // Exercise the actual access helpers with ordinary roots, without a hanging page.
+        QFile source(u":/wakaba/page/pagewatcher.js"_s);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QString script = QString::fromUtf8(source.readAll());
+        const qsizetype begin = script.indexOf(u"    const getter =");
+        const qsizetype end = script.indexOf(u"    if (window !== window.top)");
+        QVERIFY(begin >= 0 && end > begin);
+        const QString helpers = script.mid(begin, end - begin);
+        const QString check = u"(() => { %1"
+                " const element = document.createElement('div');"
+                " const shadow = element.attachShadow({mode: 'open'});"
+                " return hostOf(document) === null"
+                " && hostOf(document.createDocumentFragment()) === null"
+                " && hostOf(shadow) === element"
+                " && documentElement(document) === document.documentElement"
+                " && bodyOf(document) === document.body"
+                " && defaultView(document) === window; })()"_s.arg(helpers);
+        QCOMPARE(m_browser->run(check).toBool(), true);
     }
 
     void automaticSizesAreNotShown()
@@ -506,6 +547,72 @@ private slots:
         QTRY_VERIFY(!m_inspector->isSeen());
     }
 
+    void transformedFrame_data()
+    {
+        QTest::addColumn<QString>("transform");
+        QTest::addColumn<QRectF>("expected");
+        QTest::newRow("scale") << u"transform: scale(2)"_s << QRectF(170, 190, 120, 80);
+        QTest::newRow("rotate") << u"transform: rotate(90deg)"_s << QRectF(15, 135, 40, 60);
+        QTest::newRow("individual scale") << u"scale: 2"_s << QRectF(170, 190, 120, 80);
+    }
+
+    void transformedFrame()
+    {
+        QFETCH(QString, transform);
+        QFETCH(QRectF, expected);
+        startCode();
+        const auto find = showAndFind(
+                u"<!doctype html><style>body {margin: 0} iframe {position: absolute;"
+                "left: 100px; top: 100px; width: 200px; height: 150px; border: 10px solid;"
+                "padding: 5px; transform-origin: 0 0; %1}</style>"
+                "<iframe srcdoc=\"<style>body {margin: 0} em {position: absolute;left: 20px;"
+                "top: 30px; width: 60px; height: 40px}</style><em>inside</em>\"></iframe>"_s
+                        .arg(transform));
+        m_inspector->setEntered(find(u"IFRAME"_s), true);
+        int x = qRound(expected.center().x());
+        QTRY_VERIFY((m_browser->moveMouse(x ^= 1, expected.center().y()),
+                     m_styles->label() == u"em"));
+        const QRectF got = m_inspector->box();
+        QVERIFY(std::abs(got.x() - expected.x()) < 0.01);
+        QVERIFY(std::abs(got.y() - expected.y()) < 0.01);
+        QVERIFY(std::abs(got.width() - expected.width()) < 0.01);
+        QVERIFY(std::abs(got.height() - expected.height()) < 0.01);
+    }
+
+    void sameScreenPointAcrossFrames_data()
+    {
+        QTest::addColumn<bool>("frameHandoff");
+        QTest::newRow("same frame stays still") << false;
+        QTest::newRow("child frame takes over") << true;
+    }
+
+    void sameScreenPointAcrossFrames()
+    {
+        QFETCH(bool, frameHandoff);
+        startCode();
+        const auto find =
+                showAndFind(u"<!doctype html><style>body {margin: 0} iframe {position: absolute;"
+                            "left: 100px; top: 100px; width: 200px; height: 150px; border: 0;"
+                            "transform: scale(2); transform-origin: 0 0}</style>"
+                            "<iframe srcdoc=\"<style>body {margin: 0} em {position: absolute;"
+                            "left: 20px; top: 30px; width: 60px; height: 40px}</style>"
+                            "<em>inside</em>\"></iframe>"_s);
+        QTRY_VERIFY(world() != 0);
+        m_inspector->setEntered(find(u"IFRAME"_s), true);
+        QTRY_COMPARE(inWatcher(u"wakaba.at(200, 200)?.tagName"_s).toString(), u"EM"_s);
+
+        // Exercise the listener boundary: the parent event and child handoff
+        // have the same screen point, but different view-local coordinates.
+        inWatcher(u"(() => { const child = document.querySelector('iframe').contentWindow;"
+                  "const target = %1;"
+                  "wakaba.listener.pointerMoved({screenX: 200, screenY: 200,"
+                  "clientX: 200, clientY: 200, timeStamp: performance.now()}, window);"
+                  "wakaba.listener.pointerMoved({screenX: 200, screenY: 200,"
+                  "clientX: 50, clientY: 50, timeStamp: target.performance.now()}, target);"
+                  "})()"_s.arg(frameHandoff ? u"child"_s : u"window"_s));
+        QTRY_COMPARE(m_styles->label(), frameHandoff ? u"em"_s : u"iframe"_s);
+    }
+
     // A link that can be clicked all over a card is not what lies there for the eye.
     void whatIsBehindAStretchedLink()
     {
@@ -678,6 +785,36 @@ private slots:
         // Where it goes afterwards counts again.
         m_browser->moveMouse(66, 126);
         QTRY_COMPARE(m_styles->label(), u"p"_s);
+    }
+
+    void passingByBeforeTheFrameCancelsThePointer()
+    {
+        startCode();
+        show(Volcano);
+        m_browser->moveMouse(60, 60);
+        QTRY_COMPARE(m_styles->label(), u"h1"_s);
+        const QJsonObject script{
+                {u"expression"_s,
+                 u"wakaba.listener.pointerMoved({screenX: 900, screenY: 901,"
+                 "clientX: 60, clientY: 220, timeStamp: performance.now()}, window);"
+                 "wakaba.passBy();"_s},
+                {u"contextId"_s, world()}};
+        m_inspector->client()->send(u"Runtime.evaluate"_s, script);
+        waitForFrames(20);
+        QCOMPARE(m_styles->label(), u"h1"_s);
+        m_browser->moveMouse(65, 225);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+    }
+
+    void frontmostFullPageBackground()
+    {
+        startCode();
+        show(u"<!doctype html><style>html, body {margin: 0; height: 100%}"
+             "div {position: fixed; inset: 0}</style>"
+             "<div style='background: white'></div><div style='background: black'></div>"_s);
+        QTRY_COMPARE(m_inspector->background(), u"rgb(0, 0, 0)"_s);
+        m_browser->run(u"document.querySelector('div').style.zIndex = '1'"_s);
+        QTRY_COMPARE(m_inspector->background(), u"rgb(255, 255, 255)"_s);
     }
 
     // The same while the page wasn't told about the choice, since it was about the element

@@ -73,6 +73,22 @@ private slots:
         QCOMPARE(entries(), QStringList{QFileInfo(folder.path()).fileName()});
     }
 
+    void creationCannotOverlapCleanup()
+    {
+        const auto owner = QFileInfo(QDir::homePath()).ownerId();
+        QLockFile lifecycle(in(u".wakaba-folders-%1.lock"_s.arg(owner)));
+        lifecycle.setStaleLockTime(0);
+        QVERIFY(lifecycle.tryLock());
+        {
+            const PrivateFolder blocked(m_parent->path());
+            QVERIFY(blocked.path().isEmpty());
+        }
+        lifecycle.unlock();
+        const PrivateFolder accepted(m_parent->path());
+        QVERIFY(!accepted.path().isEmpty());
+        QVERIFY(QFileInfo(accepted.path()).isDir());
+    }
+
     void programThatIsKilled()
     {
         QProcess program;

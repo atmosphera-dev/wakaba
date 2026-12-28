@@ -3,6 +3,8 @@
 
 #include "inputmapping.h"
 
+#include <climits>
+
 #include "platform.h"
 
 #include <QImage>
@@ -233,6 +235,8 @@ Composition composition(const QInputMethodEvent &event)
 {
     Composition result;
     result.commit = event.commitString();
+    result.replacementStart = event.replacementStart();
+    result.replacementLength = event.replacementLength();
     result.preedit = event.preeditString();
     const int length = int(result.preedit.size());
     result.selection = CefRange(length, length);
@@ -246,6 +250,41 @@ Composition composition(const QInputMethodEvent &event)
     }
     if (length > 0 && result.underlines.empty())
         result.underlines.push_back(underline(0, length, {}));
+    return result;
+}
+
+std::optional<InputMethodEdits> inputMethodEdits(const Composition &input,
+                                                 const CefRange &selection, const CefRange &preedit,
+                                                 bool composing)
+{
+    if (input.replacementStart == 0 && input.replacementLength == 0)
+        return InputMethodEdits();
+    // A newly sent composition can precede CEF's range callback. Its old selection
+    // is not a substitute for that unknown composition range.
+    const CefRange &base = composing ? preedit : selection;
+    if (base == CefRange::InvalidRange())
+        return std::nullopt;
+    const qint64 left = std::min(base.from, base.to);
+    const qint64 right = std::max(base.from, base.to);
+    const qint64 start = left + input.replacementStart;
+    const qint64 end = start + qMax(0, input.replacementLength);
+    const qint64 first = qBound(qint64(0), start, qint64(INT_MAX));
+    const qint64 last = qBound(qint64(0), end, qint64(INT_MAX));
+    InputMethodEdits result;
+    qint64 cursor = left;
+    if (first <= left && last >= left) {
+        // Replacement touches the hole left by selection/preedit removal.
+        result.replacement = CefRange(int(first), int(qMin(qint64(INT_MAX), right + last - left)));
+        cursor = first + input.commit.size();
+    } else {
+        if (left != right)
+            result.removal = CefRange(int(left), int(right));
+        result.replacement = CefRange(int(first), int(last));
+        if (last < left)
+            cursor += input.commit.size() - (last - first);
+    }
+    const int position = int(qBound(qint64(0), cursor, qint64(INT_MAX)));
+    result.cursor = CefRange(position, position);
     return result;
 }
 

@@ -103,7 +103,7 @@ Step nextStep(const State &state)
     if (state.owner == Owner::Bridge)
         return state.changedSince ? Step::Offer : Step::Nothing;
     if (state.content == Content::Nothing)
-        return Step::Nothing;
+        return state.owner == Owner::Page && state.changedSince ? Step::Offer : Step::Nothing;
 
     switch (state.owner) {
     case Owner::Nobody:

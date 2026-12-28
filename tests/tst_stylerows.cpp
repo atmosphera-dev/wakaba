@@ -162,6 +162,24 @@ private slots:
         QCOMPARE(styleValueOf(u"border-radius"_s, styles, {}).kind, Kind::Text);
     }
 
+    void ellipticalCorners()
+    {
+        Styles styles = with({});
+        for (const auto &corner : {u"top-left"_s, u"top-right"_s,
+                                    u"bottom-right"_s, u"bottom-left"_s})
+            styles[u"border-%1-radius"_s.arg(corner)] = u"10px 20px"_s;
+        QCOMPARE(styleValueOf(u"border-radius"_s, styles, {}).text, u"10px / 20px"_s);
+        styles[u"border-top-right-radius"_s] = u"30px 40px"_s;
+        styles[u"border-bottom-left-radius"_s] = u"30px 40px"_s;
+        QCOMPARE(styleValueOf(u"border-radius"_s, styles, {}).text,
+                 u"10px 30px / 20px 40px"_s);
+        for (const auto &corner : {u"top-left"_s, u"top-right"_s,
+                                    u"bottom-right"_s, u"bottom-left"_s})
+            styles[u"border-%1-radius"_s.arg(corner)] = u"calc(10% + 2px) calc(20% + 3px)"_s;
+        QCOMPARE(styleValueOf(u"border-radius"_s, styles, {}).text,
+                 u"calc(10% + 2px) / calc(20% + 3px)"_s);
+    }
+
     void smallest()
     {
         QCOMPARE(smallestNumber(u"font-size"), 0);

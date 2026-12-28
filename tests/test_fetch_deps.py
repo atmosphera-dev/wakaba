@@ -7,7 +7,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -77,7 +79,7 @@ class ToolTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def cache_contents(self):
-        return sorted(path.name for path in self.cache.iterdir())
+        return sorted(re.sub(r'-[0-9a-f]{64}$', '', path.name) for path in self.cache.iterdir())
 
 
 class FetchDepsTest(ToolTest):
@@ -90,9 +92,10 @@ class FetchDepsTest(ToolTest):
         self.assertEqual(self.cache_contents(), [])
 
     def test_fetches_and_prints_sdk_dir(self):
-        code, out, _ = self.run_tool(self.entry(self.make_files_archive('sdk', SDK)))
+        entry = self.entry(self.make_files_archive('sdk', SDK))
+        code, out, _ = self.run_tool(entry)
         self.assertEqual(code, 0)
-        sdk = self.cache.resolve() / 'alloy-sdk-1-linux-x64/files/sdk-1'
+        sdk = self.cache.resolve() / fetch_deps.entry_dir_name(entry) / 'files/sdk-1'
         self.assertEqual(out, f'ALLOY_SDK_DIR={sdk}\n')
         self.assertEqual((sdk / 'include/api.h').read_text(), 'v1')
         self.assertEqual((sdk / 'lib/libcef.so').read_text(), 'binary')
@@ -100,9 +103,10 @@ class FetchDepsTest(ToolTest):
 
     def test_archive_without_single_top_directory(self):
         archive = self.make_files_archive('flat', {'include/api.h': 'v1', 'lib/libcef.so': 'b'})
-        _, out, _ = self.run_tool(self.entry(archive))
+        entry = self.entry(archive)
+        _, out, _ = self.run_tool(entry)
         self.assertEqual(
-            out, f'ALLOY_SDK_DIR={self.cache.resolve() / "alloy-sdk-1-linux-x64/files"}\n'
+            out, f'ALLOY_SDK_DIR={self.cache.resolve() / fetch_deps.entry_dir_name(entry) / "files"}\n'
         )
 
     def test_several_entries(self):
@@ -123,15 +127,42 @@ class FetchDepsTest(ToolTest):
         self.assertEqual(first, second)
         self.assertIn('already present', err)
 
-    def test_changed_pin_replaces_the_copy(self):
-        self.run_tool(self.entry(self.make_files_archive('old', SDK | {'sdk-1/gone': 'x'})))
+    def test_changed_pin_keeps_the_previous_copy(self):
+        _, old_output, _ = self.run_tool(
+            self.entry(self.make_files_archive('old', SDK | {'sdk-1/gone': 'x'})))
+        old_sdk = Path(old_output.strip().removeprefix('ALLOY_SDK_DIR='))
         new = self.make_files_archive('new', SDK | {'sdk-1/include/api.h': 'v2'})
         code, out, _ = self.run_tool(self.entry(new))
         self.assertEqual(code, 0)
         sdk = Path(out.strip().removeprefix('ALLOY_SDK_DIR='))
         self.assertEqual((sdk / 'include/api.h').read_text(), 'v2')
         self.assertFalse((sdk / 'gone').exists())
-        self.assertEqual(self.cache_contents(), ['alloy-sdk-1-linux-x64'])
+        self.assertNotEqual(sdk, old_sdk)
+        self.assertEqual((old_sdk / 'include/api.h').read_text(), 'v1')
+        self.assertTrue((old_sdk / 'gone').exists())
+        self.assertEqual(self.cache_contents(), ['alloy-sdk-1-linux-x64'] * 2)
+
+    def test_changed_cached_tree_is_refused(self):
+        entry = self.entry(self.make_files_archive('sdk', SDK))
+        _, out, _ = self.run_tool(entry)
+        sdk = Path(out.strip().removeprefix('ALLOY_SDK_DIR='))
+        (sdk / 'include/api.h').write_text('changed after extraction')
+        code, out, err = self.run_tool(entry)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, '')
+        self.assertIn('cached dependency changed', err)
+
+    def test_group_writable_cache_is_refused(self):
+        entry = self.entry(self.make_files_archive('sdk', SDK))
+        self.cache.mkdir(mode=0o777)
+        self.cache.chmod(0o777)
+        try:
+            code, out, err = self.run_tool(entry)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, '')
+            self.assertIn('writable by another user', err)
+        finally:
+            self.cache.chmod(0o700)
 
     def test_mismatch_keeps_existing_copy(self):
         good = self.entry(self.make_files_archive('sdk', SDK))
@@ -165,13 +196,52 @@ class FetchDepsTest(ToolTest):
         self.assertIn('cannot download', err)
         self.assertEqual(self.cache_contents(), ['alloy-sdk-1-linux-x64'])
 
-    def test_failed_rename_restores_existing_copy(self):
+    def test_existing_entry_is_never_replaced(self):
         destination = self.root / 'destination'
         destination.mkdir()
         (destination / 'old').touch()
-        with self.assertRaises(OSError):
+        with self.assertRaises(fetch_deps.FetchError):
             fetch_deps.put_in_place(self.root / 'missing', destination)
         self.assertTrue((destination / 'old').exists())
+
+    def test_fetch_owns_creation_permissions(self):
+        executable, content = file_member('sdk-1/bin/tool', 'tool')
+        executable.mode = 0o755
+        entry = self.entry(self.make_archive('modes', [
+            file_member('sdk-1/include/api.h', 'header'), (executable, content),
+            link_member('sdk-1/bin/current', 'tool'),
+        ]))
+        original_cache = self.cache
+        for mask in (0o002, 0o022, 0o077, 0o777):
+            with self.subTest(umask=oct(mask)):
+                self.cache = original_cache / f'mask-{mask:o}' / 'cache'
+                old = os.umask(mask)
+                try:
+                    code, _, err = self.run_tool(entry)
+                    self.assertEqual(code, 0, err)
+                    observed = os.umask(mask)
+                    self.assertEqual(observed, mask)
+                    destination = self.cache / fetch_deps.entry_dir_name(entry)
+                    for path in [self.cache.parent, self.cache, destination,
+                                 *destination.rglob('*')]:
+                        if not path.is_symlink():
+                            self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o022, 0, path)
+                    tool = destination / 'files/sdk-1/bin/tool'
+                    self.assertEqual(tool.stat().st_mode & 0o111, 0o111)
+                    self.assertEqual((tool.parent / 'current').read_text(), 'tool')
+                    self.assertEqual(self.run_tool(entry)[0], 0)
+                finally:
+                    os.umask(old)
+        self.cache = original_cache
+
+    def test_creation_permissions_restore_after_failure(self):
+        entry = self.entry(self.make_files_archive('bad-mode', SDK), sha256='a' * 64)
+        old = os.umask(0o002)
+        try:
+            self.assertEqual(self.run_tool(entry)[0], 1)
+            self.assertEqual(os.umask(0o002), 0o002)
+        finally:
+            os.umask(old)
 
     def test_damaged_archive(self):
         archive = self.make_files_archive('sdk', {'sdk-1/data': 'x' * 100000})
@@ -305,13 +375,30 @@ alloy_data_files = [
                       if path.is_file())
 
     def test_files_that_ship(self):
-        code, out, _ = self.fetch(self.lists_entry(self.commit(self.FILES)))
+        entry = self.lists_entry(self.commit(self.FILES))
+        code, out, _ = self.fetch(entry)
         self.assertEqual(code, 0)
-        folder = self.cache.resolve() / 'wakaba-lists-1-any/files'
+        folder = self.cache.resolve() / fetch_deps.entry_dir_name(entry) / 'files'
         self.assertEqual(out, f'WAKABA_LISTS_DIR={folder}\n')
         self.assertEqual(self.shipped(folder), sorted([*self.SHIPPED, 'B2SUMS']))
         self.assertEqual((folder / 'B2SUMS').read_text(), self.sums(self.FILES))
         self.assertEqual((folder / 'data/lists/catalog.json').read_text(), '[]')
+
+    def test_lists_creation_permissions(self):
+        entry = self.lists_entry(self.commit(self.FILES))
+        for mask in (0o002, 0o022, 0o777):
+            with self.subTest(umask=oct(mask)):
+                self.cache = self.root / f'cache-{mask:o}'
+                old = os.umask(mask)
+                try:
+                    code, _, err = self.fetch(entry)
+                    self.assertEqual(code, 0, err)
+                    destination = self.cache / fetch_deps.entry_dir_name(entry)
+                    for path in [destination, *destination.rglob('*')]:
+                        self.assertEqual(path.stat().st_mode & 0o022, 0, path)
+                    self.assertEqual(self.fetch(entry)[0], 0)
+                finally:
+                    os.umask(old)
 
     def test_pinned_commit_and_not_what_is_checked_out(self):
         pinned = self.commit(self.FILES)

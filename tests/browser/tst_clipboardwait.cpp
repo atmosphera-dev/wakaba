@@ -6,17 +6,29 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QScopeGuard>
 #include <QTest>
 
 #include <glib-unix.h>
 #include <xcb/xcb.h>
 
 #include <cstdlib>
+#include <cerrno>
 #include <cstring>
 #include <memory>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
+
+static bool failStopDescriptor = false;
+extern "C" int __real_eventfd(unsigned int, int);
+extern "C" int __wrap_eventfd(unsigned int value, int flags)
+{
+    if (!failStopDescriptor)
+        return __real_eventfd(value, flags);
+    errno = EMFILE;
+    return -1;
+}
 
 namespace {
 
@@ -162,6 +174,21 @@ private slots:
     }
 
     void nothingToWatch() { QVERIFY(!ClipboardWait::create({})); }
+
+    void failedStopDescriptorStartsNoWatcher()
+    {
+        if (QGuiApplication::platformName() != u"xcb")
+            QSKIP("Needs an X server as the desktop");
+        Owner owner;
+        failStopDescriptor = true;
+        const auto restore = qScopeGuard([] { failStopDescriptor = false; });
+        auto watcher = ClipboardWait::create({owner.fileDescriptor()});
+        const bool refused = !watcher;
+        // Do not join a broken implementation's uninterruptible thread on test failure.
+        if (!refused)
+            watcher.release();
+        QVERIFY(refused);
+    }
 
     // Also next to an X server that Qt doesn't use.
     void onlyWhereQtWaits()

@@ -94,6 +94,8 @@ foreach(name IN ITEMS browserwindow dialogs openbook quitting tabs)
     endforeach()
 endforeach()
 
+target_link_libraries(tst_browserwindow PRIVATE wakaba_local Alloy::wrapper)
+
 # Downloads and the order of questions are the same at every scale.
 foreach(name IN ITEMS downloads stopmessages tabquestions windowdownloads)
     qt_add_executable(tst_${name} tst_${name}.cpp fileserver.h)
@@ -116,10 +118,10 @@ endforeach()
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
-target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests)
+target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)
 wakaba_use_alloy_runtime(tst_clipboardbridge)
 add_test(NAME clipboardbridge COMMAND tst_clipboardbridge)
-set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+set_tests_properties(clipboardbridge PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Copying and pasting where Qt and the engine share the clipboard of an X server. Each
 # test gets a server of its own, one also a window manager.
@@ -136,6 +138,7 @@ add_executable(tst_clipboardwait tst_clipboardwait.cpp)
 target_link_libraries(tst_clipboardwait
     PRIVATE wakaba_app wakaba_engine Alloy::wrapper PkgConfig::TESTGLIB PkgConfig::TESTXCB Qt6::Test
 )
+target_link_options(tst_clipboardwait PRIVATE -Wl,--wrap=eventfd)
 wakaba_use_alloy_runtime(tst_clipboardwait)
 add_test(NAME clipboardwait COMMAND ${on_xserver} $<TARGET_FILE:tst_clipboardwait>)
 add_test(NAME clipboardwait_offscreen

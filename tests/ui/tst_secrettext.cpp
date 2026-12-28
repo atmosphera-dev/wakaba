@@ -17,6 +17,8 @@ private slots:
     void movesAndSelects();
     void leavesOutControlCharacters();
     void countsLettersAndNotCharacters();
+    void commitsReplacementRanges();
+    void convertsLongGraphemeText();
     void givesItselfAway();
     void wipes();
     void overwritesOnlyItsOwn();
@@ -68,7 +70,7 @@ void TestSecretText::movesAndSelects()
 void TestSecretText::leavesOutControlCharacters()
 {
     SecretText text;
-    text.insert(u"a b\n\tc\r\n"_s);
+    text.insert(u"a b\n\tc\r\n\u2028\u2029"_s);
     QCOMPARE(text.display(true), u"a bc"_s);
 }
 
@@ -84,6 +86,32 @@ void TestSecretText::countsLettersAndNotCharacters()
     text.removeBefore();
     text.removeBefore();
     QCOMPARE(text.display(true), u"a"_s);
+}
+
+void TestSecretText::commitsReplacementRanges()
+{
+    SecretText text;
+    text.insert(u"abcd"_s);
+    text.commit(u"X"_s, -2, 1);
+    QCOMPARE(text.display(true), u"abXd"_s);
+    QCOMPARE(text.cursor(), 3);
+    text.commit({}, -1, 1);
+    QCOMPARE(text.display(true), u"abd"_s);
+    text.selectAll();
+    text.commit(u"new"_s, 0, 0);
+    QCOMPARE(text.display(true), u"new"_s);
+    text.commit(u"X"_s, -99, 99);
+    QCOMPARE(text.display(true), u"X"_s);
+}
+
+void TestSecretText::convertsLongGraphemeText()
+{
+    SecretText text;
+    text.insert(QString(u"a\U0001F431e\u0301").repeated(1000));
+    QCOMPARE(text.toDisplay(5000, false), 3000);
+    QCOMPARE(text.fromDisplay(3000, false), 5000);
+    QCOMPARE(text.toDisplay(9000, false), 3000);
+    QCOMPARE(text.display(false).size(), 3000);
 }
 
 void TestSecretText::givesItselfAway()

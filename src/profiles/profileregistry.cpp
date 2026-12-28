@@ -11,10 +11,12 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QLockFile>
 #include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -34,6 +36,17 @@ namespace {
 
 constexpr int formatVersion = 1;
 constexpr int idLength = 36;
+
+// Reference checks and file deletion share the same exclusion as registry edits.
+// Reloading alone would still allow recovery between the check and the deletion.
+std::unique_ptr<QLockFile> registryLock(const QString &directory)
+{
+    if (!QDir().mkpath(directory))
+        return {};
+    auto lock = std::make_unique<QLockFile>(directory + u"/profiles.lock"_s);
+    lock->setStaleLockTime(0);
+    return lock->tryLock() ? std::move(lock) : nullptr;
+}
 
 // Links are not followed: what they point to isn't ours.
 bool isRealDirectory(const QString &path)
@@ -149,10 +162,15 @@ ProfileRegistry::ProfileRegistry(QString directory, QObject *parent)
 
 bool ProfileRegistry::reset()
 {
-    if (m_file.reset(entriesToJson({})) != JsonWriteResult::Written)
+    const auto lock = registryLock(m_directory);
+    if (!lock)
         return false;
+    const QList<Profile> before = profiles();
+    const bool written = m_file.reset(entriesToJson({})) == JsonWriteResult::Written;
     m_leftovers = findLeftovers();
-    return true;
+    if (profiles() != before)
+        emit changed();
+    return written;
 }
 
 QList<Profile> ProfileRegistry::profiles() const
@@ -184,7 +202,9 @@ HandleProblem ProfileRegistry::checkHandle(const QString &handle) const
 {
     HandleProblem problem = HandleProblem::None;
     const std::optional<QString> clean = cleanHandle(handle, &problem);
-    return clean && hasHandle(entries(), *clean) ? HandleProblem::Taken : problem;
+    const JsonFile current(m_directory + u"/profiles.json"_s);
+    const auto entries = entriesFromJson(current.content()).value_or(QList<Entry>());
+    return clean && hasHandle(entries, *clean) ? HandleProblem::Taken : problem;
 }
 
 std::optional<QUuid> ProfileRegistry::prepareNew() const
@@ -199,6 +219,9 @@ std::optional<QUuid> ProfileRegistry::prepareNew() const
 RegistryResult ProfileRegistry::add(const QUuid &id, const QString &handle,
                                     const std::optional<ProfilePicture> &picture)
 {
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return RegistryResult::WriteFailed;
     const std::optional<QString> clean = cleanHandle(handle);
     if (!clean)
         return RegistryResult::InvalidHandle;
@@ -218,6 +241,9 @@ RegistryResult ProfileRegistry::add(const QUuid &id, const QString &handle,
 
 RegistryResult ProfileRegistry::setHandle(const QUuid &id, const QString &handle)
 {
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return RegistryResult::WriteFailed;
     const std::optional<QString> clean = cleanHandle(handle);
     if (!clean)
         return RegistryResult::InvalidHandle;
@@ -236,6 +262,9 @@ RegistryResult ProfileRegistry::setHandle(const QUuid &id, const QString &handle
 RegistryResult ProfileRegistry::setPicture(const QUuid &id,
                                            const std::optional<ProfilePicture> &picture)
 {
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return RegistryResult::WriteFailed;
     QUuid before;
     const auto edit = [&](QList<Entry> &entries, const QUuid &pictureId) {
         const qsizetype index = indexOf(entries, id);
@@ -253,6 +282,9 @@ RegistryResult ProfileRegistry::setPicture(const QUuid &id,
 
 RegistryResult ProfileRegistry::remove(const QUuid &id)
 {
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return RegistryResult::WriteFailed;
     QUuid picture;
     const RegistryResult result = change([&](QList<Entry> &entries, const QUuid &) {
         const qsizetype index = indexOf(entries, id);
@@ -271,6 +303,10 @@ RegistryResult ProfileRegistry::remove(const QUuid &id)
 
 bool ProfileRegistry::removeLeftover(const QString &path)
 {
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return false;
+    refresh();
     if (!m_leftovers.contains(path) || !findLeftovers().contains(path) || !deleteWhatIsAt(path))
         return false;
     m_leftovers.removeOne(path);
@@ -282,9 +318,19 @@ QList<ProfileRegistry::Entry> ProfileRegistry::entries() const
     return entriesFromJson(m_file.content()).value_or(QList<Entry>());
 }
 
+void ProfileRegistry::refresh()
+{
+    const QList<Profile> before = profiles();
+    m_file = JsonFile(m_directory + u"/profiles.json"_s,
+                      [](const QJsonObject &json) { return entriesFromJson(json).has_value(); });
+    if (profiles() != before)
+        emit changed();
+}
+
 RegistryResult ProfileRegistry::change(const Edit &edit,
                                        const std::optional<ProfilePicture> &picture)
 {
+    refresh();
     const QUuid pictureId = picture ? QUuid::createUuid() : QUuid();
     // Try it first, so that nothing is written for a change that can't be made.
     if (m_file.isUsable()) {

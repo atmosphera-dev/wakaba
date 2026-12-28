@@ -56,7 +56,10 @@ static QString kindName(StyleValue::Kind kind)
 }
 
 StyleModel::StyleModel(PageInspector *inspector, QObject *parent)
-    : QAbstractListModel(parent), m_inspector(inspector), m_editor(inspector->client())
+    : QAbstractListModel(parent), m_inspector(inspector),
+      m_editor(inspector->client(), [inspector](int nodeId, const QObject *context, auto done) {
+          inspector->removeEmptyStyle(nodeId, context, std::move(done));
+      })
 {
     m_nextLook.setSingleShot(true);
     m_nextLook.setInterval(LookAgainAfter);
@@ -183,7 +186,8 @@ void StyleModel::select()
     reading->selection = m_selection;
     reading->nodeId = nodeId;
     const auto showWhenComplete = [this, reading] {
-        if (reading->selection == m_selection && reading->node && reading->computed
+        if (reading->selection == m_selection && m_inspector->isCurrentNode(reading->nodeId)
+            && reading->node && reading->computed
             && reading->automatic) {
             show(*reading);
         }
@@ -321,17 +325,22 @@ void StyleModel::refresh()
     m_refreshAgain = false;
     const int element = m_element;
     const int selection = m_selection;
-    m_inspector->computedStyles(m_nodeId, this, [this, element, selection](const auto &computed) {
+    struct Refresh
+    {
+        bool computedRead = false;
+        bool automaticRead = false;
+        std::optional<PageInspector::Styles> computed;
+        QStringList automatic;
+    };
+    const auto reading = std::make_shared<Refresh>();
+    const auto finish = [this, reading, element, selection] {
+        if (!reading->computedRead || !reading->automaticRead)
+            return;
         m_refreshing = false;
-        if (element == m_element && computed && m_editor.isSettled(element)) {
+        if (element == m_element && reading->computed && m_editor.isSettled(element)) {
             if (selection == m_selection) {
-                for (int row = 0; row < m_rows.size(); ++row) {
-                    const StyleValue value =
-                            styleValueOf(m_rows.at(row).property, *computed, m_automatic);
-                    if (value != m_rows.at(row).value)
-                        setValue(row, value);
-                }
-                compareWithWishes(*computed);
+                reconcileRows(*reading->computed, reading->automatic);
+                compareWithWishes(*reading->computed);
             } else {
                 // A newer edit may already have settled while this answer was coming.
                 m_refreshAgain = true;
@@ -339,7 +348,53 @@ void StyleModel::refresh()
         }
         if (m_refreshAgain)
             refresh();
+    };
+    m_inspector->computedStyles(m_nodeId, this, [reading, finish](const auto &computed) {
+        reading->computed = computed;
+        reading->computedRead = true;
+        finish();
     });
+    m_inspector->automaticProperties(m_nodeId, possiblyAutomaticProperties(), this,
+                                    [reading, finish](const auto &automatic) {
+        reading->automatic = automatic.value_or(possiblyAutomaticProperties());
+        reading->automaticRead = true;
+        finish();
+    });
+}
+
+void StyleModel::reconcileRows(const PageInspector::Styles &computed, const QStringList &automatic)
+{
+    m_automatic = automatic;
+    QStringList changed;
+    for (const StyleChange &change : m_editor.changes(m_element))
+        changed.append(change.property);
+    const QList<StyleRow> wanted = styleRows(computed, automatic, changed);
+    for (int row = 0; row < wanted.size(); ++row) {
+        if (row < m_rows.size() && m_rows.at(row).property != wanted.at(row).property) {
+            const auto found = std::find_if(m_rows.cbegin() + row, m_rows.cend(),
+                                           [&](const auto &old) {
+                return old.property == wanted.at(row).property;
+            });
+            if (found != m_rows.cend()) {
+                const int count = int(found - m_rows.cbegin()) - row;
+                beginRemoveRows({}, row, row + count - 1);
+                m_rows.remove(row, count);
+                endRemoveRows();
+            }
+        }
+        if (row >= m_rows.size() || m_rows.at(row).property != wanted.at(row).property) {
+            beginInsertRows({}, row, row);
+            m_rows.insert(row, wanted.at(row));
+            endInsertRows();
+        } else if (m_rows.at(row).value != wanted.at(row).value) {
+            setValue(row, wanted.at(row).value);
+        }
+    }
+    if (m_rows.size() > wanted.size()) {
+        beginRemoveRows({}, int(wanted.size()), int(m_rows.size()) - 1);
+        m_rows.remove(wanted.size(), m_rows.size() - wanted.size());
+        endRemoveRows();
+    }
 }
 
 void StyleModel::compareWithWishes(const QHash<QString, QString> &computed)

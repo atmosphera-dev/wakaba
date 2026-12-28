@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "encryptedprofile.h"
+
+#include <QScopeGuard>
 #include "fakealloyprofile.h"
 
 #include <QDir>
@@ -383,6 +385,7 @@ private slots:
         setup.contexts.clear();
 
         setup.alloy->waitsWhileUnlocking = true;
+        const auto releaseUnlock = qScopeGuard([alloy = setup.alloy] { alloy->mayUnlock.release(); });
         setup.alloy->unlockWorks = unlockWorks;
         setup.unlock();
         QVERIFY(setup.alloy->unlockStarted.tryAcquire(1, 5000));
@@ -415,6 +418,10 @@ private slots:
         const int unlocks = setup.alloy->unlocks;
 
         QSemaphore mayBegin;
+        const auto releaseWorker = qScopeGuard([&] {
+            mayBegin.release();
+            setup.workers.waitForDone();
+        });
         setup.workers.setMaxThreadCount(1);
         setup.workers.start([&] { mayBegin.acquire(); });
         setup.unlock();

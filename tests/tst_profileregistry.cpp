@@ -455,6 +455,53 @@ private slots:
         QCOMPARE(first.profiles().first().id, home);
     }
 
+    void removedHandlesAreAvailableToStaleReaders()
+    {
+        ProfileRegistry first(m_path);
+        const QUuid home = add(first, u"home"_s);
+        const QUuid school = add(first, u"school"_s);
+        ProfileRegistry second(m_path);
+        QCOMPARE(second.remove(school), RegistryResult::Done);
+        QCOMPARE(first.checkHandle(u"school"_s), HandleProblem::None);
+        QCOMPARE(first.setHandle(home, u"school"_s), RegistryResult::Done);
+        QCOMPARE(first.profile(home)->handle, u"school"_s);
+    }
+
+    void recoveredLeftoversAreNotDeleted_data()
+    {
+        QTest::addColumn<bool>("invalid");
+        QTest::newRow("recovered") << false;
+        QTest::newRow("unreadable registry") << true;
+    }
+
+    void recoveredLeftoversAreNotDeleted()
+    {
+        QFETCH(bool, invalid);
+        ProfileRegistry creator(m_path);
+        add(creator, u"home"_s);
+        const QUuid id = makeFolder(creator);
+        ProfileRegistry stale(m_path);
+        QVERIFY(stale.leftovers().contains(stale.folderOf(id)));
+        ProfileRegistry other(m_path);
+        QCOMPARE(other.add(id, u"recovered"_s), RegistryResult::Done);
+        if (invalid)
+            QVERIFY(writeFile(listPath(), "not json"));
+        QVERIFY(!stale.removeLeftover(stale.folderOf(id)));
+        QCOMPARE(readFile(stale.folderOf(id) + u"/records/data"_s), QByteArray("encrypted"));
+    }
+
+    void resetNotifiesAboutReloadedProfiles()
+    {
+        ProfileRegistry stale(m_path);
+        add(stale, u"home"_s);
+        ProfileRegistry other(m_path);
+        add(other, u"school"_s);
+        QSignalSpy changed(&stale, &ProfileRegistry::changed);
+        QVERIFY(!stale.reset());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(stale.profiles().size(), 2);
+    }
+
     void fileThatBecameInvalid()
     {
         ProfileRegistry registry(m_path);

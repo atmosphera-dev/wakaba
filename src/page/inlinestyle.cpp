@@ -48,10 +48,13 @@ qsizetype skipQuoted(QStringView text, qsizetype at)
 Declaration readDeclaration(QStringView text, qsizetype start, qsizetype end)
 {
     static const QRegularExpression parts(
-            u"^(?:\\s|/\\*.*?\\*/)*([-\\w]+)(?:\\s|/\\*.*?\\*/)*:\\s*(.*?)\\s*$"_s,
+            u"^(?:\\s|/\\*.*?\\*/)*([-\\w]+)(?:\\s|/\\*.*?\\*/)*:"
+            "(?:\\s|/\\*.*?\\*/)*(.*?)(?:\\s|/\\*.*?\\*/)*$"_s,
             QRegularExpression::DotMatchesEverythingOption);
-    static const QRegularExpression important(u"!\\s*important$"_s,
-                                              QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression important(
+            u"!(?:\\s|/\\*.*?\\*/)*important(?:\\s|/\\*.*?\\*/)*$"_s,
+            QRegularExpression::CaseInsensitiveOption
+                    | QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression blank(u"^(?:\\s|/\\*.*?\\*/)*$"_s,
                                           QRegularExpression::DotMatchesEverythingOption);
     Declaration declaration;
@@ -111,21 +114,30 @@ bool touches(const QString &other, const QString &property)
     return other.startsWith(property + u'-') || property.startsWith(other + u'-');
 }
 
+// The declaration withStyle can replace; a later shorthand means it must append instead.
+const Declaration *editableDeclaration(const QList<Declaration> &declarations,
+                                       const QString &property)
+{
+    const Declaration *last = nullptr;
+    for (const Declaration &declaration : declarations) {
+        if (declaration.name == property)
+            last = &declaration;
+        else if (!declaration.name.isEmpty() && touches(declaration.name, property))
+            last = nullptr;
+    }
+    return last;
+}
+
 } // namespace
 
 QString withStyle(const QString &text, const QString &property, const QString &value)
 {
     const QList<Declaration> declarations = readDeclarations(text);
-    const Declaration *last = nullptr;
-    bool overridden = false;
+    const Declaration *last = editableDeclaration(declarations, property);
     bool important = false;
     for (const Declaration &declaration : declarations) {
-        if (declaration.name == property) {
-            last = &declaration;
-            overridden = false;
-        } else if (!declaration.name.isEmpty() && touches(declaration.name, property)) {
-            overridden = true;
-        } else {
+        if (declaration.name != property
+            && (declaration.name.isEmpty() || !touches(declaration.name, property))) {
             continue;
         }
         important |= declaration.important;
@@ -133,7 +145,7 @@ QString withStyle(const QString &text, const QString &property, const QString &v
 
     const QString written = important ? value + " !important"_L1 : value;
     QString result = text;
-    if (last && !overridden) {
+    if (last) {
         return result.replace(last->valueStart, last->valueEnd - last->valueStart, written);
     }
 
@@ -159,10 +171,11 @@ QString withStyleFrom(const QString &original, const QString &text, const QStrin
         return text;
 
     QString result = text;
-    const Declaration before = lastOf(readDeclarations(original));
-    if (!before.name.isEmpty()) {
+    const auto originals = readDeclarations(original);
+    const Declaration *before = editableDeclaration(originals, property);
+    if (before) {
         return result.replace(ours.valueStart, ours.valueEnd - ours.valueStart,
-                              original.mid(before.valueStart, before.valueEnd - before.valueStart));
+                              original.mid(before->valueStart, before->valueEnd - before->valueStart));
     }
     result.remove(ours.start, ours.end + 1 - ours.start);
     return result.trimmed();

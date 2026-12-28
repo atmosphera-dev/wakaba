@@ -326,11 +326,20 @@ void PageClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const Rec
         m_callbacks.pagePainted(pixels, QSize(width, height));
 }
 
-void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>, const CefRange &,
+void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser>, const CefRange &range,
                                               const RectList &characters)
 {
+    if (!m_released && m_callbacks.compositionChanged)
+        m_callbacks.compositionChanged(range);
     if (!m_released && !characters.empty())
         m_callbacks.compositionMoved(toQRect(characters.back()));
+}
+
+void PageClient::OnTextSelectionChanged(CefRefPtr<CefBrowser>, const CefString &,
+                                        const CefRange &range)
+{
+    if (!m_released && m_callbacks.selectionChanged)
+        m_callbacks.selectionChanged(range);
 }
 
 void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode mode)
@@ -343,7 +352,11 @@ void PageClient::OnVirtualKeyboardRequested(CefRefPtr<CefBrowser>, TextInputMode
 bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefRequest> request, bool userGesture, bool isRedirect)
 {
-    if (m_released || !frame->IsMain())
+    // Downloads can keep a released browser alive. Only its internal teardown
+    // navigation is still allowed; it no longer has a user to approve another one.
+    if (m_released)
+        return toQString(request->GetURL()) != u"about:blank";
+    if (!frame->IsMain())
         return false;
     const QUrl address(toQString(request->GetURL()));
     if (!m_callbacks.mayGo(address, sourceOf(request->GetTransitionType(), isRedirect)))

@@ -149,6 +149,8 @@ Item {
             UiText {
                 anchors.baseline: base.baseline
                 leftPadding: 16
+                width: Math.min(implicitWidth, Math.max(0, row.width - undo.implicitWidth))
+                elide: Text.ElideRight
                 text: row.insists ? qsTr("This page insists on its own value")
                                   : qsTr("was %1").arg(row.previous)
                 font: Theme.changeFont

@@ -23,6 +23,8 @@ import time
 import unittest
 import urllib.parse
 
+from proofchecks import require_complete_scan, require_stored_outcome, scan_memory
+
 PROBE = sys.argv.pop(1)
 
 PASSWORD = "correct hors\u00e9 battery staple"
@@ -318,24 +320,9 @@ class Wakaba:
                 unread.append(f"{pid}: {error.strerror}")
                 continue
             with memory:
-                for line in maps:
-                    parts = line.split(maxsplit=5)
-                    if "r" not in parts[1]:
-                        continue
-                    start, end = (int(part, 16) for part in parts[0].split("-"))
-                    where = parts[5] if len(parts) > 5 else "unnamed"
-                    try:
-                        memory.seek(start)
-                        content = memory.read(end - start)
-                    except (OSError, ValueError, OverflowError):
-                        continue
-                    for form, pattern in forms(text).items():
-                        at = content.find(pattern)
-                        while at >= 0:
-                            around = content[max(0, at - 32):at + len(pattern) + 32]
-                            places.append({"process": kind, "form": form, "in": where,
-                                           "at": hex(start + at), "around": repr(around)})
-                            at = content.find(pattern, at + 1)
+                found, missing = scan_memory(memory, maps, forms(text), kind)
+                places.extend(found)
+                unread.extend(f"{pid}: {failure}" for failure in missing)
         return places, unread
 
 
@@ -702,6 +689,7 @@ class Profiles(unittest.TestCase):
         places, _ = wakaba.search(PASSWORD)
         self.assertEqual({place["form"] for place in places} & {"utf-16"}, {"utf-16"})
         self.assertEqual({when: places for when, (places, _) in found.items() if places}, {})
+        require_complete_scan({when: unread for when, (_, unread) in found.items() if unread})
         self.assertEqual(wakaba.stop(), 0)
 
     # 4
@@ -968,23 +956,29 @@ class Profiles(unittest.TestCase):
             while (event := wakaba.wait("state"))["state"] == "Unlocking":
                 pass
             outcome = event["state"]
+            state = outcome
+            observation = None
+            locked_itself = False
             if outcome == "Unlocked":
-                wakaba.send("open", name="school", url=self.pages.address(SITE))
                 self.pages.said.clear()
+                wakaba.send("open", name="school", url=self.pages.address(SITE))
                 end = time.monotonic() + 8
                 while time.monotonic() < end and not self.pages.said:
                     time.sleep(0.05)
                 outcome = self.pages.said[0] if self.pages.said else "page says nothing"
+                observation = self.pages.said[0] if self.pages.said else None
                 time.sleep(0.5)
                 events = []
                 while not wakaba.events.empty():
                     events.append(wakaba.events.get())
                 if any(event["event"] == "locked by itself" for event in events):
+                    locked_itself = True
                     outcome += "; then locked by itself"
                     if events[-1].get("state") != "Locked":
                         wakaba.wait("state", state="Locked")
                 else:
                     wakaba.lock("school")
+            require_stored_outcome(state, observation, FOUND, locked_itself)
             outcomes.setdefault(outcome, []).append(str(path)[-20:])
             shutil.rmtree(folder)
             shutil.copytree(good, folder)

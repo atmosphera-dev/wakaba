@@ -4,14 +4,20 @@
 // Pages in a window with nothing else in it.
 
 #include "browserfortests.h"
+#include "windowfortests.h"
 
 #include "pageview.h"
+#include "pageclient.h"
+#include "include/cef_request.h"
 
 #include <QEventLoop>
 #include <QInputMethodEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QQmlComponent>
 
 #include <ctime>
+#include <utility>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -30,6 +36,18 @@ struct BareBrowser : Browser
     BareBrowser(Engine &engine, const QUrl &address)
         : Browser(engine, address, {480, 360}, QUrl(u"qrc:/BareWindow.qml"_s))
     {
+    }
+};
+
+class BeforeQueuedCall : public QObject
+{
+public:
+    std::function<void()> action;
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::MetaCall && action)
+            std::exchange(action, {})();
+        return false;
     }
 };
 
@@ -74,7 +92,31 @@ private:
         QTest::mouseClick(browser.window, Qt::LeftButton, modifiers, position);
     }
 
+    void reportInputState(PageView *view)
+    {
+        run(view,
+            u"requestAnimationFrame(() => requestAnimationFrame(() => {"
+            "const t = document.getElementById('text');"
+            "fetch('/say?' + encodeURIComponent('state ' +"
+            " JSON.stringify([t.value, t.selectionStart, t.selectionEnd]))); }));"_s);
+    }
+
 private slots:
+    void releasedClientAllowsOnlyItsBlankTeardown()
+    {
+        CefRefPtr<PageClient> client = new PageClient({}, {}, nullptr, nullptr);
+        client->release();
+        CefRefPtr<CefRequest> request = CefRequest::Create();
+        QVERIFY(request);
+        for (const auto &address : {"https://site.example/", "file:///home/tester/private",
+                                   "about:blank#another", "data:text/html,another"}) {
+            request->SetURL(address);
+            QVERIFY(client->OnBeforeBrowse(nullptr, nullptr, request, false, false));
+        }
+        request->SetURL("about:blank");
+        QVERIFY(!client->OnBeforeBrowse(nullptr, nullptr, request, false, false));
+    }
+
     void init() { m_server.clear(); }
 
     void emptyWindow()
@@ -83,6 +125,29 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(browser.window));
         QCOMPARE(pixel(browser, 100, 100), white);
         QVERIFY(m_server.requests().isEmpty());
+    }
+
+    void newerAddressWinsOverQueuedRetry()
+    {
+        PageServer unavailable;
+        const QUrl retry = unavailable.address(u"missing"_s);
+        unavailable.close();
+        const BareBrowser browser(m_engine, retry);
+        auto *view = browser.window->findChild<PageView *>();
+        QVERIFY(view);
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_VERIFY_WITH_TIMEOUT(view->isOwnPage() && !view->isLoading(), patience);
+        BeforeQueuedCall beforeRetry;
+        bool openedNewer = false;
+        beforeRetry.action = [&] {
+            openedNewer = true;
+            view->open(m_server.address(u"dialogs.html"_s));
+        };
+        view->installEventFilter(&beforeRetry);
+        run(view, u"document.querySelector('a').click()"_s);
+        QTRY_VERIFY(openedNewer);
+        QTRY_COMPARE_WITH_TIMEOUT(view->title(), u"Dialogs"_s, patience);
+        QCOMPARE(view->shownAddress(), m_server.address(u"dialogs.html"_s).toString());
     }
 
     void picture()
@@ -208,6 +273,136 @@ private slots:
         QInputMethodEvent cancelled;
         QCoreApplication::sendEvent(item, &cancelled);
         QTRY_COMPARE(m_server.said().count(u"text 日"_s), 2);
+    }
+
+    void inputMethodReplacesCommittedText()
+    {
+        const auto browser = openInputPage();
+        QVERIFY(browser);
+        QQuickItem *item = browser->window->activeFocusItem();
+        click(*browser, {100, 110});
+        QTRY_VERIFY(item->inputMethodQuery(Qt::ImEnabled).toBool());
+        QInputMethodEvent event;
+        event.setCommitString(u"ab"_s);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text ab"_s));
+        event.setCommitString(u"X"_s, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text aX"_s));
+        // CEF preserves the caret for an explicit replacement range.
+        event.setCommitString({}, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text a"_s));
+    }
+
+    void inputMethodCompoundEdits_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QPoint>("selection");
+        QTest::addColumn<QString>("previous");
+        QTest::addColumn<int>("start");
+        QTest::addColumn<int>("length");
+        QTest::addColumn<QString>("commit");
+        QTest::addColumn<QString>("preedit");
+        QTest::newRow("reported selection")
+                << u"abcd"_s << QPoint(1, 3) << QString() << -1 << 1 << u"X"_s << QString();
+        QTest::newRow("before selection")
+                << u"abcdefghij"_s << QPoint(4, 6) << QString() << -3 << 1 << u"X"_s << u"p"_s;
+        QTest::newRow("after selection")
+                << u"abcdefghij"_s << QPoint(4, 6) << QString() << 2 << 1 << u"X"_s << u"p"_s;
+        QTest::newRow("across selection")
+                << u"abcdefghij"_s << QPoint(4, 6) << QString() << -1 << 2 << u"X"_s << u"p"_s;
+        QTest::newRow("touch after without preedit")
+                << u"abcdefghij"_s << QPoint(4, 6) << QString() << 0 << 1 << u"X"_s << QString();
+        QTest::newRow("caret") << u"abcdefghij"_s << QPoint(4, 4) << QString() << -1 << 1 << u"X"_s
+                               << u"p"_s;
+        QTest::newRow("surrogate before")
+                << u"a😀bc😀de"_s << QPoint(3, 5) << QString() << -2 << 2 << u"X"_s << u"p"_s;
+        QTest::newRow("surrogate after")
+                << u"a😀bc😀de"_s << QPoint(1, 3) << QString() << 2 << 2 << u"X"_s << u"p"_s;
+        QTest::newRow("deletion") << u"abcd"_s << QPoint(1, 3) << QString() << -1 << 1 << QString()
+                                  << u"p"_s;
+        QTest::newRow("across preedit")
+                << u"abcd"_s << QPoint(2, 2) << u"にほん"_s << -1 << 2 << u"X"_s << u"p"_s;
+        QTest::newRow("before preedit")
+                << u"abcdef"_s << QPoint(3, 3) << u"に"_s << -2 << 1 << u"X"_s << u"p"_s;
+        QTest::newRow("after preedit")
+                << u"abcdef"_s << QPoint(3, 3) << u"に"_s << 1 << 1 << u"X"_s << u"p"_s;
+    }
+
+    void inputMethodCompoundEdits()
+    {
+        QFETCH(QString, text);
+        QFETCH(QPoint, selection);
+        QFETCH(QString, previous);
+        QFETCH(int, start);
+        QFETCH(int, length);
+        QFETCH(QString, commit);
+        QFETCH(QString, preedit);
+        const auto browser = openInputPage();
+        QVERIFY(browser);
+        auto *view = browser->window->findChild<PageView *>();
+        QVERIFY(view);
+        auto *item = browser->window->activeFocusItem();
+        click(*browser, {100, 110});
+        QTRY_VERIFY(item->inputMethodQuery(Qt::ImEnabled).toBool());
+
+        QQmlComponent component(qmlEngine(browser->window));
+        component.setData("import QtQuick\nTextEdit {}", QUrl());
+        std::unique_ptr<QObject> reference(component.create());
+        QVERIFY2(reference, qPrintable(component.errorString()));
+        reference->setProperty("text", text);
+        QVERIFY(QMetaObject::invokeMethod(reference.get(), "select", Q_ARG(int, selection.x()),
+                                          Q_ARG(int, selection.y())));
+        const QString literal =
+                QString::fromUtf8(QJsonDocument(QJsonArray{text}).toJson(QJsonDocument::Compact));
+        run(view,
+            u"{ const t = document.getElementById('text');"
+            " t.value = %1[0]; t.focus(); t.setSelectionRange(%2, %3); }"_s.arg(literal)
+                    .arg(selection.x())
+                    .arg(selection.y()));
+        reportInputState(view);
+        const QString prepared = u"state "_s
+                + QString::fromUtf8(QJsonDocument(QJsonArray{text, selection.x(), selection.y()})
+                                            .toJson(QJsonDocument::Compact));
+        QTRY_VERIFY(m_server.said().contains(prepared));
+        if (!previous.isEmpty()) {
+            QInputMethodEvent old(previous, {});
+            QCoreApplication::sendEvent(reference.get(), &old);
+            QCoreApplication::sendEvent(item, &old);
+            QTRY_VERIFY(m_server.said().contains(u"composing "_s + previous));
+            // The DOM composition event precedes CEF's range notification. Its
+            // character rectangle is published only with that notification.
+            QTRY_VERIFY(item->inputMethodQuery(Qt::ImCursorRectangle).toRectF().width() > 1);
+        }
+        QInputMethodEvent event(preedit, {});
+        event.setCommitString(commit, start, length);
+        QCoreApplication::sendEvent(reference.get(), &event);
+        QCoreApplication::sendEvent(item, &event);
+        const QString committed = reference->property("text").toString();
+        const int position = reference->property("cursorPosition").toInt();
+        QString visible = committed;
+        visible.insert(position, preedit);
+        QTRY_VERIFY2(m_server.said().contains(u"text "_s + visible),
+                     qPrintable(m_server.said().join(u"; "_s)));
+        reportInputState(view);
+        const int caret = position + int(preedit.size());
+        const QString expected = u"state "_s
+                + QString::fromUtf8(QJsonDocument(QJsonArray{visible, caret, caret})
+                                            .toJson(QJsonDocument::Compact));
+        QTRY_VERIFY2(m_server.said().contains(expected), qPrintable(m_server.said().join(u"; "_s)));
+
+        // The next edit must use the new collapsed caret, not CEF's old selection.
+        QInputMethodEvent cancel;
+        QCoreApplication::sendEvent(reference.get(), &cancel);
+        QCoreApplication::sendEvent(item, &cancel);
+        if (!preedit.isEmpty())
+            QTRY_VERIFY(m_server.said().contains(u"text "_s + committed));
+        QInputMethodEvent next;
+        next.setCommitString(u"Z"_s);
+        QCoreApplication::sendEvent(reference.get(), &next);
+        QCoreApplication::sendEvent(item, &next);
+        QTRY_VERIFY(m_server.said().contains(u"text "_s + reference->property("text").toString()));
     }
 
     void wheel()

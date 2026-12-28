@@ -123,6 +123,15 @@ Item {
             verify(page[data.property])
         }
 
+        function test_accessibleSwitchUsesTheSettingRequest() {
+            open()
+            const spy = spyOn("lockWithComputerRequested")
+            control(sleepWords).Accessible.toggleAction()
+            compare(spy.count, 1)
+            verify(!page.lockWithComputer)
+            verify(!control(sleepWords).Accessible.checked)
+        }
+
         // It shows what the value is and not what was clicked.
         function test_changeThatFails() {
             open()

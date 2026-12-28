@@ -23,7 +23,7 @@ Rectangle {
     // Whether the lines moved since the mouse did; see SourceView.
     readonly property alias passing: lines.passing
 
-    signal pointed(int nodeId)
+    signal pointed(int nodeId, bool byMouse)
     signal chosen(int nodeId)
     signal touched()
     signal moving(point scenePosition)
@@ -109,9 +109,9 @@ Rectangle {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onPointed: (nodeId) => {
+            onPointed: (nodeId, byMouse) => {
                 if (!pane.mixing)
-                    pane.pointed(nodeId)
+                    pane.pointed(nodeId, byMouse)
             }
             onChosen: (nodeId) => pane.chosen(nodeId)
             onTouched: pane.touched()

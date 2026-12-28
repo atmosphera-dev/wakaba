@@ -121,6 +121,26 @@ private slots:
         QCOMPARE(m_inspector->nodeId(), 103);
     }
 
+    void queuedAttributesCannotOvertakeTheirPredecessor()
+    {
+        m_page->answerAll();
+        QSignalSpy attributes(m_inspector.get(), &PageInspector::attributesRead);
+        m_inspector->requestAttributes({7});
+        m_inspector->requestAttributes({7});
+        QCOMPARE(m_page->waiting.size(), 1);
+        const auto first = m_page->waiting.takeFirst();
+        m_page->scripts[u"DOM.getAttributes"_s] = [](const QJsonObject &) {
+            return ScriptedPage::Answer{
+                    {{u"attributes"_s, QJsonArray{u"style"_s, u"color: blue"_s}}}};
+        };
+        m_page->answersAtOnce = true;
+        m_page->answer(first.id, {{{u"attributes"_s,
+                                  QJsonArray{u"style"_s, u"color: red"_s}}}});
+        QCOMPARE(attributes.count(), 2);
+        QCOMPARE(attributes.last().at(1).toJsonObject().value(u"attributes"_s).toArray(),
+                 QJsonArray({u"style"_s, u"color: blue"_s}));
+    }
+
     void hiddenWhileMouseNodeIsBeingIdentified()
     {
         m_page->answerAll();

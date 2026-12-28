@@ -7,6 +7,7 @@
 #include "WaylandHoldAdapter.h"
 #include "fakesourcemodel.h"
 #include "rowview.h"
+#include "wheelsteps.h"
 
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -135,9 +136,23 @@ private slots:
         QCOMPARE(y(), 20030);
     }
 
+    void tinyContactTakesOverTheWheel()
+    {
+        auto *wheel = m_source->findChild<WheelSteps *>();
+        QVERIFY(wheel);
+        QTest::wheelEvent(m_window.get(), QPointF(100, 200), {0, -120});
+        QVERIFY(wheel->isMoving());
+        start();
+        send(Qt::ScrollUpdate, -1.0 / 12);
+        QVERIFY(!wheel->isMoving());
+        send(Qt::ScrollUpdate, -10);
+        QCOMPARE(y(), 20040);
+        lift();
+    }
+
     void linesGoOnAfterAFlick()
     {
-        QSignalSpy pointed(m_source, SIGNAL(pointed(int)));
+        QSignalSpy pointed(m_source, SIGNAL(pointed(int,bool)));
         QSignalSpy touched(m_source, SIGNAL(touched()));
         flick();
         const double lifted = y();

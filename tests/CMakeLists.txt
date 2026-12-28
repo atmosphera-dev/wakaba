@@ -69,6 +69,9 @@ target_sources(tst_realpage PRIVATE chromium.h)
 add_test(NAME fetch_deps
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_fetch_deps.py
 )
+add_test(NAME browser_proofs
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_browser_proofs.py
+)
 
 add_test(NAME commit
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_commit.py ${CMAKE_COMMAND}

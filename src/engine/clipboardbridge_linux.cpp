@@ -11,6 +11,8 @@
 #include <QMimeData>
 #include <QObject>
 #include <QSocketNotifier>
+#include <QScopeGuard>
+#include <QTimer>
 
 #include <xcb/res.h>
 #include <xcb/xcb.h>
@@ -166,6 +168,7 @@ private:
     std::optional<Reading> m_reading;
     int m_readings = 0;
     std::vector<Sending> m_sending;
+    QTimer m_readerExpiry;
 };
 
 template <typename T>
@@ -248,7 +251,9 @@ bool LinuxClipboardBridge::start()
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this,
             &LinuxClipboardBridge::elsewhereChanged);
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
-            &LinuxClipboardBridge::focusChanged);
+             &LinuxClipboardBridge::focusChanged);
+    m_readerExpiry.setInterval(readerPatience);
+    connect(&m_readerExpiry, &QTimer::timeout, this, &LinuxClipboardBridge::forgetSlowReaders);
 
     m_owner = selectionOwner(m_clipboard);
     m_state.owner = ownerOf(m_owner);
@@ -480,12 +485,19 @@ void LinuxClipboardBridge::decide(const QStringList *targets)
 
 void LinuxClipboardBridge::offer()
 {
+    // The owner comparison and write must be one transaction on the X server.
+    // Nothing that waits on another client belongs inside this short grab.
+    xcb_grab_server(m_connection.get());
+    const auto releaseServer = qScopeGuard([this] {
+        xcb_ungrab_server(m_connection.get());
+        xcb_flush(m_connection.get());
+    });
     // Qt can hear of an X11 program's copy, passed on by the desktop, before the
     // bridge has seen its new owner. The event for that is still to come.
     if (selectionOwner(m_clipboard) != m_owner)
         return;
     // Even if the bridge has the clipboard already: so others notice the change.
-    xcb_set_selection_owner(m_connection.get(), m_window, m_clipboard, XCB_CURRENT_TIME);
+    xcb_set_selection_owner(m_connection.get(), m_window, m_clipboard, m_ownedSince);
 }
 
 // Some compositors empty their clipboard when the owner of the X11 one ends.
@@ -652,6 +664,7 @@ bool LinuxClipboardBridge::put(const xcb_selection_request_event_t &request, xcb
     });
     m_sending.push_back({request.requestor, request.target, property, data, 0,
                          std::chrono::steady_clock::now()});
+    m_readerExpiry.start();
     return true;
 }
 
@@ -669,13 +682,18 @@ void LinuxClipboardBridge::sendPart(const xcb_property_notify_event_t &event)
     sending->sent += size;
     sending->lastRead = std::chrono::steady_clock::now();
     // The empty part tells the reader that this was all.
-    if (size == 0)
+    if (size == 0) {
         m_sending.erase(sending);
+        if (m_sending.empty())
+            m_readerExpiry.stop();
+    }
 }
 
 void LinuxClipboardBridge::forgetReader(xcb_window_t reader)
 {
     std::erase_if(m_sending, [=](const Sending &one) { return one.reader == reader; });
+    if (m_sending.empty())
+        m_readerExpiry.stop();
 }
 
 void LinuxClipboardBridge::forgetSlowReaders()
@@ -683,6 +701,8 @@ void LinuxClipboardBridge::forgetSlowReaders()
     const auto now = std::chrono::steady_clock::now();
     std::erase_if(m_sending,
                   [=](const Sending &one) { return now - one.lastRead > readerPatience; });
+    if (m_sending.empty())
+        m_readerExpiry.stop();
 }
 
 } // namespace

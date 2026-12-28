@@ -5,10 +5,54 @@
 #include "testfiles.h"
 
 #include <QDir>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
+
+#ifdef Q_OS_LINUX
+#  include <atomic>
+#  include <cerrno>
+#  include <cstring>
+#  include <fcntl.h>
+#  include <sys/syscall.h>
+#  include <unistd.h>
+
+namespace {
+
+std::atomic<bool> removeByWriter = false;
+std::atomic<int> writerRemovals = 0;
+
+// Deterministically model the native writer unlinking an enumerated staging file
+// immediately before the cleanup's unlink. Both libc entry points use the same control.
+int unlinkStaging(int directory, const char *path, int flags)
+{
+    const char *name = std::strrchr(path, '/');
+    name = name ? name + 1 : path;
+    if (flags == 0 && std::strcmp(name, ".download.part") == 0 && removeByWriter.exchange(false)) {
+        if (::syscall(SYS_unlinkat, directory, path, flags) == 0) {
+            ++writerRemovals;
+            errno = ENOENT;
+            return -1;
+        }
+        return -1;
+    }
+    return int(::syscall(SYS_unlinkat, directory, path, flags));
+}
+
+} // namespace
+
+extern "C" int unlink(const char *path) noexcept
+{
+    return unlinkStaging(AT_FDCWD, path, 0);
+}
+
+extern "C" int unlinkat(int directory, const char *path, int flags) noexcept
+{
+    return unlinkStaging(directory, path, flags);
+}
+#endif
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -24,9 +68,12 @@ private:
 
     QStringList files() const
     {
-        return QDir(m_folder->path())
-                .entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
-                           QDir::Name);
+        QStringList found = QDir(m_folder->path())
+                                    .entryList(QDir::AllEntries | QDir::Hidden | QDir::System
+                                                       | QDir::NoDotAndDotDot,
+                                               QDir::Name);
+        found.removeIf([](const QString &name) { return name.startsWith(u".wakaba-"); });
+        return found;
     }
 
     std::variant<SaveTarget, SaveProblem> create(const QString &name = u"a.pdf"_s) const
@@ -47,11 +94,15 @@ private slots:
             auto result = create();
             auto &target = std::get<SaveTarget>(result);
             QCOMPARE(target.path(), in(u"a.pdf"_s));
-            QCOMPARE(files(), {u"a.pdf"_s});
+            QCOMPARE(files(), {});
             QVERIFY(writeFile(target.workingPath(), "lava"));
             QVERIFY(QFileInfo(target.workingPath()).isHidden());
-            QCOMPARE(files().size(), 2);
-            QCOMPARE(readFile(target.path()), QByteArray());
+            QCOMPARE(files().size(), 0);
+            QVERIFY(!QFileInfo::exists(target.path()));
+            const QFileInfo privateFolder(QFileInfo(target.workingPath()).absolutePath());
+            QVERIFY(!(privateFolder.permissions()
+                      & (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther
+                         | QFile::WriteOther | QFile::ExeOther)));
 
             QCOMPARE(target.finish(), std::nullopt);
             QCOMPARE(target.path(), in(u"a.pdf"_s));
@@ -79,6 +130,27 @@ private slots:
             QVERIFY(writeFile(std::get<SaveTarget>(result).workingPath(), "la"));
         }
         QCOMPARE(files(), {});
+        QVERIFY(QDir(m_folder->path())
+                        .entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
+                         .isEmpty());
+    }
+
+    void nativeWriterCanRemoveAnEnumeratedFile()
+    {
+#ifdef Q_OS_LINUX
+        auto target = std::make_unique<SaveTarget>(std::get<SaveTarget>(create()));
+        QVERIFY(writeFile(target->workingPath(), "la"));
+        writerRemovals = 0;
+        removeByWriter = true;
+        const auto restore = qScopeGuard([] { removeByWriter = false; });
+        target.reset();
+        QCOMPARE(writerRemovals.load(), 1);
+        QVERIFY(QDir(m_folder->path())
+                        .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)
+                        .isEmpty());
+#else
+        QSKIP("The deterministic native unlink control uses Linux syscalls");
+#endif
     }
 
     void assigningEndsTheFirst()
@@ -86,7 +158,7 @@ private slots:
         auto first = std::get<SaveTarget>(create());
         QVERIFY(writeFile(first.workingPath(), "la"));
         first = std::get<SaveTarget>(create(u"b.pdf"_s));
-        QCOMPARE(files(), {u"b.pdf"_s});
+        QCOMPARE(files(), {});
         QCOMPARE(first.path(), in(u"b.pdf"_s));
     }
 
@@ -121,7 +193,7 @@ private slots:
         QVERIFY(!QFile::exists(victim));
 
         // Now the name we have is replaced by a link.
-        QVERIFY(QFile::remove(target.path()) && QFile::link(victim, target.path()));
+        QVERIFY(QFile::link(victim, target.path()));
         QVERIFY(writeFile(target.workingPath(), "lava"));
         QCOMPARE(target.finish(), std::nullopt);
         QCOMPARE(target.path(), in(u"a (2).pdf"_s));
@@ -152,15 +224,39 @@ private slots:
         QCOMPARE(readFile(in(u"a.pdf"_s)), QByteArray("theirs"));
     }
 
-    void placeholderRemovedMeanwhile()
+    void destinationRemainsUnusedUntilCompletion()
     {
         auto result = create();
         auto &target = std::get<SaveTarget>(result);
-        QVERIFY(QFile::remove(target.path()));
+        QVERIFY(!QFileInfo::exists(target.path()));
         QVERIFY(writeFile(target.workingPath(), "lava"));
         QCOMPARE(target.finish(), std::nullopt);
         QCOMPARE(target.path(), in(u"a.pdf"_s));
         QCOMPARE(readFile(target.path()), QByteArray("lava"));
+    }
+
+    void emptyForeignFileIsPreserved_data()
+    {
+        QTest::addColumn<bool>("finish");
+        QTest::newRow("finish") << true;
+        QTest::newRow("cancel") << false;
+    }
+
+    void emptyForeignFileIsPreserved()
+    {
+        QFETCH(bool, finish);
+        {
+            auto target = std::get<SaveTarget>(create());
+            QVERIFY(writeFile(target.path(), ""));
+            QVERIFY(writeFile(target.workingPath(), "lava"));
+            if (finish) {
+                QCOMPARE(target.finish(), std::nullopt);
+                QCOMPARE(target.path(), in(u"a (1).pdf"_s));
+                QCOMPARE(readFile(target.path()), QByteArray("lava"));
+            }
+        }
+        QVERIFY(QFileInfo::exists(in(u"a.pdf"_s)));
+        QCOMPARE(readFile(in(u"a.pdf"_s)), QByteArray());
     }
 
     void sameNameTwice()

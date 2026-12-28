@@ -109,6 +109,7 @@ private:
                           const QUuid &except = {});
 
     QList<Entry> entries() const;
+    void refresh();
     RegistryResult change(const Edit &edit, const std::optional<ProfilePicture> &picture = {});
     RegistryResult writeChange(const Edit &edit, const QUuid &picture);
     QString pathOfPicture(const QUuid &picture) const;

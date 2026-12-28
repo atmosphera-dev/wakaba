@@ -15,8 +15,8 @@ namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
-StyleEditor::StyleEditor(ProtocolClient *client, QObject *parent)
-    : QObject(parent), m_client(client)
+StyleEditor::StyleEditor(ProtocolClient *client, RemoveEmptyStyle removeEmptyStyle, QObject *parent)
+    : QObject(parent), m_client(client), m_removeEmptyStyle(std::move(removeEmptyStyle))
 {
 }
 
@@ -272,12 +272,17 @@ void StyleEditor::onTextWritten(const ProtocolReply &reply)
         element.current.reset();
 
     if (done.text.isEmpty() && !element.originalHadAttribute) {
-        // An empty attribute is not what was there before. This only tidies the source:
-        // the style is gone already.
+        // Compare and remove in one operation in the page's private world, and do not
+        // report settlement until it answers. The page may have written since our undo.
         element.current.reset();
-        element.hasStyleAttribute = false;
-        m_client->send(u"DOM.removeAttribute"_s,
-                       {{u"nodeId"_s, element.nodeId}, {u"name"_s, u"style"_s}});
+        m_removeEmptyStyle(element.nodeId, this, [this, id = done.element](bool removed) {
+            if (!m_underWay || m_underWay->element != id || !m_elements.contains(id))
+                return;
+            if (removed)
+                m_elements[id].hasStyleAttribute = false;
+            finish(id);
+        });
+        return;
     }
     finish(done.element);
 }

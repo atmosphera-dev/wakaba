@@ -193,6 +193,21 @@ Item {
             view.width = Qt.binding(() => root.width)
         }
 
+        function test_insistenceKeepsUndoWithinThePane() {
+            styles.setNumber(0, 76)
+            view.width = 220
+            const row = Finder.all(view, (item) => item instanceof StyleRow
+                                                  && item.name === "font-size")[0]
+            row.insists = true
+            waitForPolish(root.Window.window)
+            const undo = withName("Undo font size")
+            const place = Finder.placeIn(undo, view)
+            verify(place.x >= 0 && place.x + place.width <= view.width)
+            mouseClick(undo)
+            compare(size(), 48)
+            view.width = Qt.binding(() => root.width)
+        }
+
         function test_noElement() {
             styles.nodeId = 0
             compare(styles.label, "")

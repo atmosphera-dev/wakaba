@@ -117,6 +117,7 @@ private:
     void moveTo(QPointF place, PointerSide side);
     void waitForRest(std::chrono::milliseconds time);
     void rest();
+    void reconsider();
     void setWay(PointerWay way);
 
     PointerPlaces m_places;
