@@ -196,6 +196,28 @@ private slots:
         QCOMPARE(value(u"background-color"_s), u"#FF000080"_s);
     }
 
+    void nativeRootAccess()
+    {
+        // Exercise the actual access helpers with ordinary roots, without a hanging page.
+        QFile source(u":/wakaba/page/pagewatcher.js"_s);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QString script = QString::fromUtf8(source.readAll());
+        const qsizetype begin = script.indexOf(u"    const getter =");
+        const qsizetype end = script.indexOf(u"    if (window !== window.top)");
+        QVERIFY(begin >= 0 && end > begin);
+        const QString helpers = script.mid(begin, end - begin);
+        const QString check = u"(() => { %1"
+                " const element = document.createElement('div');"
+                " const shadow = element.attachShadow({mode: 'open'});"
+                " return hostOf(document) === null"
+                " && hostOf(document.createDocumentFragment()) === null"
+                " && hostOf(shadow) === element"
+                " && documentElement(document) === document.documentElement"
+                " && bodyOf(document) === document.body"
+                " && defaultView(document) === window; })()"_s.arg(helpers);
+        QCOMPARE(m_browser->run(check).toBool(), true);
+    }
+
     void automaticSizesAreNotShown()
     {
         startCode();

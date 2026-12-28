@@ -10,11 +10,6 @@
 (settleAfter => {
     if (Object.hasOwn(globalThis, 'wakaba'))
         return;
-    if (window !== window.top) {
-        watchFrame();
-        return;
-    }
-
     // A form's fields hide its properties of the same name, in this world too. So what is
     // asked of any element is taken from where the page's HTML doesn't reach.
     const getter = (type, name) => {
@@ -38,8 +33,32 @@
     const clientHeight = getter(Element, 'clientHeight');
     const offsetWidth = getter(HTMLElement, 'offsetWidth');
     const offsetHeight = getter(HTMLElement, 'offsetHeight');
+    const documentElement = getter(Document, 'documentElement');
+    const bodyOf = getter(Document, 'body');
+    const scrollingElement = getter(Document, 'scrollingElement');
+    const defaultView = getter(Document, 'defaultView');
+    const contentDocument = getter(HTMLIFrameElement, 'contentDocument');
+    const scrollWidth = getter(Element, 'scrollWidth');
+    const scrollHeight = getter(Element, 'scrollHeight');
+    const shadowHost = getter(ShadowRoot, 'host');
     const rootOf = node => Node.prototype.getRootNode.call(node);
     const rectOf = element => Element.prototype.getBoundingClientRect.call(element);
+
+    function hostOf(root) {
+        if (nodeType(root) !== Node.DOCUMENT_FRAGMENT_NODE)
+            return null;
+        try {
+            return shadowHost(root);
+        } catch {
+            // An ordinary DocumentFragment has no host.
+            return null;
+        }
+    }
+
+    if (window !== window.top) {
+        watchFrame();
+        return;
+    }
 
     // Where the mouse is and in which frame. Null when it isn't over the page, or when the
     // other side has pointed at something since.
@@ -124,7 +143,8 @@
         const place = { x, y, view: window };
         let found = elementAt(place);
         while (found && localName(found) === 'iframe' && entered.has(found)) {
-            const view = found.contentDocument?.defaultView;
+            const doc = contentDocument(found);
+            const view = doc && defaultView(doc);
             if (!view)
                 break;
             const corner = cornerOf(view);
@@ -139,7 +159,7 @@
     // The <iframe> elements an element is in, from the inside out.
     function framesAround(element) {
         const frames = [];
-        for (let view = ownerDocument(element).defaultView; view && view !== window;
+        for (let view = defaultView(ownerDocument(element)); view && view !== window;
              view = view.parent) {
             if (view.frameElement)
                 frames.push(view.frameElement);
@@ -168,14 +188,15 @@
     function cornerOf(view) {
         if (view === window)
             return { x: 0, y: 0 };
-        const outer = boxOf(view.document.documentElement);
-        const inner = rectOf(view.document.documentElement);
+        const root = documentElement(view.document);
+        const outer = boxOf(root);
+        const inner = rectOf(root);
         return { x: outer.x - inner.x, y: outer.y - inner.y };
     }
 
     // The element around another one as the page is drawn, also out of a shadow root.
     function around(element) {
-        return assignedSlot(element) ?? parentElement(element) ?? rootOf(element).host ?? null;
+        return assignedSlot(element) ?? parentElement(element) ?? hostOf(rootOf(element));
     }
 
     function isInside(element, outer) {
@@ -257,7 +278,7 @@
 
     // What the elements around leave of the box of an element, in the view of its frame.
     function cutOff(box, element) {
-        const root = ownerDocument(element).documentElement;
+        const root = documentElement(ownerDocument(element));
         let { position } = getComputedStyle(element);
         for (let above = around(element); above && above !== root; above = around(above)) {
             const style = getComputedStyle(above);
@@ -292,7 +313,8 @@
             if (isInside(found, element)) {
                 if (covered)
                     return 'covered';
-                return root.host ? findAt(root.host, x, y) : 'seen';
+                const host = hostOf(root);
+                return host ? findAt(host, x, y) : 'seen';
             }
             covered ||= coverOf(found) > 0.9 && !isOnlyForTheMouse(found, x, y);
         }
@@ -339,7 +361,7 @@
             if (!isPainted(inner, { visibilityProperty: true }))
                 return null;
             part = cutOff(part, inner);
-            const { innerWidth: width, innerHeight: height } = ownerDocument(inner).defaultView;
+            const { innerWidth: width, innerHeight: height } = defaultView(ownerDocument(inner));
             const inView = intersection(part, { x: 0, y: 0, width, height });
             if (isEmpty(inView) || isCovered(inner, inView))
                 return null;
@@ -418,14 +440,14 @@
 
     // The color the page is painted on: of the frontmost elements that fill the view.
     function paintedBackground() {
-        const root = document.documentElement;
+        const root = documentElement(document);
         const scheme = getComputedStyle(root).colorScheme;
         const dark = scheme.includes('dark')
             && (!scheme.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches);
         let color = dark ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
         const fillsView = element => {
             const box = rectOf(element);
-            return box.left <= 0 && box.top <= 0 && box.right >= root.clientWidth
+            return box.left <= 0 && box.top <= 0 && box.right >= clientWidth(root)
                 && box.bottom >= innerHeight;
         };
         for (let element = root; element;) {
@@ -433,7 +455,7 @@
             if (opacityOf(own) >= 0.5)
                 color = own;
             // The background of <body> fills the view when <html> has none.
-            element = element === root && opacityOf(own) === 0 && document.body
+            element = element === root && opacityOf(own) === 0 && bodyOf(document)
                 || Array.prototype.find.call(children(element), fillsView);
         }
         return color;
@@ -444,7 +466,7 @@
     let backgroundAge = -Infinity;
 
     function currentBackground() {
-        if (document.documentElement && performance.now() - backgroundAge > 500) {
+        if (documentElement(document) && performance.now() - backgroundAge > 500) {
             backgroundAge = performance.now();
             background = paintedBackground();
         }
@@ -463,7 +485,7 @@
     function middleElement() {
         const middle = { x: innerWidth / 2, y: innerHeight / 2 };
         const between = (from, value, to) => Math.max(from - value, value - to, 0);
-        let element = document.body;
+        let element = bodyOf(document);
         while (element && !hasText(element) && localName(element) !== 'svg') {
             let nearest = null;
             let least = [Infinity, Infinity];
@@ -494,7 +516,7 @@
 
     function report() {
         const part = watched && seenPart(watched);
-        const page = document.scrollingElement ?? document.documentElement;
+        const page = scrollingElement(document) ?? documentElement(document);
         const text = JSON.stringify({
             element: watched ? count : 0,
             byMouse: foundByMouse,
@@ -503,7 +525,7 @@
             box: part ? [part.x, part.y, part.width, part.height] : [0, 0, 0, 0],
             scroll: [scrollX, scrollY],
             view: [innerWidth, innerHeight],
-            page: [page?.scrollWidth ?? 0, page?.scrollHeight ?? 0],
+            page: [page ? scrollWidth(page) : 0, page ? scrollHeight(page) : 0],
             pixelRatio: devicePixelRatio,
             background: currentBackground(),
         });
@@ -519,11 +541,11 @@
 
     function tick() {
         frame = 0;
-        if (!watchesGrowth && document.documentElement) {
+        if (!watchesGrowth && documentElement(document)) {
             watchesGrowth = true;
-            growth.observe(document.documentElement);
+            growth.observe(documentElement(document));
         }
-        if (watched && !(isConnected(watched) && ownerDocument(watched).defaultView)) {
+        if (watched && !(isConnected(watched) && defaultView(ownerDocument(watched)))) {
             watched = null;
             next = null;
             pointerIsNew = true;
@@ -685,7 +707,7 @@
                 pointer = null;
                 watch(nodeType(node) === Node.ELEMENT_NODE
                     ? node
-                    : parentElement(node) ?? Node.prototype.getRootNode.call(node).host ?? null,
+                    : parentElement(node) ?? hostOf(rootOf(node)),
                       false, when);
                 foundByMouse = false;
                 pointedAt = when;
