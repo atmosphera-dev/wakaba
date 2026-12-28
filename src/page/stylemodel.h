@@ -45,6 +45,7 @@ public:
         PreviousRole,
         // Whether the page keeps its own value although it took the change, for example
         // because a rule of it says !important.
+        // Confirmed on a second computed read: a returned number alone is not this notice.
         InsistsRole,
     };
     Q_ENUM(Role)

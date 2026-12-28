@@ -361,7 +361,10 @@ private slots:
         browser->tabs->choose(browser->tab(1));
         QCOMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 58);
         QTRY_COMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 30);
-        QVERIFY(hidden->data(hidden->index(0), StyleModel::InsistsRole).toBool());
+        // The first computed answer returns the number. A second confirms that
+        // it is a lasting mismatch rather than a transition toward the wish.
+        QTRY_VERIFY(hidden->data(hidden->index(0), StyleModel::InsistsRole).toBool());
+        QCOMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 30);
         QCOMPARE(browser->live()->stylesModel(), shown);
         QCOMPARE(shown->data(shown->index(0), StyleModel::NumberRole).toInt(), 48);
         QQuickItem *number = browser->itemWith("label", u"Drag font size"_s);

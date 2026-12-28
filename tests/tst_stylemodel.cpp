@@ -536,6 +536,43 @@ private slots:
         QVERIFY(!insists());
     }
 
+    // A returned number alone is not the warning's completion condition.
+    // Control replies instead of depending on which poll of a real page wins.
+    void insistenceNeedsTwoComputedAnswers_data()
+    {
+        QTest::addColumn<bool>("converges");
+        QTest::newRow("page keeps its value") << false;
+        QTest::newRow("transition reaches the wish") << true;
+    }
+    void insistenceNeedsTwoComputedAnswers()
+    {
+        QFETCH(bool, converges);
+        m_page->important.insert(u"font-size"_s, u"48px"_s);
+        pointAt(H1);
+        QList<QPair<int, bool>> published;
+        connect(m_model.get(), &QAbstractItemModel::dataChanged, this, [&] {
+            published.append({value(FontSize, StyleModel::NumberRole).toInt(),
+                              value(FontSize, StyleModel::InsistsRole).toBool()});
+        });
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        QCOMPARE(value(FontSize, StyleModel::NumberRole).toInt(), 48);
+        // This is a real published state, not a poll between two synchronous signals.
+        QVERIFY(!value(FontSize, StyleModel::InsistsRole).toBool());
+        QVERIFY(published.contains({48, false}));
+        if (converges)
+            m_page->important.insert(u"font-size"_s, u"60px"_s);
+        m_page->setStyleByPage(H1, *style(H1));
+        QVERIFY(!m_page->waiting.isEmpty());
+        // The confirmation reply has not arrived, so no warning is justified yet.
+        QVERIFY(!value(FontSize, StyleModel::InsistsRole).toBool());
+        m_page->answerAll();
+        QCOMPARE(value(FontSize, StyleModel::InsistsRole).toBool(), !converges);
+        QCOMPARE(value(FontSize, StyleModel::NumberRole).toInt(), converges ? 60 : 48);
+        if (!converges)
+            QCOMPARE(published.last(), qMakePair(48, true));
+    }
+
     void newWishDropsTheOldWarning_data()
     {
         QTest::addColumn<bool>("color");
