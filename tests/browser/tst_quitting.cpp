@@ -585,6 +585,39 @@ private slots:
         QCOMPARE(m_downloads->saving(), 1);
     }
 
+    void newDownloadTakesBackQuitApproval()
+    {
+        const Open second = openAsking();
+        const Open first = openWindow();
+        QVERIFY(first && second);
+        first->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        QVERIFY(use(first));
+        quit(first);
+        QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
+        QVERIFY(m_windows->windows()->isQuitting());
+
+        const auto cancelled = std::make_shared<int>(0);
+        const auto id = m_downloads->add({
+                .fileName = u"new.bin"_s,
+                .save = [](const QString &folder, const QString &name)
+                        -> std::variant<QString, SaveProblem> { return QDir(folder).filePath(name); },
+                .cancel = [cancelled] { ++*cancelled; },
+        });
+        m_downloads->save(id, u"new.bin"_s, 0);
+        QCOMPARE(m_downloads->saving(), 1);
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QCOMPARE(*cancelled, 0);
+        QCOMPARE(count(), 2);
+        QVERIFY(first->isVisible() && second->isVisible());
+
+        // A fresh attempt asks about the new download rather than using the old approval.
+        m_windows->windows()->quit();
+        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
+        QVERIFY(Window(first).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QCOMPARE(m_downloads->saving(), 1);
+    }
+
     void ordinaryClosesAndQuitShareOneQuestion()
     {
         const Open first = openAsking();
