@@ -35,8 +35,9 @@ struct Browser
     // Without a file, the window of the program.
     Browser(wakaba::Engine &engine, const QUrl &address, const QSize &size, const QUrl &file = {})
     {
+        wakaba::BrowsingContext *context = engine.createNoProfileContext();
         qml.setInitialProperties({
-                {QStringLiteral("context"), QVariant::fromValue(engine.createNoProfileContext())},
+                {QStringLiteral("context"), QVariant::fromValue(context)},
                 {QStringLiteral("address"), address},
                 {QStringLiteral("visible"), false},
         });
@@ -47,6 +48,7 @@ struct Browser
         if (qml.rootObjects().isEmpty())
             qFatal("The window can't be loaded");
         window = qobject_cast<QQuickWindow *>(qml.rootObjects().front());
+        context->endWith(window);
         resize(size);
         window->show();
     }

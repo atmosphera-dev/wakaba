@@ -49,8 +49,9 @@ Kernel input is not confined to the test window; Wakaba's focus is checked befor
 about ten minutes; its test of a full disk needs `sudo` without a password and is
 skipped otherwise.
 
-`lists` checks with the real engine what is blocked, without a screen. It gives the
-program a network of its own with `unshare` and is skipped where that is not allowed.
+`contexts` and `lists` check with the real engine, without a screen, what is left of a
+closed window and what is blocked. They give the program a network of its own with
+`unshare` and are skipped where that is not allowed. For `lists`,
 `WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
 
 Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core

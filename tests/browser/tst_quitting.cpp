@@ -222,6 +222,40 @@ private slots:
         QTRY_VERIFY(Window(open).view->hasActiveFocus());
     }
 
+    void popupAndTabsShareTheWindowsContext()
+    {
+        const Open open = openWindow(u"popups.html"_s, u"Popups"_s);
+        QVERIFY(open);
+        const Window opener(open);
+        const QPointer<BrowsingContext> context = opener.view->context();
+        QVERIFY(context);
+        auto *tabs = open->findChild<WindowTabs *>();
+        QVERIFY(tabs);
+        const TabId openerId = tabs->activeTab();
+        tabs->add();
+        const TabId emptyId = tabs->activeTab();
+        QCOMPARE(Window(open).view->context(), context.data());
+        tabs->choose(openerId);
+        QVERIFY(isDrawn(opener));
+        QTest::mouseClick(open, Qt::LeftButton, {}, opener.place(100, 120));
+        QTRY_COMPARE(tabs->rowCount(), 3);
+        QVERIFY(isReady(open, u"Opened"_s));
+        const QPointer<PageView> popup = Window(open).view;
+        QCOMPARE(popup->context(), context.data());
+        tabs->requestClose(openerId);
+        QTRY_COMPARE(tabs->rowCount(), 2);
+        QVERIFY(context);
+        QCOMPARE(Window(open).view, popup.data());
+        run(popup, u"document.title = 'after opener'"_s);
+        QTRY_COMPARE(popup->title(), u"after opener"_s);
+        tabs->requestClose(emptyId);
+        QTRY_COMPARE(tabs->rowCount(), 1);
+        QVERIFY(context);
+        open->close();
+        QTRY_VERIFY(!open);
+        QTRY_VERIFY(!context);
+    }
+
     void startingAddressKeepsItsFallback()
     {
         const QUrl first = m_server.address(u"dialogs.html"_s);

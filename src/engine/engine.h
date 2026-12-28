@@ -39,8 +39,9 @@ public:
     // and shuts Alloy down. It can't be started again. The page views have to be gone already.
     void stop();
 
-    // A new context without a profile, owned by the engine: nothing is stored,
-    // not even in memory, and every new page gets fresh network state.
+    // A new context without a profile: nothing is stored, not even in memory, and every
+    // new page gets fresh network state. It stays until the engine stops, with all that
+    // Alloy has for it, unless it is told whom it is for; see BrowsingContext::endWith().
     BrowsingContext *createNoProfileContext();
 
     // Keeps the password profiles, encrypted. What is asked of it before Alloy is

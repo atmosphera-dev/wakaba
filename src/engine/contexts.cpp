@@ -70,6 +70,12 @@ void BrowsingContext::close()
     emit unprotectedChanged();
 }
 
+void BrowsingContext::endWith(QObject *user)
+{
+    // Not at once: the views in a window go after it has said that.
+    connect(user, &QObject::destroyed, this, &QObject::deleteLater);
+}
+
 void BrowsingContext::noteActivity()
 {
     if (d->activity)

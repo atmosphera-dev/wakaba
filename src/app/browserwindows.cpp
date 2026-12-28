@@ -37,8 +37,7 @@ QQuickWindow *BrowserWindows::open(const QUrl &address, const QUrl &otherAddress
         delete context;
         return nullptr;
     }
-    // Nobody else uses it.
-    connect(window, &QObject::destroyed, context, &QObject::deleteLater);
+    context->endWith(window);
     connect(window, SIGNAL(noProfileWindowRequested()), this, SLOT(openEmpty()));
     connect(window, SIGNAL(quitRequested()), &m_windows, SLOT(quit()));
     m_windows.add(window);

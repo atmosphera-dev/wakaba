@@ -178,13 +178,15 @@ add_test(NAME profiles
 )
 set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
 
-# The filter lists with the real Alloy. The script gives the program a network of its own,
-# with names that lead back to it, so nobody else is contacted.
-qt_add_executable(listsprobe listsprobe.cpp)
-target_include_directories(listsprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
-target_link_libraries(listsprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
-wakaba_use_alloy_runtime(listsprobe)
-add_test(NAME lists
-    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_lists.py $<TARGET_FILE:listsprobe>
-)
-set_tests_properties(lists PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
+# The window of the program with the real Alloy and any kind of context. The scripts give
+# it a network of its own, with names that lead back to them, so nobody else is contacted.
+qt_add_executable(windowprobe windowprobe.cpp)
+target_include_directories(windowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(windowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(windowprobe)
+foreach(name IN ITEMS contexts lists)
+    add_test(NAME ${name}
+        COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_${name}.py $<TARGET_FILE:windowprobe>
+    )
+    set_tests_properties(${name} PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
+endforeach()

@@ -38,6 +38,11 @@ public:
     // Lets go of the context, so no more pages can be opened in it.
     void close();
 
+    // The context ends with its user, usually the window it was made for: this object is
+    // deleted then. What Alloy keeps for it, like cookies, cache and connections, goes with
+    // the last of its pages. That can be later, while one is kept for a download.
+    void endWith(QObject *user);
+
     // To be called when the kid uses something that belongs to these pages, but isn't
     // one. A profile locks when it isn't used.
     Q_INVOKABLE void noteActivity();
