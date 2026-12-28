@@ -235,6 +235,7 @@ DownloadList::Id DownloadList::add(Offer offer)
     entry.folders = m_folders;
     entry.offer = std::move(offer);
     m_waiting << std::move(entry);
+    emit workStarted();
     askNext();
     return m_lastId;
 }
@@ -314,6 +315,7 @@ int DownloadList::rowOf(Id id, Phase phase) const
 void DownloadList::change(int row, Phase phase)
 {
     const int before = saving();
+    const bool startsSaving = phase == Saving && m_entries.at(row).phase != Saving;
     m_entries[row].phase = phase;
     // Its page may be gone long before the user takes the row away.
     if (phase == Saved || phase == Failed)
@@ -325,6 +327,8 @@ void DownloadList::change(int row, Phase phase)
     emit dataChanged(index(row), index(row));
     if (saving() != before)
         emit savingChanged();
+    if (startsSaving)
+        emit workStarted();
 }
 
 void DownloadList::remove(int row)

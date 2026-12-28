@@ -394,6 +394,45 @@ private slots:
         delete retired;
     }
 
+    void savingAnExistingOfferRevokesPreparedProfileClosing()
+    {
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        auto *window = setup.services.open();
+        QVERIFY(window);
+        QVERIFY(window->setProperty("managedClosing", true));
+        auto *downloads = window->property("downloads").value<DownloadList *>();
+        QVERIFY(downloads);
+        const auto cancelled = std::make_shared<int>(0);
+        const auto offer = downloads->add({
+                .fileName = u"existing.bin"_s,
+                .save = [](const QString &folder,
+                           const QString &name) -> std::variant<QString, SaveProblem> {
+                    return QDir(folder).filePath(name);
+                },
+                .cancel = [cancelled] { ++*cancelled; },
+        });
+        auto *closing = setup.services.browsing()->closing();
+        QSignalSpy stayed(closing, &ProfileClosing::stayed);
+        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
+        QTRY_COMPARE(closing->phase(), ProfileClosing::Prepared);
+        downloads->save(offer, u"existing.bin"_s, 0);
+        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QCOMPARE(stayed.size(), 1);
+        QCOMPARE(downloads->saving(), 1);
+        QCOMPARE(*cancelled, 0);
+        QVERIFY(setup.flushes.empty());
+        QVERIFY(window->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
+        QTRY_VERIFY(Window(window).itemWith("text", u"Close this window?"_s));
+        QCOMPARE(closing->phase(), ProfileClosing::Downloads);
+        QVERIFY(Window(window).press(u"Stay here"_s));
+        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        downloads->cancel(offer);
+        QCOMPARE(*cancelled, 1);
+        delete window;
+    }
+
     void unfinishedWindowLockCanBeClosedWithoutAFalseAcknowledgement()
     {
         ProfileTimes times;

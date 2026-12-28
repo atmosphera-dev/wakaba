@@ -664,30 +664,40 @@ private slots:
     void newDownloadTakesBackQuitApproval_data()
     {
         QTest::addColumn<bool>("downloadFirst");
-        QTest::newRow("download window active") << true;
-        QTest::newRow("page window active") << false;
+        QTest::addColumn<bool>("alreadyAsking");
+        QTest::newRow("new offer, download window active") << true << false;
+        QTest::newRow("new offer, page window active") << false << false;
+        QTest::newRow("existing offer, download window active") << true << true;
+        QTest::newRow("existing offer, page window active") << false << true;
     }
     void newDownloadTakesBackQuitApproval()
     {
         QFETCH(bool, downloadFirst);
+        QFETCH(bool, alreadyAsking);
         const Open second = openAsking();
         const Open first = openWindow();
         QVERIFY(first && second);
         first->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        const auto cancelled = std::make_shared<int>(0);
+        const auto offer = [&] {
+            return m_downloads->add({
+                    .fileName = u"new.bin"_s,
+                    .save = [](const QString &folder,
+                               const QString &name) -> std::variant<QString, SaveProblem> {
+                        return QDir(folder).filePath(name);
+                    },
+                    .cancel = [cancelled] { ++*cancelled; },
+            });
+        };
+        DownloadList::Id id = 0;
+        if (alreadyAsking)
+            id = offer();
         QVERIFY(use(first));
         quit(first);
         QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
         QVERIFY(m_windows->windows()->isQuitting());
-
-        const auto cancelled = std::make_shared<int>(0);
-        const auto id = m_downloads->add({
-                .fileName = u"new.bin"_s,
-                .save = [](const QString &folder,
-                           const QString &name) -> std::variant<QString, SaveProblem> {
-                    return QDir(folder).filePath(name);
-                },
-                .cancel = [cancelled] { ++*cancelled; },
-        });
+        if (!alreadyAsking)
+            id = offer();
         m_downloads->save(id, u"new.bin"_s, 0);
         QCOMPARE(m_downloads->saving(), 1);
         QTRY_VERIFY(!m_windows->windows()->isQuitting());

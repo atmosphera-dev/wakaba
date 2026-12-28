@@ -108,9 +108,9 @@ Item {
     Connections {
         target: closing.downloads
 
-        // Approval belongs to the work present when it was given. New offers take it
-        // back while another window is still asking; no download is cancelled yet.
-        function onRowsInserted() {
+        // Applies to both window quit and coordinated profile closing. A start of
+        // saving can belong to an already-present Asking row.
+        function onWorkStarted() {
             if (closing.waiting && closing.agreed)
                 closing.stay()
         }

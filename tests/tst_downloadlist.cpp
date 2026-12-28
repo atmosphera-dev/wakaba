@@ -170,6 +170,25 @@ private slots:
         QVERIFY(value(0, DownloadList::ProblemRole).toString().contains(u"complete file"));
     }
 
+    void everyNewDestructiveWorkItemIsAnnounced()
+    {
+        QSignalSpy started(m_list.get(), &DownloadList::workStarted);
+        const auto first = add(u"a.pdf"_s);
+        QCOMPARE(started.size(), 1);
+        const auto second = add(u"b.pdf"_s);
+        QCOMPARE(m_list->rowCount(), 1);
+        QCOMPARE(started.size(), 2);
+        m_list->save(first, u"a.pdf"_s, 0);
+        QCOMPARE(started.size(), 3);
+        m_list->setProgress(first, 10, 100);
+        m_list->setSaved(first, u"/saved/a.pdf"_s);
+        QCOMPARE(started.size(), 3);
+        m_list->save(second, u"b.pdf"_s, 0);
+        QCOMPARE(started.size(), 4);
+        m_list->cancel(second);
+        QCOMPARE(started.size(), 4);
+    }
+
     // Only the folder for downloads is made when it is missing.
     void missingFolder()
     {

@@ -129,6 +129,8 @@ public:
 
 signals:
     void savingChanged();
+    // New offers and starts of saving invalidate earlier destructive-action consent.
+    void workStarted();
 
 private:
     struct Entry
