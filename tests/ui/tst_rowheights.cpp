@@ -42,6 +42,17 @@ private slots:
         QCOMPARE(rows.rowAt(400), 2);
     }
 
+    void fractionalTopsBelongToTheirRows()
+    {
+        RowHeights rows;
+        rows.reset(QList<double>(1000, 31.71));
+        for (int row = 0; row < rows.count(); ++row) {
+            QCOMPARE(rows.rowAt(rows.top(row)), row);
+            if (row > 0)
+                QCOMPARE(rows.rowAt(rows.top(row) - 0.001), row - 1);
+        }
+    }
+
     // The same changes on a plain list give the same places.
     void changes()
     {

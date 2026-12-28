@@ -26,7 +26,8 @@ int RowHeights::rowAt(double place) const
     double sum = 0;
     for (int step = int(std::bit_floor(unsigned(count()))); step > 0; step /= 2) {
         const int next = row + step;
-        if (next <= count() && sum + m_sums.at(next) <= place) {
+        if (next <= count() && (sum + m_sums.at(next) <= place
+                              || qFuzzyCompare(sum + m_sums.at(next), place))) {
             row = next;
             sum += m_sums.at(next);
         }
