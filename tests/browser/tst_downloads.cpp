@@ -336,10 +336,21 @@ private slots:
         QFETCH(QString, mode);
         const auto opened = startSlow(mode);
         QVERIFY(opened);
-        QCOMPARE(files().size(), 2);
+        // Nothing is published before completion, only a private staging folder.
+        QCOMPARE(QDir(m_folder->path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+                 QStringList());
+        QVERIFY(!QFileInfo::exists(m_folder->filePath(opened->name())));
+        const QStringList entries = files();
+        QCOMPARE(entries.size(), 1);
+        QVERIFY(entries.first().startsWith(u".wakaba-"_s));
+        const QString staging = m_folder->filePath(entries.first());
+        QVERIFY(QFileInfo(staging).isDir());
+        QVERIFY(!filesIn(staging).isEmpty());
         opened->list->cancel(opened->id());
         QCOMPARE(opened->count(), 0);
+        QTRY_VERIFY(!QFileInfo::exists(staging));
         QTRY_COMPARE(files(), QStringList());
+        QTRY_VERIFY(nothingElseIsLeft());
     }
 
     void losingTheConnection_data()
