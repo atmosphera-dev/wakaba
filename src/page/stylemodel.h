@@ -88,6 +88,7 @@ private:
     void show(const Reading &reading);
     void showNothing();
     void changeTo(int row, const StyleValue &value);
+    void showWish(int row, const StyleValue &value);
     void setValue(int row, const StyleValue &value);
     void onSettled(int element);
     void onDomEvent(const QString &method, const QJsonObject &params);
@@ -112,7 +113,7 @@ private:
     // The size of the element on the page at the last look.
     QSizeF m_boxSize;
 
-    // Counts selections, to recognize answers about an earlier one.
+    // Counts selections and choices, including edits, to reject earlier answers.
     int m_selection = 0;
     bool m_refreshing = false;
     bool m_refreshAgain = false;

@@ -472,6 +472,87 @@ private slots:
         QVERIFY(!insists());
     }
 
+    void newWishDropsTheOldWarning_data()
+    {
+        QTest::addColumn<bool>("color");
+        QTest::addColumn<bool>("undo");
+        QTest::newRow("number") << false << false;
+        QTest::newRow("color") << true << false;
+        QTest::newRow("undo number") << false << true;
+        QTest::newRow("undo color") << true << true;
+    }
+    void newWishDropsTheOldWarning()
+    {
+        QFETCH(bool, color);
+        QFETCH(bool, undo);
+        const int row = color ? Color : FontSize;
+        const QString confirmed = color ? u"#FF0000"_s : u"30px"_s;
+        m_page->important.insert(color ? u"color"_s : u"font-size"_s,
+                                 color ? u"rgb(255, 0, 0)"_s : u"30px"_s);
+        pointAt(H1);
+        if (color)
+            m_model->setColor(row, u"#00FF00"_s);
+        else
+            m_model->setNumber(row, 40);
+        m_page->answerAll();
+        QTRY_VERIFY((m_page->answerAll(), value(row, StyleModel::InsistsRole).toBool()));
+        QCOMPARE(value(row), confirmed);
+
+        bool wrongValueWithWarning = false;
+        connect(m_model.get(), &QAbstractItemModel::dataChanged, this, [&] {
+            if (value(row, StyleModel::InsistsRole).toBool() && value(row).toString() != confirmed)
+                wrongValueWithWarning = true;
+        });
+        // No reply to the new wish yet. The old warning must not describe this value.
+        if (undo)
+            m_model->undo(row);
+        else if (color)
+            m_model->setColor(row, u"#0000FF"_s);
+        else
+            m_model->setNumber(row, 50);
+        QVERIFY(!wrongValueWithWarning);
+        QVERIFY(!value(row, StyleModel::InsistsRole).toBool());
+        QCOMPARE(value(row), undo ? confirmed : color ? u"#0000FF"_s : u"50px"_s);
+        m_page->answerAll();
+        QCOMPARE(value(row), confirmed);
+    }
+
+    void refreshFromBeforeAChangeArrivesAfterIt_data()
+    {
+        QTest::addColumn<bool>("duringChoice");
+        QTest::newRow("before choosing") << false;
+        QTest::newRow("while choosing") << true;
+    }
+    void refreshFromBeforeAChangeArrivesAfterIt()
+    {
+        QFETCH(bool, duringChoice);
+        pointAt(H1);
+        ScriptedPage::Request reading;
+        ScriptedPage::Answer oldAnswer;
+        const auto startReading = [&] {
+            m_page->setStyleByPage(H1, u"font-size: 30px;"_s);
+            QVERIFY(!m_page->waiting.isEmpty());
+            reading = m_page->waiting.takeFirst();
+            oldAnswer = m_page->scripts.value(reading.method)(reading.params);
+        };
+        if (duringChoice)
+            connect(m_model.get(), &StyleModel::chosen, this, startReading);
+        else
+            startReading();
+
+        m_model->setNumber(FontSize, 50);
+        QCOMPARE(reading.method, u"CSS.getComputedStyleForNode"_s);
+        m_page->answerAll();
+        QCOMPARE(value(FontSize, StyleModel::NumberRole).toInt(), 50);
+        QCOMPARE(style(H1), u"font-size: 50px;"_s);
+        // The old computed value is delivered only after the new edit has settled.
+        m_page->answer(reading.id, oldAnswer);
+        QCOMPARE(value(FontSize, StyleModel::NumberRole).toInt(), 50);
+        m_page->answerAll();
+        QCOMPARE(value(FontSize, StyleModel::NumberRole).toInt(), 50);
+        QVERIFY(!value(FontSize, StyleModel::InsistsRole).toBool());
+    }
+
     void acceptedChangeDoesNotInsist()
     {
         pointAt(H1);

@@ -334,6 +334,48 @@ private slots:
         }
     }
 
+    void lateCssAnswerStaysInItsTab()
+    {
+        const auto browser = open(u"insisting.html"_s, u"Insisting"_s);
+        QVERIFY(browser);
+        browser->click({100, 35});
+        auto *hidden = qobject_cast<StyleModel *>(browser->live()->stylesModel());
+        QVERIFY(hidden);
+        QTRY_COMPARE(hidden->label(), u"h1"_s);
+        QCOMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 30);
+
+        browser->tabs->add();
+        browser->go(typed(u"strict.html"_s));
+        QVERIFY(browser->shows(u"Strict"_s));
+        browser->click({100, 35});
+        auto *shown = qobject_cast<StyleModel *>(browser->live()->stylesModel());
+        QVERIFY(shown && shown != hidden);
+        QTRY_COMPARE(shown->label(), u"h1"_s);
+        QTRY_VERIFY(browser->itemWith("label", u"Drag font size"_s));
+        QCOMPARE(shown->data(shown->index(0), StyleModel::NumberRole).toInt(), 48);
+
+        browser->tabs->choose(browser->tab(0));
+        // The optimistic edit is synchronous; the engine's refusal arrives later.
+        hidden->setNumber(0, 58);
+        QCOMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 58);
+        browser->tabs->choose(browser->tab(1));
+        QCOMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 58);
+        QTRY_COMPARE(hidden->data(hidden->index(0), StyleModel::NumberRole).toInt(), 30);
+        QVERIFY(hidden->data(hidden->index(0), StyleModel::InsistsRole).toBool());
+        QCOMPARE(browser->live()->stylesModel(), shown);
+        QCOMPARE(shown->data(shown->index(0), StyleModel::NumberRole).toInt(), 48);
+        QQuickItem *number = browser->itemWith("label", u"Drag font size"_s);
+        QVERIFY(number);
+        QCOMPARE(number->property("value").toDouble(), 48.0);
+        QVERIFY(!browser->itemWith("text", u"This page insists on its own value"_s));
+
+        browser->tabs->choose(browser->tab(0));
+        QCOMPARE(browser->live()->stylesModel(), hidden);
+        QTRY_VERIFY(number = browser->itemWith("label", u"Drag font size"_s));
+        QCOMPARE(number->property("value").toDouble(), 30.0);
+        QTRY_VERIFY(browser->itemWith("text", u"This page insists on its own value"_s));
+    }
+
     void draggingChangesOneTabOnly()
     {
         const auto browser = open(u"volcano.html"_s, u"Volcanoes"_s);
