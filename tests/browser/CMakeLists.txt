@@ -182,6 +182,9 @@ set_tests_properties(profiles PROPERTIES RUN_SERIAL ON TIMEOUT 2400)
 
 # The window of the program with the real Alloy and any kind of context. The scripts give
 # it a network of its own, with names that lead back to them, so nobody else is contacted.
+add_test(NAME installedlists
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_installedlists.py
+)
 qt_add_executable(windowprobe windowprobe.cpp)
 target_include_directories(windowprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(windowprobe PRIVATE wakaba_browserfortests Alloy::wrapper)

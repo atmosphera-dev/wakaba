@@ -15,4 +15,7 @@ namespace wakaba {
 // another version, or any of its data is missing or damaged. Reads all of the data.
 QString usableLists(const QString &folder, const QByteArray &checksum);
 
+// The same check beside the actual executable, not beside a launcher symlink.
+QString usableListsBeside(const QString &program, const QByteArray &checksum);
+
 } // namespace wakaba
