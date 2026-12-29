@@ -275,6 +275,43 @@ private slots:
                  qreal(window->window->height()));
     }
 
+    // With two strips a small window scrolls as a whole. Dragging in the page still belongs
+    // to the page.
+    void draggingInASmallWindow()
+    {
+        const auto window = open(u"link"_s, u"/file"_s, {480, 320});
+        QVERIFY(window);
+        QVERIFY(window->start());
+        QVERIFY(window->isAsked());
+        window->window->grabWindow();
+        window->click(window->button(u"Save"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(window->phase(), DownloadList::Saved, patience);
+        window->window->grabWindow();
+        QVERIFY(window->start());
+        QTRY_COMPARE_WITH_TIMEOUT(window->phase(1), DownloadList::Asking, patience);
+        const auto isScrolling = [&](QQuickItem *item) {
+            return item->property("vertical").toBool() && item->isAncestorOf(window->view)
+                    && item->property("contentLength").toReal() > item->height();
+        };
+        QQuickItem *area = nullptr;
+        QTRY_VERIFY(area = findItem(window->window->contentItem(), isScrolling));
+        window->window->grabWindow();
+        run(window->view,
+            u"addEventListener('mousemove', event => {"
+            " if (event.buttons) document.title = 'dragged to ' + event.clientY; });"
+            " document.title = 'ready'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(window->view->title(), u"ready"_s, patience);
+
+        const double offset = area->property("offset").toDouble();
+        const QPoint start = window->place(250, 48);
+        QTest::mousePress(window->window, Qt::LeftButton, {}, start);
+        for (int distance = 4; distance <= 40; distance += 4)
+            QTest::mouseMove(window->window, start - QPoint(0, distance));
+        QTRY_COMPARE_WITH_TIMEOUT(window->view->title(), u"dragged to 8"_s, patience);
+        QTest::mouseRelease(window->window, Qt::LeftButton, {}, start - QPoint(0, 40));
+        QCOMPARE(area->property("offset").toDouble(), offset);
+    }
+
     void pageThatKeepsAsking()
     {
         const auto window = open(u"link"_s);
