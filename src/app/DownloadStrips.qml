@@ -92,34 +92,22 @@ Item {
         }
     }
 
-    // The folder dialog of the desktop, which is only loaded once it is needed.
-    Loader {
-        active: strips.choosing !== null && strips.choosing.asking
-        onLoaded: (item as FolderDialog).open()
+    DesktopDialog {
+        id: folderChooser
+
+        wanted: strips.choosing !== null && strips.choosing.asking
+        onAccepted: {
+            const strip = strips.choosing
+            strips.downloads.addFolder(strip.model.downloadId,
+                                       (folderChooser.item as FolderDialog).selectedFolder)
+            strip.folder = strip.model.folder
+            strips.choosing = null
+        }
+        onRejected: strips.choosing = null
         sourceComponent: FolderDialog {
             objectName: "folderDialog"
-            property bool retiring: false
-
-            function retire() {
-                retiring = true
-                close()
-            }
-
-            Component.onDestruction: retire()
             title: qsTr("Choose a folder to save in")
             currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
-            onAccepted: {
-                if (!retiring) {
-                    const strip = strips.choosing
-                    strips.downloads.addFolder(strip.model.downloadId, selectedFolder)
-                    strip.folder = strip.model.folder
-                    strips.choosing = null
-                }
-            }
-            onRejected: {
-                if (!retiring)
-                    strips.choosing = null
-            }
         }
     }
 }

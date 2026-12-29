@@ -6,6 +6,7 @@
 
 # The window
 libqt6core6t64
+libqt6dbus6
 libqt6gui6
 libqt6qml6
 libqt6quick6

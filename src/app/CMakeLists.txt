@@ -11,6 +11,7 @@ qt_add_qml_module(wakaba_app
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
         browserwindows.cpp browserwindows.h
+        dialogkeeper.cpp dialogkeeper.h
         frameaction.cpp frameaction.h
         openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
@@ -23,6 +24,7 @@ qt_add_qml_module(wakaba_app
         BrowserWindow.qml
         BrowsingOwner.qml
         BrowsingView.qml
+        DesktopDialog.qml
         DownloadStrips.qml
         FileChooser.qml
         Page.qml

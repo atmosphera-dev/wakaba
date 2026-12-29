@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 find_package(PkgConfig REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Network)
+find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 pkg_check_modules(TESTGLIB REQUIRED IMPORTED_TARGET glib-2.0)
 pkg_check_modules(TESTXCB REQUIRED IMPORTED_TARGET xcb)
 
@@ -177,6 +177,20 @@ add_test(NAME profileflow_memory
         $<TARGET_FILE:profileflowprobe>
 )
 set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600)
+
+# Closing file dialogs. With a bus of its own, where it can be the portal.
+add_executable(tst_dialogkeeper tst_dialogkeeper.cpp)
+target_include_directories(tst_dialogkeeper PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_dialogkeeper
+    PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::DBus Qt6::Test
+)
+wakaba_use_alloy_runtime(tst_dialogkeeper)
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    set(on_own_bus ${DBUS_RUN_SESSION} --)
+endif()
+add_test(NAME dialogkeeper COMMAND ${on_own_bus} $<TARGET_FILE:tst_dialogkeeper>)
+set_tests_properties(dialogkeeper PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
