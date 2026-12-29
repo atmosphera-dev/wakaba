@@ -5,6 +5,7 @@
 
 #include "downloadlist.h"
 #include "fileserver.h"
+#include "platform.h"
 #include "windowfortests.h"
 
 #include <QPointer>
@@ -186,24 +187,24 @@ private slots:
         choose();
         QTRY_VERIFY(dialog());
         const QPointer<QObject> retiredDialog = dialog();
-        QPointer<QWindow> modal;
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QuickDialogSurface surface;
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         QQuickItem *strips = window->itemWith("mostShown", 200);
         QVERIFY(strips);
         QVERIFY(QMetaObject::invokeMethod(strips, "closeChooser"));
         QTRY_VERIFY(!dialog());
         QTRY_VERIFY(retiredDialog.isNull());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->phase(), DownloadList::Asking);
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 0);
 
         choose();
         QTRY_VERIFY(dialog());
         QVERIFY(retiredDialog.isNull());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         QVERIFY(QMetaObject::invokeMethod(dialog(), "reject"));
         QTRY_VERIFY(!dialog());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 0);
 
         // Another name was typed before; it stays.
@@ -211,11 +212,11 @@ private slots:
         name->setProperty("text", u"lava.bin"_s);
         choose();
         QTRY_VERIFY(dialog());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         dialog()->setProperty("selectedFolder", QUrl::fromLocalFile(other.path()));
         QVERIFY(QMetaObject::invokeMethod(dialog(), "accept"));
         QTRY_VERIFY(!dialog());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 1);
         const QStringList shown = window->value(DownloadList::FoldersRole).toStringList();
         QTRY_VERIFY(window->itemWith("text", shown.at(1)));
@@ -229,6 +230,8 @@ private slots:
     // The page keeps its place, and the question is always in view.
     void many()
     {
+        const bool withoutScreen =
+                platform::displayBackend(QProcessEnvironment::systemEnvironment()) == "headless";
         const auto window = open(u"three"_s, {}, {900, 560});
         QVERIFY(window);
         QQuickItem *strips = nullptr;
@@ -237,6 +240,13 @@ private slots:
         for (int round = 0; round < 3; ++round) {
             QVERIFY(window->start());
             for (int row = 3 * round; row < 3 * round + 3; ++row) {
+                // Says so itself when that has changed in Alloy.
+                if (withoutScreen && row == 1) {
+                    QEXPECT_FAIL("",
+                                 "Without an X server the engine has no screen, and Chromium then "
+                                 "denies all downloads after the first without asking",
+                                 Abort);
+                }
                 QTRY_COMPARE_WITH_TIMEOUT(window->phase(row), DownloadList::Asking, patience);
                 QQuickItem *save = nullptr;
                 QTRY_VERIFY(save = window->button(u"Save"_s));
@@ -263,6 +273,43 @@ private slots:
         QVERIFY(window->view->height() > 0);
         QCOMPARE(window->view->mapToScene({0, window->view->height()}).y(),
                  qreal(window->window->height()));
+    }
+
+    // With two strips a small window scrolls as a whole. Dragging in the page still belongs
+    // to the page.
+    void draggingInASmallWindow()
+    {
+        const auto window = open(u"link"_s, u"/file"_s, {480, 320});
+        QVERIFY(window);
+        QVERIFY(window->start());
+        QVERIFY(window->isAsked());
+        window->window->grabWindow();
+        window->click(window->button(u"Save"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(window->phase(), DownloadList::Saved, patience);
+        window->window->grabWindow();
+        QVERIFY(window->start());
+        QTRY_COMPARE_WITH_TIMEOUT(window->phase(1), DownloadList::Asking, patience);
+        const auto isScrolling = [&](QQuickItem *item) {
+            return item->property("vertical").toBool() && item->isAncestorOf(window->view)
+                    && item->property("contentLength").toReal() > item->height();
+        };
+        QQuickItem *area = nullptr;
+        QTRY_VERIFY(area = findItem(window->window->contentItem(), isScrolling));
+        window->window->grabWindow();
+        run(window->view,
+            u"addEventListener('mousemove', event => {"
+            " if (event.buttons) document.title = 'dragged to ' + event.clientY; });"
+            " document.title = 'ready'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(window->view->title(), u"ready"_s, patience);
+
+        const double offset = area->property("offset").toDouble();
+        const QPoint start = window->place(250, 48);
+        QTest::mousePress(window->window, Qt::LeftButton, {}, start);
+        for (int distance = 4; distance <= 40; distance += 4)
+            QTest::mouseMove(window->window, start - QPoint(0, distance));
+        QTRY_COMPARE_WITH_TIMEOUT(window->view->title(), u"dragged to 8"_s, patience);
+        QTest::mouseRelease(window->window, Qt::LeftButton, {}, start - QPoint(0, 40));
+        QCOMPARE(area->property("offset").toDouble(), offset);
     }
 
     void pageThatKeepsAsking()

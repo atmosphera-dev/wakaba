@@ -78,7 +78,7 @@ FocusScope {
             return
         const target = Geometry.isInside(focused, buttons) ? buttons : focused
         const place = target.mapToItem(card, 0, 0, target.width, target.height)
-        area.show(place.y, place.height)
+        area.showFocused(place.y, place.height)
     }
     onFocusedChanged: Qt.callLater(revealFocus)
     onHeightChanged: Qt.callLater(revealFocus)

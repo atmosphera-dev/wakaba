@@ -159,9 +159,10 @@ FocusScope {
         rightArea.show(place.y, place.height)
     }
     function revealFocus() {
-        const focused = Window.activeFocusItem
-        if (focused && Geometry.isInside(focused, rightContent))
-            revealControl(focused)
+        if (!focused || !Geometry.isInside(focused, rightContent))
+            return
+        const place = Geometry.focusRectangle(focused, rightContent)
+        rightArea.showFocused(place.y, place.height)
     }
     readonly property Item focused: Window.activeFocusItem
     onFocusedChanged: Qt.callLater(revealFocus)

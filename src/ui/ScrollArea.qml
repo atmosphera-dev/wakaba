@@ -24,6 +24,12 @@ Item {
     function show(start: real, length: real) {
         scrollTo(Geometry.scrolledToShow(offset, shownLength, start, length))
     }
+    // The same for what got the focus. Not while the mouse is pressed, which only gets to
+    // what is shown: it would let go of something else than it pressed.
+    function showFocused(start: real, length: real) {
+        if (!mouse.pressed)
+            show(start, length)
+    }
     function scrollTo(wanted: real) {
         const to = Math.max(0, Math.min(contentLength - shownLength, wanted))
         if (vertical)
@@ -62,6 +68,11 @@ Item {
         }
     }
 
+    PressWatch {
+        id: mouse
+
+        anchors.fill: parent
+    }
     Scrolling {
         target: flickable
         sideways: !area.vertical

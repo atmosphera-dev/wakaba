@@ -1061,6 +1061,9 @@ void PageView::mousePressEvent(QMouseEvent *event)
         event->ignore();
         return;
     }
+    // Dragging selects text or moves something in the page. A small window, which scrolls as a
+    // whole, must not take that for its own. Qt forgets this with every release.
+    setKeepMouseGrab(true);
     d->mayOpenAnother = true;
     if (!d->composing)
         d->textCursor = QRectF(event->position(), QSizeF(1, 1));

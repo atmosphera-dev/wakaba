@@ -61,7 +61,7 @@ Rectangle {
     function revealFocus() {
         if (focused && Geometry.isInside(focused, prefix)) {
             const place = focused.mapToItem(prefix, 0, 0, focused.width, focused.height)
-            prefixArea.show(place.x, place.width)
+            prefixArea.showFocused(place.x, place.width)
         }
     }
     onFocusedChanged: Qt.callLater(revealFocus)

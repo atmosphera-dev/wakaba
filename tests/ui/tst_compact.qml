@@ -30,6 +30,15 @@ Item {
         }
     }
     Component { id: spyComponent; SignalSpy {} }
+    // Takes the focus when it is pressed, as a page does.
+    Component {
+        id: pressedComponent
+        MouseArea {
+            anchors.fill: parent
+            preventStealing: true
+            onPressed: forceActiveFocus(Qt.MouseFocusReason)
+        }
+    }
 
     TestCase {
         name: "Compact"
@@ -461,6 +470,31 @@ Item {
             reach(stop); mouseClick(stop)
             compare(silenced.count, 1)
         }
+        // What is pressed stays under the mouse, or it lets go of something else.
+        function test_nothingMovesWhilePressed() {
+            open(browserComponent, sizes()[0], { frame: 17 })
+            const strip = all(item => item instanceof DownloadStrip)[0]
+            verify(createTemporaryObject(downloadComponent, strip.parent))
+            waitForPolish(root.Window.window)
+            const page = all(item => item instanceof FakePage)[0]
+            const pressed = createTemporaryObject(pressedComponent, page)
+            surface.focusAddress(Qt.OtherFocusReason)
+            const top = () => page.mapToItem(root, 0, 0).y
+            const before = top()
+            verify(before + page.height > root.height)
+            mousePress(pressed, 60, 10)
+            verify(pressed.activeFocus)
+            waitForPolish(root.Window.window)
+            wait(100)
+            compare(top(), before)
+            mouseRelease(pressed, 60, 10)
+            compare(top(), before)
+            // The keyboard brings all of it into view.
+            surface.focusAddress(Qt.OtherFocusReason)
+            pressed.forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(() => top() + page.height <= root.height + 0.51)
+        }
+
         function test_download_data() { return sizes() }
         function test_download(data) {
             open(browserComponent, data, { frame: 17 })

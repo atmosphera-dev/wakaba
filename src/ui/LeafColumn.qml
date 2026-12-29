@@ -28,7 +28,7 @@ Item {
         if (!focused || !Geometry.isInside(focused, column))
             return
         const place = Geometry.focusRectangle(focused, column)
-        area.show(column.y + place.y - area.room, place.height + 2 * area.room)
+        area.showFocused(column.y + place.y - area.room, place.height + 2 * area.room)
     }
 
     // Again when everything has its place, which can be after it got the focus.

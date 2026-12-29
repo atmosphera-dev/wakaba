@@ -80,6 +80,7 @@ qt_add_qml_module(wakaba_ui
         PlaceRow.qml
         PlainMenu.qml
         PopupNotice.qml
+        PressWatch.qml
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml

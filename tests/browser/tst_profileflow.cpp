@@ -188,8 +188,8 @@ private slots:
         QObject *dialog = nullptr;
         QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
         const QPointer<QObject> firstDialog = dialog;
-        QPointer<QWindow> modal;
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QuickDialogSurface surface;
+        QTRY_VERIFY((surface = QuickDialogSurface::find(m_window, "QQuickFileDialogImpl")).shown());
         const QString path = m_directory->filePath(u"picture.png"_s);
         QImage image(60, 60, QImage::Format_RGB32);
         image.fill(Qt::red);
@@ -199,27 +199,27 @@ private slots:
         QTRY_VERIFY(controller()->newPicture() != ProfileListModel::defaultPicture());
         QTRY_VERIFY(!shown.object(u"profilePictureDialog"_s));
         QTRY_VERIFY(firstDialog.isNull());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
 
         const QUrl picture = controller()->newPicture();
         shown.click(choose);
         QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
         QVERIFY(firstDialog.isNull());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(m_window, "QQuickFileDialogImpl")).shown());
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!shown.object(u"profilePictureDialog"_s));
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(controller()->newPicture(), picture);
 
         // Closing the owner also retires an unanswered picture chooser.
         shown.click(choose);
         QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
         const QPointer<QObject> retiringDialog = dialog;
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(m_window, "QQuickFileDialogImpl")).shown());
         QVERIFY(!m_window->close());
         QTRY_VERIFY(m_window.isNull());
         QTRY_VERIFY(retiringDialog.isNull());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
     }
 
     void closingBeforeDispatchCancelsPendingCreation()
