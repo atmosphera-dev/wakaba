@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QGuiApplication>
+#include <QImage>
 #include <QKeyEvent>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -23,6 +24,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 // What the tests with real pages in real windows share.
 
@@ -85,6 +87,26 @@ struct Browser
     QQmlApplicationEngine qml;
     QQuickWindow *window = nullptr;
 };
+
+// Saves what the window shows at this size, once two pictures in a row are the same. A
+// picture has device pixels, a window's size doesn't.
+inline bool saveStableCapture(QQuickWindow *window, const QString &file, const QSize &size)
+{
+    QImage picture;
+    const bool isStable = QTest::qWaitFor(
+            [&] {
+                // A compositor can still answer to an earlier size, and undo this one.
+                if (window->size() != size)
+                    Browser(window).resize(size);
+                const QImage last = std::exchange(picture, window->grabWindow());
+                const QSizeF pixels = QSizeF(size) * window->effectiveDevicePixelRatio();
+                return !last.isNull() && last == picture && picture.size() == pixels.toSize();
+            },
+            wakaba::patience);
+    if (!isStable)
+        qWarning() << "No picture of" << size << "but" << picture.size() << "of" << window->size();
+    return isStable && picture.save(file);
+}
 
 // The color on screen, by device pixel.
 inline QColor devicePixel(const Browser &browser, int x, int y)

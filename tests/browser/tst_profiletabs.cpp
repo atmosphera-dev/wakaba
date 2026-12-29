@@ -214,22 +214,11 @@ public:
 bool capture(QQuickWindow *window, const QString &directory, const QSize &size,
              const QString &prefix = u"two-unlocked"_s)
 {
-    Browser(window).resize(size);
-    QImage previous;
-    QImage final;
-    const bool settled = QTest::qWaitFor(
-            [&] {
-                const QImage now = window->grabWindow();
-                const bool same = !previous.isNull() && previous == now && now.size() == size;
-                previous = now;
-                if (same)
-                    final = now;
-                return same;
-            },
-            patience);
-    return settled
-            && final.save(QDir(directory).filePath(
-                    u"%1-%2x%3.png"_s.arg(prefix).arg(size.width()).arg(size.height())));
+    return saveStableCapture(
+            window,
+            QDir(directory).filePath(
+                    u"%1-%2x%3.png"_s.arg(prefix).arg(size.width()).arg(size.height())),
+            size);
 }
 
 } // namespace
@@ -659,11 +648,16 @@ private slots:
         QTRY_VERIFY(frameFold() != 0);
         firstSource->toggleFold(frameFold());
         QTRY_VERIFY(sourceText(firstSource->rows()).contains(u"framed"_s));
-        firstLive->notePlace({50, 250});
-        firstLive->showPlaceInSource();
         auto *firstStyles = qobject_cast<StyleModel *>(firstLive->stylesModel());
         QVERIFY(firstStyles);
-        QTRY_COMPARE(firstStyles->label(), u"b"_s);
+        // The page hears a little later that its frame was unfolded. Until then the frame is
+        // one element, so ask again as the kid would.
+        const auto showFramed = [&] {
+            firstLive->notePlace({50, 250});
+            firstLive->showPlaceInSource();
+            return QTest::qWaitFor([&] { return firstStyles->label() == u"b"_s; }, 500);
+        };
+        QTRY_VERIFY(showFramed());
 
         QVERIFY(p.select(u"Ocean"_s));
         QVERIFY(p.open(m_server.address(u"strict.html"_s)));

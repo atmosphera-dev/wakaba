@@ -645,13 +645,14 @@
         const { screenX: x, screenY: y } = event;
         if (place?.x === x && place.y === y && place.view === view)
             return;
+        // Also when it is too old to count: what the page puts there later isn't the mouse.
+        place = { x, y, view };
         const time = pointerTime(event, view);
         if (time.latest < clockTicks(newest) || time.latest < clockTicks(passedBy))
             return;
         // Keep a known lower bound, never the far end of a wide interval. Raw
         // choice fences stay intact for the report's millisecond timestamp.
         const when = Math.max(time.earliest / 1000, newest, passedBy);
-        place = { x, y, view };
         newest = when;
         pointer = { x: event.clientX, y: event.clientY, view };
         pointerIsNew = true;

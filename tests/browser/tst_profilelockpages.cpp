@@ -15,30 +15,6 @@
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 
-namespace {
-
-bool saveStableCapture(QQuickWindow *window, const QString &folder, const QSize &size)
-{
-    Browser(window).resize(size);
-    QImage previous;
-    QImage final;
-    const bool stable = QTest::qWaitFor(
-            [&] {
-                const QImage now = window->grabWindow();
-                const bool same = !previous.isNull() && now == previous && now.size() == size;
-                previous = now;
-                if (same)
-                    final = now;
-                return same;
-            },
-            patience);
-    return stable
-            && final.save(QDir(folder).filePath(
-                    u"lock-%1x%2.png"_s.arg(size.width()).arg(size.height())));
-}
-
-} // namespace
-
 class TestProfileLockPages : public QObject
 {
     Q_OBJECT
@@ -136,8 +112,10 @@ private slots:
             const QString folder =
                     QDir(output).filePath(QString::fromLatin1(QTest::currentDataTag()));
             QVERIFY(QDir().mkpath(folder));
-            QVERIFY(saveStableCapture(m_window, folder, {1440, 900}));
-            QVERIFY(saveStableCapture(m_window, folder, {900, 600}));
+            QVERIFY(saveStableCapture(m_window, QDir(folder).filePath(u"lock-1440x900.png"_s),
+                                      {1440, 900}));
+            QVERIFY(saveStableCapture(m_window, QDir(folder).filePath(u"lock-900x600.png"_s),
+                                      {900, 600}));
         }
     }
 

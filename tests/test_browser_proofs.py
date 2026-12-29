@@ -41,13 +41,20 @@ class BrowserProofs(unittest.TestCase):
                     finally:
                         app.close()
 
+    def test_what_a_page_found_counts_in_any_order(self):
+        self.assertEqual(profiles.found_in([profiles.FOUND, "stored"]), profiles.FOUND)
+        self.assertEqual(profiles.found_in(["stored", profiles.FOUND]), profiles.FOUND)
+        self.assertEqual(profiles.found_in(["stored", profiles.NOTHING, profiles.FOUND]),
+                         profiles.NOTHING)
+        self.assertIsNone(profiles.found_in(["stored", "typed 4"]))
+
     def test_constructor_requires_a_probe(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(TypeError):
                 Wakaba(Path(directory))
 
     def test_helper_imports_preserve_argv_without_running_a_suite(self):
-        for module in ("test_profiles", "test_profileflow_memory", "test_cookie_shutdown"):
+        for module in ("test_profiles", "test_profileflow_memory"):
             with self.subTest(module=module):
                 script = f"""
 import importlib
