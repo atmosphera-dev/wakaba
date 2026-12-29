@@ -96,7 +96,10 @@ private slots:
             QVERIFY(!accepted.path().isEmpty());
             QVERIFY(QFileInfo(accepted.path()).isDir());
             QVERIFY(QFileInfo(leftover).isDir());
+            QVERIFY(write(accepted.path() + u"/something"_s));
         }
+        // Its own folder never stays for later.
+        QCOMPARE(entries(), QStringList{QFileInfo(leftover).fileName()});
         lifecycle.unlock();
         const PrivateFolder accepted(m_parent->path());
         QVERIFY(!accepted.path().isEmpty());

@@ -99,9 +99,7 @@ PrivateFolder::~PrivateFolder()
         return;
     if (m_kept)
         return;
-    const auto lifecycle = lifecycleLock(QFileInfo(m_path).absolutePath());
-    if (!lifecycle)
-        return; // A later process finds this leftover once our per-folder lock is gone.
+    // Whoever cleans up at the same time removes the same.
     m_lock->unlock();
     QDir(m_path).removeRecursively();
 }
