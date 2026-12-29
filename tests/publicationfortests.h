@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <functional>
+#include <utility>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -11,9 +13,14 @@
 // probes/hidden publication still use real kernel operations.
 inline std::atomic_bool forcePublicationCopy = false;
 inline std::atomic_bool forbidPublicationPrimitives = false;
+// Called on the worker while it marks a complete file as kept.
+inline std::function<void()> whileKeeping;
 extern "C" int renameat2(int fromDirectory, const char *from, int toDirectory, const char *to,
                          unsigned int flags) noexcept
 {
+    const char *name = std::strrchr(from, '/');
+    if (whileKeeping && name && std::strcmp(name, "/.retain") == 0)
+        std::exchange(whileKeeping, {})();
     if (forbidPublicationPrimitives) {
         errno = EOPNOTSUPP;
         return -1;

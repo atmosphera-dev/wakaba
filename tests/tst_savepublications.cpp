@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "downloadlist.h"
+#include "savefolders.h"
 #include "savetarget.h"
 #include "publicationfortests.h"
 #include "testfiles.h"
@@ -18,6 +19,49 @@ class TestSavePublications : public QObject
 {
     Q_OBJECT
 private slots:
+    // Cancelled when the worker has already failed and kept the file.
+    void cancellingAfterAFailureNamesTheKeptFile()
+    {
+        const QString shared = qEnvironmentVariable("WAKABA_SHARED_TEST_FOLDER");
+        if (shared.isEmpty())
+            QSKIP("Needs the owned shared-destination fixture");
+        QTemporaryDir directory(QDir(shared).filePath(u"cancel-XXXXXX"_s));
+        QVERIFY(directory.isValid());
+        DownloadList list(QStringList{directory.path()});
+        auto target = std::get<SaveTarget>(SaveTarget::create(directory.path(), u"file.bin"_s));
+        const QString working = target.workingPath();
+        const QString final = target.path();
+        QVERIFY(writeFile(working, "complete"));
+        const auto id = list.add({.fileName = u"file.bin"_s,
+                                  .save = [final](const QString &, const QString &)
+                                          -> std::variant<QString, SaveProblem> { return final; },
+                                  .cancel = [] {}});
+        list.save(id, u"file.bin"_s, 0);
+        QSemaphore entered, release;
+        whileKeeping = [&] {
+            entered.release();
+            release.acquire();
+        };
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            QThreadPool::globalInstance()->waitForDone();
+            whileKeeping = {};
+        });
+        QVERIFY(QDir(directory.path()).removeRecursively());
+        list.publish(id, std::move(target));
+        QTRY_VERIFY(entered.available() > 0);
+        list.cancel(id);
+        release.release();
+        QTRY_COMPARE(list.saving(), 0);
+        QCOMPARE(list.rowCount(), 1);
+        QCOMPARE(list.data(list.index(0), DownloadList::PhaseRole).toInt(),
+                 int(DownloadList::Failed));
+        QCOMPARE(list.data(list.index(0), DownloadList::PathRole).toString(),
+                 shownPath(working, QDir::homePath()));
+        QCOMPARE(readFile(working), QByteArray("complete"));
+        QVERIFY(QDir(QFileInfo(working).absolutePath()).removeRecursively());
+    }
+
     void heldCopyKeepsMainThreadAndRowAlive_data()
     {
         QTest::addColumn<int>("end");
