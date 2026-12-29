@@ -6,13 +6,18 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QFile>
+#include <QSocketNotifier>
 #include <QXmlStreamReader>
 
+#include <fcntl.h>
 #include <glib.h>
 #include <sys/resource.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <csignal>
 #include <utility>
 
 namespace wakaba::platform {
@@ -28,6 +33,17 @@ QDBusMessage portalCall(const QString &path, const QString &interface, const QSt
     // One that isn't running shows no dialog.
     call.setAutoStartService(false);
     return call;
+}
+
+constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
+int endPipe[2] = {-1, -1};
+
+// Almost nothing is allowed in here.
+void noteEnd(int)
+{
+    const int error = errno;
+    [[maybe_unused]] const ssize_t written = write(endPipe[1], "", 1);
+    errno = error;
 }
 
 } // namespace
@@ -59,6 +75,31 @@ void prepareProcess()
     // tells about these while no window of ours has the focus. Qt falls back to
     // the usual way where the compositor doesn't offer this one.
     qputenv("QT_WAYLAND_USE_DATA_CONTROL", "1");
+}
+
+void whenAskedToEnd(QObject *context, const std::function<void()> &asked)
+{
+    if (endPipe[0] < 0 && pipe2(endPipe, O_CLOEXEC | O_NONBLOCK) != 0)
+        return;
+    // What was for an earlier context.
+    char old[16];
+    while (read(endPipe[0], old, sizeof(old)) > 0) { }
+    auto *notifier = new QSocketNotifier(endPipe[0], QSocketNotifier::Read, context);
+    QObject::connect(notifier, &QSocketNotifier::activated, context, [notifier, asked] {
+        notifier->setEnabled(false);
+        asked();
+    });
+    struct sigaction action{};
+    action.sa_handler = noteEnd;
+    action.sa_flags = SA_RESTART;
+    for (const int signal : endSignals)
+        sigaction(signal, &action, nullptr);
+}
+
+void leaveEndToProgram()
+{
+    for (const int signal : endSignals)
+        std::signal(signal, SIG_IGN);
 }
 
 void setTemporaryFolder(const QString &path)

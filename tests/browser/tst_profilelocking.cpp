@@ -587,6 +587,19 @@ private slots:
         delete window;
     }
 
+    void turningAwaySavesCookiesOfOpenProfiles()
+    {
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        const size_t before = setup.flushes.size();
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QCOMPARE(setup.flushes.size(), before);
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationInactive);
+        QCOMPARE(setup.flushes.size(), before + 1);
+        // Neither shown nor asked: that is all that happens.
+        QVERIFY(!setup.services.controller()->isLocked());
+    }
+
     void closingWindowDrainsAcceptedDeletionBeforeFlushAndLock()
     {
         QList<bool> forgotten;

@@ -312,7 +312,11 @@ PageClient::Callbacks PageView::Private::callbacks()
         compositionRange = range;
         sendPendingInput();
     };
-    result.addressChanged = [this](const QString &shown) { setShownAddress(shown); };
+    result.addressChanged = [this](const QString &shown) {
+        setShownAddress(shown);
+        if (context)
+            context->notePageChange();
+    };
     result.titleChanged = [this](const QString &newTitle) {
         if (ownPages.isComing())
             return;
@@ -320,6 +324,8 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->titleChanged();
     };
     result.loadingChanged = [this](const PageClient::Loading &state) {
+        if (!state.loading && context)
+            context->notePageChange();
         // It only looks like that; see askToClose().
         if (closeQuestion.asking()) {
             const auto end = closeQuestion.loadingChanged(

@@ -19,6 +19,7 @@ qt_add_qml_module(wakaba_app
         profileclosing.cpp profileclosing.h
         profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
+        untiltheend.cpp untiltheend.h
         windowtabs.cpp windowtabs.h
     QML_FILES
         BrowserWindow.qml

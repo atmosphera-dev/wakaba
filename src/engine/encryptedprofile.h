@@ -58,6 +58,8 @@ struct ProfileTimes
     // up when nothing could be written for 30 seconds, so it is not said before that.
     std::chrono::milliseconds lockPatience = std::chrono::seconds(35);
     std::chrono::milliseconds lockRetry = std::chrono::milliseconds(20);
+    // So long after a page has changed, its cookies are saved.
+    std::chrono::milliseconds cookiesUnsaved = std::chrono::seconds(1);
 };
 
 // One profile in Alloy, from its folder to the context its pages are opened in.
@@ -101,6 +103,11 @@ public:
 
     // The kid does something, so the profile isn't idle.
     void noteActivity();
+
+    // Alloy keeps new cookies in memory for half a minute. The desktop can be gone sooner, and
+    // the program with it. This one has them written soon, this one now.
+    void saveCookiesSoon();
+    void saveCookies();
 
     // Lets go of Alloy's profile. To be called when it is locked, and before Alloy is
     // shut down. The profile can't be used after that.
@@ -189,6 +196,7 @@ private:
     int m_recordIntents = 0;
     QTimer m_patience;
     QTimer m_retry;
+    QTimer m_untilSaving;
 };
 
 } // namespace wakaba

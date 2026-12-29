@@ -51,6 +51,9 @@ public:
     void lock(const QString &folder, Answer answer) override;
     void lockGracefully(const QString &folder, Answer answer) override;
 
+    // Has the new cookies of all open profiles written now, and not some time later.
+    void saveCookies();
+
     // Where the pages of an unlocked profile are opened. Null for every other one.
     // Every unlock makes a new one, and it is gone as soon as locking begins.
     BrowsingContext *context(const QUuid &profile) const;

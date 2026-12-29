@@ -7,8 +7,11 @@
 #include <QProcessEnvironment>
 #include <QStringList>
 
+#include <functional>
 #include <optional>
 #include <vector>
+
+class QObject;
 
 // Everything that differs between operating systems. Each system has its own
 // platform_<name>.cpp.
@@ -29,6 +32,14 @@ QByteArray displayBackend(const QProcessEnvironment &environment);
 // loop apart from the one the engine expects, and chooses how Qt reaches the
 // clipboard.
 void prepareProcess();
+
+// Calls asked, once, when the system tells the program to end, as at the end of the user's
+// session. As long as context exists; afterwards the program is ending anyway.
+void whenAskedToEnd(QObject *context, const std::function<void()> &asked);
+
+// The same signals reach the engine's processes. They have to stay until the program has
+// saved everything, and end with it.
+void leaveEndToProgram();
 
 // Where the engine and Qt put temporary files from now on.
 void setTemporaryFolder(const QString &path);

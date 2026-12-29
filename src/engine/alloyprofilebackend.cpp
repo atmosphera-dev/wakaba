@@ -406,6 +406,12 @@ void AlloyProfileBackend::lockGracefully(const QString &folder, Answer answer)
     });
 }
 
+void AlloyProfileBackend::saveCookies()
+{
+    for (EncryptedProfile *profile : std::as_const(d->profiles))
+        profile->saveCookies();
+}
+
 BrowsingContext *AlloyProfileBackend::context(const QUuid &profile) const
 {
     const EncryptedProfile *found = d->profiles.value(profile);

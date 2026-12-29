@@ -68,6 +68,7 @@ void BrowsingContext::close()
         return;
     d->context = nullptr;
     d->activity = {};
+    d->pageChange = {};
     d->lists.reset();
     emit readyChanged();
     emit unprotectedChanged();
@@ -77,6 +78,12 @@ void BrowsingContext::endWith(QObject *user)
 {
     // Not at once: the views in a window go after it has said that.
     connect(user, &QObject::destroyed, this, &QObject::deleteLater);
+}
+
+void BrowsingContext::notePageChange()
+{
+    if (d->pageChange)
+        d->pageChange();
 }
 
 void BrowsingContext::noteActivity()

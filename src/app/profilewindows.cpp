@@ -9,6 +9,7 @@
 #include "frameaction.h"
 #include "openwindows.h"
 
+#include <QGuiApplication>
 #include <QQuickWindow>
 
 namespace wakaba {
@@ -27,6 +28,12 @@ ProfileWindows::ProfileWindows(Engine &engine, QQmlEngine &qml, QString director
             &ProfileSessions::backendLocked);
     connect(engine.profiles(), &AlloyProfileBackend::changesLost, &m_controller,
             &ProfilesController::noteChangesLost);
+    // The kid turns away from Wakaba, perhaps to end the session.
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, engine.profiles(),
+            [backend = engine.profiles()](Qt::ApplicationState state) {
+                if (state != Qt::ApplicationActive)
+                    backend->saveCookies();
+            });
     m_controller.setCreateDispatch(
             [this](std::function<void()> work) { dispatchCreate(std::move(work)); });
 }

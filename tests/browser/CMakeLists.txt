@@ -262,6 +262,15 @@ set_tests_properties(clipboardwait clipboardwait_offscreen sharedclipboard share
     TIMEOUT 900
 )
 
+# The end of the user's session, which can come without a question or a warning.
+qt_add_executable(endprobe endprobe.cpp)
+target_link_libraries(endprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(endprobe)
+add_test(NAME sessionend
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_sessionend.py $<TARGET_FILE:endprobe>
+)
+set_tests_properties(sessionend PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
+
 # The program itself. Closing its window needs a compositor that can be told to.
 add_test(NAME program
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_program.py $<TARGET_FILE:wakaba>

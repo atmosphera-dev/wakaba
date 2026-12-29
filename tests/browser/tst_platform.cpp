@@ -5,6 +5,9 @@
 
 #include <QTest>
 
+#include <csignal>
+#include <memory>
+
 using namespace wakaba;
 
 class TestPlatform : public QObject
@@ -28,6 +31,34 @@ private slots:
         environment.insert(QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("wayland-1"));
         environment.insert(QStringLiteral("DISPLAY"), display);
         QTEST(platform::displayBackend(environment), "backend");
+    }
+
+    void askedToEnd_data()
+    {
+        QTest::addColumn<int>("signal");
+        QTest::newRow("end of the session") << SIGTERM;
+        QTest::newRow("terminal closed") << SIGHUP;
+        QTest::newRow("Ctrl+C") << SIGINT;
+    }
+
+    void askedToEnd()
+    {
+        QFETCH(int, signal);
+        int asked = 0;
+        auto context = std::make_unique<QObject>();
+        platform::whenAskedToEnd(context.get(), [&] { ++asked; });
+        raise(signal);
+        // Not from inside of the signal.
+        QCOMPARE(asked, 0);
+        QTRY_COMPARE(asked, 1);
+        // Whoever insists changes nothing, also when the program is ending already.
+        raise(signal);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked, 1);
+        context.reset();
+        raise(signal);
+        QCoreApplication::processEvents();
+        QCOMPARE(asked, 1);
     }
 
     void displayBackendWithoutVariable()

@@ -176,6 +176,8 @@ EncryptedProfile::EncryptedProfile(QString folder, AlloyCalls alloy, ProfileTime
     connect(&m_pages, &OpenPages::allClosed, this, &EncryptedProfile::tryLock);
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &EncryptedProfile::tryLock);
+    m_untilSaving.setSingleShot(true);
+    connect(&m_untilSaving, &QTimer::timeout, this, &EncryptedProfile::saveCookies);
 }
 
 EncryptedProfile::~EncryptedProfile()
@@ -332,6 +334,21 @@ void EncryptedProfile::noteActivity()
         m_profile->NotifyUserActivity();
 }
 
+// Not later with every change, or a page that never rests would keep its cookies unsaved.
+void EncryptedProfile::saveCookiesSoon()
+{
+    if (m_phase == Phase::Open && !m_untilSaving.isActive())
+        m_untilSaving.start(m_times.cookiesUnsaved);
+}
+
+void EncryptedProfile::saveCookies()
+{
+    m_untilSaving.stop();
+    // A lock saves them itself.
+    if (m_phase == Phase::Open && m_alloy.flushCookies)
+        m_alloy.flushCookies(m_context->native().context, [] { });
+}
+
 void EncryptedProfile::release()
 {
     Q_ASSERT(m_phase == Phase::Locked && !m_working);
@@ -438,6 +455,10 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     native->activity = [self = QPointer(this), opening = m_opening] {
         if (self && self->m_opening == opening)
             self->noteActivity();
+    };
+    native->pageChange = [self = QPointer(this), opening = m_opening] {
+        if (self && self->m_opening == opening)
+            self->saveCookiesSoon();
     };
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;

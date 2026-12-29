@@ -849,6 +849,47 @@ private slots:
         QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
     }
 
+    void cookiesAreSavedSoonAfterAPageHasChanged()
+    {
+        ProfileTimes times;
+        times.cookiesUnsaved = 20ms;
+        Setup setup(times);
+        QVERIFY(setup.open());
+        const QPointer<BrowsingContext> context = setup.profile.context();
+        QCOMPARE(setup.flushTries, 0);
+        // Once for all that happens until then.
+        context->notePageChange();
+        context->notePageChange();
+        QCOMPARE(setup.flushTries, 0);
+        QTRY_COMPARE(setup.flushTries, 1);
+        QVERIFY(!setup.retiredWhenFlushed);
+        context->notePageChange();
+        QTRY_COMPARE(setup.flushTries, 2);
+        // Now, and then not again.
+        context->notePageChange();
+        setup.profile.saveCookies();
+        QCOMPARE(setup.flushTries, 3);
+        QTest::qWait(100);
+        QCOMPARE(setup.flushTries, 3);
+    }
+
+    void lockedProfileSavesNoCookiesByItself()
+    {
+        ProfileTimes times;
+        times.cookiesUnsaved = 0ms;
+        Setup setup(times);
+        setup.profile.saveCookies();
+        QVERIFY(setup.open());
+        const QPointer<BrowsingContext> context = setup.profile.context();
+        context->notePageChange();
+        setup.lock();
+        if (context)
+            context->notePageChange();
+        setup.profile.saveCookies();
+        QTest::qWait(50);
+        QCOMPARE(setup.flushTries, 0);
+    }
+
     void lockingIsNotCalledFailedWhileAlloyStillTries()
     {
         QVERIFY(ProfileTimes().lockPatience > 30s);

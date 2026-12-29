@@ -104,9 +104,24 @@ private:
     IMPLEMENT_REFCOUNTING(App);
 };
 
+class HelperApp : public CefApp
+{
+public:
+    // The first thing that Alloy asks for after it has set up the signals of the process.
+    void OnBeforeCommandLineProcessing(const CefString &, CefRefPtr<CefCommandLine>) override
+    {
+        platform::leaveEndToProgram();
+    }
+
+private:
+    IMPLEMENT_REFCOUNTING(HelperApp);
+};
+
 CefSettings engineSettings()
 {
     CefSettings settings;
+    // Alloy would end the program at once, without saving.
+    settings.disable_signal_handlers = true;
     settings.windowless_rendering_enabled = true;
     settings.external_message_pump = true;
     // Switches given to Wakaba never reach Alloy: some would turn off the
@@ -146,7 +161,7 @@ std::optional<int> Engine::runHelperProcess(int argc, char **argv)
                    stderr);
         return 1;
     }
-    const int exitCode = CefExecuteProcess(CefMainArgs(argc, argv), nullptr, nullptr);
+    const int exitCode = CefExecuteProcess(CefMainArgs(argc, argv), new HelperApp, nullptr);
     return exitCode < 0 ? std::nullopt : std::optional(exitCode);
 }
 

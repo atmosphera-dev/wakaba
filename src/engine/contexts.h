@@ -47,6 +47,8 @@ public:
     // To be called when the kid uses something that belongs to these pages, but isn't
     // one. A profile locks when it isn't used.
     Q_INVOKABLE void noteActivity();
+    // A page is there, or went on. It may have stored something that is worth saving.
+    void notePageChange();
 
     bool isReady() const;
     bool isUnprotected() const;

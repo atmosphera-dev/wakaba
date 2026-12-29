@@ -5,6 +5,7 @@
 #include "engine.h"
 #include "platform.h"
 #include "startaddress.h"
+#include "untiltheend.h"
 
 #include <QGuiApplication>
 
@@ -37,15 +38,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    int exitCode = 1;
-    {
-        BrowserWindows windows(&engine);
-        QGuiApplication::setQuitOnLastWindowClosed(false);
-        QObject::connect(windows.windows(), &OpenWindows::allClosed, &app,
-                         [] { QCoreApplication::exit(); });
-        if (windows.openInitial(address->first, address->otherwise))
-            exitCode = QGuiApplication::exec();
-    }
-    engine.stop();
-    return exitCode;
+    auto windows = std::make_unique<BrowserWindows>(&engine);
+    if (!windows->openInitial(address->first, address->otherwise))
+        return 1;
+    return runUntilTheEnd(engine, std::move(windows));
 }

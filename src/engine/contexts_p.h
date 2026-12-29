@@ -25,6 +25,7 @@ struct BrowsingContext::Native
     OpenPages *pages = nullptr;
     // Empty where nobody needs to know.
     std::function<void()> activity;
+    std::function<void()> pageChange;
     // Once there is a context.
     std::unique_ptr<ListsWatcher> lists;
 };
