@@ -21,8 +21,11 @@ FocusScope {
     property alias actionFill: page.actionFill
     // The page "not an address" is the only one without an address.
     readonly property bool notAnAddress: view.ownPage && view.shownAddress === ""
-    readonly property string address: notAnAddress ? typed
-                                                   : view.shownAddress || view.address.toString()
+    // Where the kid is going counts before the page that is still there.
+    readonly property string address: view.pendingAddress
+                                      || (notAnAddress ? typed
+                                                       : view.shownAddress
+                                                         || view.address.toString())
 
     // What was typed last that is not an address. It is only kept here, for correcting.
     property string typed

@@ -257,7 +257,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> 
     if (!frame->IsMain())
         return;
     if (!m_released)
-        m_callbacks.arrived();
+        m_callbacks.arrived(toQString(frame->GetURL()));
     // It was on its way when the last page was closed.
     else if (!m_keptForDownload)
         closeAtOnce(browser);

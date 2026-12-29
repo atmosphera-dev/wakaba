@@ -82,6 +82,8 @@ struct PageView::Private
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
+            if (closeQuestion.asking())
+                endLoading();
             closeQuestion.cancel();
         });
         QObject::connect(&dialogs, &PageDialogs::startedOver, q, [this] {
@@ -103,6 +105,9 @@ struct PageView::Private
     QUrl wanted;
     // Where to go when no connection to that is possible.
     QUrl otherwise;
+    // The address asked for, until its page is there or it is given up. It says nothing
+    // about the page that is still shown.
+    QString pendingAddress;
     // Whether a page was asked for and didn't arrive yet, and whether there is one.
     bool expecting = false;
     bool hasPage = false;
@@ -196,7 +201,10 @@ struct PageView::Private
     PageClient::Callbacks callbacks();
     void created(CefRefPtr<CefBrowser> newBrowser);
     void go(const QUrl &destination, const QUrl &alternative = {});
+    void setShownAddress(const QString &shown);
+    void setPendingAddress(const QUrl &destination);
     void setPage(bool isExpected, bool isThere);
+    void endLoading();
     void updateEmpty();
     void load();
     void navigate(const QUrl &destination);
@@ -303,10 +311,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         compositionRange = range;
         sendPendingInput();
     };
-    result.addressChanged = [this](const QString &shown) {
-        shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
-        emit q->shownAddressChanged();
-    };
+    result.addressChanged = [this](const QString &shown) { setShownAddress(shown); };
     result.titleChanged = [this](const QString &newTitle) {
         if (ownPages.isComing())
             return;
@@ -344,15 +349,21 @@ PageClient::Callbacks PageView::Private::callbacks()
                 answerMayClose();
             return false;
         }
-        return ownPages.allows(destination, source);
+        const bool allowed = ownPages.allows(destination, source);
+        // The page itself goes somewhere else, and that ends what was asked for before.
+        if (allowed && source == OwnPages::Source::Page)
+            setPendingAddress({});
+        return allowed;
     };
     result.linkFollowed = [this](const QUrl &destination) {
         if (siteName(destination) != siteName(QUrl(shownAddress)))
             dialogs.followLink();
     };
-    result.arrived = [this] {
+    result.arrived = [this](const QString &shown) {
         processGone = false;
         ownPages.arrived();
+        // Alloy tells about the address only later. Until then the last one would come back.
+        setShownAddress(shown);
         setPage(false, true);
         transport->scripts()->pageStarted();
         // The new page may already be on its way when the user closes the last one.
@@ -403,11 +414,7 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
     otherwise = alternative;
-    // Native waiting can precede its first address callback. Keep the kid's intent visible.
-    if (destination != OwnPages::notAnAddress()) {
-        shownAddress = destination.toString();
-        emit q->shownAddressChanged();
-    }
+    setPendingAddress(destination);
     setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
@@ -415,13 +422,39 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
         openWhenPossible();
 }
 
+// Told for each page, also when its address is the same.
+void PageView::Private::setShownAddress(const QString &shown)
+{
+    shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
+    emit q->shownAddressChanged();
+}
+
+void PageView::Private::setPendingAddress(const QUrl &destination)
+{
+    const QString pending =
+            destination == OwnPages::notAnAddress() ? QString() : destination.toString();
+    if (std::exchange(pendingAddress, pending) != pending)
+        emit q->pendingAddressChanged();
+}
+
 void PageView::Private::setPage(bool isExpected, bool isThere)
 {
+    if (!isExpected)
+        setPendingAddress({});
     const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
     if (changed)
         emit q->loadingChanged();
+}
+
+// Nothing is on its way any more, whether Alloy tells that or not. While a page is asked if
+// it may be closed, nobody listens; see loadingChanged.
+void PageView::Private::endLoading()
+{
+    loading.loading = false;
+    setPage(false, hasPage);
+    emit q->loadingChanged();
 }
 
 void PageView::Private::updateEmpty()
@@ -603,6 +636,7 @@ void PageView::Private::refuseQuestion()
     owesAnswer = false;
     if (browser)
         browser->StopLoad();
+    endLoading();
     QMetaObject::invokeMethod(
             q,
             [this, serial = closeQuestion.serial(), answer = closeQuestion.request()] {
@@ -803,6 +837,7 @@ void PageView::reload()
         return;
     }
     d->leave();
+    d->setPendingAddress({});
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
 }
@@ -821,9 +856,7 @@ void PageView::stop()
     // Wakaba's own page is not worth stopping, and what it is about is gone.
     if (d->browser && !d->ownPages.isComing()) {
         d->browser->StopLoad();
-        d->loading.loading = false;
-        d->setPage(false, d->hasPage);
-        emit loadingChanged();
+        d->endLoading();
     }
 }
 
@@ -839,6 +872,7 @@ void PageView::goBack()
     if (!d->browser || !canGoBack())
         return;
     d->leave();
+    d->setPendingAddress({});
     d->browser->GoBack();
 }
 
@@ -847,6 +881,7 @@ void PageView::goForward()
     if (!d->browser || !canGoForward())
         return;
     d->leave();
+    d->setPendingAddress({});
     d->browser->GoForward();
 }
 
@@ -885,8 +920,10 @@ void PageView::stay()
     const bool wasAsking = d->closeQuestion.asking();
     d->closeQuestion.cancel();
     const bool owes = std::exchange(d->owesAnswer, false);
-    if ((wasAsking || owes) && d->browser)
+    if ((wasAsking || owes) && d->browser) {
         d->browser->StopLoad();
+        d->endLoading();
+    }
     d->closingTime.stop();
     d->dialogs.stay();
     if (d->dialogs.kind() == PageDialogs::Kind::Close)
@@ -949,6 +986,11 @@ void PageView::forgetMovement()
 QString PageView::shownAddress() const
 {
     return d->shownAddress;
+}
+
+QString PageView::pendingAddress() const
+{
+    return d->pendingAddress;
 }
 
 bool PageView::isOwnPage() const

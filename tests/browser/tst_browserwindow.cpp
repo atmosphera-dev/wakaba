@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQmlComponent>
+#include <QTcpSocket>
 
 #include <ctime>
 #include <utility>
@@ -51,6 +52,64 @@ public:
     }
 };
 
+// Sends a page, but not its end until finish().
+class HeldDocument : public QTcpServer
+{
+public:
+    HeldDocument()
+    {
+        if (!listen(QHostAddress::LocalHost))
+            qFatal("The held page server can't listen");
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] { answer(socket); });
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+    }
+
+    QUrl address(const QString &path = u"slow"_s) const
+    {
+        return QUrl(u"http://127.0.0.1:%1/%2"_s.arg(serverPort()).arg(path));
+    }
+    void finish()
+    {
+        for (const auto &socket : std::exchange(m_waiting, {})) {
+            if (socket && socket->state() == QAbstractSocket::ConnectedState) {
+                socket->write(tail());
+                socket->disconnectFromHost();
+            }
+        }
+    }
+    bool hold = true;
+    int requests = 0;
+
+private:
+    static QByteArray tail()
+    {
+        return "<script>document.title='Completed first'</script></body></html>";
+    }
+    void answer(QTcpSocket *socket)
+    {
+        if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n"))
+            return;
+        socket->readAll();
+        ++requests;
+        const QByteArray body =
+                "<html><head><title>Waiting</title></head><body>" + QByteArray(4096, ' ');
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n"
+                      "Connection: close\r\nContent-Length: "
+                      + QByteArray::number(body.size() + tail().size()) + "\r\n\r\n" + body);
+        if (hold)
+            m_waiting << socket;
+        else {
+            socket->write(tail());
+            socket->disconnectFromHost();
+        }
+    }
+    QList<QPointer<QTcpSocket>> m_waiting;
+};
+
 QQuickItem *findText(QQuickItem *item, const QString &text)
 {
     if (item->isVisible() && item->property("text").toString() == text)
@@ -71,9 +130,13 @@ class TestBrowserWindow : public QObject
 public:
     explicit TestBrowserWindow(Engine &engine) : m_engine(engine) { }
 
+public slots:
+    void noteAddress() { m_addresses << sender()->property("address").toString(); }
+
 private:
     Engine &m_engine;
     PageServer m_server;
+    QStringList m_addresses;
 
     // Opens input.html and waits until it can be used.
     std::unique_ptr<Browser> openInputPage()
@@ -99,6 +162,40 @@ private:
             "const t = document.getElementById('text');"
             "fetch('/say?' + encodeURIComponent('state ' +"
             " JSON.stringify([t.value, t.selectionStart, t.selectionEnd]))); }));"_s);
+    }
+
+    static QQuickItem *addressField(const Window &browser)
+    {
+        return findItem(browser.window->contentItem(),
+                        [](QQuickItem *item) { return item->inherits("QQuickTextField"); });
+    }
+    // From here on, m_addresses gets every address that the row shows.
+    bool watchAddress(const Window &browser)
+    {
+        m_addresses.clear();
+        const QQuickItem *field = addressField(browser);
+        return field && connect(field, SIGNAL(addressChanged()), this, SLOT(noteAddress()));
+    }
+    QString shownAddresses() const { return m_addresses.join(u' '); }
+    void enterAddress(const Window &browser, const QUrl &address)
+    {
+        browser.click(addressField(browser));
+        QTest::keySequence(browser.window, QKeySequence::SelectAll);
+        for (const QChar letter : address.toString())
+            QTest::keyClick(browser.window, letter.toLatin1());
+        QTest::keyClick(browser.window, Qt::Key_Return);
+    }
+    // One right after the other, as if the kid had clicked them.
+    void followAddresses(PageView *view, const QList<QUrl> &addresses)
+    {
+        QJsonArray urls;
+        for (const QUrl &address : addresses)
+            urls << address.toString();
+        const QString encoded =
+                QString::fromUtf8(QJsonDocument(urls).toJson(QJsonDocument::Compact));
+        run(view,
+            u"for (const url of %1) { const a = document.createElement('a');"
+            "a.href = url; document.body.append(a); a.click(); }"_s.arg(encoded));
     }
 
 private slots:
@@ -148,6 +245,216 @@ private slots:
         QTRY_VERIFY(openedNewer);
         QTRY_COMPARE_WITH_TIMEOUT(view->title(), u"Dialogs"_s, patience);
         QCOMPARE(view->shownAddress(), m_server.address(u"dialogs.html"_s).toString());
+    }
+
+    void newerAddressWinsDuringNavigation_data()
+    {
+        QTest::addColumn<QString>("moment");
+        QTest::addColumn<bool>("link");
+        for (const auto *moment : {"slow load", "reload", "after Stop", "twice quickly"}) {
+            QTest::addRow("%s, address row", moment) << QString::fromLatin1(moment) << false;
+            QTest::addRow("%s, link", moment) << QString::fromLatin1(moment) << true;
+        }
+    }
+    void newerAddressWinsDuringNavigation()
+    {
+        QFETCH(QString, moment);
+        QFETCH(bool, link);
+        HeldDocument first;
+        first.hold = moment == u"slow load" || moment == u"after Stop";
+        const Window browser(m_engine, first.address());
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(),
+                                  first.hold ? u"Waiting"_s : u"Completed first"_s, patience);
+        if (first.hold)
+            QVERIFY(browser.view->isLoading());
+        else
+            QTRY_VERIFY(!browser.view->isLoading());
+        if (moment == u"reload") {
+            first.hold = true;
+            browser.view->reload();
+            QTRY_VERIFY(first.requests >= 2 && browser.view->isLoading());
+        } else if (moment == u"after Stop") {
+            browser.view->stop();
+            QVERIFY(!browser.view->isLoading());
+        }
+
+        const QUrl last = m_server.address(u"dialogs.html"_s);
+        QList<QUrl> asked{last};
+        if (moment == u"twice quickly") {
+            first.hold = true;
+            asked.prepend(first.address(u"intermediate"_s));
+        }
+        QVERIFY(watchAddress(browser));
+        if (link) {
+            followAddresses(browser.view, asked);
+        } else {
+            for (const QUrl &address : std::as_const(asked))
+                enterAddress(browser, address);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Dialogs"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        first.finish();
+        QCOMPARE(browser.view->shownAddress(), last.toString());
+        QCOMPARE(browser.view->pendingAddress(), QString());
+        QVERIFY(!browser.view->isOwnPage());
+        // What was entered stays, and the old page's address doesn't come back in between.
+        QCOMPARE(shownAddresses(),
+                 (link ? QStringList{last.toString()} : QUrl::toStringList(asked)).join(u' '));
+    }
+
+    void sameAddressAfterFailureTriesAgain_data()
+    {
+        QTest::addColumn<bool>("link");
+        QTest::newRow("address row") << false;
+        QTest::newRow("link of the own page") << true;
+    }
+    void sameAddressAfterFailureTriesAgain()
+    {
+        QFETCH(bool, link);
+        PageServer server;
+        const QUrl address = server.address(u"strict.html"_s);
+        const auto port = server.serverPort();
+        server.close();
+        const Window browser(m_engine, address);
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_VERIFY_WITH_TIMEOUT(browser.view->isOwnPage() && !browser.view->isLoading(), patience);
+        QVERIFY(server.listen(QHostAddress::LocalHost, port));
+        if (link)
+            run(browser.view, u"document.querySelector('a').click()"_s);
+        else
+            enterAddress(browser, address);
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Strict"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        QVERIFY(!browser.view->isOwnPage());
+        QCOMPARE(browser.view->shownAddress(), address.toString());
+        QVERIFY(!browser.view->canGoBack());
+    }
+
+    void addressAskedForBeforeThereIsAPage()
+    {
+        PageView view;
+        const QUrl first(u"https://first.example/"_s);
+        const QUrl last(u"https://last.example/"_s);
+        for (const QUrl &address : {first, last}) {
+            view.open(address);
+            QCOMPARE(view.pendingAddress(), address.toString());
+            QCOMPARE(view.shownAddress(), QString());
+        }
+        view.stop();
+        QCOMPARE(view.pendingAddress(), QString());
+        view.reload();
+        QCOMPARE(view.pendingAddress(), last.toString());
+        view.showNotAnAddress();
+        QCOMPARE(view.pendingAddress(), QString());
+        QCOMPARE(view.shownAddress(), QString());
+    }
+
+    void addressAskedForIsNotThePage()
+    {
+        const QString there = m_server.address(u"dialogs.html"_s).toString();
+        const QString last = m_server.address(u"strict.html"_s).toString();
+        const Window browser(m_engine, QUrl(there));
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Dialogs"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        run(browser.view,
+            u"document.body.innerHTML = '<a href=\"/strict.html\" style=\"position:"
+            "fixed; inset: 0\">All of it</a>'; document.title = 'One link'"_s);
+        QTRY_COMPARE(browser.view->title(), u"One link"_s);
+        QVERIFY(watchAddress(browser));
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        const QString asked = u"http://127.0.0.1:%1/"_s.arg(silent.serverPort());
+        browser.view->open(QUrl(asked));
+        QTRY_VERIFY(silent.hasPendingConnections());
+        QCOMPARE(browser.view->shownAddress(), there);
+        QCOMPARE(browser.view->pendingAddress(), asked);
+        QCOMPARE(shownAddresses(), asked);
+
+        // The kid follows a link instead, and nobody waits for the other page any more.
+        browser.click(browser.view);
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Strict"_s, patience);
+        QCOMPARE(shownAddresses(), QStringList({asked, there, last}).join(u' '));
+    }
+
+    // The address stays while Wakaba itself looks elsewhere, or explains what is wrong.
+    void addressOfAPageThatCannotBeReached_data()
+    {
+        QTest::addColumn<bool>("otherwise");
+        QTest::newRow("another scheme answers") << true;
+        QTest::newRow("nothing answers") << false;
+    }
+    void addressOfAPageThatCannotBeReached()
+    {
+        QFETCH(bool, otherwise);
+        const Window browser(m_engine, m_server.address(u"strict.html"_s));
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Strict"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        PageServer closed;
+        const QUrl unreachable = closed.address(u"missing"_s);
+        closed.close();
+        const QUrl other = m_server.address(u"dialogs.html"_s);
+        QVERIFY(watchAddress(browser));
+        browser.view->open(unreachable, otherwise ? other : QUrl());
+        QTRY_VERIFY_WITH_TIMEOUT(!browser.view->isLoading(), patience);
+        QCOMPARE(browser.view->isOwnPage(), !otherwise);
+        QStringList expected{unreachable.toString()};
+        if (otherwise)
+            expected << other.toString();
+        QCOMPARE(shownAddresses(), expected.join(u' '));
+        QCOMPARE(browser.view->pendingAddress(), QString());
+    }
+
+    // The kid stays on a page that asked. The other address is given up then.
+    void addressAfterStaying_data()
+    {
+        QTest::addColumn<QString>("instead");
+        QTest::newRow("instead of leaving") << u"leaving"_s;
+        QTest::newRow("instead of closing") << u"closing"_s;
+        QTest::newRow("closing is taken back") << u"nothing asked"_s;
+    }
+    void addressAfterStaying()
+    {
+        QFETCH(QString, instead);
+        const QString there = m_server.address(u"dialogs.html"_s).toString();
+        const Window browser(m_engine, QUrl(there));
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Dialogs"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        run(browser.view,
+            u"onbeforeunload = event => event.preventDefault();"
+            "document.title = 'asks'"_s);
+        QTRY_COMPARE(browser.view->title(), u"asks"_s);
+        // The page only asks when the kid has used it.
+        browser.click(browser.view);
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        const QString asked = u"http://127.0.0.1:%1/"_s.arg(silent.serverPort());
+        QVERIFY(watchAddress(browser));
+        browser.view->open(QUrl(asked));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.dialogs()->kind(), PageDialogs::Kind::Leave, patience);
+        if (instead != u"leaving") {
+            QVERIFY(browser.press(u"Leave"_s));
+            QTRY_VERIFY(silent.hasPendingConnections());
+        }
+        if (instead == u"closing") {
+            browser.window->close();
+            QTRY_COMPARE_WITH_TIMEOUT(browser.dialogs()->kind(), PageDialogs::Kind::Close,
+                                      patience);
+        }
+        QCOMPARE(shownAddresses(), asked);
+        if (instead == u"nothing asked") {
+            browser.view->askToClose(u"a round"_s);
+            browser.view->stay();
+        } else {
+            QVERIFY(browser.press(u"Stay here"_s));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!browser.view->isLoading(), patience);
+        QCOMPARE(shownAddresses(), asked + u' ' + there);
+        QCOMPARE(browser.view->title(), u"asks"_s);
+        QVERIFY(browser.window->isVisible());
     }
 
     void picture()
