@@ -488,6 +488,36 @@ private slots:
         QVERIFY(target.retainedPath().isEmpty());
     }
 
+    void folderThatCannotBeRead_data()
+    {
+        QTest::addColumn<bool>("copied");
+        QTest::newRow("moved there") << false;
+        QTest::newRow("copied there") << true;
+    }
+    void folderThatCannotBeRead()
+    {
+        QFETCH(bool, copied);
+        noAtomicPublication = copied;
+        const auto reset = qScopeGuard([] { noAtomicPublication = false; });
+        const QString folder = in(u"closed"_s);
+        QVERIFY(QDir().mkpath(folder));
+        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        QVERIFY(QFile::setPermissions(folder, QFile::WriteOwner | QFile::ExeOwner));
+        const auto restore = qScopeGuard([&] { QFile::setPermissions(folder, all); });
+        {
+            auto result = createAt(folder);
+            QVERIFY(std::holds_alternative<SaveTarget>(result));
+            auto &target = std::get<SaveTarget>(result);
+            QVERIFY(writeFile(target.workingPath(), "lava"));
+            QCOMPARE(target.finish(), std::nullopt);
+            QCOMPARE(target.path(), folder + u"/a.pdf"_s);
+        }
+        QCOMPARE(readFile(folder + u"/a.pdf"_s), QByteArray("lava"));
+        QVERIFY(QFile::setPermissions(folder, all));
+        QCOMPARE(QDir(folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList{u"a.pdf"_s});
+    }
+
     void nothingIsKeptOfACancelledFile()
     {
         {

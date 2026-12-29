@@ -33,7 +33,8 @@ QString checkedDirectory(const QString &path, bool create)
     const QString canonical = missing.isEmpty() ? base : QDir(base).filePath(missing.join(u'/'));
     if (canonical.isEmpty() || canonical == QDir::rootPath())
         return {};
-    int directory = ::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    // Only the way there: a folder on it may be closed for reading.
+    int directory = ::open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (directory < 0)
         return {};
     const auto close = qScopeGuard([&] { ::close(directory); });
@@ -46,7 +47,7 @@ QString checkedDirectory(const QString &path, bool create)
             if (create && ::mkdirat(directory, name.constData(), 0700) != 0 && errno != EEXIST)
                 return {};
             const int child = ::openat(directory, name.constData(),
-                                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                                       O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (child < 0)
                 return {};
             ::close(directory);
@@ -61,8 +62,17 @@ QString checkedDirectory(const QString &path, bool create)
             return {};
         privateParent |= info.st_uid == ::geteuid() && !(info.st_mode & 0077);
     }
-    if (info.st_uid != ::geteuid() || (create && ::fchmod(directory, 0700) != 0))
+    if (info.st_uid != ::geteuid())
         return {};
+    if (create) {
+        const int own = ::openat(directory, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (own < 0)
+            return {};
+        const bool onlyOurs = ::fchmod(own, 0700) == 0;
+        ::close(own);
+        if (!onlyOurs)
+            return {};
+    }
     return canonical;
 }
 

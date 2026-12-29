@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -47,6 +48,21 @@ private slots:
         QVERIFY(QFile::link(real, alias));
         QCOMPARE(privateDirectory(QDir(alias).filePath(u"files"_s)),
                  QDir(real).filePath(u"files"_s));
+    }
+
+    // As /home on some computers.
+    void onlySearchableOnTheWay()
+    {
+        QTemporaryDir temporary;
+        const QString way = temporary.filePath(u"way"_s);
+        const QString path = way + u"/files"_s;
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(QFile::setPermissions(way, QFile::ExeOwner));
+        const auto restore = qScopeGuard([&] {
+            QFile::setPermissions(way, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        });
+        QVERIFY(isPrivateDirectory(path));
+        QCOMPARE(privateDirectory(path), path);
     }
 
     void refusesAFileWithoutChangingIt()
