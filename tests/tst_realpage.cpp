@@ -629,7 +629,7 @@ private slots:
         QTest::newRow("rounded origins disagree") << u"origins"_s;
         QTest::newRow("sampling brackets the same instant") << u"wide"_s;
         QTest::newRow("an older child event stays old") << u"old"_s;
-        QTest::newRow("a rejected event does not hide the next handoff") << u"retry"_s;
+        QTest::newRow("the same place again after an older event is not the mouse") << u"again"_s;
         QTest::newRow("same physical instant, before and after identical, noise in both directions")
                 << u"noise"_s;
     }
@@ -683,7 +683,7 @@ private slots:
                     }
                     wakaba.listener.pointerMoved({screenX: 200, screenY: 200,
                         clientX: 200, clientY: 200, timeStamp: when}, window);
-                    if (scenario === 'old' || scenario === 'retry')
+                    if (scenario === 'old' || scenario === 'again')
                         handoff(when - 10);
                     if (scenario !== 'old')
                         handoff(when, scenario === 'wide');
@@ -694,7 +694,7 @@ private slots:
             )"_s.arg(scenario)
                                            .arg(noise, 0, 'g', 17);
             QVERIFY(inWatcher(script).toBool());
-            const bool old = scenario == u"old";
+            const bool old = scenario == u"old" || scenario == u"again";
             QTRY_COMPARE(m_styles->label(), old ? u"iframe"_s : u"em"_s);
             QCOMPARE(m_inspector->box(),
                      old ? QRectF(100, 100, 400, 300) : QRectF(140, 160, 120, 80));
@@ -983,6 +983,30 @@ private slots:
 
         // Where it goes afterwards counts again.
         m_browser->moveMouse(66, 126);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+    }
+
+    // The place of such a mouse is known all the same. When the page puts another element
+    // there, that is not the mouse either.
+    void pageMovesUnderAMouseHeardLate()
+    {
+        startCode();
+        const auto find = showAndFind(Volcano);
+        m_browser->moveMouse(60, 220);
+        QTRY_COMPARE(m_styles->label(), u"p"_s);
+        const int heading = find(u"H1"_s);
+        m_inspector->pointAt(heading);
+        QTRY_COMPARE(m_inspector->nodeId(), heading);
+        m_browser->moveMouse(65, 225, 10s);
+        m_browser->run(u"globalThis.entered = 0;"
+                       "document.querySelector('p').addEventListener('pointerout', () => ++entered);"
+                       "document.querySelector('p').style.transform = 'translateY(300px)'"_s);
+        QTRY_VERIFY(m_browser->run(u"entered"_s).toInt() > 0);
+        waitForFrames(30);
+        QCOMPARE(m_inspector->nodeId(), heading);
+        QCOMPARE(m_styles->label(), u"h1"_s);
+
+        m_browser->moveMouse(66, 526);
         QTRY_COMPARE(m_styles->label(), u"p"_s);
     }
 
