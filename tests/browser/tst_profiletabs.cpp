@@ -9,6 +9,7 @@
 #include "listswatcher.h"
 #include "openwindows.h"
 #include "profilebrowsers.h"
+#include "profilepagepatience.h"
 #include "profilescontroller.h"
 #include "profilesessions.h"
 #include "stylemodel.h"
@@ -37,16 +38,6 @@ Password testPassword()
 {
     QString text = u"profile switching test password"_s;
     return Password::take(text);
-}
-
-int profilePagePatience(QSet<QUuid> &waited, const QUuid &profile)
-{
-    const bool first = !waited.contains(profile);
-    waited.insert(profile);
-    // Alloy 0.3.1 store writes can hold up a fresh password profile's first page
-    // (fixed in 0.3.3). Allow the same navigation the one-minute follow-up used by
-    // rare-stalls; never retry or reload it. Later pages retain the normal wait.
-    return first ? patience + 60'000 : patience;
 }
 
 DownloadList::Id addPendingDownload(DownloadList *list, const std::shared_ptr<int> &cancelled)
@@ -169,7 +160,7 @@ public:
                     return view() && view()->title() == title && !view()->isLoading()
                             && shown.source() && shown.source()->rowCount() > 0;
                 },
-                profilePagePatience(pagesWaited, controller.selected()));
+                profilePagePatience(pagesWaited, controller.selected(), patience));
         if (!ready) {
             const Window shown(window);
             const PageView *page = view();
@@ -251,17 +242,6 @@ public:
     explicit TestProfileTabs(Engine &engine) : m_engine(engine) { }
 
 private slots:
-    void freshProfilePageWaitIsUsedOncePerProfile()
-    {
-        QSet<QUuid> waited;
-        const QUuid first = QUuid::createUuid();
-        const QUuid second = QUuid::createUuid();
-        QCOMPARE(profilePagePatience(waited, first), 75'000);
-        QCOMPARE(profilePagePatience(waited, first), patience);
-        QCOMPARE(profilePagePatience(waited, second), 75'000);
-        QCOMPARE(profilePagePatience(waited, first), patience);
-    }
-
     void profileTabClosingPolicy_data()
     {
         QTest::addColumn<QString>("cause");
@@ -416,6 +396,7 @@ private slots:
             QTRY_COMPARE(closing->phase(), ProfileClosing::Downloads);
         }
         QTRY_VERIFY(firstOwner && firstOwner->property("agreed").toBool());
+        const int pagePatience = profilePagePatience(p.pagesWaited, firstId, patience);
         PageView *newPage = firstPage;
         if (kind == u"document") {
             firstPage->open(m_server.address(u"dialogs.html"_s));
@@ -430,7 +411,7 @@ private slots:
             QVERIFY(newPage);
             newPage->open(m_server.address(u"dialogs.html"_s));
         }
-        QTRY_COMPARE_WITH_TIMEOUT(closing->phase(), ProfileClosing::Idle, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(closing->phase(), ProfileClosing::Idle, pagePatience);
         if (windows)
             QVERIFY(!windows->isQuitting());
         QVERIFY(firstOwner && secondOwner && p.window->isVisible());
@@ -438,7 +419,7 @@ private slots:
         QVERIFY(!secondOwner->property("agreed").toBool());
         QCOMPARE(*cancelled, 0);
         QVERIFY(newPage);
-        QTRY_COMPARE_WITH_TIMEOUT(newPage->title(), u"Dialogs"_s, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(newPage->title(), u"Dialogs"_s, pagePatience);
         run(newPage,
             u"onbeforeunload = event => event.preventDefault();"
             "document.title = 'new work asks'"_s);
