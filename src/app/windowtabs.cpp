@@ -28,6 +28,14 @@ bool mayBeOpenedBySite(const QUrl &address)
 
 } // namespace
 
+WindowTabs::WindowTabs(QObject *parent) : TabListModel(parent)
+{
+    connect(this, &WindowTabs::rowsInserted, this, [this] {
+        if (!m_addingReplacement)
+            invalidateConsent();
+    });
+}
+
 void WindowTabs::setKeepLastTab(bool keep)
 {
     if (m_keepLastTab == keep)
@@ -38,8 +46,16 @@ void WindowTabs::setKeepLastTab(bool keep)
 
 void WindowTabs::setView(qint64 tab, PageView *view)
 {
-    if (rowOf(tab) < 0)
+    if (rowOf(tab) < 0 || !view)
         return;
+    if (PageView *previous = m_pages.value(tab).view) {
+        if (previous == view)
+            return;
+        previous->disconnect(this);
+        previous->dialogs()->disconnect(this);
+        previous->files()->disconnect(this);
+        invalidateConsent();
+    }
     m_pages[tab].view = view;
     const auto update = [this, tab] { updateLabel(tab); };
     connect(view, &PageView::titleChanged, this, update);
@@ -47,10 +63,14 @@ void WindowTabs::setView(qint64 tab, PageView *view)
     connect(view, &PageView::addressChanged, this, update);
     connect(view, &PageView::loadingChanged, this,
             [this, tab, view] { setLoading(tab, view->isLoading()); });
-    connect(view, &PageView::arrived, this, [this, tab] {
+    connect(view, &PageView::arrived, this, [this, tab, original = QPointer(view)] {
+        if (m_pages.value(tab).view != original)
+            return;
         setBlocked(tab, std::nullopt);
         // This one wasn't asked.
         m_pages[tab].mayClose = false;
+        if (!original->isOwnPage())
+            invalidateConsent();
     });
     connect(view->dialogs(), &PageDialogs::changed, this, [this, tab] { updateAsking(tab); });
     connect(view->files(), &FileRequest::changed, this, [this, tab] { updateAsking(tab); });
@@ -60,7 +80,14 @@ void WindowTabs::setView(qint64 tab, PageView *view)
             emit stayed();
         }
     });
-    connect(view, &PageView::mayClose, this, [this, tab] { agreed(tab); });
+    connect(view, &PageView::mayClose, this,
+            [this, tab, original = QPointer(view)](const QString &question) {
+                agreed(tab, original, question);
+            });
+    connect(view, &PageView::closeRefused, this,
+            [this, tab, original = QPointer(view)](const QString &question) {
+                refused(tab, original, question);
+            });
     connect(
             view, &PageView::closed, this,
             [this, tab, original = QPointer(view)] { viewClosed(tab, original); },
@@ -68,6 +95,10 @@ void WindowTabs::setView(qint64 tab, PageView *view)
     connect(view, &PageView::popupAsked, this,
             [this, tab](PopupRequest *request) { answerPopup(tab, *request); });
     update();
+    // Registration may happen inside rowsInserted, before Repeater itemAdded.
+    QMetaObject::invokeMethod(this, &WindowTabs::finishReplacement, Qt::QueuedConnection);
+    if (m_collecting && m_asked == tab)
+        QMetaObject::invokeMethod(this, &WindowTabs::askNext, Qt::QueuedConnection);
 }
 
 void WindowTabs::add()
@@ -80,6 +111,8 @@ void WindowTabs::choose(qint64 tab)
     if (tab == activeTab() || !activate(tab))
         return;
     emit popupBlockedChanged();
+    if (m_replacing != NoTab)
+        QMetaObject::invokeMethod(this, &WindowTabs::finishReplacement, Qt::QueuedConnection);
 }
 
 void WindowTabs::chooseNext(int distance)
@@ -120,10 +153,42 @@ void WindowTabs::remove(TabId tab)
 {
     if (rowOf(tab) < 0)
         return;
+    if (tab == m_replacing) {
+        finishReplacement();
+        return;
+    }
+    if (tab == m_replacement) {
+        const TabId ending = m_replacing;
+        m_replacement = NoTab;
+        remove(tab);
+        if (m_replacing != ending || rowOf(ending) < 0)
+            return;
+        m_replacing = NoTab;
+        if (rowCount() == 1) {
+            remove(ending);
+            return;
+        }
+        m_replacing = ending;
+        for (int row = 0; row < rowCount(); ++row) {
+            const TabId candidate = index(row).data(IdRole).toLongLong();
+            if (candidate != ending) {
+                m_replacement = candidate;
+                break;
+            }
+        }
+        finishReplacement();
+        return;
+    }
     // Publish the owner's replacement before removing the ending delegate,
     // regardless of whether the page, its opener or the kid closed it.
-    if (m_keepLastTab && rowCount() == 1)
-        add();
+    if (m_keepLastTab && rowCount() == 1) {
+        m_replacing = tab;
+        m_addingReplacement = true;
+        m_replacement = append();
+        m_addingReplacement = false;
+        finishReplacement();
+        return;
+    }
     // The page can say that it is closed before requestClose() has returned.
     if (!close(tab))
         return;
@@ -135,20 +200,39 @@ void WindowTabs::remove(TabId tab)
         emit windowCloseWanted();
 }
 
-void WindowTabs::askToClose()
+void WindowTabs::finishReplacement()
+{
+    if (m_replacing == NoTab)
+        return;
+    const TabId target = activeTab() == m_replacing ? m_replacement : activeTab();
+    if (!m_pages.value(target).view)
+        return;
+    const TabId ending = std::exchange(m_replacing, NoTab);
+    const TabId replacement = std::exchange(m_replacement, NoTab);
+    if (activeTab() == ending)
+        choose(replacement);
+    remove(ending);
+}
+
+void WindowTabs::askToClose(const QString &round)
 {
     // The question that waits may be in another tab.
-    if (m_asked != NoTab) {
+    if (m_collecting && m_asked != NoTab && round == m_round) {
         updateAsking(m_asked);
         return;
     }
-    for (Page &page : m_pages)
-        page.mayClose = false;
+    stay();
+    m_collecting = true;
+    m_round = round;
+    m_question = QString::number(++m_request);
     askNext();
 }
 
 void WindowTabs::retire()
 {
+    m_collecting = false;
+    m_replacing = NoTab;
+    m_replacement = NoTab;
     m_asked = NoTab;
     const auto pages = std::exchange(m_pages, {});
     for (const Page &page : pages) {
@@ -166,26 +250,30 @@ void WindowTabs::retire()
 
 void WindowTabs::askNext()
 {
+    if (!m_collecting)
+        return;
     // The kid sees the active one already.
     QList<TabId> tabs{activeTab()};
     for (int row = 0; row < rowCount(); ++row)
         tabs << index(row).data(IdRole).toLongLong();
     for (const TabId tab : tabs) {
         const Page page = m_pages.value(tab);
-        if (!page.view || page.mayClose)
+        if (tab == NoTab || page.mayClose || rowOf(tab) < 0)
             continue;
         m_asked = tab;
-        page.view->askToClose();
+        if (page.view)
+            page.view->askToClose(m_question);
         return;
     }
     m_asked = NoTab;
-    emit mayClose();
+    emit mayClose(m_round);
 }
 
-void WindowTabs::agreed(TabId tab)
+void WindowTabs::agreed(TabId tab, const QPointer<PageView> &view, const QString &question)
 {
     const auto page = m_pages.find(tab);
-    if (tab != m_asked || page == m_pages.end())
+    if (!m_collecting || question != m_question || tab != m_asked || page == m_pages.end()
+        || page->view != view)
         return;
     page->mayClose = true;
     askNext();
@@ -193,11 +281,31 @@ void WindowTabs::agreed(TabId tab)
 
 void WindowTabs::stay()
 {
+    m_collecting = false;
+    m_question.clear();
     m_asked = NoTab;
     for (Page &page : m_pages) {
-        if (std::exchange(page.mayClose, false) && page.view)
+        page.mayClose = false;
+        if (page.view)
             page.view->stay();
     }
+}
+
+void WindowTabs::refused(TabId tab, const QPointer<PageView> &view, const QString &question)
+{
+    if (!m_collecting || question != m_question || tab != m_asked
+        || m_pages.value(tab).view != view)
+        return;
+    stay();
+    emit stayed();
+}
+
+void WindowTabs::invalidateConsent()
+{
+    if (!m_collecting)
+        return;
+    stay();
+    emit stayed();
 }
 
 void WindowTabs::updateAsking(TabId tab)

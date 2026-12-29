@@ -70,39 +70,43 @@ void ProfileClosing::next()
     const ProfileIdentity profile = m_profiles.at(m_row);
     m_awaiting = true;
     if (m_phase == Pages)
-        emit pagesRequested(idToText(profile.id), profile.generation);
+        emit pagesRequested(idToText(profile.id), profile.generation, round());
     else
-        emit downloadsRequested(idToText(profile.id), profile.generation);
+        emit downloadsRequested(idToText(profile.id), profile.generation, round());
 }
 
-bool ProfileClosing::isCurrent(const QString &id, const QString &generation) const
+bool ProfileClosing::isCurrent(const QString &id, const QString &generation,
+                               const QString &request) const
 {
-    return m_awaiting && m_row < m_profiles.size() && idToText(m_profiles.at(m_row).id) == id
+    return request == round() && m_awaiting && m_row < m_profiles.size()
+            && idToText(m_profiles.at(m_row).id) == id
             && m_profiles.at(m_row).generation == generation;
 }
 
-void ProfileClosing::pagesReady(const QString &id, const QString &generation)
+void ProfileClosing::pagesReady(const QString &id, const QString &generation,
+                                const QString &request)
 {
-    if (m_phase != Pages || !isCurrent(id, generation))
+    if (m_phase != Pages || !isCurrent(id, generation, request))
         return;
     m_awaiting = false;
     ++m_row;
     queueNext();
 }
 
-void ProfileClosing::downloadsReady(const QString &id, const QString &generation)
+void ProfileClosing::downloadsReady(const QString &id, const QString &generation,
+                                    const QString &request)
 {
-    if (m_phase != Downloads || !isCurrent(id, generation))
+    if (m_phase != Downloads || !isCurrent(id, generation, request))
         return;
     m_awaiting = false;
     ++m_row;
     queueNext();
 }
 
-void ProfileClosing::refused(const QString &id, const QString &generation)
+void ProfileClosing::refused(const QString &id, const QString &generation, const QString &request)
 {
     const ProfileIdentity profile{QUuid(id), generation};
-    if ((m_phase == Pages || m_phase == Downloads || m_phase == Prepared)
+    if ((m_phase == Pages || m_phase == Downloads || m_phase == Prepared) && request == round()
         && m_profiles.contains(profile) && !m_retired.contains(profile.id))
         cancel();
 }

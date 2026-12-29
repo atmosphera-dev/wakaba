@@ -21,7 +21,7 @@ struct ProfileIdentity
 };
 
 // Coordinates consent and retirement without owning a view or a key. Every
-// reply identifies the exact unlock generation; stale replies do nothing.
+// reply identifies the exact unlock generation and consent round.
 class ProfileClosing : public QObject
 {
     Q_OBJECT
@@ -39,12 +39,14 @@ public:
 
     Phase phase() const { return m_phase; }
     bool closingWindow() const { return m_goal == Goal::CloseWindow; }
+    QString round() const { return QString::number(m_request); }
     bool request(QList<ProfileIdentity> profiles, Goal goal);
     void ownerRetired(const ProfileIdentity &profile);
 
-    Q_INVOKABLE void pagesReady(const QString &id, const QString &generation);
-    Q_INVOKABLE void downloadsReady(const QString &id, const QString &generation);
-    Q_INVOKABLE void refused(const QString &id, const QString &generation);
+    Q_INVOKABLE void pagesReady(const QString &id, const QString &generation, const QString &round);
+    Q_INVOKABLE void downloadsReady(const QString &id, const QString &generation,
+                                    const QString &round);
+    Q_INVOKABLE void refused(const QString &id, const QString &generation, const QString &round);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void commit();
     Q_INVOKABLE void retry();
@@ -56,8 +58,8 @@ public:
 
 signals:
     void phaseChanged();
-    void pagesRequested(const QString &id, const QString &generation);
-    void downloadsRequested(const QString &id, const QString &generation);
+    void pagesRequested(const QString &id, const QString &generation, const QString &round);
+    void downloadsRequested(const QString &id, const QString &generation, const QString &round);
     void resetRequested(const QString &id, const QString &generation);
     void retirementRequested(const QString &id, const QString &generation);
     void lockRequested(const QString &id, const QString &generation);
@@ -69,7 +71,7 @@ signals:
     void abandoned();
 
 private:
-    bool isCurrent(const QString &id, const QString &generation) const;
+    bool isCurrent(const QString &id, const QString &generation, const QString &round) const;
     void setPhase(Phase phase);
     void queueNext();
     void next();

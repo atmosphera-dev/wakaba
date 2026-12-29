@@ -527,6 +527,61 @@ private slots:
     }
 
     // Each window that has something to ask does, one after the other.
+    void cancelThenQuitAgain_data()
+    {
+        QTest::addColumn<bool>("asks");
+        QTest::newRow("page asks") << true;
+        QTest::newRow("page does not ask") << false;
+    }
+
+    void cancelThenQuitAgain()
+    {
+        QFETCH(bool, asks);
+        const Open first = asks ? openAsking() : openWindow();
+        const Open second = openAsking();
+        QVERIFY(first && second);
+        QVERIFY(use(first));
+        m_windows->windows()->quit();
+        if (asks) {
+            QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
+            QVERIFY(Window(first).press(u"Close"_s));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(Window(second).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(first->isVisible());
+        QVERIFY(Window(second).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QCOMPARE(count(), 2);
+        QCOMPARE(m_allClosed->size(), 0);
+        QVERIFY(use(first));
+        m_windows->windows()->quit();
+        if (asks) {
+            QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
+            QVERIFY(Window(first).press(u"Close"_s));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(Window(second).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(second).press(u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QCOMPARE(count(), 0);
+    }
+
+    void hungPageOnSecondQuitStillUsesTheFallback()
+    {
+        const Open open = openAsking();
+        QVERIFY(open);
+        m_windows->windows()->quit();
+        QTRY_COMPARE_WITH_TIMEOUT(Window(open).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(open).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        run(Window(open).view,
+            u"onbeforeunload = () => { say('second attempt hung'); for (;;) {} };"
+            "document.title = 'second attempt armed'"_s);
+        QTRY_COMPARE(Window(open).view->title(), u"second attempt armed"_s);
+        m_windows->windows()->quit();
+        QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"second attempt hung"_s), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QCOMPARE(count(), 0);
+    }
+
     void questions_data()
     {
         QTest::addColumn<bool>("guest");
