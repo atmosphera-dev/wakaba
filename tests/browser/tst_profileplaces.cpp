@@ -217,19 +217,11 @@ private:
         if (!QDir().mkpath(output))
             return false;
         for (const QSize size : {QSize(1440, 900), QSize(900, 600)}) {
-            Browser(m_window).resize(size);
-            QImage previous;
-            QImage final;
-            if (!waitFor([&] {
-                    const QImage now = m_window->grabWindow();
-                    const bool stable = !previous.isNull() && previous == now && now.size() == size;
-                    previous = now;
-                    if (stable)
-                        final = now;
-                    return stable;
-                })
-                || !final.save(QDir(output).filePath(
-                        u"%1-%2x%3.png"_s.arg(name).arg(size.width()).arg(size.height()))))
+            if (!saveStableCapture(
+                        m_window,
+                        QDir(output).filePath(
+                                u"%1-%2x%3.png"_s.arg(name).arg(size.width()).arg(size.height())),
+                        size))
                 return false;
         }
         Browser(m_window).resize({1440, 900});

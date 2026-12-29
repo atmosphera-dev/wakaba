@@ -214,22 +214,11 @@ public:
 bool capture(QQuickWindow *window, const QString &directory, const QSize &size,
              const QString &prefix = u"two-unlocked"_s)
 {
-    Browser(window).resize(size);
-    QImage previous;
-    QImage final;
-    const bool settled = QTest::qWaitFor(
-            [&] {
-                const QImage now = window->grabWindow();
-                const bool same = !previous.isNull() && previous == now && now.size() == size;
-                previous = now;
-                if (same)
-                    final = now;
-                return same;
-            },
-            patience);
-    return settled
-            && final.save(QDir(directory).filePath(
-                    u"%1-%2x%3.png"_s.arg(prefix).arg(size.width()).arg(size.height())));
+    return saveStableCapture(
+            window,
+            QDir(directory).filePath(
+                    u"%1-%2x%3.png"_s.arg(prefix).arg(size.width()).arg(size.height())),
+            size);
 }
 
 } // namespace
