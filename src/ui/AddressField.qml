@@ -46,6 +46,8 @@ T.TextField {
     selectByMouse: true
     readOnly: !editable
     activeFocusOnTab: true
+    // The start says whose page it is. Only somebody who types needs to see the end.
+    autoScroll: activeFocus
     text: address
     z: activeFocus ? 1 : 0
 

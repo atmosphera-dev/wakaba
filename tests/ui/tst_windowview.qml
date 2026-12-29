@@ -336,6 +336,24 @@ Item {
             verify(part(SourcePane) && part(PagePane))
         }
 
+        // Whose page it is can be read when the address is too long for the window.
+        function test_addressInASmallWindow() {
+            open(1)
+            resize(480)
+            const field = named("Address") as AddressField
+            verify(field.contentWidth > field.width)
+            const start = () => field.positionToRectangle(0).x
+            compare(start(), 0)
+            window.address = "https://skyclub.example/planets/with/many/moons"
+            compare(start(), 0)
+            // Somebody who types sees the end of it.
+            field.forceActiveFocus(Qt.OtherFocusReason)
+            keyClick(Qt.Key_End)
+            verify(start() < 0)
+            root.forceActiveFocus(Qt.OtherFocusReason)
+            compare(start(), 0)
+        }
+
         // Nothing loses its name with its text, and hovering tells it.
         function test_namesInANarrowWindow() {
             open(1)
