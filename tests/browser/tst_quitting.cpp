@@ -819,15 +819,38 @@ private slots:
         DownloadList::Id id = 0;
         if (alreadyAsking)
             id = offer();
+        auto *owner = first->findChild<QQuickItem *>(u"browsingOwner"_s);
+        QVERIFY(owner);
+        QSignalSpy ready(owner, SIGNAL(closeReady(QString)));
+        QSignalSpy withdrawn(owner, SIGNAL(stayed(QString)));
+        QSignalSpy stayed(first, SIGNAL(stayed()));
+        QVERIFY(ready.isValid() && withdrawn.isValid() && stayed.isValid());
         QVERIFY(use(first));
         quit(first);
         QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
         QVERIFY(m_windows->windows()->isQuitting());
-        if (!alreadyAsking)
+        QCOMPARE(ready.size(), 1);
+        const QString round = ready.front().front().toString();
+        QVERIFY(!round.isEmpty());
+        QCOMPARE(withdrawn.size(), 0);
+        QCOMPARE(stayed.size(), 0);
+        if (!alreadyAsking) {
             id = offer();
+            QCOMPARE(withdrawn.size(), 1);
+            QCOMPARE(withdrawn.front().front().toString(), round);
+            QCOMPARE(stayed.size(), 1);
+            QVERIFY(!m_windows->windows()->isQuitting());
+        }
         m_downloads->save(id, u"new.bin"_s, 0);
+        QCOMPARE(withdrawn.size(), 1);
+        QCOMPARE(withdrawn.front().front().toString(), round);
+        QCOMPARE(stayed.size(), 1);
+        QVERIFY(!m_windows->windows()->isQuitting());
+        QCoreApplication::processEvents();
+        QCOMPARE(withdrawn.size(), 1);
+        QCOMPARE(stayed.size(), 1);
+        QVERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(m_downloads->saving(), 1);
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(*cancelled, 0);
         QCOMPARE(count(), 2);
         QVERIFY(first->isVisible() && second->isVisible());

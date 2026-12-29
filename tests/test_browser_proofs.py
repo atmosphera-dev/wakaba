@@ -4,6 +4,7 @@
 import io
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,10 +15,58 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 from proofchecks import (proof_exit_code, require_complete_scan, require_stored_outcome, retry_click,
                          scan_memory, windows_owned_by)
 from test_program import listening_sockets
+import test_profiles as profiles
+import test_profileflow_memory as profileflow
 from test_profiles import Wakaba
 
 
 class BrowserProofs(unittest.TestCase):
+    def test_constructor_uses_its_explicit_probe_and_preserves_options(self):
+        for probe, options, prefix, values in (
+                ("/first/profileprobe", {}, [], ["0", "0"]),
+                (Path("/second/profileprobe"), dict(seconds=7, idle=11),
+                 [], ["7", "11"]),
+                ("/third/profileprobe", dict(seconds=13, idle=17, cores="0,2"),
+                 ["taskset", "-c", "0,2"], ["13", "17"])):
+            with self.subTest(probe=probe), tempfile.TemporaryDirectory() as directory:
+                home = Path(directory)
+                with mock.patch.object(profiles.subprocess, "Popen") as popen, \
+                        mock.patch.object(profiles.threading, "Thread") as thread:
+                    app = Wakaba(home, probe=probe, **options)
+                    try:
+                        self.assertEqual(popen.call_args.args[0],
+                                         prefix + [probe, str(home / "wakaba")] + values)
+                        thread.assert_called_once_with(target=app.read, daemon=True)
+                        thread.return_value.start.assert_called_once_with()
+                    finally:
+                        app.close()
+
+    def test_constructor_requires_a_probe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(TypeError):
+                Wakaba(Path(directory))
+
+    def test_helper_imports_preserve_argv_without_running_a_suite(self):
+        for module in ("test_profiles", "test_profileflow_memory", "test_cookie_shutdown"):
+            with self.subTest(module=module):
+                script = f"""
+import importlib
+import sys
+from unittest import mock
+sys.path.insert(0, {str(Path(__file__).resolve().parent / "browser")!r})
+sentinel = ["import-proof", "probe-sentinel", "test-sentinel"]
+sys.argv = sentinel.copy()
+with mock.patch("unittest.main", side_effect=AssertionError("suite ran during import")):
+    imported = importlib.import_module({module!r})
+assert sys.argv == sentinel, sys.argv
+assert not hasattr(imported, "PROBE")
+print("argv unchanged")
+"""
+                result = subprocess.run([sys.executable, "-B", "-c", script],
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "argv unchanged\n")
+
     def test_native_shutdown_crash_cannot_be_reported_as_success(self):
         probe = Wakaba.__new__(Wakaba)
         probe.wait = mock.Mock(side_effect=AssertionError("ended before stopped"))
@@ -51,6 +100,78 @@ class BrowserProofs(unittest.TestCase):
         require_complete_scan([])
         with self.assertRaises(unittest.SkipTest):
             require_complete_scan(["renderer: Permission denied"])
+
+    def test_profileflow_absence_classifies_incomplete_scans_after_findings(self):
+        for found, unread, expected in (
+                ([], [], 0), ([], ["unread mapping"], 77),
+                (["retained password"], [], 1),
+                (["retained password"], ["unread mapping"], 1)):
+            with self.subTest(found=found, unread=unread):
+                app = mock.Mock()
+                app.search.return_value = found, unread
+                check = profileflow.ProfileFlowMemory()
+                case = unittest.FunctionTestCase(
+                    lambda: check.assert_absent(app, "password", "submitted"))
+                result = unittest.TextTestRunner(stream=io.StringIO()).run(case)
+                self.assertEqual(proof_exit_code(result), expected)
+                if found:
+                    self.assertIn("retained copies", result.failures[0][1])
+                app.search.assert_called_once_with("password")
+
+    def test_profileflow_positive_control_requires_complete_evidence_and_a_match(self):
+        for found, unread, expected in (
+                (["control"], [], 0), ([], [], 1),
+                (["control"], ["unread mapping"], 77),
+                ([], ["unread mapping"], 77)):
+            with self.subTest(found=found, unread=unread):
+                app = mock.Mock()
+                app.ready.return_value = app
+                app.process.poll.return_value = 0
+                app.process.wait.return_value = 0
+                app.search.side_effect = [([], [])] * 4 + [(found, unread)]
+                case = profileflow.ProfileFlowMemory("test_submitted_password_is_not_retained")
+                with mock.patch.object(profileflow, "PROBE", "explicit-probe", create=True), \
+                        mock.patch.object(profileflow.support, "Wakaba", return_value=app):
+                    result = unittest.TextTestRunner(stream=io.StringIO()).run(case)
+                self.assertEqual(proof_exit_code(result), expected)
+                self.assertEqual(app.search.call_count, 5)
+                self.assertIn(mock.call("kept"), app.wait.call_args_list)
+                if expected == 0:
+                    app.process.wait.assert_called_once_with(profiles.PATIENCE)
+                else:
+                    self.assertNotIn(mock.call("stop"), app.send.call_args_list)
+                app.close.assert_called_once_with()
+
+    def test_profileflow_cli_unusable_probes_fail_instead_of_skipping(self):
+        script = Path(__file__).resolve().parent / "browser/test_profileflow_memory.py"
+        with tempfile.TemporaryDirectory() as directory:
+            for probe in (str(Path(directory) / "nonexistent-probe"), "/bin/false"):
+                with self.subTest(probe=probe):
+                    result = subprocess.run([sys.executable, "-B", str(script), probe],
+                                            capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("FAILED", result.stderr)
+
+    def test_profileflow_entry_point_exposes_skips_without_hiding_failures(self):
+        browser = Path(__file__).resolve().parent / "browser"
+        for successful, skipped, expected in (
+                (True, [], 0), (True, [("scan", "incomplete")], 77),
+                (False, [("scan", "incomplete")], 1)):
+            with self.subTest(successful=successful, skipped=skipped):
+                script = f"""
+import runpy
+import sys
+from types import SimpleNamespace
+from unittest import mock
+sys.path.insert(0, {str(browser)!r})
+sys.argv = ["profileflow", "explicit-probe"]
+result = SimpleNamespace(wasSuccessful=lambda: {successful!r}, skipped={skipped!r})
+with mock.patch("unittest.main", return_value=SimpleNamespace(result=result)):
+    runpy.run_path({str(browser / "test_profileflow_memory.py")!r}, run_name="__main__")
+"""
+                result = subprocess.run([sys.executable, "-B", "-c", script],
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
     def test_mapping_errors_are_incomplete_and_do_not_hide_later_matches(self):
         maps = ["0-4 r--p 0 00:00 0 /unread", "4-8 r--p 0 00:00 0 /readable"]

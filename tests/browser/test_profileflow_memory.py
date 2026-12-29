@@ -3,17 +3,19 @@
 
 """Actual profile-window password path, searched externally after submission.
 
-The existing test_profiles module consumes the probe argument and supplies
-the same process-tree memory scanner. No profile/cookie/forget case is run.
+This entry point consumes its own probe argument and passes it explicitly to
+the test_profiles process wrapper and scanner. No profile/cookie/forget case is run.
 """
 
 import pathlib
 import secrets
+import sys
 import tempfile
 import unicodedata
 import unittest
 
 import test_profiles as support
+from proofchecks import proof_exit_code, require_complete_scan
 
 
 class ProfileFlowMemory(unittest.TestCase):
@@ -22,7 +24,7 @@ class ProfileFlowMemory(unittest.TestCase):
         wrong = "wrong-" + secrets.token_hex(16)
         with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:
             root = pathlib.Path(directory)
-            app = support.Wakaba(root).ready()
+            app = support.Wakaba(root, PROBE).ready()
             try:
                 app.create("school", password)
                 self.assert_absent(app, password, "created")
@@ -46,7 +48,7 @@ class ProfileFlowMemory(unittest.TestCase):
                 app.send("keep password", password=support.scrambled(password))
                 app.wait("kept")
                 found, unread = app.search(password)
-                self.assertFalse(unread, unread)
+                require_complete_scan(unread)
                 self.assertTrue(found, "positive-control password was not found")
                 app.send("stop")
                 app.wait("stopped")
@@ -60,10 +62,12 @@ class ProfileFlowMemory(unittest.TestCase):
 
     def assert_absent(self, app, text, stage):
         found, unread = app.search(text)
-        self.assertFalse(unread, f"{stage}: unread process memory: {unread}")
         self.assertFalse(found, f"{stage}: {len(found)} retained copies")
+        require_complete_scan(unread)
         print(f"{stage}: no submitted password found in process tree", flush=True)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    PROBE = sys.argv.pop(1)
+    program = unittest.main(exit=False)
+    sys.exit(proof_exit_code(program.result))

@@ -12,6 +12,28 @@ import analyze_cookie_shutdown as analysis
 
 
 class FreshCookieCases(unittest.TestCase):
+    def test_observed_class_forwards_its_explicit_probe_without_shared_state(self):
+        calls = []
+
+        class RecordingWakaba:
+            def __init__(self, home, probe, **options):
+                calls.append((home, probe, options))
+
+        profiles = SimpleNamespace(Wakaba=RecordingWakaba)
+        first_probe, second_probe = Path("/first/profileprobe"), Path("/second/profileprobe")
+        first = fresh.observed_class(profiles, first_probe)
+        second = fresh.observed_class(profiles, second_probe)
+        home, journal = Path("private-home"), object()
+        app = first(home, journal, seconds=7, idle=11, cores="0,2")
+        second(home, journal)
+        first(home, journal)
+        self.assertIs(app.journal, journal)
+        self.assertEqual(calls, [
+            (home, first_probe, dict(seconds=7, idle=11, cores="0,2")),
+            (home, second_probe, {}),
+            (home, first_probe, {}),
+        ])
+
     def test_all_cells_have_four_loaded_and_four_unloaded_runs(self):
         cases = fresh.cases(8)
         self.assertEqual(len(cases), 400)

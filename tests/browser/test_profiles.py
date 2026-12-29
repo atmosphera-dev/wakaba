@@ -188,7 +188,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Wakaba:
     """The program, running."""
 
-    def __init__(self, home, seconds=0, idle=0, cores=None):
+    def __init__(self, home, probe, seconds=0, idle=0, cores=None):
         environment = {
             "PATH": os.environ["PATH"],
             "HOME": str(home / "home"),
@@ -199,7 +199,7 @@ class Wakaba:
         }
         for name in ("home", "tmp", "run"):
             (home / name).mkdir(mode=0o700, exist_ok=True)
-        command = [PROBE, str(home / "wakaba"), str(seconds), str(idle)]
+        command = [probe, str(home / "wakaba"), str(seconds), str(idle)]
         if cores:
             command = ["taskset", "-c", cores] + command
         self.errors = open(home / "errors.txt", "a+", errors="replace")
@@ -335,7 +335,7 @@ class Profiles(unittest.TestCase):
         shutil.rmtree(self.home)
 
     def start(self, home=None, **options):
-        wakaba = Wakaba(home or self.home, **options)
+        wakaba = Wakaba(home or self.home, PROBE, **options)
         self.running.append(wakaba)
         return wakaba.ready()
 

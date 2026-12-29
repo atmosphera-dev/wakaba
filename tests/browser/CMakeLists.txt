@@ -200,7 +200,7 @@ add_test(NAME profileflow_memory
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profileflow_memory.py
         $<TARGET_FILE:profileflowprobe>
 )
-set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600)
+set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600 SKIP_RETURN_CODE 77)
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)

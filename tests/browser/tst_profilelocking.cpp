@@ -424,11 +424,25 @@ private slots:
                 .cancel = [cancelled] { ++*cancelled; },
         });
         auto *closing = setup.services.browsing()->closing();
+        auto *owner = window->property("currentOwner").value<QObject *>();
+        QVERIFY(owner);
+        QSignalSpy withdrawn(owner, SIGNAL(stayed(QString)));
+        QVERIFY(withdrawn.isValid());
         QSignalSpy stayed(closing, &ProfileClosing::stayed);
         QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
         QTRY_COMPARE(closing->phase(), ProfileClosing::Prepared);
+        const QString round = closing->round();
+        QVERIFY(!round.isEmpty());
+        QCOMPARE(withdrawn.size(), 0);
+        QCOMPARE(stayed.size(), 0);
         downloads->save(offer, u"existing.bin"_s, 0);
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QCOMPARE(closing->phase(), ProfileClosing::Idle);
+        QCOMPARE(withdrawn.size(), 1);
+        QCOMPARE(withdrawn.front().front().toString(), round);
+        QCOMPARE(stayed.size(), 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(closing->phase(), ProfileClosing::Idle);
+        QCOMPARE(withdrawn.size(), 1);
         QCOMPARE(stayed.size(), 1);
         QCOMPARE(downloads->saving(), 1);
         QCOMPARE(*cancelled, 0);
