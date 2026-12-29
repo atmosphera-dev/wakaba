@@ -22,6 +22,7 @@ public:
 
     CefString GetDomain() override { return m_site; }
     int64_t GetLastVisit() override { return m_lastVisit; }
+    bool IsDamaged() override { return false; }
 
 private:
     const char *m_site;
