@@ -295,6 +295,66 @@ private slots:
         QTRY_VERIFY(m_server.said().contains(u"text a"_s));
     }
 
+    // A page can refuse what is committed. Its caret doesn't move then, and nothing is said
+    // about it, but the keyboard has to go on.
+    void inputMethodAfterRefusedText()
+    {
+        const auto browser = openInputPage();
+        QVERIFY(browser);
+        auto *view = browser->window->findChild<PageView *>();
+        QVERIFY(view);
+        QQuickItem *item = browser->window->activeFocusItem();
+        click(*browser, {100, 110});
+        QTRY_VERIFY(item->inputMethodQuery(Qt::ImEnabled).toBool());
+        run(view, u"document.getElementById('text').maxLength = 2"_s);
+        QInputMethodEvent event;
+        event.setCommitString(u"ab"_s);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text ab"_s));
+        event.setCommitString(u"c"_s);
+        QCoreApplication::sendEvent(item, &event);
+        reportInputState(view);
+        QTRY_VERIFY(m_server.said().contains(u"state [\"ab\",2,2]"_s));
+        event.setCommitString(u"X"_s, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY2(m_server.said().contains(u"text aX"_s),
+                     qPrintable(m_server.said().join(u"; "_s)));
+    }
+
+    // What waits for one field is not for the next.
+    void inputMethodWaitsForItsFieldOnly()
+    {
+        const auto browser = openInputPage();
+        QVERIFY(browser);
+        auto *view = browser->window->findChild<PageView *>();
+        QVERIFY(view);
+        QQuickItem *item = browser->window->activeFocusItem();
+        run(view,
+            u"const other = document.createElement('textarea'); other.id = 'other';"
+            "other.style = 'left: 20px; top: 270px; width: 200px; height: 70px';"
+            "document.body.append(other);"
+            "on('other', 'input', event => say('other ' + event.target.value));"
+            "on('other', 'focus', () => say('other field'));"
+            "document.getElementById('text').maxLength = 2; say('two fields')"_s);
+        QTRY_VERIFY(m_server.said().contains(u"two fields"_s));
+        click(*browser, {100, 110});
+        QTRY_VERIFY(item->inputMethodQuery(Qt::ImEnabled).toBool());
+        QInputMethodEvent event;
+        event.setCommitString(u"ab"_s);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(m_server.said().contains(u"text ab"_s));
+        event.setCommitString(u"c"_s);
+        QCoreApplication::sendEvent(item, &event);
+        event.setCommitString(u"X"_s, -1, 1);
+        QCoreApplication::sendEvent(item, &event);
+        click(*browser, {100, 300});
+        QTRY_VERIFY(m_server.said().contains(u"other field"_s));
+        event.setCommitString(u"Z"_s);
+        QCoreApplication::sendEvent(item, &event);
+        QTRY_VERIFY(!m_server.said().filter(u"other "_s).filter(u"Z"_s).isEmpty());
+        QVERIFY2(m_server.said().contains(u"other Z"_s), qPrintable(m_server.said().join(u"; "_s)));
+    }
+
     void inputMethodCompoundEdits_data()
     {
         QTest::addColumn<QString>("text");

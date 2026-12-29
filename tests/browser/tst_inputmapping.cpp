@@ -63,6 +63,18 @@ private slots:
         pending.append(replacement);
         pending.clear();
         QVERIFY(!pending.take(CefRange(4, 4), unknown, false));
+        // One that never gets its base doesn't hold up the next.
+        QVERIFY(pending.isEmpty());
+        pending.dropFirst();
+        pending.append(replacement);
+        pending.append(following);
+        QVERIFY(!pending.take(unknown, unknown, false));
+        pending.dropFirst();
+        QVERIFY(!pending.isEmpty());
+        const auto afterDropped = pending.take(unknown, unknown, false);
+        QVERIFY(afterDropped);
+        QCOMPARE(afterDropped->input.commit, u"Y"_s);
+        QVERIFY(pending.isEmpty());
         Composition composingOnly;
         composingOnly.replacementStart = -1;
         composingOnly.preedit = u"preedit only"_s;

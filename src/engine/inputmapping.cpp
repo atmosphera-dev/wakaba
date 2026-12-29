@@ -307,6 +307,12 @@ std::optional<ReadyInputMethod> PendingInputMethods::take(const CefRange &select
     return ReadyInputMethod{m_inputs.takeFirst(), *edits};
 }
 
+void PendingInputMethods::dropFirst()
+{
+    if (!m_inputs.isEmpty())
+        m_inputs.removeFirst();
+}
+
 void PendingInputMethods::clear()
 {
     m_inputs.clear();

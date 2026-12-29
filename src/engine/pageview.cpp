@@ -36,6 +36,8 @@ constexpr int framesPerSecond = 60;
 constexpr cef_color_t white = 0xffffffff;
 // A page that doesn't close by itself is closed anyway after this.
 constexpr auto closingPatience = 3s;
+// Alloy only tells where the caret is when it has moved. Nothing after this means it stayed.
+constexpr auto caretPatience = 500ms;
 
 ClickCounter clickCounter()
 {
@@ -87,6 +89,8 @@ struct PageView::Private
                 client->startOver();
         });
         QObject::connect(&closingTime, &QTimer::timeout, q, [this] { closeAnyway(); });
+        caretTime.setSingleShot(true);
+        QObject::connect(&caretTime, &QTimer::timeout, q, [this] { stopWaitingForCaret(); });
         // After the menu, once it is clear where the keyboard went.
         QObject::connect(
                 &target, &PageTarget::changed, q, [this] { checkFocus(); }, Qt::QueuedConnection);
@@ -153,9 +157,12 @@ struct PageView::Private
 
     bool takesText = false;
     bool composing = false;
+    // Unknown from each commit until Alloy tells it.
     CefRange textSelection = CefRange::InvalidRange();
+    CefRange lastSelection = CefRange::InvalidRange();
     CefRange compositionRange = CefRange::InvalidRange();
     PendingInputMethods pendingInput;
+    QTimer caretTime;
     QRectF textCursor;
     // Where the mouse was last, while it is over the page.
     std::optional<QPointF> lastHover;
@@ -217,7 +224,8 @@ struct PageView::Private
                    Qt::MouseButtons buttons, bool left = false);
     void sendKey(const QKeyEvent &event);
     void enterText(const QString &text, const CefRange &replacement = CefRange::InvalidRange());
-    void sendPendingInput();
+    bool sendPendingInput();
+    void stopWaitingForCaret();
 };
 
 void PageView::Private::openWhenPossible()
@@ -287,6 +295,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.selectionChanged = [this](const CefRange &range) {
         textSelection = range;
+        lastSelection = range;
         sendPendingInput();
         q->updateInputMethod(Qt::ImCursorPosition | Qt::ImAnchorPosition);
     };
@@ -493,6 +502,7 @@ void PageView::Private::clear()
 {
     pendingInput.clear();
     textSelection = CefRange::InvalidRange();
+    lastSelection = CefRange::InvalidRange();
     compositionRange = CefRange::InvalidRange();
     frames.clear();
     q->unsetCursor();
@@ -1062,6 +1072,8 @@ void PageView::mousePressEvent(QMouseEvent *event)
         return;
     }
     d->mayOpenAnother = true;
+    // What still waits was meant for the place where the caret is now.
+    d->pendingInput.clear();
     if (!d->composing)
         d->textCursor = QRectF(event->position(), QSizeF(1, 1));
     const int count = d->clicks.press(event->button(), event->position(),
@@ -1165,12 +1177,15 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     event->accept();
 }
 
-void PageView::Private::sendPendingInput()
+// Whether anything could be sent.
+bool PageView::Private::sendPendingInput()
 {
     const auto page = host();
     if (!page)
-        return;
+        return false;
+    bool sent = false;
     while (const auto ready = pendingInput.take(textSelection, compositionRange, composing)) {
+        sent = true;
         const auto &input = ready->input;
         CefRange cursor = CefRange::InvalidRange();
         if (!input.commit.isEmpty() || input.replacementLength != 0) {
@@ -1190,6 +1205,25 @@ void PageView::Private::sendPendingInput()
             compositionRange = CefRange::InvalidRange();
         }
     }
+    if (pendingInput.isEmpty())
+        caretTime.stop();
+    else if (sent || !caretTime.isActive())
+        caretTime.start(caretPatience);
+    return sent;
+}
+
+// The page may have refused what was entered. The caret is where it was then. What can't be
+// placed even so is given up, for the sake of all that comes after it.
+void PageView::Private::stopWaitingForCaret()
+{
+    if (pendingInput.isEmpty())
+        return;
+    if (textSelection == CefRange::InvalidRange())
+        textSelection = lastSelection;
+    if (sendPendingInput())
+        return;
+    pendingInput.dropFirst();
+    sendPendingInput();
 }
 
 void PageView::focusInEvent(QFocusEvent *event)
