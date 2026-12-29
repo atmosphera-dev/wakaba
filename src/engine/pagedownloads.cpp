@@ -45,6 +45,13 @@ SaveProblem saveProblem(cef_download_interrupt_reason_t reason)
     }
 }
 
+void forgetOldRefusal(CefRefPtr<CefRequestContext> context, const CefString &address)
+{
+    constexpr auto several = CEF_CONTENT_SETTING_TYPE_AUTOMATIC_DOWNLOADS;
+    if (context->GetContentSetting(address, address, several) == CEF_CONTENT_SETTING_VALUE_BLOCK)
+        context->SetContentSetting(address, address, several, CEF_CONTENT_SETTING_VALUE_DEFAULT);
+}
+
 struct PageDownloads::Transfer
 {
     DownloadList::Id id = 0;

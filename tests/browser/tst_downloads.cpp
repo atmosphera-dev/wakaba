@@ -9,6 +9,7 @@
 #include "downloadlist.h"
 #include "fileserver.h"
 #include "openpages.h"
+#include "pagedownloads.h"
 #include "pageview.h"
 #include "testfiles.h"
 #include "publicationfortests.h"
@@ -578,6 +579,36 @@ private slots:
             QTRY_COMPARE(opened->phase(), DownloadList::Saved);
             QCOMPARE(saved(opened->name()), QByteArray(4'000'000, 'x'));
         }
+    }
+
+    // A profile can still have it from before; see forgetOldRefusal().
+    void refusalOfAnOlderAlloy()
+    {
+        const auto context = m_contexts.value(u"password"_s)->native().context;
+        const std::string address = m_server.address(u"/"_s).toString().toStdString();
+        constexpr auto several = CEF_CONTENT_SETTING_TYPE_AUTOMATIC_DOWNLOADS;
+        const auto setting = [&] { return context->GetContentSetting(address, address, several); };
+        const auto set = [&](cef_content_setting_values_t value) {
+            context->SetContentSetting(address, address, several, value);
+        };
+        const auto usual = setting();
+        set(CEF_CONTENT_SETTING_VALUE_ALLOW);
+        forgetOldRefusal(context, address);
+        QCOMPARE(setting(), CEF_CONTENT_SETTING_VALUE_ALLOW);
+        set(CEF_CONTENT_SETTING_VALUE_BLOCK);
+        QCOMPARE(setting(), CEF_CONTENT_SETTING_VALUE_BLOCK);
+        forgetOldRefusal(context, address);
+        QCOMPARE(setting(), usual);
+
+        set(CEF_CONTENT_SETTING_VALUE_BLOCK);
+        const auto opened = start(u"password"_s, u"three"_s);
+        QVERIFY(opened);
+        for (int row = 0; row < 3; ++row) {
+            QTRY_COMPARE_WITH_TIMEOUT(opened->phase(row), DownloadList::Asking, filePatience);
+            opened->save(row);
+            QTRY_COMPARE_WITH_TIMEOUT(opened->phase(row), DownloadList::Saved, filePatience);
+        }
+        QCOMPARE(files().size(), 3);
     }
 
     void unknownSize_data() { addModes(); }

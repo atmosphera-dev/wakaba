@@ -7,6 +7,7 @@
 #include "saveproblem.h"
 
 #include "include/cef_download_handler.h"
+#include "include/cef_request_context.h"
 
 #include <QPointer>
 #include <QString>
@@ -18,6 +19,10 @@ namespace wakaba {
 
 // What to tell the user when Alloy ends a download for this reason.
 SaveProblem saveProblem(cef_download_interrupt_reason_t reason);
+
+// Alloy before 0.3.5 could refuse a site several downloads without asking, and stored that in
+// the profile. Wakaba never refuses them this way, so what is found is always such an old one.
+void forgetOldRefusal(CefRefPtr<CefRequestContext> context, const CefString &address);
 
 // The downloads that began in one page: passes them on to the list of its window, saves
 // them where the user wants, and cleans up when they end badly.

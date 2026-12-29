@@ -254,6 +254,7 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool 
 void PageClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                              TransitionType)
 {
+    forgetOldRefusal(browser->GetHost()->GetRequestContext(), frame->GetURL());
     if (!frame->IsMain())
         return;
     if (!m_released)
