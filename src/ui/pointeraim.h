@@ -65,6 +65,8 @@ bool isInCorridor(QPointF place, const PointerPlaces &places);
 PointerWay pointerWay(const QList<PointerStep> &steps, const PointerPlaces &places,
                       PointerSide from, std::chrono::milliseconds now);
 std::chrono::milliseconds restOn(PointerWay way);
+std::chrono::milliseconds remainingRest(PointerWay way, std::chrono::milliseconds lastMovement,
+                                        std::chrono::milliseconds now);
 
 // Follows the pointer and says whether it is on its way between the pointed element, its
 // source and the CSS part. Whatever it crosses until then is not meant.

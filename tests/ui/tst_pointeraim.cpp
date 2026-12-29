@@ -439,6 +439,17 @@ private slots:
         QCOMPARE(rested.last(), false);
     }
 
+    void geometryKeepsTheLastMovementDeadline()
+    {
+        for (const auto way : {PointerWay::Heading, PointerWay::Corridor}) {
+            const auto deadline = 1000ms + restOn(way) - pointing::catchUp;
+            QCOMPARE(remainingRest(way, 1000ms, 1000ms), deadline - 1000ms);
+            QCOMPARE(remainingRest(way, 1000ms, deadline - 1ms), 1ms);
+            QCOMPARE(remainingRest(way, 1000ms, deadline), 0ms);
+            QCOMPARE(remainingRest(way, 1000ms, deadline + 100ms), 0ms);
+        }
+    }
+
     void settling()
     {
         SettlingNode node;

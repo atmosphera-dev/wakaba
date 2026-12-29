@@ -66,6 +66,18 @@ private slots:
         QTest::newRow("comments around value")
                 << u"font-size: /*before*/ 10px /*after*/; color: red"_s << size
                 << u"font-size: /*before*/ V /*after*/; color: red"_s;
+        const QString comments = u"/**/"_s.repeated(32);
+        QTest::newRow("adjacent comments before more value")
+                << u"color: red"_s + comments + u" x"_s << u"color"_s << u"color: V"_s;
+        QTest::newRow("adjacent comments after priority")
+                << u"font-size: 10px !important"_s + comments + u"; font: 20px serif"_s
+                << size << u"font-size: 10px !important"_s + comments
+                        + u"; font: 20px serif; font-size: V !important;"_s;
+        QTest::newRow("only adjacent comments")
+                << comments << size << comments + u" font-size: V;"_s;
+        QTest::newRow("priority text inside quotes")
+                << u"font-size: 'x !important'; font: 20px serif"_s << size
+                << u"font-size: 'x !important'; font: 20px serif; font-size: V;"_s;
         QTest::newRow("semicolon in address")
                 << u"background: url(data:image/png;base64,AA); color: red"_s << u"color"_s
                 << u"background: url(data:image/png;base64,AA); color: V"_s;

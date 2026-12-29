@@ -4,6 +4,7 @@
 #pragma once
 
 #include "saveproblem.h"
+#include "savecopy.h"
 
 #include <QAbstractListModel>
 #include <QList>
@@ -16,6 +17,8 @@
 #include <variant>
 
 namespace wakaba {
+class SaveTarget;
+class SavePublications;
 
 // The downloads of one window, in memory only: what is asked, what is being saved, and how
 // it ended.
@@ -89,7 +92,8 @@ public:
 
     explicit DownloadList(QObject *parent = nullptr);
     // With folders of one's own; the first one is made when it is needed.
-    explicit DownloadList(QStringList folders, QObject *parent = nullptr);
+    explicit DownloadList(QStringList folders, QObject *parent = nullptr,
+                          SaveCopyStep copyStep = {});
     ~DownloadList() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -118,10 +122,15 @@ public:
     bool isWaiting(Id id) const;
     void setProgress(Id id, qint64 received, qint64 total);
     void setSaved(Id id, const QString &path);
-    void setFailed(Id id, SaveProblem problem);
+    void publish(Id id, SaveTarget target);
+    // A complete file can survive a publication failure; tell the user where it is.
+    void setFailed(Id id, SaveProblem problem, const QString &retainedPath = {},
+                   const QString &incompletePath = {});
 
 signals:
     void savingChanged();
+    // New offers and starts of saving invalidate earlier destructive-action consent.
+    void workStarted();
 
 private:
     struct Entry
@@ -148,6 +157,7 @@ private:
     QList<Entry> m_waiting;
     Id m_lastId = 0;
     bool m_retired = false;
+    std::unique_ptr<SavePublications> m_publications;
 };
 
 } // namespace wakaba

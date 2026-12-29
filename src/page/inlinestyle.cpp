@@ -4,7 +4,6 @@
 #include "inlinestyle.h"
 
 #include <QList>
-#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -45,30 +44,74 @@ qsizetype skipQuoted(QStringView text, qsizetype at)
     return std::min(at + 1, text.size());
 }
 
+qsizetype skipTrivia(QStringView text, qsizetype at)
+{
+    while (at < text.size()) {
+        if (text[at].isSpace())
+            ++at;
+        else if (text.sliced(at).startsWith("/*"_L1))
+            at = skipQuoted(text, at);
+        else
+            break;
+    }
+    return at;
+}
+
+bool nameCharacter(QChar character)
+{
+    return (character >= u'a' && character <= u'z')
+            || (character >= u'A' && character <= u'Z')
+            || (character >= u'0' && character <= u'9') || character == u'-' || character == u'_';
+}
+
 Declaration readDeclaration(QStringView text, qsizetype start, qsizetype end)
 {
-    static const QRegularExpression parts(
-            u"^(?:\\s|/\\*.*?\\*/)*([-\\w]+)(?:\\s|/\\*.*?\\*/)*:"
-            "(?:\\s|/\\*.*?\\*/)*(.*?)(?:\\s|/\\*.*?\\*/)*$"_s,
-            QRegularExpression::DotMatchesEverythingOption);
-    static const QRegularExpression important(
-            u"!(?:\\s|/\\*.*?\\*/)*important(?:\\s|/\\*.*?\\*/)*$"_s,
-            QRegularExpression::CaseInsensitiveOption
-                    | QRegularExpression::DotMatchesEverythingOption);
-    static const QRegularExpression blank(u"^(?:\\s|/\\*.*?\\*/)*$"_s,
-                                          QRegularExpression::DotMatchesEverythingOption);
     Declaration declaration;
     declaration.start = start;
     declaration.end = end;
     const QStringView piece = text.sliced(start, end - start);
-    declaration.blank = blank.matchView(piece).hasMatch();
-    const auto match = parts.matchView(piece);
-    if (match.hasMatch()) {
-        declaration.name = match.captured(1).toLower();
-        declaration.valueStart = start + match.capturedStart(2);
-        declaration.valueEnd = start + match.capturedEnd(2);
-        declaration.important = important.matchView(match.capturedView(2)).hasMatch();
+    qsizetype at = skipTrivia(piece, 0);
+    declaration.blank = at == piece.size();
+    const qsizetype nameStart = at;
+    while (at < piece.size() && nameCharacter(piece[at]))
+        ++at;
+    const qsizetype nameEnd = at;
+    at = skipTrivia(piece, at);
+    if (nameStart == nameEnd || at == piece.size() || piece[at] != u':')
+        return declaration;
+    declaration.name = piece.sliced(nameStart, nameEnd - nameStart).toString().toLower();
+    at = skipTrivia(piece, at + 1);
+    declaration.valueStart = start + at;
+    declaration.valueEnd = declaration.valueStart;
+
+    enum class Token { Other, Bang, Important };
+    Token previous = Token::Other;
+    Token last = Token::Other;
+    // Each comment, string and token is consumed once. The last significant token
+    // also supplies the value boundary, so trailing trivia needs no backward search.
+    while ((at = skipTrivia(piece, at)) < piece.size()) {
+        Token token = Token::Other;
+        const qsizetype tokenStart = at;
+        if (const qsizetype after = skipQuoted(piece, at); after != at) {
+            at = after;
+        } else if (nameCharacter(piece[at])) {
+            while (at < piece.size() && nameCharacter(piece[at]))
+                ++at;
+            if (piece.sliced(tokenStart, at - tokenStart).compare("important"_L1,
+                                                                Qt::CaseInsensitive) == 0)
+                token = Token::Important;
+        } else if (piece[at] == u'\\') {
+            at = std::min(at + 2, piece.size());
+        } else {
+            if (piece[at] == u'!')
+                token = Token::Bang;
+            ++at;
+        }
+        previous = last;
+        last = token;
+        declaration.valueEnd = start + at;
     }
+    declaration.important = previous == Token::Bang && last == Token::Important;
     return declaration;
 }
 

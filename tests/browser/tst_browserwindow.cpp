@@ -571,6 +571,11 @@ private slots:
                 for (const pid_t process : processes)
                     kill(process, SIGKILL);
                 QTRY_COMPARE(page->isOwnPage(), ownPage);
+                // isOwnPage changes at load start. The next kill needs the
+                // completed own-page load, not merely a renderer process from
+                // some other page that happened to launch earlier.
+                if (ownPage)
+                    QTRY_VERIFY_WITH_TIMEOUT(!page->isLoading(), patience);
             }
 
             QQuickItem *content = browser.window->contentItem();

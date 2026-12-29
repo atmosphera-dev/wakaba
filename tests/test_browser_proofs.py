@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 
-from proofchecks import (require_complete_scan, require_stored_outcome, retry_click, scan_memory,
-                         windows_owned_by)
+from proofchecks import (proof_exit_code, require_complete_scan, require_stored_outcome, retry_click,
+                         scan_memory, windows_owned_by)
 from test_program import listening_sockets
 from test_profiles import Wakaba
 
@@ -37,6 +37,15 @@ class BrowserProofs(unittest.TestCase):
         probe.pid, probe.seen = 100, []
         self.assertEqual(probe.stopped(), -11)
         probe.close.assert_called_once()
+
+    def test_incomplete_proof_is_skipped_but_never_hides_failure(self):
+        for successful, skipped, expected in (
+                (True, [], 0), (True, [("scan", "unread")], 77),
+                (False, [], 1), (False, [("scan", "unread")], 1)):
+            with self.subTest(successful=successful, skipped=skipped):
+                result = mock.Mock(skipped=skipped)
+                result.wasSuccessful.return_value = successful
+                self.assertEqual(proof_exit_code(result), expected)
 
     def test_incomplete_memory_scan_cannot_pass(self):
         require_complete_scan([])

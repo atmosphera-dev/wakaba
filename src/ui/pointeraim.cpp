@@ -183,6 +183,13 @@ PointerAim::PointerAim(QObject *parent) : QObject(parent)
     connect(this, &PointerAim::placesChanged, this, &PointerAim::reconsider);
 }
 
+std::chrono::milliseconds remainingRest(PointerWay way, std::chrono::milliseconds lastMovement,
+                                        std::chrono::milliseconds now)
+{
+    return std::max(std::chrono::milliseconds::zero(),
+                    lastMovement + restOn(way) - pointing::catchUp - now);
+}
+
 void PointerAim::reconsider()
 {
     if (m_steps.isEmpty())
@@ -191,7 +198,7 @@ void PointerAim::reconsider()
     if (way == PointerWay::None)
         m_rest.stop();
     else if (!m_rest.isActive())
-        waitForRest(restOn(way) - pointing::catchUp);
+        waitForRest(remainingRest(way, m_steps.last().time, currentTime()));
     setWay(way);
 }
 
@@ -258,7 +265,7 @@ void PointerAim::moveTo(QPointF place, PointerSide side)
     if (way == PointerWay::None)
         m_rest.stop();
     else
-        waitForRest(restOn(way) - pointing::catchUp);
+        waitForRest(remainingRest(way, m_steps.last().time, now));
     setWay(way);
 }
 

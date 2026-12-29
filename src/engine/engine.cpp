@@ -12,6 +12,7 @@
 #include "openpages.h"
 #include "platform.h"
 #include "privatefolder.h"
+#include "savetarget.h"
 #include "profilepreferences.h"
 
 #include "include/cef_api_hash.h"
@@ -174,6 +175,7 @@ Engine::~Engine()
 
 bool Engine::start(int argc, char **argv)
 {
+    SaveTarget::cleanCache();
     d->usualTemporary = QDir::tempPath();
     d->temporary = std::make_unique<PrivateFolder>(d->usualTemporary);
     if (d->temporary->path().isEmpty())

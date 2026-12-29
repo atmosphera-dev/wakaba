@@ -43,6 +43,13 @@ def require_complete_scan(unread):
         raise unittest.SkipTest(f"memory scan was incomplete: {unread}")
 
 
+def proof_exit_code(result):
+    """Preserve failures and expose incomplete proof to CTest as a skip."""
+    if not result.wasSuccessful():
+        return 1
+    return 77 if result.skipped else 0
+
+
 def require_stored_outcome(state, observation, expected, locked_itself=False):
     if state == "Locked" and observation is None:
         return
