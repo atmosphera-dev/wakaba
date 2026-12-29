@@ -3,6 +3,7 @@
 
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
+#include "browser/profilepagepatience.h"
 
 #include <QSignalSpy>
 #include <QTest>
@@ -73,6 +74,18 @@ class TestProfilePages : public QObject
     Q_OBJECT
 
 private slots:
+    void freshProfilePageWaitIsUsedOncePerProfile()
+    {
+        constexpr int ordinaryPatience = 15'000;
+        QSet<QUuid> waited;
+        const QUuid first = QUuid::createUuid();
+        const QUuid second = QUuid::createUuid();
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), 75'000);
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), ordinaryPatience);
+        QCOMPARE(profilePagePatience(waited, second, ordinaryPatience), 75'000);
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), ordinaryPatience);
+    }
+
     void listsAndUpdates()
     {
         Records backend;

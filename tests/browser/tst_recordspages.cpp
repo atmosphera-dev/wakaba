@@ -6,6 +6,7 @@
 #include "encryptedprofile.h"
 #include "idtext.h"
 #include "pageview.h"
+#include "profilepagepatience.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 
@@ -70,6 +71,7 @@ private:
     PageServer m_server;
     QTemporaryDir m_home;
     QUuid m_id;
+    QSet<QUuid> m_pagesWaited;
     QString m_folder;
     std::unique_ptr<SiteRecordsModel> m_records;
     std::unique_ptr<ProfileSettingsEditor> m_settings;
@@ -95,7 +97,7 @@ private:
                 [&] {
                     return !m_server.said().isEmpty() && m_server.said().last().startsWith(query);
                 },
-                profilePatience);
+                qMax(profilePatience, profilePagePatience(m_pagesWaited, m_id, patience)));
         if (!arrived) {
             qWarning() << "Page did not report" << query << "ready"
                        << (m_page->context() && m_page->context()->isReady()) << "address"
