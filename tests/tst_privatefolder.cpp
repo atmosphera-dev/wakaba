@@ -12,8 +12,64 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <functional>
 #include <memory>
+#include <utility>
+
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+namespace {
+
+// What another program does just before a lock is made, and just after one was removed. Once
+// only, and not for the locks that this itself makes and removes.
+std::function<void()> beforeLocking;
+std::function<void()> afterUnlocking;
+
+bool isFolderLock(const char *path)
+{
+    const char *name = std::strrchr(path, '/');
+    return name && std::strcmp(name, "/lock") == 0;
+}
+
+int openFile(const char *path, int flags, mode_t mode)
+{
+    if (beforeLocking && (flags & O_CREAT) && isFolderLock(path))
+        std::exchange(beforeLocking, {})();
+    return int(::syscall(SYS_openat, AT_FDCWD, path, flags, mode));
+}
+
+} // namespace
+
+extern "C" int open(const char *path, int flags, ...)
+{
+    va_list rest;
+    va_start(rest, flags);
+    const mode_t mode = flags & (O_CREAT | O_TMPFILE) ? va_arg(rest, mode_t) : 0;
+    va_end(rest);
+    return openFile(path, flags, mode);
+}
+
+extern "C" int open64(const char *path, int flags, ...)
+{
+    va_list rest;
+    va_start(rest, flags);
+    const mode_t mode = flags & (O_CREAT | O_TMPFILE) ? va_arg(rest, mode_t) : 0;
+    va_end(rest);
+    return openFile(path, flags, mode);
+}
+
+extern "C" int unlink(const char *path) noexcept
+{
+    const int result = int(::syscall(SYS_unlinkat, AT_FDCWD, path, 0));
+    if (result == 0 && afterUnlocking && isFolderLock(path))
+        std::exchange(afterUnlocking, {})();
+    return result;
+}
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -83,6 +139,40 @@ private slots:
         PrivateFolder::clean(m_parent->path());
         QVERIFY(!QFileInfo::exists(leftover));
         QVERIFY(QFileInfo::exists(active.path()));
+    }
+
+    // Its owner marks it and goes while the cleanup is about to take the lock.
+    void keptJustBeforeItIsCleaned()
+    {
+        auto folder = std::make_unique<PrivateFolder>(m_parent->path(), true,
+                                                      PrivateFolder::Cleanup::AtStartup);
+        const QString file = folder->path() + u"/.download.part"_s;
+        QVERIFY(write(file, "complete"));
+        beforeLocking = [&] {
+            folder->keep();
+            folder.reset();
+        };
+        PrivateFolder::clean(m_parent->path());
+        QVERIFY(!folder);
+        QVERIFY(QFileInfo::exists(file));
+        PrivateFolder::clean(m_parent->path());
+        QVERIFY(QFileInfo::exists(file));
+    }
+
+    // Its owner was slow, and takes the lock as soon as the cleanup lets go of it.
+    void lockedJustBeforeItIsRemoved()
+    {
+        const QString path = leaveBehind(u"wakaba-abc123"_s);
+        QLockFile owner(path + u"/lock"_s);
+        bool locked = false;
+        afterUnlocking = [&] {
+            // First the lock of the program that is gone, then that of the cleanup.
+            afterUnlocking = [&] { locked = owner.tryLock(0) && write(path + u"/arriving"_s); };
+        };
+        PrivateFolder::clean(m_parent->path());
+        QVERIFY(locked);
+        QVERIFY(QFileInfo::exists(path + u"/arriving"_s));
+        QVERIFY(!QFileInfo::exists(path + u"/inside"_s));
     }
 
     void contentionSkipsCleanupWithoutPreventingStartup()
