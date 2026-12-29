@@ -9,6 +9,7 @@
 #include <QXmlStreamReader>
 
 #include <glib.h>
+#include <sys/resource.h>
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,10 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
 
 void prepareProcess()
 {
+    // After a crash the system would keep the memory, with pages and passwords in it. The
+    // engine's processes inherit this, and none can raise it again.
+    const rlimit nothing{0, 0};
+    setrlimit(RLIMIT_CORE, &nothing);
     qputenv("MESA_SHADER_CACHE_DISABLE", "true");
     qputenv("__GL_SHADER_DISK_CACHE", "0");
     // Only what was compiled when Wakaba was built. Otherwise Qt compiles parts of its own

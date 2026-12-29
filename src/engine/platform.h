@@ -23,7 +23,8 @@ enum class KeySide {
 // The windowing system the engine talks to. Nothing it draws is shown there.
 QByteArray displayBackend(const QProcessEnvironment &environment);
 
-// To be called before the application object is made. Stops graphics drivers
+// To be called before the application object is made. Keeps the system from storing
+// the memory of this process and its children after a crash. Stops graphics drivers
 // from storing compiled shaders in the user's cache directory, keeps Qt's event
 // loop apart from the one the engine expects, and chooses how Qt reaches the
 // clipboard.
