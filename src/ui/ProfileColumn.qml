@@ -33,7 +33,7 @@ Rectangle {
     function revealFocus() {
         if (focused && Geometry.isInside(focused, items)) {
             const place = focused.mapToItem(items, 0, 0, focused.width, focused.height)
-            outer.show(place.y, place.height)
+            outer.showFocused(place.y, place.height)
         }
     }
     onFocusedChanged: Qt.callLater(revealFocus)

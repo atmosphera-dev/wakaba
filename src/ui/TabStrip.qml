@@ -43,7 +43,7 @@ Item {
     function revealFocus() {
         if (focused && Geometry.isInside(focused, row)) {
             const place = focused.mapToItem(row, 0, 0, focused.width, focused.height)
-            area.show(place.x, place.width)
+            area.showFocused(place.x, place.width)
         }
     }
     onFocusedChanged: Qt.callLater(revealFocus)

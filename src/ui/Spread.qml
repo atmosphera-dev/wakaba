@@ -31,7 +31,7 @@ Item {
     function revealFocus() {
         if (focused && Geometry.isInside(focused, row)) {
             const place = Geometry.focusRectangle(focused, row)
-            area.show(place.x, place.width)
+            area.showFocused(place.x, place.width)
         }
     }
     onFocusedChanged: Qt.callLater(revealFocus)

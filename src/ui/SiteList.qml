@@ -226,7 +226,8 @@ Item {
                 narrow: view.narrow
                 decays: !view.guest
                 forgetting: view.forgettingAll || site === view.forgettingSite
-                onFocusedChanged: if (focused)
+                // See ScrollArea.
+                onFocusedChanged: if (focused && !mouse.pressed)
                     list.reveal(index)
                 onPicked: {
                     list.goTo(index, Qt.MouseFocusReason)
@@ -254,5 +255,10 @@ Item {
         Item {
             Layout.fillHeight: true
         }
+    }
+    PressWatch {
+        id: mouse
+
+        anchors.fill: parent
     }
 }
