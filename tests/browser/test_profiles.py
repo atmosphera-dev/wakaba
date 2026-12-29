@@ -39,12 +39,17 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Lava diary</title>
 <script src="/cached.js"></script>
 <script>
 const say = what => fetch('/say?' + encodeURIComponent(what));
+function reportStored() {
+    say('stored');
+}
 const area = document.querySelector('textarea');
 area.oninput = () => say('typed ' + area.value.length);
 const open = indexedDB.open('stones', 1);
 open.onupgradeneeded = () => open.result.createObjectStore('stones');
 open.onsuccess = () => {
-    const stones = open.result.transaction('stones', 'readwrite').objectStore('stones');
+    const transaction = open.result.transaction('stones', 'readwrite');
+    transaction.oncomplete = reportStored;
+    const stones = transaction.objectStore('stones');
     const before = stones.get('kind');
     before.onsuccess = () => {
         say(`found [${document.cookie}] [${localStorage.getItem('stone') || ''}] `
@@ -53,7 +58,6 @@ open.onsuccess = () => {
         localStorage.setItem('stone', '%s');
         stones.put('%s', 'kind').onsuccess = () => {
             area.focus();
-            setTimeout(() => say('stored'), 200);
         };
     };
 };

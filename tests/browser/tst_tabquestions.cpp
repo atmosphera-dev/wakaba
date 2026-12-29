@@ -10,7 +10,9 @@
 #include "windowfortests.h"
 #include "windowtabs.h"
 
+#include <QPointer>
 #include <QTemporaryDir>
+#include <QWindow>
 
 #include <memory>
 
@@ -246,23 +248,41 @@ private slots:
     // The dialog of the desktop would be over the wrong page.
     void filesForAHiddenTab()
     {
+        const ScopedQuickDialogs quickDialogs;
         const auto window = open(page(u"dialogs.html"_s));
         QVERIFY(window);
         PageView *asking = window->view;
         QVERIFY(window->open(page(u"strict.html"_s, u"localhost"_s)));
         const auto dialog = [&] { return window->object(u"fileDialog"_s); };
+        QSignalSpy changed(asking->files(), &FileRequest::changed);
         window->showTab(0);
         run(asking, u"document.getElementById('file').click()"_s);
         QTRY_COMPARE(asking->files()->kind(), FileRequest::Kind::File);
         QTRY_VERIFY(dialog());
+        const QPointer<QObject> firstDialog = dialog();
+        QPointer<QWindow> modal;
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QCOMPARE(changed.size(), 1);
         window->showTab(1);
         QTRY_VERIFY(!dialog());
+        QTRY_VERIFY(firstDialog.isNull());
+        QTRY_VERIFY(!modal || !modal->isVisible());
         QVERIFY(window->isMarked(0));
         QCOMPARE(asking->files()->kind(), FileRequest::Kind::File);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!m_server.said().contains(u"no files"_s));
         window->showTab(0);
         QTRY_VERIFY(dialog());
-        QMetaObject::invokeMethod(dialog(), "reject");
+        QVERIFY(firstDialog.isNull());
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(dialog(), "reject"));
         QTRY_VERIFY(m_server.said().contains(u"no files"_s));
+        QTRY_COMPARE(asking->files()->kind(), FileRequest::Kind::None);
+        QTRY_VERIFY(!dialog());
+        QTRY_VERIFY(!modal || !modal->isVisible());
+        QCOMPARE(changed.size(), 2);
+        QCOMPARE(m_server.said().count(u"no files"_s), 1);
         QVERIFY(!window->isMarked(0));
     }
 

@@ -10,8 +10,10 @@
 #include "windowtabs.h"
 
 #include <QFile>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QWindow>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -174,13 +176,20 @@ private slots:
 
     void pictureChooserUsesTheController()
     {
+        const ScopedQuickDialogs quickDialogs;
         const Window shown(m_window);
+        QTRY_COMPARE(m_window->size(), QSize(1440, 900));
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
         shown.click(shown.button(u"Create a profile"_s));
         QQuickItem *choose = nullptr;
         QTRY_VERIFY(choose = shown.button(u"Choose a picture"_s));
+        m_window->grabWindow();
         shown.click(choose);
         QObject *dialog = nullptr;
         QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
+        const QPointer<QObject> firstDialog = dialog;
+        QPointer<QWindow> modal;
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
         const QString path = m_directory->filePath(u"picture.png"_s);
         QImage image(60, 60, QImage::Format_RGB32);
         image.fill(Qt::red);
@@ -188,6 +197,29 @@ private slots:
         QVERIFY(dialog->setProperty("selectedFile", QUrl::fromLocalFile(path)));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
         QTRY_VERIFY(controller()->newPicture() != ProfileListModel::defaultPicture());
+        QTRY_VERIFY(!shown.object(u"profilePictureDialog"_s));
+        QTRY_VERIFY(firstDialog.isNull());
+        QTRY_VERIFY(!modal || !modal->isVisible());
+
+        const QUrl picture = controller()->newPicture();
+        shown.click(choose);
+        QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
+        QVERIFY(firstDialog.isNull());
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!shown.object(u"profilePictureDialog"_s));
+        QTRY_VERIFY(!modal || !modal->isVisible());
+        QCOMPARE(controller()->newPicture(), picture);
+
+        // Closing the owner also retires an unanswered picture chooser.
+        shown.click(choose);
+        QTRY_VERIFY(dialog = shown.object(u"profilePictureDialog"_s));
+        const QPointer<QObject> retiringDialog = dialog;
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QVERIFY(!m_window->close());
+        QTRY_VERIFY(m_window.isNull());
+        QTRY_VERIFY(retiringDialog.isNull());
+        QTRY_VERIFY(!modal || !modal->isVisible());
     }
 
     void closingBeforeDispatchCancelsPendingCreation()

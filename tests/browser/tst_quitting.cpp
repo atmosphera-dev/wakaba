@@ -26,6 +26,24 @@ namespace {
 // graphics card or the computer is busy.
 constexpr int openingPatience = 60000;
 
+// Theme.narrowWindow: the source starts visible only in the wide layout.
+constexpr int initialSourceMinimumWidth = 960;
+
+bool hasInitialSourceWidth(int width)
+{
+    return width >= initialSourceMinimumWidth;
+}
+
+QString initialSourceLayoutReason(const QSize &clientSize)
+{
+    if (hasInitialSourceWidth(clientSize.width()))
+        return {};
+    return u"the screen is too small: client size %1x%2; required width %3"_s
+            .arg(clientSize.width())
+            .arg(clientSize.height())
+            .arg(initialSourceMinimumWidth);
+}
+
 const QString hideSource = u"Hide the source"_s;
 const QStringList entries{u"New tab"_s,
                           u"New guest window"_s,
@@ -260,10 +278,35 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
     }
 
+    void initialSourceLayoutWidth_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("enough");
+        QTest::newRow("640") << 640 << false;
+        QTest::newRow("900") << 900 << false;
+        QTest::newRow("959") << 959 << false;
+        QTest::newRow("960") << 960 << true;
+        QTest::newRow("1000") << 1000 << true;
+        QTest::newRow("1265") << 1265 << true;
+    }
+    void initialSourceLayoutWidth()
+    {
+        QFETCH(int, width);
+        QFETCH(bool, enough);
+        QCOMPARE(hasInitialSourceWidth(width), enough);
+        QCOMPARE(initialSourceLayoutReason(QSize(width, 800)),
+                 enough ? QString()
+                        : u"the screen is too small: client size %1x800; required width 960"_s
+                                  .arg(width));
+    }
+
     void entriesOfTheMenu()
     {
         const Open open = openWindow();
         QVERIFY2(open, qPrintable(m_missing));
+        const QString reason = initialSourceLayoutReason(open->size());
+        if (!reason.isEmpty())
+            QSKIP(qPrintable(reason));
         QVERIFY(openMenu(open));
         QCOMPARE(menuTexts(open), entries);
         press(open, Qt::Key_Escape);
@@ -353,6 +396,9 @@ private slots:
         QVERIFY(second->property("address").toUrl().isEmpty());
         QVERIFY(second->property("context") != first->property("context"));
         QVERIFY2(use(second), qPrintable(m_missing));
+        const QString reason = initialSourceLayoutReason(second->size());
+        if (!reason.isEmpty())
+            QSKIP(qPrintable(reason));
         QVERIFY(openMenu(second));
         QCOMPARE(menuTexts(second), entries);
         press(second, Qt::Key_Escape);
@@ -403,6 +449,9 @@ private slots:
         QVERIFY(context != Window(another).view->context());
         QVERIFY(QTest::qWaitForWindowExposed(another));
         QVERIFY(use(another));
+        const QString reason = initialSourceLayoutReason(another->size());
+        if (!reason.isEmpty())
+            QSKIP(qPrintable(reason));
         QVERIFY(openMenu(another));
         QCOMPARE(menuTexts(another), entries);
         press(another, Qt::Key_Escape);
@@ -438,6 +487,9 @@ private slots:
     {
         const Open open = openWindow();
         QVERIFY2(open, qPrintable(m_missing));
+        const QString reason = initialSourceLayoutReason(open->size());
+        if (!reason.isEmpty())
+            QSKIP(qPrintable(reason));
         const auto isShown = [&] { return Window(open).itemWith("label", u"Close source"_s); };
         QVERIFY(isShown());
         QVERIFY(choose(open, hideSource));
@@ -486,6 +538,11 @@ private slots:
         const Open open = openWindow();
         QVERIFY2(other && open, qPrintable(m_missing));
         QVERIFY2(use(open), qPrintable(m_missing));
+        if (place == u"source") {
+            const QString reason = initialSourceLayoutReason(open->size());
+            if (!reason.isEmpty())
+                QSKIP(qPrintable(reason));
+        }
         const Window window(open);
         QTRY_VERIFY_WITH_TIMEOUT(window.source() && window.source()->rowCount() > 5, patience);
         if (place == u"field in the page") {
@@ -841,6 +898,9 @@ private slots:
     {
         const Open open = openWindow();
         QVERIFY2(open, qPrintable(m_missing));
+        const QString reason = initialSourceLayoutReason(open->size());
+        if (!reason.isEmpty())
+            QSKIP(qPrintable(reason));
         QQuickItem *menuButton = Window(open).itemWith("label", u"Menu"_s);
         QVERIFY(menuButton);
         QAccessibleInterface *button = accessible(menuButton);
