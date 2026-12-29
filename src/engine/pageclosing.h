@@ -35,8 +35,29 @@ public:
     void finish()
     {
         m_asking = false;
+        m_answered = false;
         m_loading = false;
         m_retryQueued = false;
+    }
+
+    // The page agreed. Whoever asked hears it a moment later.
+    void answer()
+    {
+        finish();
+        m_answered = true;
+    }
+
+    bool takeAnswer(quint64 serial) { return current(serial) && std::exchange(m_answered, false); }
+
+    // Another document is there before the answer was heard. It wasn't asked, so the question
+    // goes on with it. Only the document changes: one round still repeats at most once.
+    bool moveToNextDocument()
+    {
+        if (!m_asking && !m_answered)
+            return false;
+        cancel();
+        m_asking = true;
+        return true;
     }
 
     bool asking() const { return m_asking; }
@@ -77,6 +98,7 @@ private:
     quint64 m_serial = 0;
     int m_retries = 0;
     bool m_asking = false;
+    bool m_answered = false;
     bool m_loading = false;
     bool m_retryQueued = false;
 };

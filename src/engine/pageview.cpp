@@ -204,6 +204,7 @@ struct PageView::Private
     void closeAnyway();
     void answerMayClose();
     void askQuestion(quint64 serial);
+    void askNextDocument();
     void repeatQuestion(quint64 serial);
     void refuseQuestion();
     void checkFocus();
@@ -349,7 +350,9 @@ PageClient::Callbacks PageView::Private::callbacks()
         // The new page may already be on its way when the user closes the last one.
         const bool wasClosing = closingTime.isActive();
         endRequests();
-        if (wasClosing)
+        if (closeQuestion.moveToNextDocument())
+            askNextDocument();
+        else if (wasClosing)
             closeAnyway();
         emit q->arrived();
     };
@@ -560,12 +563,12 @@ void PageView::Private::startClosing()
 void PageView::Private::answerMayClose()
 {
     closingTime.stop();
-    closeQuestion.finish();
+    closeQuestion.answer();
     // Not from inside of Alloy's own work.
     QMetaObject::invokeMethod(
             q,
             [this, serial = closeQuestion.serial(), answer = closeQuestion.request()] {
-                if (!retired && closeQuestion.current(serial))
+                if (!retired && closeQuestion.takeAnswer(serial))
                     emit q->mayClose(answer);
             },
             Qt::QueuedConnection);
@@ -576,14 +579,28 @@ void PageView::Private::askQuestion(quint64 serial)
     if (retired || !browser || !closeQuestion.asking() || !closeQuestion.current(serial)
         || dialogs.kind() == PageDialogs::Kind::Close)
         return;
-    closingTime.start(closingPatience);
     browser->GetMainFrame()->LoadURL(nowhere(serial).toEncoded().toStdString());
+}
+
+// The time goes on from the first one, so a page that keeps sending itself elsewhere can't
+// keep its window open.
+void PageView::Private::askNextDocument()
+{
+    dialogs.leave(true);
+    if (!closingTime.isActive())
+        closingTime.start(closingPatience);
+    // Not from inside of Alloy's own work.
+    QMetaObject::invokeMethod(
+            q, [this, serial = closeQuestion.serial()] { askQuestion(serial); },
+            Qt::QueuedConnection);
 }
 
 void PageView::Private::repeatQuestion(quint64 serial)
 {
-    if (closeQuestion.takeRetry(serial))
-        askQuestion(serial);
+    if (!closeQuestion.takeRetry(serial))
+        return;
+    closingTime.start(closingPatience);
+    askQuestion(serial);
 }
 
 void PageView::Private::refuseQuestion()

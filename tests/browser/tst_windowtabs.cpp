@@ -181,6 +181,82 @@ private slots:
         QVERIFY(!question.current(answer));
     }
 
+    // A document that comes before the answer is heard is asked itself.
+    void theQuestionGoesOnWithTheNextDocument_data()
+    {
+        QTest::addColumn<bool>("answered");
+        QTest::newRow("still asking") << false;
+        QTest::newRow("answer on its way") << true;
+    }
+
+    void theQuestionGoesOnWithTheNextDocument()
+    {
+        QFETCH(bool, answered);
+        PageCloseQuestion question;
+        QVERIFY(!question.moveToNextDocument());
+        question.begin(u"round"_s);
+        const auto first = question.serial();
+        question.loadingChanged(true, false);
+        if (answered)
+            question.answer();
+        QVERIFY(question.moveToNextDocument());
+        QVERIFY(question.asking());
+        QCOMPARE(question.request(), u"round"_s);
+        // The last document can't answer for this one, nor does the end of its loading count.
+        QVERIFY(!question.current(first));
+        QVERIFY(!question.takeAnswer(first));
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::None);
+        question.answer();
+        QVERIFY(question.takeAnswer(question.serial()));
+        QVERIFY(!question.takeAnswer(question.serial()));
+        QVERIFY(!question.moveToNextDocument());
+    }
+
+    void anotherDocumentAllowsNoFurtherRepeat()
+    {
+        PageCloseQuestion question;
+        question.begin(u"round"_s);
+        question.loadingChanged(true, false);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Retry);
+        QVERIFY(question.moveToNextDocument());
+        QVERIFY(question.mayTimeOut());
+        question.loadingChanged(true, false);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Refuse);
+        QVERIFY(!question.moveToNextDocument());
+    }
+
+    // The first tab has agreed, the second one is being asked, the third one comes later.
+    void newDocumentWhileCollecting_data()
+    {
+        QTest::addColumn<int>("tab");
+        QTest::addColumn<bool>("withdraws");
+        QTest::newRow("had agreed") << 0 << true;
+        QTest::newRow("is being asked") << 1 << false;
+        QTest::newRow("is asked later") << 2 << false;
+    }
+
+    void newDocumentWhileCollecting()
+    {
+        QFETCH(int, tab);
+        QFETCH(bool, withdraws);
+        Setup setup;
+        setup.tabs.add();
+        setup.tabs.add();
+        setup.tabs.choose(setup.first);
+        const QList<TabId> ids = setup.ids();
+        QSignalSpy ready(&setup.tabs, &WindowTabs::mayClose);
+        QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
+        QSignalSpy answers(setup.views.at(ids.at(0)).get(), &PageView::mayClose);
+        QSignalBlocker held(setup.views.at(ids.at(1)).get());
+        setup.tabs.askToClose(u"round"_s);
+        held.unblock();
+        emit setup.views.at(ids.at(tab))->arrived();
+        QCOMPARE(stayed.size(), withdraws ? 1 : 0);
+        QCOMPARE(ready.size(), 0);
+        emit setup.views.at(ids.at(1))->mayClose(answers.last().first().toString());
+        QCOMPARE(ready.size(), withdraws ? 0 : 1);
+    }
+
     void newWorkWithdrawsCollectedConsent_data()
     {
         QTest::addColumn<QString>("work");

@@ -67,9 +67,10 @@ void WindowTabs::setView(qint64 tab, PageView *view)
         if (m_pages.value(tab).view != original)
             return;
         setBlocked(tab, std::nullopt);
-        // This one wasn't asked.
-        m_pages[tab].mayClose = false;
-        if (!original->isOwnPage())
+        // This one wasn't asked. If the last one had not agreed yet, its view asks this one, or
+        // its turn is still to come.
+        const bool hadAgreed = std::exchange(m_pages[tab].mayClose, false);
+        if (hadAgreed && !original->isOwnPage())
             invalidateConsent();
     });
     connect(view->dialogs(), &PageDialogs::changed, this, [this, tab] { updateAsking(tab); });
