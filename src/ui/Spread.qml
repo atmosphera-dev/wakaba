@@ -22,25 +22,10 @@ Item {
     readonly property real available: row.width - spine.implicitWidth
     readonly property real leftWidth: Geometry.spreadWidth(available, ratio, minimumLeftWidth,
                                                          minimumRightWidth)
-    readonly property Item focused: Window.activeFocusItem
 
     function setLeftWidth(wanted: real) {
         ratio = Geometry.spreadWidth(available, wanted / available, minimumLeftWidth,
                                      minimumRightWidth) / available
-    }
-    function revealFocus() {
-        if (focused && Geometry.isInside(focused, row)) {
-            const place = Geometry.focusRectangle(focused, row)
-            area.showFocused(place.x, place.width)
-        }
-    }
-    onFocusedChanged: Qt.callLater(revealFocus)
-    onWidthChanged: Qt.callLater(revealFocus)
-
-    Connections {
-        target: spread.focused
-        ignoreUnknownSignals: true
-        function onRevealRectangleChanged() { Qt.callLater(spread.revealFocus) }
     }
 
     ScrollArea {

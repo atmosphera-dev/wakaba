@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 
 import "Numbers.js" as Numbers
-import "Geometry.js" as Geometry
 
 // Asks where to save a download, then shows how far it is and where it went. What
 // happens with the file is up to whoever places it.
@@ -57,15 +56,6 @@ Rectangle {
         else
             saveRequested(name, folder)
     }
-    readonly property Item focused: Window.activeFocusItem
-    function revealFocus() {
-        if (focused && Geometry.isInside(focused, prefix)) {
-            const place = focused.mapToItem(prefix, 0, 0, focused.width, focused.height)
-            prefixArea.showFocused(place.x, place.width)
-        }
-    }
-    onFocusedChanged: Qt.callLater(revealFocus)
-    onWidthChanged: Qt.callLater(revealFocus)
 
     implicitHeight: 57 + (again.visible ? again.height : 0)
     color: Theme.notice
