@@ -51,6 +51,8 @@ public:
     int selectedRow() const;
     ProfileClosing *closing() { return &m_closing; }
     Q_INVOKABLE void prepareClose();
+    // Whether a profile is not locked, for whatever reason.
+    Q_INVOKABLE bool hasOpenProfiles() const;
     Q_INVOKABLE void retire(const QString &id, const QString &generation);
     void noteActivity();
 
@@ -76,6 +78,7 @@ private:
     void requestLocks(const QUuid &id, ProfileClosing::Goal goal);
     void lockRequested(const QString &id, const QString &generation);
     void observeLocks();
+    void lockTheRest();
 
     ProfileSessions &m_sessions;
     AlloyProfileBackend &m_backend;

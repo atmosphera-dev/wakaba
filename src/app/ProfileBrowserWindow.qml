@@ -77,13 +77,22 @@ Window {
     function finishClose() {
         finishingClose = true
         if (browsing.closing.phase === ProfileClosing.Idle) {
-            mayClose = true
-            close()
+            closeWhenAllAreLocked()
             return
         }
         browsing.closing.commit()
         if (browsing.closing.phase === ProfileClosing.Unfinished)
             closingStatus.open()
+    }
+    // A profile can be unlocked while others are being locked, or was not part of that. It is
+    // asked and locked as well before the window goes.
+    function closeWhenAllAreLocked() {
+        if (browsing.hasOpenProfiles()) {
+            browsing.prepareClose()
+            return
+        }
+        mayClose = true
+        close()
     }
     function resetClose() {
         pendingClose = false
@@ -94,8 +103,7 @@ Window {
         if (browsing.closing.closingWindow) {
             if (finishingClose) {
                 closingStatus.close()
-                mayClose = true
-                close()
+                closeWhenAllAreLocked()
             }
         } else if (pendingClose) {
             browsing.prepareClose()
@@ -157,13 +165,17 @@ Window {
         }
         function onPrepared() {
             if (window.browsing.closing.closingWindow) {
-                if (window.managedClosing)
+                if (window.managedClosing && !window.finishingClose)
                     window.closeReady()
                 else
                     window.finishClose()
             }
         }
-        function onStayed() { window.stayed() }
+        function onStayed() {
+            window.pendingClose = false
+            window.finishingClose = false
+            window.stayed()
+        }
         function onFinished() { window.finishLocking() }
         function onUnfinished() {
             if (window.finishingClose)

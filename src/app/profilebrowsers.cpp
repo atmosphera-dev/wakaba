@@ -35,6 +35,7 @@ ProfileBrowsers::ProfileBrowsers(ProfileSessions &sessions, AlloyProfileBackend 
             m_closing.commit();
     });
     connect(&m_closing, &ProfileClosing::stayed, this, &ProfileBrowsers::update);
+    connect(&m_closing, &ProfileClosing::abandoned, this, &ProfileBrowsers::lockTheRest);
     connect(&sessions, &ProfileSessions::sessionChanged, this, &ProfileBrowsers::observeLocks);
     update();
 }
@@ -51,6 +52,24 @@ void ProfileBrowsers::prepareClose()
 {
     m_controller.cancelPendingCreate();
     requestLocks({}, ProfileClosing::Goal::CloseWindow);
+}
+
+bool ProfileBrowsers::hasOpenProfiles() const
+{
+    return !m_sessions.profilesToLock().isEmpty();
+}
+
+// The window closes although a lock isn't finished. Another profile that was unlocked
+// meanwhile must not stay open behind it.
+void ProfileBrowsers::lockTheRest()
+{
+    const auto open = m_sessions.profilesToLock();
+    for (const QUuid &id : open) {
+        const bool isTarget =
+                m_lockTargets.contains({id, QString::number(m_generations.value(id))});
+        if (auto *session = m_sessions.sessionForLock(id); session && !isTarget)
+            session->lock(ProfileSession::LockReason::Closing);
+    }
 }
 
 void ProfileBrowsers::noteActivity()

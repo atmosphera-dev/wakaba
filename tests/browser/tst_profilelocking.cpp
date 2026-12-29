@@ -600,6 +600,104 @@ private slots:
         QVERIFY(!setup.services.controller()->isLocked());
     }
 
+    // Nothing may stay unlocked behind a closed window.
+    void windowWaitsForProfilesOutsideOfItsLock_data()
+    {
+        QTest::addColumn<bool>("unlockedMeanwhile");
+        QTest::addColumn<bool>("managed");
+        for (const bool managed : {false, true}) {
+            const char *who = managed ? "with other windows" : "alone";
+            QTest::addRow("unlocked meanwhile, %s", who) << true << managed;
+            QTest::addRow("open all the time, %s", who) << false << managed;
+        }
+    }
+
+    void windowWaitsForProfilesOutsideOfItsLock()
+    {
+        QFETCH(bool, unlockedMeanwhile);
+        QFETCH(bool, managed);
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        QVERIFY(setup.add(u"second"_s));
+        auto *window = setup.services.open();
+        QVERIFY(window);
+        QVERIFY(window->setProperty("managedClosing", managed));
+        auto *controller = setup.services.controller();
+        auto *closing = setup.services.browsing()->closing();
+        const auto lockSelected = [&](size_t flushes) {
+            controller->lock();
+            return QTest::qWaitFor([&] { return setup.flushes.size() == flushes; });
+        };
+        const auto finishLock = [&](const QUuid &id) {
+            setup.flushes.back()();
+            setup.native.value(id)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+            return QTest::qWaitFor([&] {
+                return setup.services.sessions()->session(id)->state()
+                        == ProfileSession::State::Locked;
+            });
+        };
+        controller->select(u"second"_s);
+        const QUuid second = controller->selected();
+        size_t flushes = 0;
+        if (unlockedMeanwhile) {
+            QVERIFY(lockSelected(++flushes));
+            QVERIFY(finishLock(second));
+            QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        }
+        controller->select(u"first"_s);
+        const QUuid first = controller->selected();
+        QVERIFY(lockSelected(++flushes));
+        QSignalSpy ready(window, SIGNAL(closeReady()));
+        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
+        if (managed) {
+            QCOMPARE(ready.size(), 1);
+            QVERIFY(QMetaObject::invokeMethod(window, "finishClose"));
+        }
+        if (unlockedMeanwhile) {
+            QString text = u"test password"_s;
+            auto *session = setup.services.sessions()->session(second);
+            QVERIFY(session->unlock(Password::take(text)));
+            QTRY_COMPARE(session->state(), ProfileSession::State::Unlocked);
+        }
+        QVERIFY(finishLock(first));
+        // The window's own round for the other one.
+        ++flushes;
+        QTRY_COMPARE(setup.flushes.size(), flushes);
+        QVERIFY(window->isVisible());
+        QVERIFY(finishLock(second));
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(setup.services.sessions()->allLocked());
+        // Whoever closes several windows has been told once.
+        QCOMPARE(ready.size(), managed ? 1 : 0);
+        delete window;
+    }
+
+    void closingAnywayLocksWhatWasUnlockedMeanwhile()
+    {
+        ProfileTimes times;
+        times.lockPatience = 0ms;
+        Setup setup(times);
+        QVERIFY(setup.add(u"first"_s));
+        QVERIFY(setup.add(u"second"_s));
+        auto *window = setup.services.open();
+        QVERIFY(window);
+        auto *controller = setup.services.controller();
+        controller->select(u"second"_s);
+        const QUuid second = controller->selected();
+        controller->select(u"first"_s);
+        controller->lock();
+        auto *closing = setup.services.browsing()->closing();
+        QTRY_COMPARE(closing->phase(), ProfileClosing::Unfinished);
+        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
+        QCOMPARE(setup.services.sessions()->session(second)->state(),
+                 ProfileSession::State::Unlocked);
+        closing->abandon();
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(setup.services.sessions()->session(second)->state()
+                != ProfileSession::State::Unlocked);
+        delete window;
+    }
+
     void closingWindowDrainsAcceptedDeletionBeforeFlushAndLock()
     {
         QList<bool> forgotten;
