@@ -98,6 +98,25 @@ Item {
             verify(!bar())
         }
 
+        // The keyboard is somewhere else than the chosen profile, and the window gets narrow.
+        function test_focusStaysInView() {
+            fill(7)
+            column.selected = "seven"
+            tryVerify(() => inView(button("seven")))
+            button("one").forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(() => inView(button("one")))
+            for (const slim of [true, false]) {
+                column.slim = slim
+                waitForPolish(root.Window.window)
+                wait(50)
+                verify(inView(button("one")))
+            }
+            // Without the keyboard there, the chosen one is shown.
+            root.forceActiveFocus()
+            column.slim = true
+            tryVerify(() => inView(button("seven")))
+        }
+
         function test_mouse_data() {
             return [{ tag: "three", count: 3, height: 560 }, { tag: "seven", count: 7, height: 560 },
                     { tag: "seven, very low", count: 7, height: 480 }]

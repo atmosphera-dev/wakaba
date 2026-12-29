@@ -5,8 +5,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-import "Geometry.js" as Geometry
-
 // A question on a card. One that a page asks lies over the page's half only: the rest of
 // the window can still be used.
 FocusScope {
@@ -72,16 +70,6 @@ FocusScope {
         if (ready)
             dismissed()
     }
-    readonly property Item focused: Window.activeFocusItem
-    function revealFocus() {
-        if (!focused || !Geometry.isInside(focused, card))
-            return
-        const target = Geometry.isInside(focused, buttons) ? buttons : focused
-        const place = target.mapToItem(card, 0, 0, target.width, target.height)
-        area.showFocused(place.y, place.height)
-    }
-    onFocusedChanged: Qt.callLater(revealFocus)
-    onHeightChanged: Qt.callLater(revealFocus)
 
     visible: shown
     onActiveFocusChanged: if (activeFocus || shown)
@@ -93,6 +81,7 @@ FocusScope {
         hadFocus = activeFocus
         entry.text = suggestion
         scroller.contentY = 0
+        area.scrollTo(0)
     }
     // It can wait in a hidden tab before anybody sees it.
     onVisibleChanged: {
@@ -142,14 +131,13 @@ FocusScope {
         height: Math.max(0, Math.min(card.height, question.height - 2 * y))
         vertical: true
         contentLength: card.height
-        onHeightChanged: Qt.callLater(question.revealFocus)
 
         CardPlate {
             id: card
 
             width: area.width
             height: content.implicitHeight + (again.visible ? again.height : 0)
-            onHeightChanged: Qt.callLater(question.revealFocus)
+            onHeightChanged: Qt.callLater(area.revealFocus)
             Accessible.role: Accessible.Dialog
             Accessible.name: heading.text
 
@@ -277,6 +265,10 @@ FocusScope {
                 RowLayout {
                     id: buttons
 
+                    function around(button: Item): rect {
+                        return Qt.rect(-button.x, -button.y, width, height)
+                    }
+
                     spacing: Theme.controlGap
                     Layout.margins: Theme.cardPadding
                     Layout.topMargin: 16
@@ -285,6 +277,8 @@ FocusScope {
                     FlatButton {
                         id: no
 
+                        // Both answers are shown together.
+                        revealRectangle: buttons.around(no)
                         visible: question.kind !== QuestionCard.Kind.Message
                         text: question.aboutLeaving ? qsTr("Stay here") : qsTr("Cancel")
                         horizontalPadding: 14
@@ -293,6 +287,7 @@ FocusScope {
                     FlatButton {
                         id: yes
 
+                        revealRectangle: buttons.around(yes)
                         text: {
                             switch (question.kind) {
                             case QuestionCard.Kind.Leave: return qsTr("Leave")

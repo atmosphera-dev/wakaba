@@ -18,16 +18,20 @@ enum class ListsState {
 };
 
 ListsState listsState(AlloyDataReadiness &lists);
+bool blockAggressively(CefRefPtr<CefRequestContext> context);
 
+// The calls to Alloy. Tests put their own in place.
 struct ListsReadiness
 {
+    // Blocks as much as the lists allow. False when Alloy refuses.
+    std::function<bool(CefRefPtr<CefRequestContext>)> blockAll = &blockAggressively;
     std::function<CefRefPtr<AlloyDataReadiness>(CefRefPtr<CefRequestContext>)> read =
             AlloyGetDataReadiness;
     std::function<bool(CefRefPtr<CefRequestContext>, CefRefPtr<AlloyDataReadinessObserver>)>
             observe = AlloyObserveDataReadiness;
 };
 
-// Finds out whether the filter lists work in one context.
+// Turns blocking on in one context and finds out whether the filter lists work there.
 // The observer is retired before unbinding, including after native profile locking.
 class ListsWatcher
 {
@@ -39,7 +43,7 @@ public:
     ListsWatcher(const ListsWatcher &) = delete;
     ListsWatcher &operator=(const ListsWatcher &) = delete;
 
-    bool failed() const { return m_state == ListsState::Failed; }
+    bool failed() const { return m_refused || m_state == ListsState::Failed; }
 
 private:
     class Observer;
@@ -51,6 +55,7 @@ private:
     const CefRefPtr<Observer> m_observer;
     ListsState m_state = ListsState::Loading;
     bool m_bound = false;
+    bool m_refused = false;
 };
 
 } // namespace wakaba

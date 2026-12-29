@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 find_package(PkgConfig REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS DBus)
 pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-res xcb-xfixes)
 
@@ -49,5 +50,5 @@ target_include_directories(wakaba_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Alloy is private: nothing outside this directory can include its headers.
 target_link_libraries(wakaba_engine
     PUBLIC Qt6::Quick wakaba_core wakaba_page wakaba_profiles
-    PRIVATE wakaba_local Alloy::wrapper PkgConfig::GLIB PkgConfig::XCB
+    PRIVATE wakaba_local Alloy::wrapper Qt6::DBus PkgConfig::GLIB PkgConfig::XCB
 )

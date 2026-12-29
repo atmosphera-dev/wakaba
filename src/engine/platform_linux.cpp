@@ -3,7 +3,10 @@
 
 #include "platform.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QFile>
+#include <QXmlStreamReader>
 
 #include <glib.h>
 
@@ -12,6 +15,21 @@
 #include <utility>
 
 namespace wakaba::platform {
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+QDBusMessage portalCall(const QString &path, const QString &interface, const QString &method)
+{
+    QDBusMessage call = QDBusMessage::createMethodCall(u"org.freedesktop.portal.Desktop"_s, path,
+                                                       interface, method);
+    // One that isn't running shows no dialog.
+    call.setAutoStartService(false);
+    return call;
+}
+
+} // namespace
 
 QByteArray displayBackend(const QProcessEnvironment &environment)
 {
@@ -109,6 +127,39 @@ KeySide keySide(quint32 nativeScanCode)
     default:
         return KeySide::None;
     }
+}
+
+// Qt keeps the name of its request to itself, but the portal lists them by program.
+QStringList fileRequests()
+{
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return {};
+    const QString parent = u"/org/freedesktop/portal/desktop/request/"_s
+            + bus.baseService().mid(1).replace(u'.', u'_');
+    // Answered at once, or not worth waiting for.
+    constexpr int patience = 500;
+    const QDBusMessage answer =
+            bus.call(portalCall(parent, u"org.freedesktop.DBus.Introspectable"_s, u"Introspect"_s),
+                     QDBus::Block, patience);
+    QStringList requests;
+    QXmlStreamReader xml(answer.arguments().value(0).toString());
+    while (!xml.atEnd()) {
+        if (xml.readNext() != QXmlStreamReader::StartElement)
+            continue;
+        // Those that Qt makes for files begin like this.
+        const QString name = xml.attributes().value("name"_L1).toString();
+        if (name.startsWith("qt"_L1))
+            requests << parent + u'/' + name;
+    }
+    return requests;
+}
+
+void closeFileRequests(const QStringList &requests)
+{
+    for (const QString &request : requests)
+        QDBusConnection::sessionBus().send(
+                portalCall(request, u"org.freedesktop.portal.Request"_s, u"Close"_s));
 }
 
 } // namespace wakaba::platform

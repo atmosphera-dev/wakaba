@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QProcessEnvironment>
+#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -41,6 +42,13 @@ std::vector<int> engineEventSources();
 
 // The Windows key code of the character key at this place on a US keyboard.
 std::optional<int> windowsKeyCodeAt(quint32 nativeScanCode);
+
+// The dialogs in which the desktop itself asks for files, for this program. Empty when it
+// has none, or none is open.
+QStringList fileRequests();
+
+// Closes them. Nobody is told an answer.
+void closeFileRequests(const QStringList &requests);
 
 // Which one of a pair of modifier keys this is.
 KeySide keySide(quint32 nativeScanCode);

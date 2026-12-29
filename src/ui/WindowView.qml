@@ -150,28 +150,9 @@ FocusScope {
     function toggleMenu() {
         if (!covered) {
             const anchor = locked && !placeShown ? lockBar.menuButton : menuButton
-            revealControl(anchor)
+            rightArea.reveal(anchor)
             appMenu.toggle(anchor, true)
         }
-    }
-    function revealControl(control: Item) {
-        const place = Geometry.focusRectangle(control, rightContent)
-        rightArea.show(place.y, place.height)
-    }
-    function revealFocus() {
-        if (!focused || !Geometry.isInside(focused, rightContent))
-            return
-        const place = Geometry.focusRectangle(focused, rightContent)
-        rightArea.showFocused(place.y, place.height)
-    }
-    readonly property Item focused: Window.activeFocusItem
-    onFocusedChanged: Qt.callLater(revealFocus)
-    onHeightChanged: Qt.callLater(revealFocus)
-
-    Connections {
-        target: view.focused
-        ignoreUnknownSignals: true
-        function onRevealRectangleChanged() { Qt.callLater(view.revealFocus) }
     }
     function closeMenu() {
         appMenu.close()

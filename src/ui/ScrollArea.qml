@@ -20,15 +20,25 @@ Item {
     readonly property real shownLength: vertical ? height : width
     readonly property real offset: vertical ? flickable.contentY : flickable.contentX
 
+    // Room to show beside what has the focus.
+    property int focusMargin: 0
+    readonly property Item focused: Window.activeFocusItem
+
     // Scrolls as little as needed to show this part of the content.
     function show(start: real, length: real) {
         scrollTo(Geometry.scrolledToShow(offset, shownLength, start, length))
     }
-    // The same for what got the focus. Not while the mouse is pressed, which only gets to
-    // what is shown: it would let go of something else than it pressed.
-    function showFocused(start: real, length: real) {
-        if (!mouse.pressed)
-            show(start, length)
+    // The same for something in the content.
+    function reveal(item: Item) {
+        const place = Geometry.focusRectangle(item, holder)
+        show((vertical ? place.y : place.x) - focusMargin,
+             (vertical ? place.height : place.width) + 2 * focusMargin)
+    }
+    // And for what has the focus. Not while the mouse is pressed, which only gets to what is
+    // shown: it would let go of something else than it pressed.
+    function revealFocus() {
+        if (focused && !mouse.pressed && Geometry.isInside(focused, holder))
+            reveal(focused)
     }
     function scrollTo(wanted: real) {
         const to = Math.max(0, Math.min(contentLength - shownLength, wanted))
@@ -40,6 +50,22 @@ Item {
 
     // Room around the content for a focus ring and the scroll bar.
     readonly property int room: 5
+
+    // Again when everything has its place, which can be after it got the focus.
+    onFocusedChanged: {
+        revealFocus()
+        Qt.callLater(revealFocus)
+    }
+    onShownLengthChanged: Qt.callLater(revealFocus)
+
+    Connections {
+        target: area.focused
+        ignoreUnknownSignals: true
+
+        function onRevealRectangleChanged() {
+            Qt.callLater(area.revealFocus)
+        }
+    }
 
     Flickable {
         id: flickable

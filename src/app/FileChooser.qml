@@ -8,8 +8,7 @@ import QtQuick
 import QtQuick.Dialogs
 import Wakaba.Engine
 
-// Asks the kid for the files a page wants, with the file dialog of the desktop. That one
-// is only loaded once it is needed.
+// Asks the kid for the files a page wants, with the file dialog of the desktop.
 Item {
     id: chooser
 
@@ -17,19 +16,14 @@ Item {
     // The dialog waits until this is true.
     property bool shown: true
 
-    Loader {
-        active: chooser.shown && chooser.request.kind !== FileRequest.None
-        onLoaded: (item as FileDialog).open()
+    DesktopDialog {
+        id: asking
+
+        wanted: chooser.shown && chooser.request.kind !== FileRequest.None
+        onAccepted: chooser.request.choose((asking.item as FileDialog).selectedFiles)
+        onRejected: chooser.request.cancel()
         sourceComponent: FileDialog {
             objectName: "fileDialog"
-            property bool retiring: false
-
-            function retire() {
-                retiring = true
-                close()
-            }
-
-            Component.onDestruction: retire()
             title: chooser.request.kind === FileRequest.Files
                    ? qsTr("Choose files for this site") : qsTr("Choose a file for this site")
             fileMode: chooser.request.kind === FileRequest.Files ? FileDialog.OpenFiles
@@ -40,14 +34,6 @@ Item {
                 const patterns = chooser.request.patterns
                 return patterns.length === 0 ? [all]
                      : [qsTr("Files that fit (%1)").arg(patterns.join(" ")), all]
-            }
-            onAccepted: {
-                if (!retiring)
-                    chooser.request.choose(selectedFiles)
-            }
-            onRejected: {
-                if (!retiring)
-                    chooser.request.cancel()
             }
         }
     }

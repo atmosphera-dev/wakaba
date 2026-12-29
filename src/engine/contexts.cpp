@@ -100,7 +100,6 @@ void BrowsingContext::watchLists()
     if (!d->context)
         return;
     // Both constructors reach here with an initialized context, before a view can use it.
-    AlloySetAdblockMode(d->context, ALLOY_ADBLOCK_AGGRESSIVE);
     d->lists = std::make_unique<ListsWatcher>(d->context, [this] { emit unprotectedChanged(); });
     emit unprotectedChanged();
 }

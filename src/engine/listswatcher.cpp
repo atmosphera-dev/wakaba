@@ -3,6 +3,8 @@
 
 #include "listswatcher.h"
 
+#include "include/alloy/alloy_request_context.h"
+
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -50,6 +52,11 @@ ListsState listsState(AlloyDataReadiness &lists)
     return ListsState::Working;
 }
 
+bool blockAggressively(CefRefPtr<CefRequestContext> context)
+{
+    return AlloySetAdblockMode(context, ALLOY_ADBLOCK_AGGRESSIVE);
+}
+
 class ListsWatcher::Observer : public AlloyDataReadinessObserver
 {
 public:
@@ -74,6 +81,7 @@ ListsWatcher::ListsWatcher(CefRefPtr<CefRequestContext> context, std::function<v
       m_access(std::move(access)),
       m_observer(new Observer(this))
 {
+    m_refused = !m_access.blockAll(m_context);
     // Bind before reading so a change between the two cannot be lost.
     m_bound = m_access.observe(m_context, m_observer);
     accept(m_access.read(m_context));

@@ -22,31 +22,12 @@ Item {
     readonly property real minimumWidth: Geometry.leafMinimum(column.Layout.minimumWidth)
     readonly property real naturalWidth: column.implicitWidth
 
-    readonly property Item focused: Window.activeFocusItem
-
-    function revealFocus() {
-        if (!focused || !Geometry.isInside(focused, column))
-            return
-        const place = Geometry.focusRectangle(focused, column)
-        area.showFocused(column.y + place.y - area.room, place.height + 2 * area.room)
-    }
-
-    // Again when everything has its place, which can be after it got the focus.
-    onFocusedChanged: revealFocus()
-    onHeightChanged: Qt.callLater(revealFocus)
-    onWidthChanged: Qt.callLater(revealFocus)
-
-    Connections {
-        target: leaf.focused
-        ignoreUnknownSignals: true
-        function onRevealRectangleChanged() { Qt.callLater(leaf.revealFocus) }
-    }
-
     ScrollArea {
         id: area
 
         anchors { fill: parent; margins: room }
         vertical: true
+        focusMargin: room
         contentLength: Math.max(height, column.implicitHeight + 2 * (leaf.margin - room))
 
         ColumnLayout {
@@ -59,7 +40,7 @@ Item {
             y: Geometry.columnTop(leaf.height, implicitHeight, leaf.margin, leaf.centered) - area.room
             width: leaf.widest > 0 ? Math.min(leaf.widest, available) : available
             spacing: 0
-            onHeightChanged: Qt.callLater(leaf.revealFocus)
+            onHeightChanged: Qt.callLater(area.revealFocus)
         }
     }
 }

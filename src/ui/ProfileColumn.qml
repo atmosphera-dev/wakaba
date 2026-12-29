@@ -6,8 +6,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-import "Geometry.js" as Geometry
-
 // The column with the brand and the password profiles. The model has the roles
 // handle, picture, locked and lockProgress.
 Rectangle {
@@ -28,16 +26,6 @@ Rectangle {
 
     implicitWidth: slim ? Theme.profileColumnSlim : Theme.profileColumn
     color: Theme.baseColor(Theme.WindowKind.Profiles)
-    readonly property Item focused: Window.activeFocusItem
-
-    function revealFocus() {
-        if (focused && Geometry.isInside(focused, items)) {
-            const place = focused.mapToItem(items, 0, 0, focused.width, focused.height)
-            outer.showFocused(place.y, place.height)
-        }
-    }
-    onFocusedChanged: Qt.callLater(revealFocus)
-    onHeightChanged: Qt.callLater(revealFocus)
 
     Rectangle {
         anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
@@ -123,9 +111,11 @@ Rectangle {
                         ProfileButton {
                             id: profile
 
+                            // What has the keyboard focus counts more, if both don't fit.
                             function revealSelection() {
                                 if (selected)
                                     area.show(y, height)
+                                area.revealFocus()
                             }
                             function requestReveal() {
                                 if (selected)
@@ -136,8 +126,6 @@ Rectangle {
                             slim: column.slim
                             selected: handle === column.selected
                             onClicked: column.profileChosen(handle)
-                            onVisualFocusChanged: if (visualFocus)
-                                area.show(y, height)
                             onSelectedChanged: requestReveal()
                             onYChanged: requestReveal()
                             onHeightChanged: requestReveal()
