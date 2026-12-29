@@ -81,6 +81,7 @@ FocusScope {
         hadFocus = activeFocus
         entry.text = suggestion
         scroller.contentY = 0
+        area.scrollTo(0)
     }
     // It can wait in a hidden tab before anybody sees it.
     onVisibleChanged: {

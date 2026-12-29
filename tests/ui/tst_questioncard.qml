@@ -55,6 +55,7 @@ Item {
             question.site = "fieldbook.example"
             question.canSilence = false
             root.width = 640
+            root.height = 600
             elsewhere.forceActiveFocus()
             for (const spy of [accepted, dismissed, silenced])
                 spy.clear()
@@ -133,6 +134,20 @@ Item {
             question.kind = QuestionCard.Kind.None
             ask(QuestionCard.Kind.Entry, "And now?", "")
             compare(field().text, "")
+        }
+
+        // In a low window the card scrolls. The next question is read from its beginning.
+        function test_nextOneStartsAtTheTop() {
+            root.height = 150
+            ask(QuestionCard.Kind.Leave)
+            const area = Finder.all(question, (item) => item instanceof ScrollArea)[0]
+            verify(area.contentLength > area.height)
+            question.takeFocus()
+            tryVerify(() => area.offset > 0)
+            question.kind = QuestionCard.Kind.None
+            elsewhere.forceActiveFocus()
+            ask(QuestionCard.Kind.Leave)
+            compare(area.offset, 0)
         }
 
         function test_escape() {
