@@ -167,6 +167,14 @@ struct Fixture
         return window && window->isVisible() && tabs && tabs->rowOf(tab) >= 0
                 && !profiles()->controller()->isLocked();
     }
+    // The address as the kid sees it.
+    QString shownInTheRow() const
+    {
+        const QQuickItem *field = findItem(window->contentItem(), [](QQuickItem *item) {
+            return item->inherits("QQuickTextField");
+        });
+        return field ? field->property("address").toString() : QString();
+    }
     Kind question() const { return page ? page->dialogs()->kind() : Kind::None; }
 
     BrowserWindows windows;
@@ -221,7 +229,8 @@ private slots:
         HoldingServer server;
         Fixture f(m_engine, m_folder.path());
         QVERIFY(f.open());
-        f.page->open(server.address(u"page"_s, asks, way == u"slow"));
+        const QUrl there = server.address(u"page"_s, asks, way == u"slow");
+        f.page->open(there);
         QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Ready"_s, firstPagePatience(f));
         runWhenDrawn(f.page, u"document.title = 'Drawn'"_s);
         QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Drawn"_s, patience);
@@ -253,6 +262,9 @@ private slots:
             QVERIFY(f.isKept());
             f.page->dialogs()->dismiss();
             QVERIFY(f.isKept());
+            QTRY_VERIFY(!f.page->isLoading());
+            QCOMPARE(f.page->pendingAddress(), QString());
+            QCOMPARE(QUrl(f.shownInTheRow()), there);
             run(f.page, u"document.title = document.getElementById('work').value"_s);
             QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"my story"_s, patience);
             QVERIFY(f.isKept());
@@ -283,6 +295,87 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(server.requests() > 5, firstPagePatience(f));
         f.end(action);
         QTRY_VERIFY_WITH_TIMEOUT(f.hasEnded(action), endingPatience);
+    }
+
+    // The kid goes somewhere, uses the new page while it still loads a picture, and closes.
+    // A page can't ask before somebody used it, so not at the moment it arrives.
+    void newPageAsks_data() { keepsMoving_data(); }
+
+    void newPageAsks()
+    {
+        QFETCH(QString, action);
+        HoldingServer server;
+        Fixture f(m_engine, m_folder.path());
+        QVERIFY(f.open());
+        f.page->open(server.address(u"page"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Ready"_s, firstPagePatience(f));
+        QTRY_VERIFY_WITH_TIMEOUT(!f.page->isLoading(), patience);
+
+        const QUrl next = server.address(u"next"_s, true, true);
+        f.page->open(next);
+        QCOMPARE(QUrl(f.shownInTheRow()), next);
+        QTRY_VERIFY_WITH_TIMEOUT(server.isHolding(), patience);
+        runWhenDrawn(f.page, u"document.title = 'Used'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Used"_s, patience);
+        QVERIFY(f.page->isLoading());
+        f.end(action);
+        QTRY_COMPARE_WITH_TIMEOUT(f.question(), Kind::Close, patience);
+        QVERIFY(Window(f.window).press(u"Stay here"_s));
+        QTRY_COMPARE(f.question(), Kind::None);
+        QVERIFY(f.isKept());
+        QTRY_VERIFY(!f.page->isLoading());
+        QCOMPARE(f.page->pendingAddress(), QString());
+        QCOMPARE(QUrl(f.shownInTheRow()), next);
+        // The page is still there, and it stays that way.
+        run(f.page, u"document.title = 'Still here'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Still here"_s, patience);
+        QVERIFY(!f.page->isLoading());
+        QVERIFY(f.isKept());
+    }
+
+    // One tab is on its way somewhere and has nothing against closing. Another one has.
+    void anotherTabStays_data()
+    {
+        QTest::addColumn<bool>("atOnce");
+        QTest::newRow("closed at once") << true;
+        QTest::newRow("closed while the site is silent") << false;
+    }
+
+    void anotherTabStays()
+    {
+        QFETCH(bool, atOnce);
+        HoldingServer server;
+        Fixture f(m_engine, m_folder.path());
+        QVERIFY(f.open());
+        const QPointer<PageView> asking = f.page;
+        asking->open(server.address(u"page"_s, true));
+        QTRY_COMPARE_WITH_TIMEOUT(asking->title(), u"Ready"_s, firstPagePatience(f));
+        runWhenDrawn(asking, u"document.title = 'Used'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(asking->title(), u"Used"_s, patience);
+        const TabId first = f.tab;
+
+        f.tabs->add();
+        f.tab = f.tabs->activeTab();
+        QTRY_VERIFY(f.window->property("view").value<PageView *>() != asking);
+        f.page = f.window->property("view").value<PageView *>();
+        const QUrl there = server.address(u"there"_s);
+        f.page->open(there);
+        QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Ready"_s, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!f.page->isLoading(), patience);
+        f.page->open(server.address(u"held"_s));
+        if (!atOnce)
+            QTRY_VERIFY_WITH_TIMEOUT(server.isHolding(), patience);
+        f.window->close();
+        QTRY_COMPARE_WITH_TIMEOUT(asking->dialogs()->kind(), Kind::Close, patience);
+        QCOMPARE(f.tabs->activeTab(), first);
+        QVERIFY(Window(f.window).press(u"Stay here"_s));
+        QTRY_COMPARE(asking->dialogs()->kind(), Kind::None);
+        f.tabs->choose(f.tab);
+        QVERIFY(f.isKept());
+        // Its way ended when it was asked, so nothing may look as if it still went there.
+        QTRY_VERIFY(!f.page->isLoading());
+        QCOMPARE(f.page->pendingAddress(), QString());
+        QTRY_COMPARE(QUrl(f.shownInTheRow()), there);
     }
 
     // The lists are only read once in a program, so test_closingfilters.py starts one for
