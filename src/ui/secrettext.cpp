@@ -70,13 +70,18 @@ void SecretText::commit(const QString &text, int replacementStart, int replaceme
 {
     if (selectionStart() != selectionEnd())
         replace(selectionStart(), selectionEnd(), {});
+    const int insertion = m_cursor;
     const qint64 start = qint64(m_cursor) + replacementStart;
     const qint64 end = start + qMax(0, replacementLength);
     moveTo(int(qBound(qint64(0), start, qint64(m_text.size()))), false);
     moveTo(int(qBound(qint64(0), end, qint64(m_text.size()))), true);
+    const int removedBefore =
+            qBound(selectionStart(), insertion, selectionEnd()) - selectionStart();
     if (selectionStart() != selectionEnd())
         replace(selectionStart(), selectionEnd(), {});
     insert(text);
+    if (text.isEmpty())
+        moveTo(insertion - removedBefore, false);
 }
 
 void SecretText::removeBefore()

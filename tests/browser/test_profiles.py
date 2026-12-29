@@ -23,9 +23,7 @@ import time
 import unittest
 import urllib.parse
 
-from proofchecks import require_complete_scan, require_stored_outcome, scan_memory
-
-PROBE = sys.argv.pop(1)
+from proofchecks import proof_exit_code, require_complete_scan, require_stored_outcome, scan_memory
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
@@ -190,7 +188,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Wakaba:
     """The program, running."""
 
-    def __init__(self, home, seconds=0, idle=0, cores=None):
+    def __init__(self, home, probe, seconds=0, idle=0, cores=None):
         environment = {
             "PATH": os.environ["PATH"],
             "HOME": str(home / "home"),
@@ -201,11 +199,10 @@ class Wakaba:
         }
         for name in ("home", "tmp", "run"):
             (home / name).mkdir(mode=0o700, exist_ok=True)
-        command = [PROBE, str(home / "wakaba"), str(seconds), str(idle)]
+        command = [probe, str(home / "wakaba"), str(seconds), str(idle)]
         if cores:
             command = ["taskset", "-c", cores] + command
         self.errors = open(home / "errors.txt", "a+", errors="replace")
-        self.errors_before = self.errors.seek(0, os.SEEK_END)
         self.process = subprocess.Popen(
             command, env=environment, text=True, bufsize=1,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
@@ -260,15 +257,7 @@ class Wakaba:
         return self.stopped()
 
     def stopped(self):
-        try:
-            self.wait("stopped")
-        except AssertionError:
-            if not self.died_in_alloy():
-                raise
-            print("\n  (Alloy crashed while shutting down)", file=sys.stderr, flush=True)
-            report(known="crash of Alloy while shutting down", exit=self.process.returncode)
-            self.close()
-            return 0
+        self.wait("stopped")
         code = self.process.wait(PATIENCE)
         report(check="process ended", pid=self.pid, exit=code,
                changes_lost=any(item["event"] == "changes lost" for item in self.seen))
@@ -281,16 +270,6 @@ class Wakaba:
         except BrokenPipeError:
             pass
         self.errors.close()
-
-    def died_in_alloy(self):
-        """Whether it was the one crash that is known in Alloy 0.1.0: when Wakaba is closed
-        right after a page asked for something, CEF now and then uses a request that is
-        gone. Nothing of Wakaba is involved. Every test goes on with the same profile, so
-        it also has to survive this."""
-        if self.process.wait(PATIENCE) != -signal.SIGABRT:
-            return False
-        self.errors.seek(self.errors_before)
-        return "Detected dangling raw_ptr in unretained" in self.errors.read()
 
     def processes(self):
         """The program and everything it started."""
@@ -356,7 +335,7 @@ class Profiles(unittest.TestCase):
         shutil.rmtree(self.home)
 
     def start(self, home=None, **options):
-        wakaba = Wakaba(home or self.home, **options)
+        wakaba = Wakaba(home or self.home, PROBE, **options)
         self.running.append(wakaba)
         return wakaba.ready()
 
@@ -1286,4 +1265,6 @@ class Profiles(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    PROBE = sys.argv.pop(1)
+    program = unittest.main(verbosity=2, exit=False)
+    sys.exit(proof_exit_code(program.result))

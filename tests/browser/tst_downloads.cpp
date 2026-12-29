@@ -11,11 +11,16 @@
 #include "openpages.h"
 #include "pageview.h"
 #include "testfiles.h"
+#include "publicationfortests.h"
+#include <QSemaphore>
+#include <QScopeGuard>
+#include <QThreadPool>
 
 #include "include/alloy/alloy_profile.h"
 #include "include/alloy/alloy_request_context.h"
 
 #include <QPointer>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
 #include <sys/xattr.h>
@@ -102,6 +107,9 @@ private:
     std::unique_ptr<QTemporaryDir> m_folder;
     QTemporaryDir m_temporary;
     QTemporaryDir m_profileFolder;
+    QTemporaryDir m_cache;
+    QByteArray m_previousCache;
+    SaveCopyStep m_copyStep;
     QMap<QString, QPointer<BrowsingContext>> m_contexts;
     CefRefPtr<AlloyProfile> m_profile;
 
@@ -111,6 +119,11 @@ private:
                 QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     }
     QStringList files() const { return filesIn(m_folder->path()); }
+    QString stagingRoot() const
+    {
+        return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+                .filePath(u"downloads"_s);
+    }
     QByteArray saved(const QString &name) const { return readFile(m_folder->filePath(name)); }
 
     // Also none that the user doesn't see.
@@ -124,9 +137,9 @@ private:
     {
         const QStringList temporary = filesIn(m_temporary.path());
         const bool clean = temporary.filter(u"org.chromium"_s).isEmpty()
-                && files().filter(u".part"_s).isEmpty();
+                && files().filter(u".part"_s).isEmpty() && filesIn(stagingRoot()).isEmpty();
         if (!clean)
-            qWarning() << "left:" << temporary << files();
+            qWarning() << "left:" << temporary << files() << filesIn(stagingRoot());
         return clean;
     }
 
@@ -135,7 +148,7 @@ private:
     {
         auto opened = std::make_unique<Opened>();
         opened->list = std::make_unique<DownloadList>(
-                QStringList{folder.isEmpty() ? m_folder->path() : folder});
+                QStringList{folder.isEmpty() ? m_folder->path() : folder}, nullptr, m_copyStep);
         opened->qml.setInitialProperties({
                 {u"context"_s, QVariant::fromValue(m_contexts.value(mode).data())},
                 {u"downloads"_s, QVariant::fromValue(opened->list.get())},
@@ -223,7 +236,9 @@ private:
 private slots:
     void initTestCase()
     {
-        QVERIFY(m_temporary.isValid() && m_profileFolder.isValid());
+        QVERIFY(m_temporary.isValid() && m_profileFolder.isValid() && m_cache.isValid());
+        m_previousCache = qgetenv("XDG_CACHE_HOME");
+        qputenv("XDG_CACHE_HOME", QFile::encodeName(m_cache.path()));
         // Where Alloy keeps what arrives before the user has answered.
         qputenv("TMPDIR", m_temporary.path().toLocal8Bit());
 
@@ -253,6 +268,10 @@ private slots:
 
     void cleanupTestCase()
     {
+        if (m_previousCache.isNull())
+            qunsetenv("XDG_CACHE_HOME");
+        else
+            qputenv("XDG_CACHE_HOME", m_previousCache);
         for (const auto &context : std::as_const(m_contexts))
             delete context.data();
         if (!m_profile)
@@ -265,6 +284,9 @@ private slots:
 
     void init()
     {
+        m_copyStep = {};
+        forcePublicationCopy = false;
+        forbidPublicationPrimitives = false;
         m_folder = std::make_unique<QTemporaryDir>();
         QVERIFY(m_folder->isValid());
         m_server.disposition = "attachment; filename=\"note.txt\"";
@@ -272,7 +294,7 @@ private slots:
         m_server.offline = false;
     }
 
-    // Whatever happened, no page stays open and only whole files stay.
+    // No page or unaccounted staging file stays after a case.
     void cleanup()
     {
         m_server.loseConnection();
@@ -336,7 +358,7 @@ private slots:
         QFETCH(QString, mode);
         const auto opened = startSlow(mode);
         QVERIFY(opened);
-        // Nothing is published before completion, only a private staging folder.
+        // Safe destinations own hidden staging on their own filesystem.
         QCOMPARE(QDir(m_folder->path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
                  QStringList());
         QVERIFY(!QFileInfo::exists(m_folder->filePath(opened->name())));
@@ -433,6 +455,129 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(opened->phase(), DownloadList::Failed, filePatience);
         QCOMPARE(opened->problem(), describe(SaveProblem::DiskFull));
         QTRY_COMPARE(filesIn(disk), QStringList());
+    }
+
+    void heldPublicationLetsAnotherPageLoad_data()
+    {
+        QTest::addColumn<int>("end");
+        QTest::newRow("finish") << 0;
+        QTest::newRow("cancel") << 1;
+        QTest::newRow("page ends") << 2;
+    }
+
+    void nativeCopyFullDisk_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<bool>("direct");
+        for (const auto *mode : {"no profile", "guest", "password"}) {
+            QTest::addRow("%s hidden", mode) << QString::fromLatin1(mode) << false;
+            QTest::addRow("%s direct", mode) << QString::fromLatin1(mode) << true;
+        }
+    }
+
+    void nativeCopyFullDisk()
+    {
+        QFETCH(QString, mode);
+        QFETCH(bool, direct);
+        const QString disk = qEnvironmentVariable("WAKABA_COPY_SMALL_DISK");
+        if (disk.isEmpty())
+            QSKIP("Needs the owned small shared filesystem fixture");
+        forbidPublicationPrimitives = direct;
+        const auto reset = qScopeGuard([] { forbidPublicationPrimitives = false; });
+        const auto opened = start(mode, u"link"_s, u"/large"_s, disk);
+        QVERIFY(opened);
+        QTRY_COMPARE(opened->phase(), DownloadList::Asking);
+        const QString final = QDir(disk).filePath(opened->name());
+        opened->save();
+        QTRY_COMPARE_WITH_TIMEOUT(opened->phase(), DownloadList::Failed, filePatience);
+        QVERIFY(opened->problem().startsWith(describe(SaveProblem::DiskFull)));
+        const auto entries = filesIn(stagingRoot());
+        QCOMPARE(entries.size(), 1);
+        const QString kept = QDir(stagingRoot()).filePath(entries.first() + u"/.download.part"_s);
+        QCOMPARE(readFile(kept), QByteArray(4'000'000, 'x'));
+        if (direct) {
+            QVERIFY(QFileInfo::exists(final));
+            QCOMPARE(QFileInfo(final).size(), 0);
+            QVERIFY(opened->problem().contains(u"incomplete entry"));
+            QVERIFY(QFile::remove(final));
+        } else {
+            QVERIFY(!QFileInfo::exists(final));
+        }
+        QVERIFY(QDir(QFileInfo(kept).absolutePath()).removeRecursively());
+        QCOMPARE(filesIn(disk), QStringList());
+    }
+
+    void nativeFatKeepsStagingOnDestination_data() { addModes(); }
+    void nativeFatKeepsStagingOnDestination()
+    {
+        QFETCH(QString, mode);
+        const QString fat = qEnvironmentVariable("WAKABA_TEST_FAT_FOLDER");
+        if (fat.isEmpty())
+            QSKIP("Needs the owned FAT filesystem fixture");
+        QTemporaryDir destination(QDir(fat).filePath(u"native-XXXXXX"_s));
+        QVERIFY(destination.isValid());
+        std::atomic_bool copied = false;
+        m_copyStep = [&](qint64) { copied = true; };
+        const auto opened = startSlow(mode, destination.path());
+        QVERIFY(opened);
+        const QStringList entries = filesIn(destination.path());
+        QCOMPARE(entries.size(), 1);
+        QVERIFY(entries.first().startsWith(u".wakaba-"));
+        QCOMPARE(filesIn(stagingRoot()), QStringList());
+        m_server.sendRest();
+        QTRY_COMPARE_WITH_TIMEOUT(opened->phase(), DownloadList::Saved, filePatience);
+        QVERIFY(!copied);
+        QCOMPARE(readFile(QDir(destination.path()).filePath(opened->name())), fileContent());
+        QCOMPARE(filesIn(destination.path()), QStringList{opened->name()});
+    }
+
+    void heldPublicationLetsAnotherPageLoad()
+    {
+        QFETCH(int, end);
+        QSemaphore entered, release;
+        std::atomic_bool first = true;
+        m_copyStep = [&](qint64) {
+            if (first.exchange(false)) {
+                entered.release();
+                release.acquire();
+            }
+        };
+        forcePublicationCopy = true;
+        const auto reset = qScopeGuard([] { forcePublicationCopy = false; });
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            QThreadPool::globalInstance()->waitForDone();
+        });
+        const auto opened = start(u"no profile"_s, u"link"_s, u"/large"_s);
+        QVERIFY(opened);
+        QTRY_COMPARE(opened->phase(), DownloadList::Asking);
+        opened->save();
+        QTRY_VERIFY(entered.available() > 0);
+        QCOMPARE(opened->phase(), DownloadList::Saving);
+        bool answered = false;
+        QMetaObject::invokeMethod(this, [&] { answered = true; }, Qt::QueuedConnection);
+        QTRY_VERIFY(answered);
+        const auto other = open(u"no profile"_s, m_server.address(u"/page?kind=link"_s));
+        QVERIFY(other);
+        QTRY_VERIFY(other->window->findChild<PageView *>());
+        auto *view = other->window->findChild<PageView *>();
+        QTRY_COMPARE(view->title(), u"Downloads"_s);
+        if (end == 1)
+            opened->list->cancel(opened->id());
+        if (end == 2) {
+            QPointer<PageView> origin = opened->window->findChild<PageView *>();
+            QVERIFY(origin);
+            opened->closeTab();
+            QTRY_VERIFY(!origin);
+            QCOMPARE(opened->phase(), DownloadList::Saving);
+        }
+        release.release();
+        if (end == 1)
+            QTRY_COMPARE(opened->count(), 0);
+        else {
+            QTRY_COMPARE(opened->phase(), DownloadList::Saved);
+            QCOMPARE(saved(opened->name()), QByteArray(4'000'000, 'x'));
+        }
     }
 
     void unknownSize_data() { addModes(); }

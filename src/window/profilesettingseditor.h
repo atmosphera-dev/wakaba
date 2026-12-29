@@ -18,6 +18,7 @@ class ProfileSettingsEditor : public QObject
     QML_UNCREATABLE("Made for one unlocked profile")
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY changed)
+    Q_PROPERTY(bool lockWithComputer READ lockWithComputer NOTIFY changed)
     Q_PROPERTY(bool popupNotice READ popupNotice NOTIFY changed)
     Q_PROPERTY(QString lockProblem READ lockProblem NOTIFY changed)
     Q_PROPERTY(QString popupProblem READ popupProblem NOTIFY changed)
@@ -28,11 +29,13 @@ public:
                           QObject *parent = nullptr);
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(m_settings.autoLock.time); }
+    bool lockWithComputer() const { return m_settings.autoLock.withComputer; }
     bool popupNotice() const { return m_settings.popupNotice; }
     QString lockProblem() const { return m_lockProblem; }
     QString popupProblem() const { return m_popupProblem; }
     bool available() const { return m_available; }
     Q_INVOKABLE void setLockMinutes(int minutes);
+    Q_INVOKABLE void setLockWithComputer(bool on);
     Q_INVOKABLE void setPopupNotice(bool on);
     Q_INVOKABLE void reload();
     Q_INVOKABLE void retire();

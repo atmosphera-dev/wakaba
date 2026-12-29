@@ -33,7 +33,7 @@ class WindowTabs : public TabListModel
     Q_PROPERTY(bool keepLastTab READ keepLastTab WRITE setKeepLastTab NOTIFY keepLastTabChanged)
 
 public:
-    using TabListModel::TabListModel;
+    explicit WindowTabs(QObject *parent = nullptr);
 
     bool keepLastTab() const { return m_keepLastTab; }
     void setKeepLastTab(bool keep);
@@ -55,7 +55,7 @@ public:
     // nothing. mayClose() follows, unless the user stays at one of them; then the others
     // aren't asked, and stayed() follows. Whoever keeps the window open after mayClose()
     // has to call stay().
-    Q_INVOKABLE void askToClose();
+    Q_INVOKABLE void askToClose(const QString &round = {});
     Q_INVOKABLE void stay();
     Q_INVOKABLE void retire();
 
@@ -71,7 +71,7 @@ signals:
     // The last tab is gone, or the user wants to close it.
     void windowCloseWanted();
     // See askToClose().
-    void mayClose();
+    void mayClose(const QString &round);
     void stayed();
     // A page asks something about that. Its tab is the active one now.
     void closingAsked();
@@ -99,12 +99,22 @@ private:
     void updateLabel(TabId tab);
     void updateAsking(TabId tab);
     void askNext();
-    void agreed(TabId tab);
+    void agreed(TabId tab, const QPointer<PageView> &view, const QString &question);
+    void refused(TabId tab, const QPointer<PageView> &view, const QString &question);
+    void invalidateConsent();
+    void finishReplacement();
     void remove(TabId tab);
     void viewClosed(TabId tab, const QPointer<PageView> &view);
 
     QHash<TabId, Page> m_pages;
     bool m_keepLastTab = false;
+    bool m_collecting = false;
+    bool m_addingReplacement = false;
+    TabId m_replacing = NoTab;
+    TabId m_replacement = NoTab;
+    quint64 m_request = 0;
+    QString m_question;
+    QString m_round;
     // While the window should be closed: the tab whose page is being asked.
     TabId m_asked = NoTab;
 };

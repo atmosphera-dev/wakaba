@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -73,20 +74,72 @@ private slots:
         QCOMPARE(entries(), QStringList{QFileInfo(folder.path()).fileName()});
     }
 
-    void creationCannotOverlapCleanup()
+    void cacheCreationDefersSweepingUntilStartup()
     {
-        const auto owner = QFileInfo(QDir::homePath()).ownerId();
-        QLockFile lifecycle(in(u".wakaba-folders-%1.lock"_s.arg(owner)));
+        const QString leftover = leaveBehind(u"wakaba-abc123"_s);
+        const PrivateFolder active(m_parent->path(), true, PrivateFolder::Cleanup::AtStartup);
+        QVERIFY(!active.path().isEmpty());
+        QVERIFY(QFileInfo::exists(leftover));
+        PrivateFolder::clean(m_parent->path());
+        QVERIFY(!QFileInfo::exists(leftover));
+        QVERIFY(QFileInfo::exists(active.path()));
+    }
+
+    void contentionSkipsCleanupWithoutPreventingStartup()
+    {
+        const QString leftover = leaveBehind(u"wakaba-abc123"_s);
+        QLockFile lifecycle(privateFolderLockPath(m_parent->path()));
         lifecycle.setStaleLockTime(0);
         QVERIFY(lifecycle.tryLock());
         {
-            const PrivateFolder blocked(m_parent->path());
-            QVERIFY(blocked.path().isEmpty());
+            const PrivateFolder accepted(m_parent->path());
+            QVERIFY(!accepted.path().isEmpty());
+            QVERIFY(QFileInfo(accepted.path()).isDir());
+            QVERIFY(QFileInfo(leftover).isDir());
         }
         lifecycle.unlock();
         const PrivateFolder accepted(m_parent->path());
         QVERIFY(!accepted.path().isEmpty());
         QVERIFY(QFileInfo(accepted.path()).isDir());
+        QVERIFY(!QFileInfo::exists(leftover));
+    }
+
+    void lockUsesRuntimeOrCacheNotTemporaryParent()
+    {
+        QTemporaryDir runtime;
+        const QByteArray previous = qgetenv("XDG_RUNTIME_DIR");
+        const auto restore = qScopeGuard([&] {
+            if (previous.isNull())
+                qunsetenv("XDG_RUNTIME_DIR");
+            else
+                qputenv("XDG_RUNTIME_DIR", previous);
+        });
+        qputenv("XDG_RUNTIME_DIR", QFile::encodeName(runtime.path()));
+        const QString lock = privateFolderLockPath(m_parent->path());
+        QVERIFY(lock.startsWith(runtime.path() + u'/'));
+        QVERIFY(!lock.startsWith(m_parent->path() + u'/'));
+        QVERIFY(privateFolderLockPath(in(u"other"_s)) != lock);
+        qunsetenv("XDG_RUNTIME_DIR");
+        const QString cached = privateFolderLockPath(m_parent->path());
+        QVERIFY(!cached.isEmpty());
+        QVERIFY(!cached.startsWith(m_parent->path() + u'/'));
+        QVERIFY(cached != lock);
+        const QString unavailable = runtime.filePath(u"not-a-directory"_s);
+        QVERIFY(write(unavailable));
+        qputenv("XDG_RUNTIME_DIR", QFile::encodeName(unavailable));
+        QCOMPARE(privateFolderLockPath(m_parent->path()), cached);
+    }
+
+    void sharedTemporaryRootNoLongerOwnsTheLifecycleLock()
+    {
+        const auto owner = QFileInfo(QDir::homePath()).ownerId();
+        const QString obsolete = in(u".wakaba-folders-%1.lock"_s.arg(owner));
+        QVERIFY(write(obsolete, "not a lock"));
+        {
+            const PrivateFolder folder(m_parent->path());
+            QVERIFY(!folder.path().isEmpty());
+        }
+        QCOMPARE(entries(), QStringList{QFileInfo(obsolete).fileName()});
     }
 
     void programThatIsKilled()

@@ -172,6 +172,27 @@ private:
         m_browser->run(u"new Promise(done => { let left = %1; const tick = () =>"
                        " left-- ? requestAnimationFrame(tick) : done(); tick(); })"_s.arg(count));
     }
+    void showEnteredFrame(bool readable = true)
+    {
+        if (!m_inspector)
+            startCode();
+        const QString inside =
+                u"<style>body {margin:0} em,b {position:absolute;width:60px;height:40px}"
+                "em {left:20px;top:30px} b {left:120px;top:90px}</style>"
+                "<em>inside</em><b>later</b>"_s;
+        const QString source = readable ? u"srcdoc=\"%1\""_s.arg(inside)
+                                        : u"src=\"data:text/html,%1\""_s.arg(QString::fromLatin1(
+                                                  QUrl::toPercentEncoding(inside)));
+        const auto find =
+                showAndFind(u"<!doctype html><style>body {margin:0} iframe {position:absolute;"
+                            "left:100px;top:100px;width:200px;height:150px;border:0;"
+                            "transform:scale(2);transform-origin:0 0}</style>"
+                            "<iframe %1></iframe>"_s.arg(source));
+        QTRY_VERIFY(world() != 0);
+        m_inspector->setEntered(find(u"IFRAME"_s), true);
+        if (readable)
+            QTRY_COMPARE(inWatcher(u"wakaba.at(200, 200)?.tagName"_s).toString(), u"EM"_s);
+    }
 
 private slots:
     void init()
@@ -589,18 +610,7 @@ private slots:
     void sameScreenPointAcrossFrames()
     {
         QFETCH(bool, frameHandoff);
-        startCode();
-        const auto find =
-                showAndFind(u"<!doctype html><style>body {margin: 0} iframe {position: absolute;"
-                            "left: 100px; top: 100px; width: 200px; height: 150px; border: 0;"
-                            "transform: scale(2); transform-origin: 0 0}</style>"
-                            "<iframe srcdoc=\"<style>body {margin: 0} em {position: absolute;"
-                            "left: 20px; top: 30px; width: 60px; height: 40px}</style>"
-                            "<em>inside</em>\"></iframe>"_s);
-        QTRY_VERIFY(world() != 0);
-        m_inspector->setEntered(find(u"IFRAME"_s), true);
-        QTRY_COMPARE(inWatcher(u"wakaba.at(200, 200)?.tagName"_s).toString(), u"EM"_s);
-
+        showEnteredFrame();
         // Exercise the listener boundary: the parent event and child handoff
         // have the same screen point, but different view-local coordinates.
         inWatcher(u"(() => { const child = document.querySelector('iframe').contentWindow;"
@@ -611,6 +621,195 @@ private slots:
                   "clientX: 50, clientY: 50, timeStamp: target.performance.now()}, target);"
                   "})()"_s.arg(frameHandoff ? u"child"_s : u"window"_s));
         QTRY_COMPARE(m_styles->label(), frameHandoff ? u"em"_s : u"iframe"_s);
+    }
+
+    void frameClockOrdering_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        QTest::newRow("rounded origins disagree") << u"origins"_s;
+        QTest::newRow("sampling brackets the same instant") << u"wide"_s;
+        QTest::newRow("an older child event stays old") << u"old"_s;
+        QTest::newRow("a rejected event does not hide the next handoff") << u"retry"_s;
+        QTest::newRow("same physical instant, before and after identical, noise in both directions")
+                << u"noise"_s;
+    }
+
+    void frameClockOrdering()
+    {
+        QFETCH(QString, scenario);
+        // Both signs and zero-width brackets come from the saved native clock
+        // observations. This is representation noise, not a timing allowance.
+        const QList<double> noises = scenario == u"noise"
+                ? QList<double>{-0.0000000029802322387695312, 0.0000000029802322387695312}
+                : QList<double>{0};
+        for (const double noise : noises) {
+            showEnteredFrame();
+            const QString script = uR"(
+                (() => {
+                    const scenario = '%1';
+                    const noise = %2;
+                    const child = document.querySelector('iframe').contentWindow;
+                    const offset = child.performance.timeOrigin - performance.timeOrigin;
+                    const when = Math.ceil(performance.now()) + 10000.1;
+                    function event(stamp, other = false) {
+                        return {screenX: other ? 400 : 200, screenY: 200,
+                            clientX: other ? 150 : 50, clientY: other ? 110 : 50,
+                            timeStamp: stamp};
+                    }
+                    function withClock(before, after, childNow, deliver) {
+                        const own = Object.getOwnPropertyDescriptor(performance, 'now');
+                        const inner = Object.getOwnPropertyDescriptor(child.performance, 'now');
+                        let reads = 0;
+                        Object.defineProperty(performance, 'now',
+                            {configurable: true, value: () => reads++ ? after : before});
+                        Object.defineProperty(child.performance, 'now',
+                            {configurable: true, value: () => childNow});
+                        try {
+                            deliver();
+                        } finally {
+                            if (own) Object.defineProperty(performance, 'now', own);
+                            else delete performance.now;
+                            if (inner) Object.defineProperty(child.performance, 'now', inner);
+                            else delete child.performance.now;
+                        }
+                    }
+                    function handoff(at, wide = false, other = false) {
+                        // The exposed epoch origins need not share the monotonic
+                        // rounding used by now()/timeStamp.
+                        const stamp = at - offset - 0.2;
+                        withClock(at + (wide ? 20 : 4.1), at + (wide ? 80 : 4.1),
+                            stamp + (wide ? 50 : 4.1) + noise,
+                            () => wakaba.listener.pointerMoved(event(stamp, other), child));
+                    }
+                    wakaba.listener.pointerMoved({screenX: 200, screenY: 200,
+                        clientX: 200, clientY: 200, timeStamp: when}, window);
+                    if (scenario === 'old' || scenario === 'retry')
+                        handoff(when - 10);
+                    if (scenario !== 'old')
+                        handoff(when, scenario === 'wide');
+                    if (scenario === 'wide')
+                        globalThis.clockFollowup = () => handoff(when + 1, false, true);
+                    return true;
+                })()
+            )"_s.arg(scenario)
+                                           .arg(noise, 0, 'g', 17);
+            QVERIFY(inWatcher(script).toBool());
+            const bool old = scenario == u"old";
+            QTRY_COMPARE(m_styles->label(), old ? u"iframe"_s : u"em"_s);
+            QCOMPARE(m_inspector->box(),
+                     old ? QRectF(100, 100, 400, 300) : QRectF(140, 160, 120, 80));
+            if (scenario == u"wide") {
+                QVERIFY(inWatcher(u"clockFollowup(); delete globalThis.clockFollowup; true"_s)
+                                .toBool());
+                QTRY_COMPARE(m_styles->label(), u"b"_s);
+                QCOMPARE(m_inspector->box(), QRectF(340, 280, 120, 80));
+            }
+        }
+    }
+
+    void frameClockResolution_data()
+    {
+        QTest::addColumn<bool>("topFine");
+        QTest::addColumn<bool>("childFine");
+        QTest::addColumn<double>("stamp");
+        QTest::addColumn<double>("before");
+        QTest::addColumn<double>("childNow");
+        QTest::addColumn<double>("after");
+        QTest::addColumn<double>("fence");
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("captured coarse child in fine page, first report")
+                << true << false << 114900.0 << 1974000.0 << 123400.0 << 1974045.0 << 1965585.0
+                << true;
+        QTest::newRow("captured coarse child in fine page, second report")
+                << true << false << 114900.0 << 1974110.0 << 123600.0 << 1974110.0 << 1965585.0
+                << true;
+        for (const bool topFine : {false, true}) {
+            for (const bool childFine : {false, true}) {
+                const QByteArray pair = QByteArray(topFine ? "fine" : "coarse") + " page, "
+                        + (childFine ? "fine" : "coarse") + " child";
+                const double error = 2 * (topFine ? 5 : 100) + 2 * (childFine ? 5 : 100);
+                QTest::newRow((pair + ", same instant").constData())
+                        << topFine << childFine << 114900.0 << 1974100.0 << 123400.0 << 1974100.0
+                        << 1965600.0 << true;
+                // Use each pair's own bound, not one shared maximum tolerance.
+                QTest::newRow((pair + ", exactly at uncertainty boundary").constData())
+                        << topFine << childFine << 114900.0 << 1974110.0 << 123600.0 << 1974110.0
+                        << 1965410.0 + error << true;
+                QTest::newRow((pair + ", just outside uncertainty boundary").constData())
+                        << topFine << childFine << 114900.0 << 1974110.0 << 123600.0 << 1974110.0
+                        << 1965411.0 + error << false;
+                QTest::newRow((pair + ", clearly stale").constData())
+                        << topFine << childFine << 104900.0 << 1974110.0 << 123600.0 << 1974110.0
+                        << 1965585.0 << false;
+            }
+        }
+    }
+
+    void frameClockResolution()
+    {
+        QFETCH(bool, topFine);
+        QFETCH(bool, childFine);
+        QFETCH(double, stamp);
+        QFETCH(double, before);
+        QFETCH(double, childNow);
+        QFETCH(double, after);
+        QFETCH(double, fence);
+        QFETCH(bool, accepted);
+        showEnteredFrame();
+        const QString script = uR"(
+            (() => {
+                const child = document.querySelector('iframe').contentWindow;
+                const saved = [];
+                function override(object, key, value) {
+                    saved.push([object, key, Object.getOwnPropertyDescriptor(object, key)]);
+                    Object.defineProperty(object, key, {configurable: true, value});
+                }
+                let reads = 0;
+                override(window, 'crossOriginIsolated', %1);
+                override(child, 'crossOriginIsolated', %2);
+                override(performance, 'now', () => (reads++ ? %6 : %4) / 1000);
+                override(child.performance, 'now', () => %5 / 1000);
+                try {
+                    wakaba.listener.pointerMoved({screenX: 200, screenY: 200,
+                        clientX: 200, clientY: 200, timeStamp: %7 / 1000}, window);
+                    wakaba.listener.pointerMoved({screenX: 200, screenY: 200,
+                        clientX: 50, clientY: 50, timeStamp: %3 / 1000}, child);
+                } finally {
+                    for (const [object, key, descriptor] of saved) {
+                        if (descriptor) Object.defineProperty(object, key, descriptor);
+                        else delete object[key];
+                    }
+                }
+                return true;
+            })()
+        )"_s.arg(topFine ? u"true"_s : u"false"_s)
+                                       .arg(childFine ? u"true"_s : u"false"_s)
+                                       .arg(stamp, 0, 'g', 17)
+                                       .arg(before, 0, 'g', 17)
+                                       .arg(childNow, 0, 'g', 17)
+                                       .arg(after, 0, 'g', 17)
+                                       .arg(fence, 0, 'g', 17);
+        QVERIFY(inWatcher(script).toBool());
+        QTRY_COMPARE(m_styles->label(), accepted ? u"em"_s : u"iframe"_s);
+        QCOMPARE(m_inspector->box(),
+                 accepted ? QRectF(140, 160, 120, 80) : QRectF(100, 100, 400, 300));
+    }
+
+    void entersAFrameOnOneMovement()
+    {
+        showEnteredFrame();
+        m_browser->moveMouse(200, 200);
+        QTRY_COMPARE(m_styles->label(), u"em"_s);
+        QCOMPARE(m_inspector->box(), QRectF(140, 160, 120, 80));
+    }
+
+    void aFrameOfAnotherOriginStaysOneElement()
+    {
+        showEnteredFrame(false);
+        QVERIFY(inWatcher(u"document.querySelector('iframe').contentDocument === null"_s).toBool());
+        m_browser->moveMouse(200, 200);
+        QTRY_COMPARE(m_styles->label(), u"iframe"_s);
+        QCOMPARE(m_inspector->box(), QRectF(100, 100, 400, 300));
     }
 
     // A link that can be clicked all over a card is not what lies there for the eye.

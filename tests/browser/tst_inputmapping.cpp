@@ -34,6 +34,44 @@ class TestInputMapping : public QObject
     Q_OBJECT
 
 private slots:
+    void pendingReplacementsKeepWholeEventsUntilTheirBaseArrives()
+    {
+        PendingInputMethods pending;
+        Composition replacement;
+        replacement.commit = u"X"_s;
+        replacement.replacementStart = -1;
+        replacement.replacementLength = 1;
+        replacement.preedit = u"next"_s;
+        replacement.selection = CefRange(2, 2);
+        pending.append(replacement);
+        Composition following;
+        following.commit = u"Y"_s;
+        pending.append(following);
+        const auto unknown = CefRange::InvalidRange();
+        QVERIFY(!pending.take(unknown, unknown, false));
+        QVERIFY(!pending.take(CefRange(4, 4), unknown, true));
+        const auto ready = pending.take(CefRange(4, 4), CefRange(4, 6), true);
+        QVERIFY(ready);
+        QCOMPARE(ready->input.commit, u"X"_s);
+        QCOMPARE(ready->input.preedit, u"next"_s);
+        QCOMPARE(ready->input.selection, CefRange(2, 2));
+        QCOMPARE(ready->edits.replacement, CefRange(3, 6));
+        const auto next = pending.take(unknown, unknown, false);
+        QVERIFY(next);
+        QCOMPARE(next->input.commit, u"Y"_s);
+        QVERIFY(!pending.take(unknown, unknown, false));
+        pending.append(replacement);
+        pending.clear();
+        QVERIFY(!pending.take(CefRange(4, 4), unknown, false));
+        Composition composingOnly;
+        composingOnly.replacementStart = -1;
+        composingOnly.preedit = u"preedit only"_s;
+        pending.append(composingOnly);
+        const auto preeditOnly = pending.take(unknown, unknown, false);
+        QVERIFY(preeditOnly);
+        QCOMPARE(preeditOnly->input.preedit, u"preedit only"_s);
+    }
+
     void flags()
     {
         QCOMPARE(eventFlags(Qt::NoModifier, Qt::NoButton), uint32_t(EVENTFLAG_NONE));

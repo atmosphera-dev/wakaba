@@ -24,23 +24,27 @@ Item {
     // A profiles coordinator collects every owner's pages before any downloads.
     property bool pagesOnly: false
     property bool downloadsOnly: false
+    property string round: ""
+    property int nextRound: 0
 
     // The window should close now.
     signal closeWanted()
     // A question about it is there and has to be seen.
     signal asking()
     // The user keeps the window open.
-    signal stayed()
-    signal ready()
-    signal pagesReady()
+    signal stayed(string round)
+    signal ready(string round)
+    signal pagesReady(string round)
 
-    function askPages() {
+    function askPages(request: string) {
+        round = request
         pagesOnly = true
         downloadsOnly = false
         waiting = true
-        tabs.askToClose()
+        tabs.askToClose(round)
     }
-    function askDownloads() {
+    function askDownloads(request: string) {
+        round = request
         pagesOnly = false
         downloadsOnly = true
         waiting = true
@@ -51,26 +55,29 @@ Item {
     }
 
     function ask() {
+        if (!waiting)
+            round = "window-" + (++nextRound)
         pagesOnly = false
         downloadsOnly = false
         waiting = true
         if (question.opened)
             asking()
         else
-            tabs.askToClose()
+            tabs.askToClose(round)
     }
     function stay() {
         if (!waiting)
             return
         waiting = false
         tabs.stay()
-        stayed()
+        stayed(round)
     }
     function reset() {
         waiting = false
         agreed = false
         pagesOnly = false
         downloadsOnly = false
+        round = ""
         question.close()
         tabs.stay()
     }
@@ -78,7 +85,7 @@ Item {
         agreed = true
         question.close()
         if (preparing || downloadsOnly) {
-            ready()
+            ready(round)
         } else {
             downloads.cancelAll()
             closeWanted()
@@ -96,9 +103,11 @@ Item {
         function onStayed() {
             closing.stay()
         }
-        function onMayClose() {
+        function onMayClose(request: string) {
+            if (!closing.waiting || request !== closing.round)
+                return
             if (closing.pagesOnly)
-                closing.pagesReady()
+                closing.pagesReady(request)
             else if (closing.downloads.saving > 0)
                 question.open()
             else
@@ -108,9 +117,9 @@ Item {
     Connections {
         target: closing.downloads
 
-        // Approval belongs to the work present when it was given. New offers take it
-        // back while another window is still asking; no download is cancelled yet.
-        function onRowsInserted() {
+        // Applies to both window quit and coordinated profile closing. A start of
+        // saving can belong to an already-present Asking row.
+        function onWorkStarted() {
             if (closing.waiting && closing.agreed)
                 closing.stay()
         }

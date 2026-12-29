@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "popuprequest.h"
+#include "pageclosing.h"
 #include "pagereader.h"
 #include "windowtabs.h"
 
 #include <QSignalSpy>
+#include <QSignalBlocker>
 #include <QTest>
 
 #include <map>
@@ -64,6 +66,328 @@ private:
     const QUrl m_b{u"https://b.example/"_s};
 
 private slots:
+    void interruptedCloseQuestion_data()
+    {
+        QTest::addColumn<bool>("asking");
+        QTest::addColumn<bool>("loading");
+        QTest::addColumn<bool>("dialog");
+        QTest::addColumn<bool>("repeat");
+        for (const bool asking : {false, true}) {
+            for (const bool loading : {false, true}) {
+                for (const bool dialog : {false, true}) {
+                    QTest::addRow("asking=%d loading=%d dialog=%d", asking, loading, dialog)
+                            << asking << loading << dialog << (asking && !loading && !dialog);
+                }
+            }
+        }
+    }
+
+    void interruptedCloseQuestion()
+    {
+        QFETCH(bool, asking);
+        QFETCH(bool, loading);
+        QFETCH(bool, dialog);
+        QFETCH(bool, repeat);
+        PageCloseQuestion question;
+        if (asking)
+            question.begin(u"round"_s);
+        if (!loading)
+            question.loadingChanged(true, false);
+        QCOMPARE(question.loadingChanged(loading, dialog),
+                 repeat ? PageCloseQuestion::End::Retry : PageCloseQuestion::End::None);
+    }
+
+    void aTerminalStateWithoutAStartedQuestionIsNotRetried()
+    {
+        PageCloseQuestion question;
+        question.begin(u"round"_s);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::None);
+        QVERIFY(question.mayTimeOut());
+    }
+
+    void repeatedInterruptionsRefuseInsteadOfApproving()
+    {
+        PageCloseQuestion question;
+        question.begin(u"round"_s);
+        const auto serial = question.serial();
+        QCOMPARE(question.loadingChanged(true, false), PageCloseQuestion::End::None);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Retry);
+        QVERIFY(!question.mayTimeOut());
+        QVERIFY(question.takeRetry(serial));
+        QVERIFY(!question.takeRetry(serial));
+        QCOMPARE(question.loadingChanged(true, false), PageCloseQuestion::End::None);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Refuse);
+        QVERIFY(!question.asking());
+        QVERIFY(!question.mayTimeOut());
+        QVERIFY(!question.takeRetry(serial));
+        QVERIFY(!question.current(serial));
+    }
+
+    void hungSecondAttemptKeepsTheExistingFallback()
+    {
+        PageCloseQuestion question;
+        question.begin(u"round"_s);
+        const auto serial = question.serial();
+        question.loadingChanged(true, false);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Retry);
+        QVERIFY(question.takeRetry(serial));
+        QCOMPARE(question.loadingChanged(true, false), PageCloseQuestion::End::None);
+        // No terminal callback arrives from the hung attempt.
+        QVERIFY(question.mayTimeOut());
+        question.finish();
+        QVERIFY(!question.asking());
+        QVERIFY(question.current(serial));
+    }
+
+    void cancelledRetryCannotDispatchOrAnswerLater_data()
+    {
+        QTest::addColumn<bool>("dispatched");
+        for (const char *reason : {"cancel", "lock", "page end"}) {
+            QTest::addRow("%s before retry", reason) << false;
+            QTest::addRow("%s during retry", reason) << true;
+        }
+    }
+
+    void cancelledRetryCannotDispatchOrAnswerLater()
+    {
+        QFETCH(bool, dispatched);
+        PageCloseQuestion question;
+        question.begin(u"old"_s);
+        const auto old = question.serial();
+        question.loadingChanged(true, false);
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::Retry);
+        if (dispatched)
+            QVERIFY(question.takeRetry(old));
+        question.cancel();
+        QVERIFY(!question.takeRetry(old));
+        QVERIFY(!question.mayTimeOut());
+        QCOMPARE(question.loadingChanged(false, false), PageCloseQuestion::End::None);
+        question.begin(u"new"_s);
+        QVERIFY(question.asking());
+        QVERIFY(!question.current(old));
+        QVERIFY(!question.takeRetry(old));
+        QCOMPARE(question.request(), u"new"_s);
+    }
+
+    void aQueuedAnswerCannotCrossCancellation()
+    {
+        PageCloseQuestion question;
+        question.begin(u"old"_s);
+        const auto answer = question.serial();
+        question.finish();
+        QVERIFY(question.current(answer));
+        question.cancel();
+        question.begin(u"new"_s);
+        QVERIFY(!question.current(answer));
+    }
+
+    void newWorkWithdrawsCollectedConsent_data()
+    {
+        QTest::addColumn<QString>("work");
+        QTest::newRow("document") << u"document"_s;
+        QTest::newRow("tab") << u"tab"_s;
+        QTest::newRow("allowed popup") << u"popup"_s;
+        QTest::newRow("blocked popup") << u"blocked"_s;
+    }
+
+    void newWorkWithdrawsCollectedConsent()
+    {
+        QFETCH(QString, work);
+        Setup setup;
+        QSignalSpy ready(&setup.tabs, &WindowTabs::mayClose);
+        QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
+        setup.tabs.askToClose();
+        QCOMPARE(ready.size(), 1);
+        if (work == u"document")
+            emit setup.views.at(setup.first)->arrived();
+        else if (work == u"tab")
+            setup.tabs.add();
+        else
+            setup.ask(setup.first, {.address = m_a, .byUser = work == u"popup"});
+        QCOMPARE(stayed.size(), work == u"blocked" ? 0 : 1);
+    }
+
+    void lastTabWaitsForItsReplacementView()
+    {
+        WindowTabs tabs;
+        tabs.setKeepLastTab(true);
+        tabs.add();
+        const TabId ending = tabs.activeTab();
+        PageView original;
+        tabs.setView(ending, &original);
+        QSignalSpy active(&tabs, &WindowTabs::activeTabChanged);
+        tabs.requestClose(ending);
+        // The replacement row exists, but its delegate has not registered yet.
+        QCOMPARE(tabs.rowCount(), 2);
+        QCOMPARE(tabs.activeTab(), ending);
+        QCOMPARE(active.size(), 0);
+        emit original.closed();
+        emit original.closed();
+        QCoreApplication::sendPostedEvents();
+        QCOMPARE(tabs.rowCount(), 2);
+        QCOMPARE(tabs.activeTab(), ending);
+        const TabId replacement = tabs.index(1).data(TabListModel::IdRole).toLongLong();
+        PageView next;
+        tabs.setView(replacement, &next);
+        QTRY_COMPARE(tabs.rowOf(ending), -1);
+        QCOMPARE(tabs.activeTab(), replacement);
+        QCOMPARE(tabs.rowCount(), 1);
+        QCOMPARE(active.size(), 1);
+    }
+
+    void replacementReadinessDoesNotTakeANewerSelection()
+    {
+        WindowTabs tabs;
+        tabs.setKeepLastTab(true);
+        tabs.add();
+        const TabId ending = tabs.activeTab();
+        PageView original;
+        tabs.setView(ending, &original);
+        tabs.requestClose(ending);
+        const TabId replacement = tabs.index(1).data(TabListModel::IdRole).toLongLong();
+        tabs.add();
+        const TabId chosen = tabs.activeTab();
+        PageView next;
+        tabs.setView(replacement, &next);
+        QCoreApplication::sendPostedEvents();
+        QVERIFY(tabs.rowOf(ending) >= 0);
+        QCOMPARE(tabs.activeTab(), chosen);
+        PageView chosenView;
+        tabs.setView(chosen, &chosenView);
+        QTRY_COMPARE(tabs.rowOf(ending), -1);
+        QCOMPARE(tabs.activeTab(), chosen);
+    }
+
+    void removingAnUnreadyReplacementWaitsForTheNewerSelection()
+    {
+        WindowTabs tabs;
+        tabs.setKeepLastTab(true);
+        tabs.add();
+        const TabId ending = tabs.activeTab();
+        PageView original;
+        tabs.setView(ending, &original);
+        tabs.requestClose(ending);
+        const TabId replacement = tabs.index(1).data(TabListModel::IdRole).toLongLong();
+        tabs.add();
+        const TabId chosen = tabs.activeTab();
+        tabs.requestClose(replacement);
+        QCOMPARE(tabs.rowOf(replacement), -1);
+        QVERIFY(tabs.rowOf(ending) >= 0);
+        QCOMPARE(tabs.activeTab(), chosen);
+        PageView chosenView;
+        tabs.setView(chosen, &chosenView);
+        QTRY_COMPARE(tabs.rowOf(ending), -1);
+        QCOMPARE(tabs.activeTab(), chosen);
+    }
+
+    void aReadyNewerSelectionDoesNotWaitForAnUnusedReplacement()
+    {
+        WindowTabs tabs;
+        tabs.setKeepLastTab(true);
+        tabs.add();
+        const TabId ending = tabs.activeTab();
+        PageView original;
+        tabs.setView(ending, &original);
+        tabs.requestClose(ending);
+        const TabId chosen = tabs.append();
+        PageView chosenView;
+        tabs.setView(chosen, &chosenView);
+        QCoreApplication::sendPostedEvents();
+        QVERIFY(tabs.rowOf(ending) >= 0);
+        tabs.choose(chosen);
+        QTRY_COMPARE(tabs.rowOf(ending), -1);
+        QCOMPARE(tabs.activeTab(), chosen);
+    }
+
+    void endingAnUnreadyReplacementStillKeepsAPresentedTab()
+    {
+        WindowTabs tabs;
+        tabs.setKeepLastTab(true);
+        tabs.add();
+        const TabId ending = tabs.activeTab();
+        PageView original;
+        tabs.setView(ending, &original);
+        tabs.requestClose(ending);
+        const TabId replacement = tabs.index(1).data(TabListModel::IdRole).toLongLong();
+        tabs.requestClose(replacement);
+        QCOMPARE(tabs.rowOf(replacement), -1);
+        QCOMPARE(tabs.rowCount(), 2);
+        QCOMPARE(tabs.activeTab(), ending);
+        PageView next;
+        const TabId fresh = tabs.index(1).data(TabListModel::IdRole).toLongLong();
+        tabs.setView(fresh, &next);
+        QTRY_COMPARE(tabs.rowOf(ending), -1);
+        QCOMPARE(tabs.activeTab(), fresh);
+    }
+
+    void cancelledPageAnswerCannotApproveANewCollection()
+    {
+        Setup setup;
+        setup.tabs.add();
+        const TabId second = setup.tabs.activeTab();
+        setup.tabs.choose(setup.first);
+        QSignalSpy answers(setup.views.at(setup.first).get(), &PageView::mayClose);
+        QSignalSpy ready(&setup.tabs, &WindowTabs::mayClose);
+        setup.tabs.askToClose(u"old"_s);
+        QCOMPARE(ready.size(), 1);
+        const QString oldQuestion = answers.last().first().toString();
+        setup.tabs.stay();
+        // Hold the second page in the new collection, after the first page answered.
+        QSignalBlocker held(setup.views.at(second).get());
+        setup.tabs.askToClose(u"new"_s);
+        QCOMPARE(ready.size(), 1);
+        const QString newQuestion = answers.last().first().toString();
+        QVERIFY(oldQuestion != newQuestion);
+        held.unblock();
+        QMetaObject::invokeMethod(setup.views.at(second).get(), "mayClose", Qt::QueuedConnection,
+                                  Q_ARG(QString, oldQuestion));
+        QCoreApplication::sendPostedEvents();
+        QCOMPARE(ready.size(), 1);
+        emit setup.views.at(second)->mayClose(newQuestion);
+        QCOMPARE(ready.size(), 2);
+        QCOMPARE(ready.last().first().toString(), u"new"_s);
+    }
+
+    void replacedViewCannotWithdrawTheCurrentViewsConsent()
+    {
+        Setup setup;
+        PageView replacement;
+        setup.tabs.setView(setup.first, &replacement);
+        QSignalSpy ready(&setup.tabs, &WindowTabs::mayClose);
+        QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
+        QSignalBlocker held(&replacement);
+        setup.tabs.askToClose(u"new"_s);
+        held.unblock();
+        emit setup.views.at(setup.first)->dialogs()->stayed();
+        emit setup.views.at(setup.first)->mayClose(u"1"_s);
+        QCOMPARE(stayed.size(), 0);
+        QCOMPARE(ready.size(), 0);
+    }
+
+    void interruptedPagesWithdrawOnlyTheirOwnRound()
+    {
+        Setup setup;
+        setup.tabs.add();
+        const TabId second = setup.tabs.activeTab();
+        setup.tabs.choose(setup.first);
+        QSignalSpy answers(setup.views.at(setup.first).get(), &PageView::mayClose);
+        setup.tabs.askToClose(u"old"_s);
+        const QString old = answers.last().first().toString();
+        setup.tabs.stay();
+        QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
+        QSignalSpy ready(&setup.tabs, &WindowTabs::mayClose);
+        QSignalBlocker held(setup.views.at(second).get());
+        setup.tabs.askToClose(u"new"_s);
+        const QString current = answers.last().first().toString();
+        held.unblock();
+        emit setup.views.at(second)->closeRefused(old);
+        QCOMPARE(stayed.size(), 0);
+        QCOMPARE(ready.size(), 0);
+        emit setup.views.at(second)->closeRefused(current);
+        QCOMPARE(stayed.size(), 1);
+        QCOMPARE(ready.size(), 0);
+    }
+
     void closingPolicy_data()
     {
         QTest::addColumn<QString>("mode");

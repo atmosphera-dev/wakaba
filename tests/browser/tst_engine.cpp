@@ -12,6 +12,10 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTemporaryDir>
+#include <QStandardPaths>
+#include <QFile>
+#include <QScopeGuard>
 
 #include <glib-unix.h>
 #include <sys/socket.h>
@@ -118,6 +122,22 @@ private slots:
     // Only possible once in a process.
     void startAndStop()
     {
+        const QString cache = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+                                      .filePath(QStringLiteral("downloads"));
+        QVERIFY(QDir().mkpath(cache));
+        QTemporaryDir abandoned(QDir(cache).filePath(QStringLiteral("wakaba-XXXXXX")));
+        QTemporaryDir kept(QDir(cache).filePath(QStringLiteral("wakaba-XXXXXX")));
+        QVERIFY(abandoned.isValid() && kept.isValid());
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        for (const QString &folder : {abandoned.path(), kept.path()}) {
+            QVERIFY(write(QDir(folder).filePath(QStringLiteral("lock")),
+                          "4194304\nwakaba\n\n\n\n"));
+            QVERIFY(write(QDir(folder).filePath(QStringLiteral(".download.part")), "complete"));
+        }
+        QVERIFY(write(kept.filePath(QStringLiteral(".kept")), {}));
         const QString usual = QDir::tempPath();
         Engine engine;
         const QPointer<BrowsingContext> guest = engine.createGuestContext();
@@ -127,6 +147,9 @@ private slots:
         connect(&engine, &Engine::initialized, this,
                 [&] { sources = platform::engineEventSources(); });
         QVERIFY(engine.start(m_argc, m_argv));
+        QVERIFY(!QFileInfo::exists(abandoned.path()));
+        abandoned.setAutoRemove(false);
+        QVERIFY(QFileInfo::exists(kept.filePath(QStringLiteral(".download.part"))));
         QTRY_COMPARE_WITH_TIMEOUT(initialized.size(), 1, 15000);
         QTRY_VERIFY_WITH_TIMEOUT(guest->isReady(), 15000);
         const QPointer<BrowsingContext> anotherGuest = engine.createGuestContext();

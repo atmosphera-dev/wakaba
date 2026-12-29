@@ -14,9 +14,12 @@ add_library(wakaba_core STATIC
     password.cpp password.h
     pointing.h
     popuppolicy.cpp popuppolicy.h
+    privatedirectory.cpp privatedirectory.h
     privatefolder.cpp privatefolder.h
     savefolders.cpp savefolders.h
     saveproblem.cpp saveproblem.h
+    savecopy.h
+    savepublications.cpp savepublications.h
     savetarget.cpp savetarget.h
     tablistmodel.cpp tablistmodel.h
     windowlayout.cpp windowlayout.h

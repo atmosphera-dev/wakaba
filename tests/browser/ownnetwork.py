@@ -140,7 +140,7 @@ class Names:
 class Wakaba:
     """The program, with a home of its own."""
 
-    def __init__(self, home, program):
+    def __init__(self, home, program, extra_environment=None, arguments=()):
         self.home = Path(home)
         environment = {
             'PATH': os.environ['PATH'],
@@ -151,11 +151,12 @@ class Wakaba:
             'QT_QUICK_BACKEND': 'software',
             'LC_ALL': 'C.UTF-8',
         }
+        environment.update(extra_environment or {})
         for name in ('home', 'tmp', 'run'):
             (self.home / name).mkdir(mode=0o700)
         self.events = queue.Queue()
         self.process = subprocess.Popen(
-            [*as_user(), str(program), str(self.home / PROFILE)], env=environment, text=True,
+            [*as_user(), str(program), str(self.home / PROFILE), *arguments], env=environment, text=True,
             bufsize=1, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self.read, daemon=True).start()
         self.pid = self.wait('ready')['pid']

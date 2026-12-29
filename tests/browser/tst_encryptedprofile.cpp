@@ -322,6 +322,19 @@ private slots:
         QCOMPARE(setup.lockAnswers, QList<bool>{false});
     }
 
+    void systemLockPolicy()
+    {
+        AutoLock policy;
+        QCOMPARE(systemLockReasons(policy),
+                 (1 << ALLOY_LOCK_SLEEP) | (1 << ALLOY_LOCK_SCREEN)
+                         | (1 << ALLOY_LOCK_USER_SWITCH));
+        policy.withComputer = false;
+        QCOMPARE(systemLockReasons(policy), 0);
+        // Changing idle policy does not reenable a system trigger.
+        policy.time = AutoLockTime::Never;
+        QCOMPARE(systemLockReasons(policy), 0);
+    }
+
     void creates()
     {
         Setup setup;
@@ -331,8 +344,9 @@ private slots:
         QCOMPARE(setup.alloy->decay.load(), week);
         QVERIFY(setup.answers.isEmpty());
         QVERIFY(!setup.profile.context());
-        // It locks by itself even before its own setting is read.
+        // Defaults protect the profile before its encrypted choice can be read.
         QCOMPARE(setup.alloy->idleTimes, QList<qint64>{15 * 60 * 1000});
+        QCOMPARE(setup.alloy->systemReasons, QList<int>{systemLockReasons(AutoLock{})});
         QVERIFY(setup.alloy->handler);
 
         setup.giveContext();
@@ -340,6 +354,90 @@ private slots:
         QVERIFY(setup.profile.context());
         QCOMPARE(contextChanged.size(), 1);
         QVERIFY(!setup.profile.isLocked());
+        QCOMPARE(setup.alloy->systemReasons,
+                 QList<int>({systemLockReasons(AutoLock{}), systemLockReasons(AutoLock{})}));
+    }
+
+    void repeatUnlockArmsDefaultsBeforeItsWorker()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        setup.alloy->SetSystemLockReasons(0);
+        setup.contexts.clear();
+        setup.answers.clear();
+        QSemaphore mayBegin;
+        const auto releaseWorker = qScopeGuard([&] {
+            mayBegin.release();
+            setup.workers.waitForDone();
+        });
+        setup.workers.setMaxThreadCount(1);
+        setup.workers.start([&] { mayBegin.acquire(); });
+        setup.unlock();
+        QCOMPARE(setup.alloy->systemReasons.last(), systemLockReasons(AutoLock{}));
+        QVERIFY(setup.contexts.empty());
+        mayBegin.release();
+        QVERIFY(setup.waitForContext());
+        setup.giveContext();
+        QCOMPARE(setup.answers, QList<bool>{true});
+    }
+
+    void nativeSystemLockDuringOpening_data() { alloyLocksByItself_data(); }
+
+    void nativeSystemLockDuringOpening()
+    {
+        QFETCH(int, alloyReason);
+        QFETCH(LockReason, reason);
+        Setup setup;
+        QSignalSpy locked(&setup.profile, &EncryptedProfile::lockedByItself);
+        QSignalSpy published(&setup.profile, &EncryptedProfile::contextChanged);
+        setup.unlock();
+        QVERIFY(setup.waitForContext());
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.alloy->handler->OnLocked(alloy_profile_lock_reason_t(alloyReason), ALLOY_SETTINGS_OK);
+        QVERIFY(setup.profile.isLocked());
+        QCOMPARE(locked.size(), 1);
+        QCOMPARE(locked.first().first().value<LockReason>(), reason);
+        QCOMPARE(published.size(), 0);
+        const auto late = setup.contexts.back();
+        setup.contexts.clear();
+        setup.unlock();
+        late(false, nullptr);
+        QCOMPARE(setup.answers, QList<bool>{false});
+        QVERIFY(setup.waitForContext());
+        setup.giveContext();
+        QCOMPARE(setup.answers, QList<bool>({false, true}));
+        QCOMPARE(published.size(), 1);
+    }
+
+    void refusesUnlockWhenSystemPolicyCannotBeInstalled_data()
+    {
+        QTest::addColumn<bool>("pending");
+        QTest::newRow("before context") << true;
+        QTest::newRow("before publication") << false;
+    }
+
+    void refusesUnlockWhenSystemPolicyCannotBeInstalled()
+    {
+        QFETCH(bool, pending);
+        Setup setup;
+        QSignalSpy published(&setup.profile, &EncryptedProfile::contextChanged);
+        if (pending)
+            setup.alloy->systemPolicyWorks = false;
+        setup.unlock();
+        if (!pending) {
+            QVERIFY(setup.waitForContext());
+            setup.alloy->systemPolicyWorks = false;
+            setup.giveContext();
+        }
+        QTRY_COMPARE(setup.alloy->lockTries, 1);
+        QVERIFY(!setup.profile.context());
+        QCOMPARE(published.size(), 0);
+        QVERIFY(setup.answers.isEmpty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.answers, QList<bool>{false});
     }
 
     void refusedCreationLeavesNothing_data()
@@ -602,7 +700,8 @@ private slots:
         setup.contexts.clear();
 
         setup.alloy->waitsWhileUnlocking = true;
-        const auto releaseUnlock = qScopeGuard([alloy = setup.alloy] { alloy->mayUnlock.release(); });
+        const auto releaseUnlock =
+                qScopeGuard([alloy = setup.alloy] { alloy->mayUnlock.release(); });
         setup.alloy->unlockWorks = unlockWorks;
         setup.unlock();
         QVERIFY(setup.alloy->unlockStarted.tryAcquire(1, 5000));

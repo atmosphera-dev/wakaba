@@ -3,6 +3,7 @@
 
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
+#include "browser/profilepagepatience.h"
 
 #include <QSignalSpy>
 #include <QTest>
@@ -73,6 +74,18 @@ class TestProfilePages : public QObject
     Q_OBJECT
 
 private slots:
+    void freshProfilePageWaitIsUsedOncePerProfile()
+    {
+        constexpr int ordinaryPatience = 15'000;
+        QSet<QUuid> waited;
+        const QUuid first = QUuid::createUuid();
+        const QUuid second = QUuid::createUuid();
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), 75'000);
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), ordinaryPatience);
+        QCOMPARE(profilePagePatience(waited, second, ordinaryPatience), 75'000);
+        QCOMPARE(profilePagePatience(waited, first, ordinaryPatience), ordinaryPatience);
+    }
+
     void listsAndUpdates()
     {
         Records backend;
@@ -299,9 +312,18 @@ private slots:
                 {{u"controller"_s, QVariant::fromValue(&editor)}}));
         QVERIFY(page);
         QCOMPARE(page->property("lockMinutes").toInt(), 30);
+        QVERIFY(page->property("showComputerLock").toBool());
+        QVERIFY(page->property("lockWithComputer").toBool());
+        QVERIFY(QMetaObject::invokeMethod(page.get(), "lockWithComputerRequested",
+                                          Q_ARG(bool, false)));
+        QVERIFY(!editor.lockWithComputer());
+        QVERIFY(!page->property("lockWithComputer").toBool());
         QVERIFY(page->setProperty(
                 "controller", QVariant::fromValue(static_cast<ProfileSettingsEditor *>(nullptr))));
         QVERIFY(!page->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(page.get(), "lockWithComputerRequested",
+                                          Q_ARG(bool, true)));
+        QVERIFY(!store.value->autoLock.withComputer);
         QVERIFY(QMetaObject::invokeMethod(page.get(), "popupNoticeRequested", Q_ARG(bool, false)));
         QVERIFY(store.value->popupNotice);
         Settings otherStore;
@@ -309,7 +331,37 @@ private slots:
         QVERIFY(page->setProperty("controller", QVariant::fromValue(&other)));
         QVERIFY(page->property("enabled").toBool());
         QCOMPARE(page->property("lockMinutes").toInt(), 15);
+        QVERIFY(page->property("lockWithComputer").toBool());
         QCOMPARE(editor.lockMinutes(), 30);
+    }
+
+    void computerLockIsSavedIndependentlyOfNever()
+    {
+        Settings store;
+        const QUuid id = QUuid::createUuid();
+        ProfileSettingsEditor editor(store, id);
+        QVERIFY(editor.lockWithComputer());
+        editor.setLockWithComputer(false);
+        QCOMPARE(store.id, id);
+        QVERIFY(!store.value->autoLock.withComputer);
+        editor.setLockMinutes(0);
+        QVERIFY(!editor.lockWithComputer());
+        ProfileSettingsEditor fresh(store, id);
+        QVERIFY(!fresh.lockWithComputer());
+        QCOMPARE(fresh.lockMinutes(), 0);
+        fresh.setLockWithComputer(true);
+        QCOMPARE(fresh.lockMinutes(), 0);
+        QVERIFY(store.value->autoLock.withComputer);
+        store.works = false;
+        fresh.setLockWithComputer(false);
+        QVERIFY(fresh.lockWithComputer());
+        QVERIFY(!fresh.lockProblem().isEmpty());
+        store.works = true;
+        fresh.setLockWithComputer(false);
+        QVERIFY(fresh.lockProblem().isEmpty());
+        fresh.retire();
+        fresh.setLockWithComputer(true);
+        QVERIFY(!store.value->autoLock.withComputer);
     }
 
     void settingsApplyAndReportFailure()
@@ -354,6 +406,7 @@ private slots:
         ProfileSettingsEditor editor(store, QUuid::createUuid());
         QVERIFY(!editor.available());
         editor.setLockMinutes(30);
+        editor.setLockWithComputer(false);
         QVERIFY(store.id.isNull());
     }
 };

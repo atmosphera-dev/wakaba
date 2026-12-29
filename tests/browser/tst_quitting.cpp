@@ -6,6 +6,12 @@
 
 #include "browserwindows.h"
 #include "downloadlist.h"
+#include "publicationfortests.h"
+#include "savetarget.h"
+#include "testfiles.h"
+#include <QSemaphore>
+#include <QThreadPool>
+#include <QScopeGuard>
 #include "fileserver.h"
 #include "windowfortests.h"
 #include "windowtabs.h"
@@ -599,6 +605,61 @@ private slots:
     }
 
     // Each window that has something to ask does, one after the other.
+    void cancelThenQuitAgain_data()
+    {
+        QTest::addColumn<bool>("asks");
+        QTest::newRow("page asks") << true;
+        QTest::newRow("page does not ask") << false;
+    }
+
+    void cancelThenQuitAgain()
+    {
+        QFETCH(bool, asks);
+        const Open first = asks ? openAsking() : openWindow();
+        const Open second = openAsking();
+        QVERIFY(first && second);
+        QVERIFY(use(first));
+        m_windows->windows()->quit();
+        if (asks) {
+            QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
+            QVERIFY(Window(first).press(u"Close"_s));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(Window(second).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(first->isVisible());
+        QVERIFY(Window(second).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QCOMPARE(count(), 2);
+        QCOMPARE(m_allClosed->size(), 0);
+        QVERIFY(use(first));
+        m_windows->windows()->quit();
+        if (asks) {
+            QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
+            QVERIFY(Window(first).press(u"Close"_s));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(Window(second).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(second).press(u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QCOMPARE(count(), 0);
+    }
+
+    void hungPageOnSecondQuitStillUsesTheFallback()
+    {
+        const Open open = openAsking();
+        QVERIFY(open);
+        m_windows->windows()->quit();
+        QTRY_COMPARE_WITH_TIMEOUT(Window(open).view->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(open).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        run(Window(open).view,
+            u"onbeforeunload = () => { say('second attempt hung'); for (;;) {} };"
+            "document.title = 'second attempt armed'"_s);
+        QTRY_COMPARE(Window(open).view->title(), u"second attempt armed"_s);
+        m_windows->windows()->quit();
+        QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"second attempt hung"_s), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
+        QCOMPARE(count(), 0);
+    }
+
     void questions_data()
     {
         QTest::addColumn<bool>("guest");
@@ -730,31 +791,66 @@ private slots:
     void newDownloadTakesBackQuitApproval_data()
     {
         QTest::addColumn<bool>("downloadFirst");
-        QTest::newRow("download window active") << true;
-        QTest::newRow("page window active") << false;
+        QTest::addColumn<bool>("alreadyAsking");
+        QTest::newRow("new offer, download window active") << true << false;
+        QTest::newRow("new offer, page window active") << false << false;
+        QTest::newRow("existing offer, download window active") << true << true;
+        QTest::newRow("existing offer, page window active") << false << true;
     }
     void newDownloadTakesBackQuitApproval()
     {
         QFETCH(bool, downloadFirst);
+        QFETCH(bool, alreadyAsking);
         const Open second = openAsking();
         const Open first = openWindow();
         QVERIFY(first && second);
         first->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        const auto cancelled = std::make_shared<int>(0);
+        const auto offer = [&] {
+            return m_downloads->add({
+                    .fileName = u"new.bin"_s,
+                    .save = [](const QString &folder,
+                               const QString &name) -> std::variant<QString, SaveProblem> {
+                        return QDir(folder).filePath(name);
+                    },
+                    .cancel = [cancelled] { ++*cancelled; },
+            });
+        };
+        DownloadList::Id id = 0;
+        if (alreadyAsking)
+            id = offer();
+        auto *owner = first->findChild<QQuickItem *>(u"browsingOwner"_s);
+        QVERIFY(owner);
+        QSignalSpy ready(owner, SIGNAL(closeReady(QString)));
+        QSignalSpy withdrawn(owner, SIGNAL(stayed(QString)));
+        QSignalSpy stayed(first, SIGNAL(stayed()));
+        QVERIFY(ready.isValid() && withdrawn.isValid() && stayed.isValid());
         QVERIFY(use(first));
         quit(first);
         QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
         QVERIFY(m_windows->windows()->isQuitting());
-
-        const auto cancelled = std::make_shared<int>(0);
-        const auto id = m_downloads->add({
-                .fileName = u"new.bin"_s,
-                .save = [](const QString &folder, const QString &name)
-                        -> std::variant<QString, SaveProblem> { return QDir(folder).filePath(name); },
-                .cancel = [cancelled] { ++*cancelled; },
-        });
+        QCOMPARE(ready.size(), 1);
+        const QString round = ready.front().front().toString();
+        QVERIFY(!round.isEmpty());
+        QCOMPARE(withdrawn.size(), 0);
+        QCOMPARE(stayed.size(), 0);
+        if (!alreadyAsking) {
+            id = offer();
+            QCOMPARE(withdrawn.size(), 1);
+            QCOMPARE(withdrawn.front().front().toString(), round);
+            QCOMPARE(stayed.size(), 1);
+            QVERIFY(!m_windows->windows()->isQuitting());
+        }
         m_downloads->save(id, u"new.bin"_s, 0);
+        QCOMPARE(withdrawn.size(), 1);
+        QCOMPARE(withdrawn.front().front().toString(), round);
+        QCOMPARE(stayed.size(), 1);
+        QVERIFY(!m_windows->windows()->isQuitting());
+        QCoreApplication::processEvents();
+        QCOMPARE(withdrawn.size(), 1);
+        QCOMPARE(stayed.size(), 1);
+        QVERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(m_downloads->saving(), 1);
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(*cancelled, 0);
         QCOMPARE(count(), 2);
         QVERIFY(first->isVisible() && second->isVisible());
@@ -772,6 +868,50 @@ private slots:
         QVERIFY(Window(first).press(u"Stay here"_s));
         QTRY_VERIFY(!m_windows->windows()->isQuitting());
         QCOMPARE(m_downloads->saving(), 1);
+    }
+
+    void quitCountsAndCancelsHeldPublication()
+    {
+        QSemaphore entered, release;
+        std::atomic_bool firstBlock = true;
+        forcePublicationCopy = true;
+        const auto unblock = qScopeGuard([&] {
+            release.release();
+            QThreadPool::globalInstance()->waitForDone();
+            forcePublicationCopy = false;
+        });
+        QTemporaryDir directory;
+        m_downloads =
+                std::make_unique<DownloadList>(QStringList{directory.path()}, nullptr, [&](qint64) {
+                    if (firstBlock.exchange(false)) {
+                        entered.release();
+                        release.acquire();
+                    }
+                });
+        const Open window = openWindow();
+        QVERIFY(window);
+        window->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        auto target = std::get<SaveTarget>(SaveTarget::create(directory.path(), u"copy.bin"_s));
+        const QString final = target.path();
+        const QString staging = QFileInfo(target.workingPath()).absolutePath();
+        QVERIFY(writeFile(target.workingPath(), QByteArray(4'000'000, 'x')));
+        const auto id =
+                m_downloads->add({.fileName = u"copy.bin"_s,
+                                  .save = [final](const QString &, const QString &)
+                                          -> std::variant<QString, SaveProblem> { return final; },
+                                  .cancel = [] {}});
+        m_downloads->save(id, u"copy.bin"_s, 0);
+        m_downloads->publish(id, std::move(target));
+        QTRY_VERIFY(entered.available() > 0);
+        QVERIFY(use(window));
+        quit(window);
+        QTRY_VERIFY(question(window, u"Close this window?"_s));
+        QCOMPARE(m_downloads->saving(), 1);
+        QVERIFY(Window(window).press(u"Close"_s));
+        release.release();
+        QTRY_COMPARE(m_allClosed->size(), 1);
+        QTRY_VERIFY(!QFileInfo::exists(staging));
+        QVERIFY(!QFileInfo::exists(final));
     }
 
     void ordinaryClosesAndQuitShareOneQuestion()

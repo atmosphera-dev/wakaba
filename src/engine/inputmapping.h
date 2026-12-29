@@ -7,6 +7,7 @@
 
 #include <QCursor>
 #include <QEvent>
+#include <QList>
 #include <QPointF>
 #include <QString>
 
@@ -72,7 +73,26 @@ struct InputMethodEdits
 std::optional<InputMethodEdits> inputMethodEdits(const Composition &input,
                                                  const CefRange &selection,
                                                  const CefRange &preedit = CefRange::InvalidRange(),
-                                                 bool composing = false);
+                                                  bool composing = false);
+
+struct ReadyInputMethod
+{
+    Composition input;
+    InputMethodEdits edits;
+};
+
+// Preserve whole events, in order, until the renderer supplies their replacement base.
+class PendingInputMethods
+{
+public:
+    void append(Composition input);
+    std::optional<ReadyInputMethod> take(const CefRange &selection, const CefRange &preedit,
+                                         bool composing);
+    void clear();
+
+private:
+    QList<Composition> m_inputs;
+};
 
 Qt::CursorShape cursorShape(cef_cursor_type_t type);
 QCursor cursor(cef_cursor_type_t type, const CefCursorInfo &custom);

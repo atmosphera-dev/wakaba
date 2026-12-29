@@ -4,20 +4,53 @@
 #include "browserfortests.h"
 #include "alloyprofilebackend.h"
 #include "encryptedprofile.h"
+#include "contexts_p.h"
+#include "fakealloyprofile.h"
 #include "idtext.h"
 #include "pageview.h"
+#include "profilepagepatience.h"
+#include "profilewindows.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 
 #include <QTemporaryDir>
 #include <QImage>
+#include <QProcess>
 #include <QThreadPool>
 #include <QQmlProperty>
+
+#include <functional>
+#include <utility>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 
 namespace {
+
+class ContextGate
+{
+public:
+    void holdNext() { m_hold = true; }
+    bool waiting() const { return bool(m_pending); }
+    void submit(std::function<void()> make)
+    {
+        if (std::exchange(m_hold, false)) {
+            Q_ASSERT(!m_pending);
+            m_pending = std::move(make);
+        } else {
+            make();
+        }
+    }
+    void release()
+    {
+        if (auto make = std::exchange(m_pending, {}))
+            make();
+    }
+
+private:
+    bool m_hold = false;
+    std::function<void()> m_pending;
+};
 
 // Matches the profile probe's native-I/O wait on the shared headless guest.
 // This is a hanging-test timeout, not a page-speed assertion.
@@ -52,6 +85,18 @@ QQuickItem *findControl(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
+QQuickItem *findAccessibleText(QQuickItem *item, const QString &words)
+{
+    if (item->isVisible()
+        && QQmlProperty(item, u"Accessible.name"_s, qmlContext(item)).read().toString() == words)
+        return item;
+    for (QQuickItem *child : item->childItems()) {
+        if (auto *found = findAccessibleText(child, words))
+            return found;
+    }
+    return nullptr;
+}
+
 } // namespace
 
 class TestRecordsPages : public QObject
@@ -59,17 +104,19 @@ class TestRecordsPages : public QObject
     Q_OBJECT
 
 public:
-    TestRecordsPages(Engine &engine, CefRefPtr<AlloyProfile> &native)
-        : m_engine(engine), m_native(native)
+    TestRecordsPages(Engine &engine, CefRefPtr<AlloyProfile> &native, ContextGate &contextGate)
+        : m_engine(engine), m_native(native), m_contextGate(contextGate)
     {
     }
 
 private:
     Engine &m_engine;
     CefRefPtr<AlloyProfile> &m_native;
+    ContextGate &m_contextGate;
     PageServer m_server;
     QTemporaryDir m_home;
     QUuid m_id;
+    QSet<QUuid> m_pagesWaited;
     QString m_folder;
     std::unique_ptr<SiteRecordsModel> m_records;
     std::unique_ptr<ProfileSettingsEditor> m_settings;
@@ -95,7 +142,7 @@ private:
                 [&] {
                     return !m_server.said().isEmpty() && m_server.said().last().startsWith(query);
                 },
-                profilePatience);
+                qMax(profilePatience, profilePagePatience(m_pagesWaited, m_id, patience)));
         if (!arrived) {
             qWarning() << "Page did not report" << query << "ready"
                        << (m_page->context() && m_page->context()->isReady()) << "address"
@@ -129,6 +176,23 @@ private:
         // A slow native commit can outlive the backend's honest "unfinished"
         // answer. Observe this same request finishing, without asking again.
         return waitFor([&] { return *confirmed; }, profilePatience);
+    }
+
+    bool unlock(const QString &folder)
+    {
+        const auto answer = std::make_shared<std::optional<bool>>();
+        m_engine.profiles()->unlock(folder, password(), [answer](bool ok) { *answer = ok; });
+        return waitFor([&] { return answer->has_value(); }, profilePatience) && **answer;
+    }
+
+    bool triggerSystemLock(const QString &trigger)
+    {
+        QProcess command;
+        command.start(u"dbus-send"_s,
+                      {u"--session"_s, u"--print-reply"_s, u"--dest=org.alloy.AutoLockFixture"_s,
+                       u"/org/alloy/Test"_s, u"org.alloy.AutoLockFixture.Trigger"_s,
+                       u"string:"_s + trigger});
+        return command.waitForFinished() && command.exitCode() == 0;
     }
 
     void bindPages()
@@ -189,8 +253,12 @@ private slots:
     void init()
     {
         QVERIFY(m_home.isValid());
-        m_id = QUuid::createUuid();
-        m_folder = m_home.filePath(idToText(m_id));
+        // Share the production registry's layout with its profile window.
+        ProfileRegistry registry(m_home.path());
+        const auto id = registry.prepareNew();
+        QVERIFY(id);
+        m_id = *id;
+        m_folder = registry.folderOf(m_id);
         std::optional<bool> made;
         m_engine.profiles()->create(m_folder, password(), [&](bool ok) { made = ok; });
         QVERIFY(waitFor([&] { return made.has_value(); }));
@@ -203,6 +271,7 @@ private slots:
 
     void cleanup()
     {
+        m_contextGate.release();
         QVERIFY(lock());
         disconnect(m_retirement);
         m_qml.reset();
@@ -260,8 +329,25 @@ private slots:
         QVERIFY(!QQmlProperty(toggle, u"Accessible.checked"_s, qmlContext(toggle)).read().toBool());
         QVERIFY(!m_engine.profiles()->settings(m_id)->popupNotice);
         QVERIFY(!text(u"Global settings"_s));
-        QVERIFY(!text(
-                u"Lock when the computer sleeps, the screen locks or someone switches users."_s));
+        auto *computer = findControl(
+                m_window->contentItem(),
+                u"Lock when the computer sleeps, the screen locks or someone switches users."_s);
+        QVERIFY(computer);
+        QVERIFY(m_settings->lockWithComputer());
+        for (const bool on : {false, true, false}) {
+            click(computer);
+            QCOMPARE(m_settings->lockWithComputer(), on);
+            QCOMPARE(m_engine.profiles()->settings(m_id)->autoLock.withComputer, on);
+            QCOMPARE(QQmlProperty(computer, u"Accessible.checked"_s, qmlContext(computer))
+                             .read()
+                             .toBool(),
+                     on);
+        }
+        click(text(u"Never"_s));
+        QCOMPARE(m_settings->lockMinutes(), 0);
+        QVERIFY(!m_settings->lockWithComputer());
+        QVERIFY(findAccessibleText(m_window->contentItem(),
+                                   u"\"Never\" turns off the timer. Other locks still work."_s));
         for (const QSize size : {QSize(1440, 900), QSize(900, 600)})
             QVERIFY(capture(u"profile-settings"_s, size));
         QVERIFY(lock());
@@ -272,11 +358,255 @@ private slots:
         QVERIFY(waitFor([&] { return unlocked.has_value(); }));
         QVERIFY(*unlocked);
         ProfileSettingsEditor fresh(*m_engine.profiles(), m_id);
-        QCOMPARE(fresh.lockMinutes(), 30);
+        QCOMPARE(fresh.lockMinutes(), 0);
+        QVERIFY(!fresh.lockWithComputer());
         QVERIFY(!fresh.popupNotice());
         // The old components never regain their old unlock's rights.
         m_settings->setLockMinutes(1);
-        QCOMPARE(toMinutes(m_engine.profiles()->settings(m_id)->autoLock.time), 30);
+        m_settings->setLockWithComputer(true);
+        QCOMPARE(toMinutes(m_engine.profiles()->settings(m_id)->autoLock.time), 0);
+        QVERIFY(!m_engine.profiles()->settings(m_id)->autoLock.withComputer);
+    }
+
+    void refusedNativePolicyRestoresTheSavedChoice()
+    {
+        CefRefPtr<FakeAlloyProfile> native = new FakeAlloyProfile;
+        const auto context = m_engine.profiles()->context(m_id)->native().context;
+        AlloyCalls calls;
+        calls.open = [native](const QString &) { return CefRefPtr<AlloyProfile>(native); };
+        calls.makeContext = [context](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+            ready(true, context);
+        };
+        QThreadPool workers;
+        EncryptedProfile profile(m_folder, calls, ProfileTimes(), workers);
+        std::optional<bool> opened;
+        int reasonsAtPublication = -1;
+        connect(&profile, &EncryptedProfile::contextChanged, this, [&] {
+            if (profile.context())
+                reasonsAtPublication = native->systemReasons.last();
+        });
+        profile.unlock(password(), [&](bool ok) { opened = ok; });
+        QVERIFY(waitFor([&] { return opened.has_value(); }));
+        QVERIFY(*opened);
+        QCOMPARE(native->systemReasons,
+                 QList<int>({systemLockReasons(AutoLock{}), systemLockReasons(AutoLock{})}));
+        QCOMPARE(reasonsAtPublication, systemLockReasons(AutoLock{}));
+        auto settings = *profile.settings();
+        settings.autoLock.withComputer = false;
+        native->refusedSystemReasons = 0;
+        QVERIFY(!profile.setSettings(settings));
+        QVERIFY(profile.settings()->autoLock.withComputer);
+        QCOMPARE(native->systemReasons.last(), systemLockReasons(AutoLock{}));
+        native->refusedSystemReasons = -1;
+        QVERIFY(profile.setSettings(settings));
+        QCOMPARE(native->systemReasons.last(), 0);
+        QVERIFY(!profile.settings()->autoLock.withComputer);
+        profile.lock([](bool) { });
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QVERIFY(waitFor([&] { return profile.isLocked(); }));
+        opened.reset();
+        profile.unlock(password(), [&](bool ok) { opened = ok; });
+        QVERIFY(waitFor([&] { return opened.has_value(); }));
+        QVERIFY(*opened);
+        QCOMPARE(native->systemReasons.last(), 0);
+        QCOMPARE(reasonsAtPublication, 0);
+        profile.lock([](bool) { });
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QVERIFY(waitFor([&] { return profile.isLocked(); }));
+        workers.waitForDone();
+    }
+
+    void nativeSystemLocksRespectTheProfileChoice_data()
+    {
+        QTest::addColumn<QString>("trigger");
+        QTest::addColumn<ProfileSession::LockReason>("reason");
+        QTest::newRow("sleep") << u"sleep"_s << ProfileSession::LockReason::Sleep;
+        QTest::newRow("screen") << u"logind-lock"_s << ProfileSession::LockReason::ScreenLock;
+        QTest::newRow("switch") << u"switch"_s << ProfileSession::LockReason::UserSwitch;
+    }
+
+    void systemEventDuringOpeningShowsItsReason_data()
+    {
+        QTest::addColumn<QString>("trigger");
+        QTest::addColumn<ProfileSession::LockReason>("reason");
+        QTest::addColumn<QString>("message");
+        QTest::addColumn<bool>("storedOn");
+        for (const bool on : {false, true}) {
+            const QByteArray suffix = on ? "-on" : "-off";
+            QTest::newRow(("sleep" + suffix).constData())
+                    << u"sleep"_s << ProfileSession::LockReason::Sleep
+                    << u"Locked when the computer went to sleep"_s << on;
+            QTest::newRow(("screen" + suffix).constData())
+                    << u"logind-lock"_s << ProfileSession::LockReason::ScreenLock
+                    << u"Locked together with the screen"_s << on;
+            QTest::newRow(("switch" + suffix).constData())
+                    << u"switch"_s << ProfileSession::LockReason::UserSwitch
+                    << u"Locked when someone else used the computer"_s << on;
+        }
+    }
+
+    void systemEventDuringOpeningShowsItsReason()
+    {
+        if (!qEnvironmentVariableIsSet("WAKABA_PRIVATE_LOGIND"))
+            QSKIP("Run through test_systemlocks.py for an owned private system bus");
+        QFETCH(QString, trigger);
+        QFETCH(ProfileSession::LockReason, reason);
+        QFETCH(QString, message);
+        QFETCH(bool, storedOn);
+        auto *backend = m_engine.profiles();
+        const auto native = m_native;
+        m_settings->setLockMinutes(0);
+        m_settings->setLockWithComputer(storedOn);
+        QCOMPARE(backend->settings(m_id)->autoLock.withComputer, storedOn);
+        QVERIFY(lock());
+        const QString handle = u"opening-"_s + idToText(m_id).left(8);
+        ProfileRegistry registry(m_home.path());
+        QCOMPARE(registry.add(m_id, handle), RegistryResult::Done);
+        QQmlEngine qml;
+        ProfileWindows profiles(m_engine, qml, m_home.path());
+        profiles.controller()->select(handle);
+        auto *session = profiles.sessions()->session(m_id);
+        QVERIFY(session);
+        QQuickWindow *window = profiles.open();
+        QVERIFY(window);
+        Browser(window).resize({1440, 900});
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        int published = 0;
+        QObject observation;
+        connect(backend, &AlloyProfileBackend::contextChanged, &observation, [&](const QUuid &id) {
+            if (id == m_id && backend->context(id))
+                ++published;
+        });
+        m_contextGate.holdNext();
+        QVERIFY(session->unlock(password()));
+        QVERIFY(waitFor([&] { return m_contextGate.waiting(); }, profilePatience));
+        QCOMPARE(session->state(), ProfileSession::State::Unlocking);
+        QCOMPARE(native->GetState(), ALLOY_PROFILE_UNLOCKED);
+        QVERIFY(!backend->context(m_id));
+        QVERIFY(triggerSystemLock(trigger));
+        QVERIFY(waitFor(
+                [&] {
+                    return session->state() == ProfileSession::State::Locked
+                            && native->GetState() == ALLOY_PROFILE_LOCKED;
+                },
+                profilePatience));
+        QCOMPARE(published, 0);
+        QCOMPARE(profiles.controller()->lockReason(), int(reason));
+        QVERIFY(waitFor([&] { return findText(window->contentItem(), message); }));
+        m_contextGate.release();
+        QVERIFY(session->unlock(password()));
+        QVERIFY(waitFor([&] { return session->state() == ProfileSession::State::Unlocked; },
+                        profilePatience));
+        QCOMPARE(published, 1);
+        QCOMPARE(backend->settings(m_id)->autoLock.withComputer, storedOn);
+        if (storedOn) {
+            QVERIFY(triggerSystemLock(trigger));
+            QVERIFY(waitFor([&] { return session->state() == ProfileSession::State::Locked; },
+                            profilePatience));
+            QCOMPARE(native->GetState(), ALLOY_PROFILE_LOCKED);
+        } else {
+            const QUuid witnessId = QUuid::createUuid();
+            std::optional<bool> made;
+            backend->create(m_home.filePath(idToText(witnessId)), password(),
+                            [&](bool ok) { made = ok; });
+            QVERIFY(waitFor([&] { return made.has_value(); }, profilePatience));
+            QVERIFY(*made);
+            const auto witness = m_native;
+            auto policy = *backend->settings(witnessId);
+            policy.autoLock.time = AutoLockTime::Never;
+            QVERIFY(backend->setSettings(witnessId, policy));
+            QVERIFY(triggerSystemLock(trigger));
+            QVERIFY(waitFor([&] { return witness->GetState() == ALLOY_PROFILE_LOCKED; },
+                            profilePatience));
+            QCOMPARE(session->state(), ProfileSession::State::Unlocked);
+            QCOMPARE(native->GetState(), ALLOY_PROFILE_UNLOCKED);
+            QVERIFY(openPage(u"off-after-interrupted-opening"_s));
+            QVERIFY(session->lock(ProfileSession::LockReason::Kid));
+            closePages();
+            QVERIFY(waitFor([&] { return session->state() == ProfileSession::State::Locked; },
+                            profilePatience));
+        }
+    }
+
+    void nativeSystemLocksRespectTheProfileChoice()
+    {
+        if (!qEnvironmentVariableIsSet("WAKABA_PRIVATE_LOGIND"))
+            QSKIP("Run through test_systemlocks.py for an owned private system bus");
+        QFETCH(QString, trigger);
+        QFETCH(ProfileSession::LockReason, reason);
+        auto *backend = m_engine.profiles();
+        const auto ownNative = m_native;
+        m_settings->setLockMinutes(0);
+        m_settings->setLockWithComputer(false);
+        const QUuid witness = QUuid::createUuid();
+        const QString witnessFolder = m_home.filePath(idToText(witness));
+        std::optional<bool> made;
+        backend->create(witnessFolder, password(), [&](bool ok) { made = ok; });
+        QVERIFY(waitFor([&] { return made.has_value(); }, profilePatience));
+        QVERIFY(*made);
+        const auto witnessNative = m_native;
+        auto witnessSettings = *backend->settings(witness);
+        QVERIFY(witnessSettings.autoLock.withComputer);
+        witnessSettings.autoLock.time = AutoLockTime::Never;
+        QVERIFY(backend->setSettings(witness, witnessSettings));
+        QList<ProfileSession::LockReason> ownReasons;
+        QList<ProfileSession::LockReason> witnessReasons;
+        QObject observation;
+        connect(backend, &AlloyProfileBackend::lockedByItself, &observation,
+                [&](const QUuid &id, ProfileSession::LockReason actual) {
+                    if (id == m_id)
+                        ownReasons << actual;
+                    if (id == witness)
+                        witnessReasons << actual;
+                });
+        for (int round = 0; round != 2; ++round) {
+            if (round != 0) {
+                QVERIFY(lock());
+                QVERIFY(unlock(m_folder));
+                QVERIFY(unlock(witnessFolder));
+            }
+            QVERIFY(!backend->settings(m_id)->autoLock.withComputer);
+            const auto retained = backend->context(m_id);
+            witnessReasons.clear();
+            QVERIFY(triggerSystemLock(trigger));
+            // The enabled peer's actual acknowledgement is the delivery witness,
+            // not a delay or NotifyLockSignal pretending to be an OS event.
+            QVERIFY(waitFor(
+                    [&] {
+                        return witnessReasons.contains(reason)
+                                && witnessNative->GetState() == ALLOY_PROFILE_LOCKED;
+                    },
+                    profilePatience));
+            QVERIFY(!backend->context(witness));
+            QCOMPARE(backend->context(m_id), retained);
+            QCOMPARE(ownNative->GetState(), ALLOY_PROFILE_UNLOCKED);
+            QVERIFY(ownReasons.isEmpty());
+            QVERIFY(openPage(u"system-ignored-%1"_s.arg(round)));
+        }
+        ProfileSettingsEditor fresh(*backend, m_id);
+        fresh.setLockWithComputer(true);
+        QVERIFY(backend->settings(m_id)->autoLock.withComputer);
+        QVERIFY(triggerSystemLock(trigger));
+        QVERIFY(waitFor(
+                [&] {
+                    return ownReasons.contains(reason)
+                            && ownNative->GetState() == ALLOY_PROFILE_LOCKED;
+                },
+                profilePatience));
+        QVERIFY(!backend->context(m_id));
+        closePages();
+        ownReasons.clear();
+        QVERIFY(unlock(m_folder));
+        QVERIFY(backend->settings(m_id)->autoLock.withComputer);
+        QVERIFY(triggerSystemLock(trigger));
+        QVERIFY(waitFor(
+                [&] {
+                    return ownReasons.contains(reason)
+                            && ownNative->GetState() == ALLOY_PROFILE_LOCKED;
+                },
+                profilePatience));
+        QVERIFY(!backend->context(m_id));
     }
 
     void refusedSettingsReturnToTheirValueWithAnInlineReason()
@@ -332,8 +662,10 @@ private slots:
 
     void idleChoiceTakesEffectInTheEngine()
     {
+        m_settings->setLockWithComputer(false);
         m_settings->setLockMinutes(1);
         QCOMPARE(m_settings->lockMinutes(), 1);
+        QVERIFY(!m_settings->lockWithComputer());
         QVERIFY(waitFor([&] { return !m_engine.profiles()->context(m_id); }, 90000));
         QVERIFY(!m_settings->available());
         QCOMPARE(m_records->rowCount(), 0);
@@ -363,19 +695,22 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     QGuiApplication::setQuitOnLastWindowClosed(false);
     CefRefPtr<AlloyProfile> native;
+    ContextGate contextGate;
     AlloyCalls calls = AlloyCalls::real();
     calls.makeContext = [&, make = calls.makeContext](CefRefPtr<AlloyProfile> profile,
                                                       AlloyCalls::ContextReady ready) {
-        make(profile, [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
-            if (ok)
-                native = profile;
-            ready(ok, context);
+        contextGate.submit([&, profile, ready, make] {
+            make(profile, [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
+                if (ok)
+                    native = profile;
+                ready(ok, context);
+            });
         });
     };
     Engine engine(std::make_unique<AlloyProfileBackend>(calls, ProfileTimes()));
     if (!engine.start(argc, argv))
         return 1;
-    TestRecordsPages test(engine, native);
+    TestRecordsPages test(engine, native, contextGate);
     const int result = QTest::qExec(&test, argc, argv);
     native = nullptr;
     return result;

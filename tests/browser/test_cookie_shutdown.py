@@ -268,11 +268,11 @@ def transition(app, kind, password):
         raise AssertionError(("browser exit", code))
 
 
-def observed_class(profiles):
+def observed_class(profiles, probe):
     class Observed(profiles.Wakaba):
         def __init__(self, home, journal, **options):
             self.journal = journal
-            super().__init__(home, **options)
+            super().__init__(home, probe, **options)
 
         def read(self):
             for line in self.process.stdout:
@@ -378,11 +378,10 @@ def main():
     parser.add_argument("--flush", action="store_true",
                         help="diagnostic control only; not the baseline experiment")
     options = parser.parse_args()
-    sys.argv = [__file__, str(options.probe.resolve())]
     import test_profiles as profiles
     root = options.root.resolve()
     (root / "logs/cases").mkdir(parents=True)
-    observed = observed_class(profiles)
+    observed = observed_class(profiles, options.probe.resolve())
     site = Site()
     try:
         failures = 0

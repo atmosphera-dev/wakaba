@@ -10,6 +10,7 @@
 #include "openpages.h"
 #include "ownpages.h"
 #include "pageclient.h"
+#include "pageclosing.h"
 #include "pagehandlers.h"
 #include "popuprequest_p.h"
 
@@ -44,9 +45,14 @@ ClickCounter clickCounter()
 }
 
 // Names that end like this belong to nobody.
-QUrl nowhere()
+QUrl nowhere(quint64 question)
 {
-    return QUrl(QStringLiteral("https://nowhere.invalid/"));
+    return QUrl(QStringLiteral("https://nowhere.invalid/%1").arg(question));
+}
+
+bool isCloseQuestion(const QUrl &address)
+{
+    return address.scheme() == u"https" && address.host() == u"nowhere.invalid";
 }
 
 } // namespace
@@ -74,7 +80,7 @@ struct PageView::Private
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
-            onlyAsking = false;
+            closeQuestion.cancel();
         });
         QObject::connect(&dialogs, &PageDialogs::startedOver, q, [this] {
             if (client)
@@ -116,7 +122,7 @@ struct PageView::Private
     FileRequest files;
     QTimer closingTime;
     // The page is asked whether it may be closed, but stays open for now.
-    bool onlyAsking = false;
+    PageCloseQuestion closeQuestion;
     // It was too busy to answer.
     bool owesAnswer = false;
 
@@ -149,6 +155,7 @@ struct PageView::Private
     bool composing = false;
     CefRange textSelection = CefRange::InvalidRange();
     CefRange compositionRange = CefRange::InvalidRange();
+    PendingInputMethods pendingInput;
     QRectF textCursor;
     // Where the mouse was last, while it is over the page.
     std::optional<QPointF> lastHover;
@@ -196,6 +203,9 @@ struct PageView::Private
     void startClosing();
     void closeAnyway();
     void answerMayClose();
+    void askQuestion(quint64 serial);
+    void repeatQuestion(quint64 serial);
+    void refuseQuestion();
     void checkFocus();
     // Whether the user is on this page.
     bool isShown() const;
@@ -207,6 +217,7 @@ struct PageView::Private
                    Qt::MouseButtons buttons, bool left = false);
     void sendKey(const QKeyEvent &event);
     void enterText(const QString &text, const CefRange &replacement = CefRange::InvalidRange());
+    void sendPendingInput();
 };
 
 void PageView::Private::openWhenPossible()
@@ -276,9 +287,13 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.selectionChanged = [this](const CefRange &range) {
         textSelection = range;
+        sendPendingInput();
         q->updateInputMethod(Qt::ImCursorPosition | Qt::ImAnchorPosition);
     };
-    result.compositionChanged = [this](const CefRange &range) { compositionRange = range; };
+    result.compositionChanged = [this](const CefRange &range) {
+        compositionRange = range;
+        sendPendingInput();
+    };
     result.addressChanged = [this](const QString &shown) {
         shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
         emit q->shownAddressChanged();
@@ -291,8 +306,19 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.loadingChanged = [this](const PageClient::Loading &state) {
         // It only looks like that; see askToClose().
-        if (onlyAsking)
+        if (closeQuestion.asking()) {
+            const auto end = closeQuestion.loadingChanged(
+                    state.loading, dialogs.kind() == PageDialogs::Kind::Close);
+            if (end == PageCloseQuestion::End::Retry) {
+                closingTime.stop();
+                QMetaObject::invokeMethod(
+                        q, [this, serial = closeQuestion.serial()] { repeatQuestion(serial); },
+                        Qt::QueuedConnection);
+            } else if (end == PageCloseQuestion::End::Refuse) {
+                refuseQuestion();
+            }
             return;
+        }
         const bool ended = std::exchange(loading, state).loading && !state.loading;
         if (!state.loading)
             dialogs.loadingEnded();
@@ -302,9 +328,10 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->loadingChanged();
     };
     result.mayGo = [this](const QUrl &destination, OwnPages::Source source) {
-        if (destination == nowhere()) {
+        if (isCloseQuestion(destination)) {
             // The page had nothing against leaving it, and that is all there was to ask.
-            if (onlyAsking && source == OwnPages::Source::Wakaba)
+            if (closeQuestion.asking() && destination == nowhere(closeQuestion.serial())
+                && source == OwnPages::Source::Wakaba)
                 answerMayClose();
             return false;
         }
@@ -367,6 +394,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
     otherwise = alternative;
+    // Native waiting can precede its first address callback. Keep the kid's intent visible.
+    if (destination != OwnPages::notAnAddress()) {
+        shownAddress = destination.toString();
+        emit q->shownAddressChanged();
+    }
     setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
@@ -376,9 +408,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 
 void PageView::Private::setPage(bool isExpected, bool isThere)
 {
-    expecting = isExpected;
+    const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
+    if (changed)
+        emit q->loadingChanged();
 }
 
 void PageView::Private::updateEmpty()
@@ -419,6 +453,7 @@ bool PageView::Private::hasSentForm() const
 // up; the engine shows no new page while a question is open.
 void PageView::Private::leave()
 {
+    pendingInput.clear();
     ++navigation;
     dialogs.leave();
     target.close();
@@ -456,6 +491,7 @@ void PageView::Private::release()
 // Leaves nothing of the last page behind in the item.
 void PageView::Private::clear()
 {
+    pendingInput.clear();
     textSelection = CefRange::InvalidRange();
     compositionRange = CefRange::InvalidRange();
     frames.clear();
@@ -468,7 +504,9 @@ void PageView::Private::clear()
 void PageView::Private::forget(bool requested)
 {
     closingTime.stop();
-    const bool wasAsking = std::exchange(onlyAsking, false);
+    const bool wasAsking = closeQuestion.asking();
+    const QString answer = closeQuestion.request();
+    closeQuestion.cancel();
     owesAnswer = false;
     release();
     clear();
@@ -485,7 +523,7 @@ void PageView::Private::forget(bool requested)
     emit q->closed(requested);
     // It closed itself, or lost its context, while it was asked.
     if (wasAsking)
-        emit q->mayClose();
+        emit q->mayClose(answer);
 }
 
 // Nobody waits for these answers any more.
@@ -501,7 +539,9 @@ void PageView::Private::closeAnyway()
     // While the user is being asked, there is no hurry.
     if (dialogs.kind() != PageDialogs::Kind::None) {
         closingTime.start(closingPatience);
-    } else if (onlyAsking) {
+    } else if (closeQuestion.asking()) {
+        if (!closeQuestion.mayTimeOut())
+            return;
         owesAnswer = true;
         answerMayClose();
     } else if (browser) {
@@ -519,10 +559,47 @@ void PageView::Private::startClosing()
 
 void PageView::Private::answerMayClose()
 {
-    onlyAsking = false;
     closingTime.stop();
+    closeQuestion.finish();
     // Not from inside of Alloy's own work.
-    QMetaObject::invokeMethod(q, &PageView::mayClose, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+            q,
+            [this, serial = closeQuestion.serial(), answer = closeQuestion.request()] {
+                if (!retired && closeQuestion.current(serial))
+                    emit q->mayClose(answer);
+            },
+            Qt::QueuedConnection);
+}
+
+void PageView::Private::askQuestion(quint64 serial)
+{
+    if (retired || !browser || !closeQuestion.asking() || !closeQuestion.current(serial)
+        || dialogs.kind() == PageDialogs::Kind::Close)
+        return;
+    closingTime.start(closingPatience);
+    browser->GetMainFrame()->LoadURL(nowhere(serial).toEncoded().toStdString());
+}
+
+void PageView::Private::repeatQuestion(quint64 serial)
+{
+    if (closeQuestion.takeRetry(serial))
+        askQuestion(serial);
+}
+
+void PageView::Private::refuseQuestion()
+{
+    closingTime.stop();
+    dialogs.stay();
+    owesAnswer = false;
+    if (browser)
+        browser->StopLoad();
+    QMetaObject::invokeMethod(
+            q,
+            [this, serial = closeQuestion.serial(), answer = closeQuestion.request()] {
+                if (!retired && closeQuestion.current(serial))
+                    emit q->closeRefused(answer);
+            },
+            Qt::QueuedConnection);
 }
 
 void PageView::Private::checkFocus()
@@ -570,6 +647,7 @@ void PageView::Private::setTakesText(bool value)
     if (takesText == value)
         return;
     takesText = value;
+    pendingInput.clear();
     composing = false;
     q->setFlag(ItemAcceptsInputMethod, value);
     q->updateInputMethod(Qt::ImEnabled);
@@ -597,6 +675,7 @@ void PageView::Private::sendKey(const QKeyEvent &event)
 void PageView::Private::enterText(const QString &text, const CefRange &replacement)
 {
     host()->ImeCommitText(text.toStdU16String(), replacement, 0);
+    textSelection = CefRange::InvalidRange();
     composing = false;
     compositionRange = CefRange::InvalidRange();
 }
@@ -703,8 +782,16 @@ bool PageView::isStopped() const
 
 void PageView::reload()
 {
-    if (!d->browser)
+    if (!d->browser) {
+        if (!d->client)
+            d->go(d->address, d->otherwise);
         return;
+    }
+    // Stop can cancel the first held navigation before there is an entry to reload.
+    if (!d->hasPage && !d->wanted.isEmpty()) {
+        d->go(d->wanted, d->otherwise);
+        return;
+    }
     d->leave();
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
@@ -712,9 +799,22 @@ void PageView::reload()
 
 void PageView::stop()
 {
+    if (!d->browser) {
+        // Retain address for Reload, but no future context/creation callback may start it.
+        if (d->hasPage)
+            return;
+        d->wanted.clear();
+        d->release();
+        d->setPage(false, false);
+        return;
+    }
     // Wakaba's own page is not worth stopping, and what it is about is gone.
-    if (d->browser && !d->ownPages.isComing())
+    if (d->browser && !d->ownPages.isComing()) {
         d->browser->StopLoad();
+        d->loading.loading = false;
+        d->setPage(false, d->hasPage);
+        emit loadingChanged();
+    }
 }
 
 void PageView::setZoom(double zoom)
@@ -753,33 +853,41 @@ bool PageView::requestClose()
     return d->browser != nullptr;
 }
 
-void PageView::askToClose()
+void PageView::askToClose(const QString &question)
 {
     if (d->closingTime.isActive() || d->dialogs.kind() == PageDialogs::Kind::Close)
         return;
+    d->closeQuestion.begin(question);
     if (!d->browser) {
-        emit mayClose();
+        d->closeQuestion.finish();
+        emit mayClose(question);
         return;
     }
-    d->onlyAsking = true;
     d->startClosing();
     // Closing can't be taken back once the page has agreed: it is told that it ends. So it
     // is asked about going somewhere, and then doesn't go. See mayGo.
-    d->browser->GetMainFrame()->LoadURL(nowhere().toEncoded().toStdString());
+    d->askQuestion(d->closeQuestion.serial());
 }
 
 void PageView::stay()
 {
     // Its answer would come at the wrong time now.
-    if (std::exchange(d->owesAnswer, false) && d->browser)
+    const bool wasAsking = d->closeQuestion.asking();
+    d->closeQuestion.cancel();
+    const bool owes = std::exchange(d->owesAnswer, false);
+    if ((wasAsking || owes) && d->browser)
         d->browser->StopLoad();
+    d->closingTime.stop();
     d->dialogs.stay();
+    if (d->dialogs.kind() == PageDialogs::Kind::Close)
+        d->dialogs.dismiss();
 }
 
 void PageView::retire()
 {
     if (std::exchange(d->retired, true))
         return;
+    d->closeQuestion.cancel();
     if (d->context)
         d->context->disconnect(this);
     d->close();
@@ -850,7 +958,7 @@ QString PageView::title() const
 
 bool PageView::isLoading() const
 {
-    return d->loading.loading;
+    return d->expecting || d->loading.loading;
 }
 
 bool PageView::canGoBack() const
@@ -1055,30 +1163,35 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     const auto page = d->host();
     if (!page)
         return;
-    // Alloy 0.1.0 doesn't count this as use, and would lock a profile in mid-sentence.
-    if (d->context)
-        d->context->noteActivity();
-    const Composition input = composition(*event);
-    CefRange cursor = CefRange::InvalidRange();
-    if (!input.commit.isEmpty() || input.replacementLength != 0) {
-        // Without a current caret, applying an explicit replacement as an ordinary
-        // insertion would change the wrong text. Wait for the engine's selection report.
-        const auto edits =
-                inputMethodEdits(input, d->textSelection, d->compositionRange, d->composing);
-        if (!edits)
-            return;
-        if (edits->removal != CefRange::InvalidRange())
-            d->enterText({}, edits->removal);
-        d->enterText(input.commit, edits->replacement);
-        cursor = edits->cursor;
-    }
-    if (!input.preedit.isEmpty() || cursor != CefRange::InvalidRange()) {
-        page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines, cursor,
-                                input.selection);
-        d->composing = !input.preedit.isEmpty();
-    } else if (d->composing) {
-        page->ImeCancelComposition();
-        d->composing = false;
+    d->pendingInput.append(composition(*event));
+    d->sendPendingInput();
+    event->accept();
+}
+
+void PageView::Private::sendPendingInput()
+{
+    const auto page = host();
+    if (!page)
+        return;
+    while (const auto ready = pendingInput.take(textSelection, compositionRange, composing)) {
+        const auto &input = ready->input;
+        CefRange cursor = CefRange::InvalidRange();
+        if (!input.commit.isEmpty() || input.replacementLength != 0) {
+            if (ready->edits.removal != CefRange::InvalidRange())
+                enterText({}, ready->edits.removal);
+            enterText(input.commit, ready->edits.replacement);
+            cursor = ready->edits.cursor;
+        }
+        if (!input.preedit.isEmpty() || cursor != CefRange::InvalidRange()) {
+            page->ImeSetComposition(input.preedit.toStdU16String(), input.underlines, cursor,
+                                    input.selection);
+            composing = !input.preedit.isEmpty();
+            compositionRange = CefRange::InvalidRange();
+        } else if (composing) {
+            page->ImeCancelComposition();
+            composing = false;
+            compositionRange = CefRange::InvalidRange();
+        }
     }
 }
 

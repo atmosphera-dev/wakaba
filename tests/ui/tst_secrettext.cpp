@@ -18,6 +18,8 @@ private slots:
     void leavesOutControlCharacters();
     void countsLettersAndNotCharacters();
     void commitsReplacementRanges();
+    void deletionOnlyReplacementPreservesInsertion_data();
+    void deletionOnlyReplacementPreservesInsertion();
     void convertsLongGraphemeText();
     void givesItselfAway();
     void wipes();
@@ -102,6 +104,34 @@ void TestSecretText::commitsReplacementRanges()
     QCOMPARE(text.display(true), u"new"_s);
     text.commit(u"X"_s, -99, 99);
     QCOMPARE(text.display(true), u"X"_s);
+}
+
+void TestSecretText::deletionOnlyReplacementPreservesInsertion_data()
+{
+    QTest::addColumn<int>("start");
+    QTest::addColumn<int>("length");
+    QTest::addColumn<QString>("expected");
+    QTest::addColumn<int>("cursor");
+    QTest::newRow("before") << -3 << 1 << u"acdef"_s << 3;
+    QTest::newRow("after") << 1 << 1 << u"abcde"_s << 4;
+    QTest::newRow("across") << -1 << 2 << u"abcf"_s << 3;
+    QTest::newRow("no deletion") << -2 << 0 << u"abcdef"_s << 4;
+}
+
+void TestSecretText::deletionOnlyReplacementPreservesInsertion()
+{
+    QFETCH(int, start);
+    QFETCH(int, length);
+    QFETCH(QString, expected);
+    QFETCH(int, cursor);
+    SecretText text;
+    text.insert(u"abcdef"_s);
+    text.moveTo(4, false);
+    text.commit({}, start, length);
+    QCOMPARE(text.display(true), expected);
+    QCOMPARE(text.cursor(), cursor);
+    text.insert(u"X"_s);
+    QCOMPARE(text.display(true), expected.left(cursor) + u'X' + expected.sliced(cursor));
 }
 
 void TestSecretText::convertsLongGraphemeText()
