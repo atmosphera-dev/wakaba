@@ -24,7 +24,8 @@ Item {
     MenuButton {
         id: button
 
-        x: 590
+        anchors.right: parent.right
+        anchors.rightMargin: 14
         y: 6
         menu: AppMenu {
             id: menu
@@ -56,6 +57,8 @@ Item {
                                          "hasSource", "hasSettings"]
         readonly property MenuEntry currentEntry:
             (menu.contentItem as ListView).currentItem as MenuEntry
+        property size originalWindowSize
+        property size originalRootSize
 
         function items(type) {
             const found = []
@@ -78,8 +81,61 @@ Item {
             // The entries get their places when they are drawn.
             waitForPolish(root.Window.window)
         }
+        function viewportCases() {
+            return [
+                { tag: "640x400", width: 640, height: 400, overflows: false },
+                { tag: "960x600", width: 960, height: 600, overflows: false },
+                { tag: "480x320", width: 480, height: 320 },
+                { tag: "628x370", width: 628, height: 370 },
+                { tag: "900x560", width: 900, height: 560 },
+                { tag: "shorter than menu", width: 640, height: 200, overflows: true }
+            ]
+        }
+        function resizeViewport(width, height) {
+            root.width = width
+            root.height = height
+            root.Window.window.width = width
+            root.Window.window.height = height
+            tryCompare(root.Window.window, "width", width)
+            tryCompare(root.Window.window, "height", height)
+            waitForPolish(root.Window.window)
+        }
+        function windowRect(item) {
+            return item.mapToItem(root.Window.window.contentItem, 0, 0, item.width, item.height)
+        }
+        function containsRect(outer, inner) {
+            return inner.width > 0 && inner.height > 0
+                && inner.x >= outer.x - 0.51 && inner.y >= outer.y - 0.51
+                && inner.x + inner.width <= outer.x + outer.width + 0.51
+                && inner.y + inner.height <= outer.y + outer.height + 0.51
+        }
+        function fullyInViewport(item) {
+            return item && containsRect(windowRect(menu.contentItem), windowRect(item))
+        }
+        function verifyMenuViewport(data) {
+            const window = root.Window.window
+            const screen = Qt.rect(0, 0, window.width, window.height)
+            const list = menu.contentItem
+            const popup = list.mapToItem(window.contentItem, -menu.leftPadding, -menu.topPadding,
+                                         menu.width, menu.height)
+            verify(containsRect(screen, popup), "The whole popup fits the test window")
+            verify(containsRect(popup, windowRect(list)), "The content viewport fits the popup")
+            if (data.overflows !== undefined)
+                compare(list.contentHeight > list.height, data.overflows)
+        }
+        function openWithKeyboard() {
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => menu.opened)
+            waitForPolish(root.Window.window)
+        }
+        function wantedFor(text) {
+            return text === "Hide the source" || text === "Show the source" ? "source" : text
+        }
 
         function init() {
+            originalWindowSize = Qt.size(root.Window.window.width, root.Window.window.height)
+            originalRootSize = Qt.size(root.width, root.height)
             for (const name of switches)
                 menu[name] = true
             menu.sourceShown = true
@@ -91,6 +147,10 @@ Item {
         function cleanup() {
             menu.close()
             tryVerify(() => !menu.visible)
+            resizeViewport(originalWindowSize.width, originalWindowSize.height)
+            root.width = originalRootSize.width
+            root.height = originalRootSize.height
+            waitForPolish(root.Window.window)
         }
 
         function test_entries_data() {
@@ -193,6 +253,80 @@ Item {
             keyClick(Qt.Key_Escape)
             tryVerify(() => !menu.visible)
             verify(button.activeFocus)
+            compare(menu.wanted, ["Quit"])
+        }
+
+        function test_viewportKeyboardReachability_data() {
+            return viewportCases()
+        }
+        function test_viewportKeyboardReachability(data) {
+            resizeViewport(data.width, data.height)
+            const offered = texts()
+            for (let target = 0; target < offered.length; ++target) {
+                openWithKeyboard()
+                verifyMenuViewport(data)
+                for (let row = 0; row <= target; ++row) {
+                    if (row > 0)
+                        keyClick(Qt.Key_Down)
+                    tryVerify(() => currentEntry && currentEntry.text === offered[row], 5000,
+                              "Keyboard row " + row + ": expected " + offered[row]
+                              + ", current " + (currentEntry ? currentEntry.text : "<none>"))
+                    compare(menu.contentItem.currentIndex, menu.currentIndex,
+                            "The native menu owns the selected row")
+                    verify(currentEntry.activeFocus)
+                    tryVerify(() => fullyInViewport(currentEntry), 5000,
+                              "Keyboard reveals the entire " + offered[row] + " row")
+                }
+                keyClick(Qt.Key_Return)
+                tryVerify(() => !menu.visible)
+                compare(menu.wanted, [wantedFor(offered[target])])
+                menu.wanted = []
+            }
+        }
+
+        function test_viewportWheelReachability_data() {
+            return viewportCases()
+        }
+        function test_viewportMouseEveryEntry_data() {
+            return viewportCases()
+        }
+        function test_viewportMouseEveryEntry(data) {
+            resizeViewport(data.width, data.height)
+            const offered = texts()
+            for (const text of offered) {
+                openWithKeyboard()
+                const target = entry(text)
+                for (let attempt = 0; attempt < offered.length && !fullyInViewport(target); ++attempt)
+                    mouseWheel(menu.contentItem, menu.contentItem.width / 2,
+                               menu.contentItem.height / 2, 0, -120)
+                tryVerify(() => fullyInViewport(target), 5000, text)
+                mouseClick(target)
+                tryVerify(() => !menu.visible)
+                compare(menu.wanted, [wantedFor(text)])
+                menu.wanted = []
+            }
+        }
+        function test_viewportWheelReachability(data) {
+            resizeViewport(data.width, data.height)
+            openWithKeyboard()
+            verifyMenuViewport(data)
+            const list = menu.contentItem
+            const quit = entry("Quit")
+            if (list.contentHeight > list.height) {
+                // Start at the first row through the real keyboard path, not a contentY write.
+                tryVerify(() => fullyInViewport(entry("New tab")))
+                verify(!fullyInViewport(quit))
+                const before = list.contentY
+                mouseWheel(list, list.width / 2, list.height / 2, 0, -1200)
+                tryVerify(() => list.contentY > before)
+                tryVerify(() => fullyInViewport(quit), 5000, "The wheel reveals the whole Quit row")
+            } else {
+                // A fitting menu needs no wheel motion to expose any of its entries.
+                for (const item of items(MenuEntry))
+                    verify(fullyInViewport(item), item.text)
+            }
+            mouseClick(quit)
+            tryVerify(() => !menu.visible)
             compare(menu.wanted, ["Quit"])
         }
 

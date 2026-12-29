@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 
 import "Numbers.js" as Numbers
+import "Geometry.js" as Geometry
 
 // Asks where to save a download, then shows how far it is and where it went. What
 // happens with the file is up to whoever places it.
@@ -56,6 +57,15 @@ Rectangle {
         else
             saveRequested(name, folder)
     }
+    readonly property Item focused: Window.activeFocusItem
+    function revealFocus() {
+        if (focused && Geometry.isInside(focused, prefix)) {
+            const place = focused.mapToItem(prefix, 0, 0, focused.width, focused.height)
+            prefixArea.show(place.x, place.width)
+        }
+    }
+    onFocusedChanged: Qt.callLater(revealFocus)
+    onWidthChanged: Qt.callLater(revealFocus)
 
     implicitHeight: 57 + (again.visible ? again.height : 0)
     color: Theme.notice
@@ -72,82 +82,150 @@ Rectangle {
         height: 56
         spacing: 12
 
-        Icon {
-            name: strip.phase === DownloadStrip.Phase.Saved ? "check"
-                : strip.phase === DownloadStrip.Phase.Failed ? "close" : "download"
-        }
+        ScrollArea {
+            id: prefixArea
 
-        Words {
-            visible: strip.asking
-            text: qsTr("Save as")
-            Accessible.ignored: true
-        }
-        T.TextField {
-            id: nameField
-
-            visible: strip.asking
-            implicitHeight: Theme.addressHeight
-            leftPadding: 13
-            rightPadding: 13
-            font: Theme.fieldFont
-            color: Theme.ink
-            selectionColor: strip.actionFill
-            selectedTextColor: Theme.onDeep
-            verticalAlignment: TextInput.AlignVCenter
-            renderType: TextInput.NativeRendering
-            activeFocusOnTab: true
-            text: strip.fileName
-            z: activeFocus ? 1 : 0
             Layout.fillWidth: true
-            Layout.minimumWidth: 90
-            Layout.preferredWidth: 300
-            Layout.maximumWidth: 300
-            Accessible.name: qsTr("File name")
-            onAccepted: strip.save()
+            Layout.fillHeight: true
+            contentLength: Math.max(width, prefix.Layout.minimumWidth)
 
-            Connections {
-                target: strip
+            RowLayout {
+                id: prefix
 
-                function onFileNameChanged() {
-                    nameField.text = strip.fileName
+                width: prefixArea.contentLength
+                height: prefixArea.height
+                spacing: 12
+
+                Icon {
+                    name: strip.phase === DownloadStrip.Phase.Saved ? "check"
+                        : strip.phase === DownloadStrip.Phase.Failed ? "close" : "download"
+                }
+
+                Words {
+                    visible: strip.asking
+                    text: qsTr("Save as")
+                    Accessible.ignored: true
+                }
+                T.TextField {
+                    id: nameField
+
+                    visible: strip.asking
+                    implicitHeight: Theme.addressHeight
+                    leftPadding: 13
+                    rightPadding: 13
+                    font: Theme.fieldFont
+                    color: Theme.ink
+                    selectionColor: strip.actionFill
+                    selectedTextColor: Theme.onDeep
+                    verticalAlignment: TextInput.AlignVCenter
+                    renderType: TextInput.NativeRendering
+                    activeFocusOnTab: true
+                    text: strip.fileName
+                    z: activeFocus ? 1 : 0
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 90
+                    Layout.preferredWidth: 300
+                    Layout.maximumWidth: 300
+                    Accessible.name: qsTr("File name")
+                    onAccepted: strip.save()
+
+                    Connections {
+                        target: strip
+
+                        function onFileNameChanged() {
+                            nameField.text = strip.fileName
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: Theme.controlRadius
+                        color: Theme.field
+                        border.width: 1
+                        border.color: Theme.fieldBorder
+
+                        FocusRing {
+                            visible: nameField.activeFocus
+                        }
+                    }
+                }
+                Words {
+                    visible: strip.asking
+                    text: qsTr("In")
+                    Accessible.ignored: true
+                }
+                FolderChoice {
+                    id: choice
+
+                    visible: strip.asking
+                    folders: strip.folders
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 100
+                    Layout.preferredWidth: 235
+                    Layout.maximumWidth: 235
+                    onOtherRequested: strip.otherFolderRequested()
+                }
+                Words {
+                    visible: strip.asking && strip.size >= 0
+                    text: Numbers.sizeText(strip.size)
+                }
+                Item {
+                    visible: strip.asking
+                    Layout.fillWidth: true
+                }
+                Words {
+                    id: ending
+
+                    visible: !strip.asking
+                    text: strip.saving ? qsTr("Saving")
+                        : strip.phase === DownloadStrip.Phase.Saved ? qsTr("Saved to") : qsTr("Not saved")
+                }
+                UiText {
+                    id: place
+
+                    visible: !strip.asking
+                    text: strip.phase === DownloadStrip.Phase.Failed ? strip.problem : strip.path
+                    font: Theme.noticeFont
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 60
+                    Layout.maximumWidth: strip.saving ? Math.min(Math.ceil(implicitWidth), strip.width / 2) : -1
+                }
+                Rectangle {
+                    id: bar
+
+                    readonly property real value: Math.max(0, Math.min(1, strip.progress))
+                    readonly property real minimumValue: 0
+                    readonly property real maximumValue: 1
+
+                    visible: strip.saving
+                    radius: height / 2
+                    color: Theme.progressTrack
+                    border.width: 1
+                    border.color: Theme.progressBorder
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 8
+                    Accessible.role: Accessible.ProgressBar
+                    Accessible.name: qsTr("Saving")
+
+                    Rectangle {
+                        width: Math.round(parent.width * bar.value)
+                        height: parent.height
+                        radius: Math.min(width, height) / 2
+                        // Straight where the rest begins, round once it gets to the end.
+                        topRightRadius: Math.max(0, radius - (parent.width - width))
+                        bottomRightRadius: topRightRadius
+                        color: strip.actionFill
+                    }
+                }
+                Words {
+                    visible: strip.saving
+                    text: strip.progress < 0 ? qsTr("Size not known")
+                                             : qsTr("%1%").arg(Math.floor(bar.value * 100))
+                    Layout.minimumWidth: Math.max(implicitWidth, 24)
                 }
             }
+        }
 
-            background: Rectangle {
-                radius: Theme.controlRadius
-                color: Theme.field
-                border.width: 1
-                border.color: Theme.fieldBorder
-
-                FocusRing {
-                    visible: nameField.activeFocus
-                }
-            }
-        }
-        Words {
-            visible: strip.asking
-            text: qsTr("In")
-            Accessible.ignored: true
-        }
-        FolderChoice {
-            id: choice
-
-            visible: strip.asking
-            folders: strip.folders
-            Layout.fillWidth: true
-            Layout.minimumWidth: 100
-            Layout.preferredWidth: 235
-            Layout.maximumWidth: 235
-            onOtherRequested: strip.otherFolderRequested()
-        }
-        Words {
-            visible: strip.asking && strip.size >= 0
-            text: Numbers.sizeText(strip.size)
-        }
-        Item {
-            visible: strip.asking
-            Layout.fillWidth: true
-        }
         FlatButton {
             visible: strip.asking
             glyph: "disk"
@@ -157,59 +235,6 @@ Rectangle {
             horizontalPadding: 24
             onClicked: strip.save()
         }
-
-        Words {
-            id: ending
-
-            visible: !strip.asking
-            text: strip.saving ? qsTr("Saving")
-                : strip.phase === DownloadStrip.Phase.Saved ? qsTr("Saved to") : qsTr("Not saved")
-        }
-        UiText {
-            id: place
-
-            visible: !strip.asking
-            text: strip.phase === DownloadStrip.Phase.Failed ? strip.problem : strip.path
-            font: Theme.noticeFont
-            elide: Text.ElideMiddle
-            Layout.fillWidth: true
-            Layout.minimumWidth: 60
-            Layout.maximumWidth: strip.saving ? Math.min(Math.ceil(implicitWidth), strip.width / 2) : -1
-        }
-        Rectangle {
-            id: bar
-
-            readonly property real value: Math.max(0, Math.min(1, strip.progress))
-            readonly property real minimumValue: 0
-            readonly property real maximumValue: 1
-
-            visible: strip.saving
-            radius: height / 2
-            color: Theme.progressTrack
-            border.width: 1
-            border.color: Theme.progressBorder
-            Layout.fillWidth: true
-            Layout.preferredHeight: 8
-            Accessible.role: Accessible.ProgressBar
-            Accessible.name: qsTr("Saving")
-
-            Rectangle {
-                width: Math.round(parent.width * bar.value)
-                height: parent.height
-                radius: Math.min(width, height) / 2
-                // Straight where the rest begins, round once it gets to the end.
-                topRightRadius: Math.max(0, radius - (parent.width - width))
-                bottomRightRadius: topRightRadius
-                color: strip.actionFill
-            }
-        }
-        Words {
-            visible: strip.saving
-            text: strip.progress < 0 ? qsTr("Size not known")
-                                     : qsTr("%1%").arg(Math.floor(bar.value * 100))
-            Layout.minimumWidth: Math.max(implicitWidth, 24)
-        }
-
         FlatButton {
             visible: !strip.ended
             text: qsTr("Cancel")

@@ -104,8 +104,8 @@ Window {
 
     width: 1440
     height: 900
-    minimumWidth: 900
-    minimumHeight: 560
+    minimumWidth: 480
+    minimumHeight: 320
     visible: true
     title: !view || view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(view.title)
     Component.onCompleted: showSelectedOwner()

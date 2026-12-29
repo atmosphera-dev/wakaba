@@ -22,6 +22,8 @@ T.Menu {
         implicitHeight: contentHeight
         model: menu.contentModel
         currentIndex: menu.currentIndex
+        // The native menu owns keyboard navigation and skips separators.
+        keyNavigationEnabled: false
         interactive: contentHeight > height
         clip: interactive
         Accessible.role: Accessible.PopupMenu

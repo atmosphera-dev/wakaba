@@ -38,6 +38,15 @@ Item {
 
     // The widths of all compact tabs together.
     property real natural: 0
+    readonly property Item focused: Window.activeFocusItem
+
+    function revealFocus() {
+        if (focused && Geometry.isInside(focused, row)) {
+            const place = focused.mapToItem(row, 0, 0, focused.width, focused.height)
+            area.show(place.x, place.width)
+        }
+    }
+    onFocusedChanged: Qt.callLater(revealFocus)
 
     function widthOf(row: int): real {
         const tab = repeater.itemAt(row) as TabItem

@@ -127,6 +127,7 @@ QtObject {
     readonly property int cardWidth: 440
     readonly property int cardRadius: 12
     readonly property int cardPadding: 20
+    readonly property int cardMargin: 24
     readonly property int menuWidth: 250
     readonly property int formControl: 48
     readonly property int paneLabel: 45

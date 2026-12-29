@@ -260,6 +260,21 @@ private:
     }
 
 private slots:
+    void fixedMinimums()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        BrowserWindows windows(&m_engine, directory.path());
+        const Open browser = windows.open();
+        const Open profiles = windows.openProfiles();
+        QVERIFY(browser && profiles);
+        QCOMPARE(browser->minimumSize(), QSize(480, 320));
+        QCOMPARE(profiles->minimumSize(), QSize(480, 320));
+        browser->close();
+        profiles->close();
+        QTRY_VERIFY(!browser && !profiles);
+    }
+
     void init()
     {
         m_missing.clear();

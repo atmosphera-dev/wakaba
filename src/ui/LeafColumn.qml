@@ -15,28 +15,39 @@ Item {
     // The widest it gets; it is then in the middle of the leaf. 0 for no limit.
     property int widest: 0
     property int margin: Theme.leafMargin
+    property bool centered: false
+    property alias spacing: column.spacing
 
-    readonly property int sideMargin: Geometry.leafMargin(width)
+    property int sideMargin: Geometry.leafMargin(width)
+    readonly property real minimumWidth: Geometry.leafMinimum(column.Layout.minimumWidth)
+    readonly property real naturalWidth: column.implicitWidth
 
     readonly property Item focused: Window.activeFocusItem
 
     function revealFocus() {
         if (!focused || !Geometry.isInside(focused, column))
             return
-        const place = focused.mapToItem(column, 0, 0, focused.width, focused.height)
+        const place = Geometry.focusRectangle(focused, column)
         area.show(column.y + place.y - area.room, place.height + 2 * area.room)
     }
 
     // Again when everything has its place, which can be after it got the focus.
     onFocusedChanged: revealFocus()
     onHeightChanged: Qt.callLater(revealFocus)
+    onWidthChanged: Qt.callLater(revealFocus)
+
+    Connections {
+        target: leaf.focused
+        ignoreUnknownSignals: true
+        function onRevealRectangleChanged() { Qt.callLater(leaf.revealFocus) }
+    }
 
     ScrollArea {
         id: area
 
         anchors { fill: parent; margins: room }
         vertical: true
-        contentLength: column.implicitHeight + 2 * (leaf.margin - room)
+        contentLength: Math.max(height, column.implicitHeight + 2 * (leaf.margin - room))
 
         ColumnLayout {
             id: column
@@ -45,7 +56,7 @@ Item {
 
             // In the middle, on a whole pixel.
             x: Math.round((parent.width - width) / 2)
-            y: leaf.margin - area.room
+            y: Geometry.columnTop(leaf.height, implicitHeight, leaf.margin, leaf.centered) - area.room
             width: leaf.widest > 0 ? Math.min(leaf.widest, available) : available
             spacing: 0
             onHeightChanged: Qt.callLater(leaf.revealFocus)

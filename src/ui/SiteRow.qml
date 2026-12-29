@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 
 import "Records.js" as Records
+import "Geometry.js" as Geometry
 
 // One site in the list of records: its name, when it was visited, when it will be
 // forgotten, and a button to forget it now.
@@ -32,6 +33,9 @@ FocusScope {
     property var language: Qt.locale()
 
     readonly property bool focused: nameButton.activeFocus || forgetButton.activeFocus
+    readonly property real minimumWidth: Geometry.leafMinimum(
+        20 + Math.max(Theme.icon + Theme.controlGap, dates.implicitWidth)
+           + content.columnSpacing + forgetButton.implicitWidth)
 
     signal picked()
     signal forgetRequested()
@@ -144,6 +148,8 @@ FocusScope {
             }
         }
         RowLayout {
+            id: dates
+
             spacing: 8
             Layout.fillWidth: row.narrow
             Layout.row: row.narrow ? 1 : 0

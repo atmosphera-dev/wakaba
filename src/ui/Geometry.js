@@ -82,6 +82,9 @@ function sharedGap(room, count, least, most) {
 // Where to scroll from offset so that a part of the content is in the shown length,
 // moving as little as possible. Of a part that is too long the start is shown.
 function scrolledToShow(offset, shown, start, length) {
+    // There is no viewport to reveal anything in before layout gives it room.
+    if (shown <= 0)
+        return offset
     if (start < offset || length > shown)
         return start
     return Math.max(offset, start + length - shown)
@@ -128,6 +131,37 @@ function pageWidth(available, ratio, minimum) {
     if (available <= 2 * minimum)
         return Math.round(available / 2)
     return Math.round(Math.min(available - minimum, Math.max(minimum, available * ratio)))
+}
+
+// A spread can have different intrinsic requirements on its two leaves.
+function spreadWidth(available, ratio, leftMinimum, rightMinimum) {
+    return Math.round(Math.max(leftMinimum,
+                               Math.min(available - rightMinimum, available * ratio)))
+}
+
+// Keep fitting forms centered, and start overflowing ones at their usual margin.
+function columnTop(available, content, margin, centered) {
+    return centered ? Math.max(margin, Math.round((available - content) / 2)) : margin
+}
+
+// A leaf's intrinsic requirement uses the margin it will need at that minimum,
+// never the width the surrounding layout happened to assign it.
+function leafMinimum(content) {
+    const narrow = content + 2 * leafMargin(0)
+    return narrow <= 480 ? narrow : content + 2 * leafMargin(480)
+}
+
+// Scroll owners use the control's public reveal rectangle, if it supplies one.
+function focusRectangle(item, other) {
+    const box = item.revealRectangle ?? Qt.rect(0, 0, item.width, item.height)
+    return item.mapToItem(other, box.x, box.y, box.width, box.height)
+}
+
+function united(first, second) {
+    const left = Math.min(first.x, second.x)
+    const top = Math.min(first.y, second.y)
+    return Qt.rect(left, top, Math.max(first.x + first.width, second.x + second.width) - left,
+                   Math.max(first.y + first.height, second.y + second.height) - top)
 }
 
 // The margin at both sides of a leaf: less when there is little room.
