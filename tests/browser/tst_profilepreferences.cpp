@@ -67,6 +67,7 @@ ProfileSettings changed()
 {
     ProfileSettings settings;
     settings.autoLock.time = *autoLockTimeFromMinutes(30);
+    settings.autoLock.withComputer = false;
     settings.popupNotice = false;
     return settings;
 }
@@ -92,6 +93,13 @@ private slots:
         QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
         QVERIFY(profilepreferences::write(preferences, changed()));
         QCOMPARE(profilepreferences::read(preferences), std::optional(changed()));
+    }
+
+    void unknownComputerLockUsesTheDefault()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->values[u"wakaba.lock_with_computer"_s] = u"from a later version"_s;
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
     }
 
     void acceptedButIgnoredIsNotSaved()

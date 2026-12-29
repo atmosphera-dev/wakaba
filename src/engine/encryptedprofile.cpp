@@ -314,12 +314,16 @@ std::optional<ProfileSettings> EncryptedProfile::settings() const
 
 bool EncryptedProfile::setSettings(const ProfileSettings &settings)
 {
-    if (!m_context || !m_context->isReady()
-        || !profilepreferences::write(m_context->native().context, settings)) {
+    const auto before = this->settings();
+    if (!before || !profilepreferences::write(m_context->native().context, settings)) {
         return false;
     }
-    applyAutoLock(settings.autoLock);
-    return true;
+    if (applyAutoLock(settings.autoLock))
+        return true;
+    // A saved choice is not applied if Alloy refuses its runtime policy.
+    profilepreferences::write(m_context->native().context, *before);
+    applyAutoLock(before->autoLock);
+    return false;
 }
 
 void EncryptedProfile::noteActivity()
@@ -347,6 +351,14 @@ void EncryptedProfile::startOpening(bool creating, std::function<Opened()> work,
     ++m_try;
     m_handler->release();
     m_handler = new LockHandler(this, m_opening);
+    // A retained profile may still have its previous unlock's off policy.
+    // Protect this opening before the worker can unlock it.
+    if (m_profile && !applyAutoLock({})) {
+        m_phase = Phase::Locked;
+        answerLater(answer, false);
+        emit locked();
+        return;
+    }
     m_working = true;
     m_workers.start([this, creating, work = std::move(work), answer = std::move(answer)]() mutable {
         const Opened opened = work();
@@ -381,8 +393,12 @@ void EncryptedProfile::finishOpening(bool creating, const Opened &opened, const 
         return;
     }
 
-    // Until the profile's own setting can be read.
-    applyAutoLock({});
+    // Until the encrypted choice is known, an extra password is safer than
+    // leaving a profile open across a system event.
+    if (!applyAutoLock({})) {
+        finishContext(m_opening, creating, nullptr, false, answer);
+        return;
+    }
     m_alloy.makeContext(m_profile,
                         [self = QPointer(this), opening = m_opening, creating,
                          answer](bool ok, CefRefPtr<CefRequestContext> context) {
@@ -400,7 +416,10 @@ void EncryptedProfile::finishContext(int opening, bool creating,
         answer(creating);
         return;
     }
-    if (!ok || m_profile->GetState() != ALLOY_PROFILE_UNLOCKED) {
+    const auto stored =
+            context ? profilepreferences::read(context) : std::optional(ProfileSettings());
+    if (!ok || m_profile->GetState() != ALLOY_PROFILE_UNLOCKED || !stored
+        || !applyAutoLock(stored->autoLock)) {
         if (creating) {
             // The profile exists, but can't be used now.
             startLocking();
@@ -422,8 +441,6 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     };
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;
-    if (const std::optional<ProfileSettings> stored = settings())
-        applyAutoLock(stored->autoLock);
     emit contextChanged();
     answer(true);
 }
@@ -569,15 +586,16 @@ void EncryptedProfile::onLocked(alloy_profile_lock_reason_t reason,
         emit lockedByItself(toLockReason(reason));
         return;
     }
-    // While opening, making the context fails and says it.
-    if (m_phase != Phase::Open)
+    if (m_phase != Phase::Open && m_phase != Phase::Opening)
         return;
+    if (m_cancelled)
+        *m_cancelled = true;
     if (isLoss(result))
         emit changesLost();
     cancelGracefulLock();
     m_phase = Phase::Locking;
     dropContext();
-    if (result == ALLOY_SETTINGS_OK && m_profile->GetState() == ALLOY_PROFILE_LOCKED)
+    if (!m_working && result == ALLOY_SETTINGS_OK && m_profile->GetState() == ALLOY_PROFILE_LOCKED)
         finishLocking();
     else
         tryLock();
@@ -603,13 +621,13 @@ int systemLockReasons(const AutoLock &autoLock)
             : 0;
 }
 
-void EncryptedProfile::applyAutoLock(const AutoLock &autoLock)
+bool EncryptedProfile::applyAutoLock(const AutoLock &autoLock)
 {
     using std::chrono::milliseconds;
     const milliseconds idle =
             m_times.idle ? *m_times.idle : toMilliseconds(autoLock.time).value_or(milliseconds(0));
-    m_profile->SetSystemLockReasons(systemLockReasons(autoLock));
-    m_profile->SetAutoLock(idle.count(), m_handler);
+    return m_profile->SetSystemLockReasons(systemLockReasons(autoLock))
+            && m_profile->SetAutoLock(idle.count(), m_handler);
 }
 
 } // namespace wakaba

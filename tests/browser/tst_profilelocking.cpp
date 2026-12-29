@@ -501,6 +501,28 @@ private slots:
         QVERIFY(!controller->isLocked());
     }
 
+    void failedSleepReportsLossWithoutInventingCompletion()
+    {
+        Setup setup;
+        QVERIFY(setup.add(u"first"_s));
+        auto *window = setup.services.open();
+        QVERIFY(window);
+        auto *controller = setup.services.controller();
+        const auto id = controller->selected();
+        const auto native = setup.native.value(id);
+        native->state = ALLOY_PROFILE_TRANSITION;
+        native->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_IO);
+        auto *session = setup.services.sessions()->session(id);
+        QTRY_COMPARE(session->state(), ProfileSession::State::Locking);
+        QVERIFY(controller->changesLost());
+        QVERIFY(!setup.services.sessions()->allLocked());
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
+        QCOMPARE(controller->lockReason(), int(ProfileSession::LockReason::Sleep));
+        QTRY_VERIFY(Window(window).itemWith("text", u"Locked when the computer went to sleep"_s));
+        QTRY_VERIFY(Window(window).itemWith("text", u"The last changes could not be saved"_s));
+    }
+
     void safetyRetirementSupersedesAnUnansweredFlush()
     {
         Setup setup;

@@ -136,10 +136,12 @@ public:
     bool SetSystemLockReasons(int reasons) override
     {
         systemReasons.append(reasons);
-        return true;
+        return systemPolicyWorks && reasons != refusedSystemReasons;
     }
 
     QList<int> systemReasons;
+    bool systemPolicyWorks = true;
+    int refusedSystemReasons = -1;
 
     bool SetDecaySettings(int64_t seconds, alloy_decay_timebase_t) override
     {

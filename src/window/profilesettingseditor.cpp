@@ -50,6 +50,16 @@ void ProfileSettingsEditor::setLockMinutes(int minutes)
     emit changed();
 }
 
+void ProfileSettingsEditor::setLockWithComputer(bool on)
+{
+    if (m_retired)
+        return;
+    ProfileSettings next = m_settings;
+    next.autoLock.withComputer = on;
+    m_lockProblem = save(next) ? QString() : tr("This setting could not be saved. Try again.");
+    emit changed();
+}
+
 void ProfileSettingsEditor::setPopupNotice(bool on)
 {
     if (m_retired)

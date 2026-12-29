@@ -273,6 +273,10 @@ add_test(NAME recordspages COMMAND Python3::Interpreter -B
     ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py $<TARGET_FILE:tst_recordspages>)
 set_tests_properties(recordspages PROPERTIES RUN_SERIAL ON TIMEOUT 300
     ENVIRONMENT "QT_QUICK_BACKEND=software")
+add_test(NAME systemlocks COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_systemlocks.py $<TARGET_FILE:tst_recordspages>)
+set_tests_properties(systemlocks PROPERTIES RUN_SERIAL ON TIMEOUT 600 SKIP_RETURN_CODE 77
+    ENVIRONMENT "QT_QUICK_BACKEND=software")
 add_test(NAME profiles
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profiles.py $<TARGET_FILE:profileprobe>
 )
