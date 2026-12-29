@@ -111,6 +111,18 @@ add_test(NAME filtersfirst
 )
 set_tests_properties(filtersfirst PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1200)
 
+# Closing while the page is on its way somewhere, or still waits for the lists.
+qt_add_executable(tst_closingnavigation tst_closingnavigation.cpp)
+target_include_directories(tst_closingnavigation PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_closingnavigation PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_closingnavigation)
+add_test(NAME closingnavigation COMMAND tst_closingnavigation)
+add_test(NAME closingfilters
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_closingfilters.py
+        $<TARGET_FILE:tst_closingnavigation> $<TARGET_FILE:holdfilters>
+)
+set_tests_properties(closingnavigation closingfilters PROPERTIES RUN_SERIAL ON TIMEOUT 1500)
+
 add_library(holdprovider SHARED holdprovider.cpp)
 target_link_libraries(holdprovider PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(holdprovider PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${WAKABA_BIN_DIR}")
