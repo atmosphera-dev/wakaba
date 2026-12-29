@@ -36,6 +36,8 @@ constexpr int framesPerSecond = 60;
 constexpr cef_color_t white = 0xffffffff;
 // A page that doesn't close by itself is closed anyway after this.
 constexpr auto closingPatience = 3s;
+// Alloy only tells where the caret is when it has moved. Nothing after this means it stayed.
+constexpr auto caretPatience = 500ms;
 
 ClickCounter clickCounter()
 {
@@ -80,6 +82,8 @@ struct PageView::Private
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
+            if (closeQuestion.asking())
+                endLoading();
             closeQuestion.cancel();
         });
         QObject::connect(&dialogs, &PageDialogs::startedOver, q, [this] {
@@ -87,6 +91,8 @@ struct PageView::Private
                 client->startOver();
         });
         QObject::connect(&closingTime, &QTimer::timeout, q, [this] { closeAnyway(); });
+        caretTime.setSingleShot(true);
+        QObject::connect(&caretTime, &QTimer::timeout, q, [this] { stopWaitingForCaret(); });
         // After the menu, once it is clear where the keyboard went.
         QObject::connect(
                 &target, &PageTarget::changed, q, [this] { checkFocus(); }, Qt::QueuedConnection);
@@ -99,6 +105,9 @@ struct PageView::Private
     QUrl wanted;
     // Where to go when no connection to that is possible.
     QUrl otherwise;
+    // The address asked for, until its page is there or it is given up. It says nothing
+    // about the page that is still shown.
+    QString pendingAddress;
     // Whether a page was asked for and didn't arrive yet, and whether there is one.
     bool expecting = false;
     bool hasPage = false;
@@ -153,9 +162,12 @@ struct PageView::Private
 
     bool takesText = false;
     bool composing = false;
+    // Unknown from each commit until Alloy tells it.
     CefRange textSelection = CefRange::InvalidRange();
+    CefRange lastSelection = CefRange::InvalidRange();
     CefRange compositionRange = CefRange::InvalidRange();
     PendingInputMethods pendingInput;
+    QTimer caretTime;
     QRectF textCursor;
     // Where the mouse was last, while it is over the page.
     std::optional<QPointF> lastHover;
@@ -189,7 +201,10 @@ struct PageView::Private
     PageClient::Callbacks callbacks();
     void created(CefRefPtr<CefBrowser> newBrowser);
     void go(const QUrl &destination, const QUrl &alternative = {});
+    void setShownAddress(const QString &shown);
+    void setPendingAddress(const QUrl &destination);
     void setPage(bool isExpected, bool isThere);
+    void endLoading();
     void updateEmpty();
     void load();
     void navigate(const QUrl &destination);
@@ -217,7 +232,8 @@ struct PageView::Private
                    Qt::MouseButtons buttons, bool left = false);
     void sendKey(const QKeyEvent &event);
     void enterText(const QString &text, const CefRange &replacement = CefRange::InvalidRange());
-    void sendPendingInput();
+    bool sendPendingInput();
+    void stopWaitingForCaret();
 };
 
 void PageView::Private::openWhenPossible()
@@ -287,6 +303,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.selectionChanged = [this](const CefRange &range) {
         textSelection = range;
+        lastSelection = range;
         sendPendingInput();
         q->updateInputMethod(Qt::ImCursorPosition | Qt::ImAnchorPosition);
     };
@@ -294,10 +311,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         compositionRange = range;
         sendPendingInput();
     };
-    result.addressChanged = [this](const QString &shown) {
-        shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
-        emit q->shownAddressChanged();
-    };
+    result.addressChanged = [this](const QString &shown) { setShownAddress(shown); };
     result.titleChanged = [this](const QString &newTitle) {
         if (ownPages.isComing())
             return;
@@ -335,15 +349,21 @@ PageClient::Callbacks PageView::Private::callbacks()
                 answerMayClose();
             return false;
         }
-        return ownPages.allows(destination, source);
+        const bool allowed = ownPages.allows(destination, source);
+        // The page itself goes somewhere else, and that ends what was asked for before.
+        if (allowed && source == OwnPages::Source::Page)
+            setPendingAddress({});
+        return allowed;
     };
     result.linkFollowed = [this](const QUrl &destination) {
         if (siteName(destination) != siteName(QUrl(shownAddress)))
             dialogs.followLink();
     };
-    result.arrived = [this] {
+    result.arrived = [this](const QString &shown) {
         processGone = false;
         ownPages.arrived();
+        // Alloy tells about the address only later. Until then the last one would come back.
+        setShownAddress(shown);
         setPage(false, true);
         transport->scripts()->pageStarted();
         // The new page may already be on its way when the user closes the last one.
@@ -394,11 +414,7 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
     otherwise = alternative;
-    // Native waiting can precede its first address callback. Keep the kid's intent visible.
-    if (destination != OwnPages::notAnAddress()) {
-        shownAddress = destination.toString();
-        emit q->shownAddressChanged();
-    }
+    setPendingAddress(destination);
     setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
@@ -406,13 +422,39 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
         openWhenPossible();
 }
 
+// Told for each page, also when its address is the same.
+void PageView::Private::setShownAddress(const QString &shown)
+{
+    shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
+    emit q->shownAddressChanged();
+}
+
+void PageView::Private::setPendingAddress(const QUrl &destination)
+{
+    const QString pending =
+            destination == OwnPages::notAnAddress() ? QString() : destination.toString();
+    if (std::exchange(pendingAddress, pending) != pending)
+        emit q->pendingAddressChanged();
+}
+
 void PageView::Private::setPage(bool isExpected, bool isThere)
 {
+    if (!isExpected)
+        setPendingAddress({});
     const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
     if (changed)
         emit q->loadingChanged();
+}
+
+// Nothing is on its way any more, whether Alloy tells that or not. While a page is asked if
+// it may be closed, nobody listens; see loadingChanged.
+void PageView::Private::endLoading()
+{
+    loading.loading = false;
+    setPage(false, hasPage);
+    emit q->loadingChanged();
 }
 
 void PageView::Private::updateEmpty()
@@ -493,6 +535,7 @@ void PageView::Private::clear()
 {
     pendingInput.clear();
     textSelection = CefRange::InvalidRange();
+    lastSelection = CefRange::InvalidRange();
     compositionRange = CefRange::InvalidRange();
     frames.clear();
     q->unsetCursor();
@@ -593,6 +636,7 @@ void PageView::Private::refuseQuestion()
     owesAnswer = false;
     if (browser)
         browser->StopLoad();
+    endLoading();
     QMetaObject::invokeMethod(
             q,
             [this, serial = closeQuestion.serial(), answer = closeQuestion.request()] {
@@ -793,6 +837,7 @@ void PageView::reload()
         return;
     }
     d->leave();
+    d->setPendingAddress({});
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
 }
@@ -811,9 +856,7 @@ void PageView::stop()
     // Wakaba's own page is not worth stopping, and what it is about is gone.
     if (d->browser && !d->ownPages.isComing()) {
         d->browser->StopLoad();
-        d->loading.loading = false;
-        d->setPage(false, d->hasPage);
-        emit loadingChanged();
+        d->endLoading();
     }
 }
 
@@ -829,6 +872,7 @@ void PageView::goBack()
     if (!d->browser || !canGoBack())
         return;
     d->leave();
+    d->setPendingAddress({});
     d->browser->GoBack();
 }
 
@@ -837,6 +881,7 @@ void PageView::goForward()
     if (!d->browser || !canGoForward())
         return;
     d->leave();
+    d->setPendingAddress({});
     d->browser->GoForward();
 }
 
@@ -875,8 +920,10 @@ void PageView::stay()
     const bool wasAsking = d->closeQuestion.asking();
     d->closeQuestion.cancel();
     const bool owes = std::exchange(d->owesAnswer, false);
-    if ((wasAsking || owes) && d->browser)
+    if ((wasAsking || owes) && d->browser) {
         d->browser->StopLoad();
+        d->endLoading();
+    }
     d->closingTime.stop();
     d->dialogs.stay();
     if (d->dialogs.kind() == PageDialogs::Kind::Close)
@@ -939,6 +986,11 @@ void PageView::forgetMovement()
 QString PageView::shownAddress() const
 {
     return d->shownAddress;
+}
+
+QString PageView::pendingAddress() const
+{
+    return d->pendingAddress;
 }
 
 bool PageView::isOwnPage() const
@@ -1065,6 +1117,8 @@ void PageView::mousePressEvent(QMouseEvent *event)
     // whole, must not take that for its own. Qt forgets this with every release.
     setKeepMouseGrab(true);
     d->mayOpenAnother = true;
+    // What still waits was meant for the place where the caret is now.
+    d->pendingInput.clear();
     if (!d->composing)
         d->textCursor = QRectF(event->position(), QSizeF(1, 1));
     const int count = d->clicks.press(event->button(), event->position(),
@@ -1168,12 +1222,15 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     event->accept();
 }
 
-void PageView::Private::sendPendingInput()
+// Whether anything could be sent.
+bool PageView::Private::sendPendingInput()
 {
     const auto page = host();
     if (!page)
-        return;
+        return false;
+    bool sent = false;
     while (const auto ready = pendingInput.take(textSelection, compositionRange, composing)) {
+        sent = true;
         const auto &input = ready->input;
         CefRange cursor = CefRange::InvalidRange();
         if (!input.commit.isEmpty() || input.replacementLength != 0) {
@@ -1193,6 +1250,25 @@ void PageView::Private::sendPendingInput()
             compositionRange = CefRange::InvalidRange();
         }
     }
+    if (pendingInput.isEmpty())
+        caretTime.stop();
+    else if (sent || !caretTime.isActive())
+        caretTime.start(caretPatience);
+    return sent;
+}
+
+// The page may have refused what was entered. The caret is where it was then. What can't be
+// placed even so is given up, for the sake of all that comes after it.
+void PageView::Private::stopWaitingForCaret()
+{
+    if (pendingInput.isEmpty())
+        return;
+    if (textSelection == CefRange::InvalidRange())
+        textSelection = lastSelection;
+    if (sendPendingInput())
+        return;
+    pendingInput.dropFirst();
+    sendPendingInput();
 }
 
 void PageView::focusInEvent(QFocusEvent *event)

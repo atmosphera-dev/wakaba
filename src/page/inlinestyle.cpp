@@ -44,6 +44,23 @@ qsizetype skipQuoted(QStringView text, qsizetype at)
     return std::min(at + 1, text.size());
 }
 
+// A comment that is still open would swallow whatever is written after it.
+QString withCommentClosed(const QString &text)
+{
+    qsizetype at = 0;
+    while (at < text.size()) {
+        const qsizetype after = skipQuoted(text, at);
+        if (after == at) {
+            at += text[at] == u'\\' ? 2 : 1;
+            continue;
+        }
+        if (text[at] == u'/' && text.indexOf("*/"_L1, at + 2) < 0)
+            return text + "*/"_L1;
+        at = after;
+    }
+    return text;
+}
+
 qsizetype skipTrivia(QStringView text, qsizetype at)
 {
     while (at < text.size()) {
@@ -175,7 +192,8 @@ const Declaration *editableDeclaration(const QList<Declaration> &declarations,
 
 QString withStyle(const QString &text, const QString &property, const QString &value)
 {
-    const QList<Declaration> declarations = readDeclarations(text);
+    QString result = withCommentClosed(text);
+    const QList<Declaration> declarations = readDeclarations(result);
     const Declaration *last = editableDeclaration(declarations, property);
     bool important = false;
     for (const Declaration &declaration : declarations) {
@@ -187,7 +205,6 @@ QString withStyle(const QString &text, const QString &property, const QString &v
     }
 
     const QString written = important ? value + " !important"_L1 : value;
-    QString result = text;
     if (last) {
         return result.replace(last->valueStart, last->valueEnd - last->valueStart, written);
     }

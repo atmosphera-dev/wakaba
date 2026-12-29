@@ -66,6 +66,30 @@ std::unique_ptr<QLockFile> lockIn(const QString &folder)
     return lock;
 }
 
+// Only certain while the lock of the folder is held: until then its owner can still mark it.
+bool isKept(const QString &path)
+{
+    struct stat info{};
+    return QFileInfo::exists(QDir(path).filePath(u".kept"_s))
+            || (::lstat(QFile::encodeName(path).constData(), &info) == 0
+                && (info.st_mode & S_ISVTX));
+}
+
+// Everything but the lock.
+void removeContents(const QString &path)
+{
+    const QFileInfoList entries = QDir(path).entryInfoList(QDir::AllEntries | QDir::Hidden
+                                                           | QDir::System | QDir::NoDotAndDotDot);
+    for (const QFileInfo &entry : entries) {
+        if (entry.fileName() == lockName)
+            continue;
+        if (entry.isDir() && !entry.isSymLink())
+            QDir(entry.absoluteFilePath()).removeRecursively();
+        else
+            QFile::remove(entry.absoluteFilePath());
+    }
+}
+
 } // namespace
 
 PrivateFolder::PrivateFolder(const QString &parent, bool retainable, Cleanup cleanup)
@@ -99,9 +123,7 @@ PrivateFolder::~PrivateFolder()
         return;
     if (m_kept)
         return;
-    const auto lifecycle = lifecycleLock(QFileInfo(m_path).absolutePath());
-    if (!lifecycle)
-        return; // A later process finds this leftover once our per-folder lock is gone.
+    // Whoever cleans up at the same time removes the same.
     m_lock->unlock();
     QDir(m_path).removeRecursively();
 }
@@ -136,18 +158,15 @@ void PrivateFolder::removeLeftovers(const QString &parent, const QString &ownPat
         if (folder.fileName() == own.fileName() || folder.ownerId() != ::geteuid())
             continue;
         const QString path = folder.absoluteFilePath();
-        struct stat info{};
-        if (QFileInfo::exists(QDir(path).filePath(u".kept"_s))
-            || (::lstat(QFile::encodeName(path).constData(), &info) == 0
-                && (info.st_mode & S_ISVTX)))
-            continue;
         const bool isNew =
                 folder.lastModified().addDuration(makingTime) > QDateTime::currentDateTime();
         if (isNew && !QFileInfo::exists(QDir(path).filePath(lockName)))
             continue;
-        if (const auto lock = lockIn(path); lock->tryLock(0)) {
+        if (const auto lock = lockIn(path); lock->tryLock(0) && !isKept(path)) {
+            removeContents(path);
             lock->unlock();
-            QDir(path).removeRecursively();
+            // Fails when a program that was slow to make the folder has just locked it.
+            QDir().rmdir(path);
         }
     }
 }

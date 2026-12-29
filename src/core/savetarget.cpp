@@ -128,6 +128,10 @@ std::error_code copyFile(int input, int output, const std::atomic_bool *cancelle
     }
     if (stopped(cancelled))
         return std::make_error_code(std::errc::operation_canceled);
+    // Whoever may read the original may read the copy. Not every filesystem knows this.
+    struct stat info{};
+    if (::fstat(input, &info) == 0)
+        ::fchmod(output, info.st_mode & 0777);
     if (::fsync(output) != 0)
         return lastError();
     return {};
@@ -203,7 +207,7 @@ std::error_code copyNew(const QString &working, const QString &path,
 {
     Descriptor input(::open(QFile::encodeName(working).constData(), O_RDONLY | O_CLOEXEC));
     Descriptor parent(::open(QFile::encodeName(QFileInfo(path).absolutePath()).constData(),
-                             O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+                             O_PATH | O_DIRECTORY | O_CLOEXEC));
     if (input.value < 0 || parent.value < 0)
         return lastError();
     CopyFolder folder(parent.value);
@@ -354,10 +358,11 @@ std::optional<SaveProblem> SaveTarget::takeName()
 std::optional<SaveProblem> SaveTarget::finish(const std::atomic_bool *cancelled,
                                               const SaveCopyStep &step)
 {
+    // A folder that can be written to need not be open for reading.
     Descriptor source(::open(QFile::encodeName(QFileInfo(m_workingPath).absolutePath()).constData(),
-                             O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+                             O_PATH | O_DIRECTORY | O_CLOEXEC));
     Descriptor destination(
-            ::open(QFile::encodeName(m_folder).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+            ::open(QFile::encodeName(m_folder).constData(), O_PATH | O_DIRECTORY | O_CLOEXEC));
     for (;;) {
         if (stopped(cancelled))
             return {};
@@ -371,10 +376,11 @@ std::optional<SaveProblem> SaveTarget::finish(const std::atomic_bool *cancelled,
                 || error == std::errc::function_not_supported
                 || error == std::errc::invalid_argument))
             error = copyNew(m_workingPath, m_path, cancelled, step, m_incompletePath);
-        if (error == std::errc::operation_canceled)
-            return {};
         if (!error)
             break;
+        // Nobody wants it any more, whatever else went wrong meanwhile.
+        if (stopped(cancelled))
+            return {};
         if (error != std::errc::file_exists) {
             if (!keepComplete())
                 return SaveProblem::Other;

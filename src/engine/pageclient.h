@@ -61,7 +61,7 @@ public:
         // These three are about the page itself, not its frames; see OwnPages.
         std::function<bool(const QUrl &address, OwnPages::Source source)> mayGo;
         // A new page took the place of the last one.
-        std::function<void()> arrived;
+        std::function<void(const QString &address)> arrived;
         std::function<void(cef_errorcode_t problem, const QUrl &address)> failed;
         // The page wants to open another page; see PopupRequest.
         std::function<void(PopupRequest &)> popupAsked;

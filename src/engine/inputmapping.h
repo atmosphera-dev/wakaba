@@ -88,6 +88,8 @@ public:
     void append(Composition input);
     std::optional<ReadyInputMethod> take(const CefRange &selection, const CefRange &preedit,
                                          bool composing);
+    bool isEmpty() const { return m_inputs.isEmpty(); }
+    void dropFirst();
     void clear();
 
 private:

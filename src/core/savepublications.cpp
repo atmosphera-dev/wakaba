@@ -37,7 +37,8 @@ public:
             result.path = target.path();
             result.retained = target.retainedPath();
             result.incomplete = target.incompletePath();
-            result.cancelled = m_cancelled->load() && !target.workingPath().isEmpty();
+            // It may also be cancelled just after it failed. The user learns of a kept file.
+            result.cancelled = !result.problem && !target.workingPath().isEmpty();
         }
         emit m_reply->completed(m_id, result);
     }

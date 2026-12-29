@@ -165,7 +165,7 @@ public:
                   {"ownPage"_L1, page->isOwnPage()},
                   {"visible"_L1, page->isVisible()},
                   {"reader"_L1, window->property("livePage").value<LivePage *>() != nullptr},
-                  {"address"_L1, page->shownAddress()},
+                  {"address"_L1, addressIn(window)},
                   {"title"_L1, page->title()},
                   {"tabs"_L1, window->findChild<WindowTabs *>()->rowCount()},
                   {"back"_L1, page->canGoBack()},
@@ -362,6 +362,15 @@ private:
               {"windows"_L1, open},
               {"contexts"_L1, m_engine.findChildren<BrowsingContext *>().size()},
               {"used"_L1, qsizetype(m_ended.size())}});
+    }
+
+    // As the kid sees it in the address row.
+    static QString addressIn(const QQuickWindow *window)
+    {
+        const QQuickItem *field = findItem(window->contentItem(), [](QQuickItem *item) {
+            return item->inherits("QQuickTextField");
+        });
+        return field ? field->property("address").toString() : QString();
     }
 
     static PageView *view(const QQuickWindow *window)

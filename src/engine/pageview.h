@@ -46,6 +46,8 @@ class PageView : public QQuickItem
     Q_PROPERTY(bool mouseHeld READ isMouseHeld WRITE setMouseHeld NOTIFY mouseHeldChanged)
     // The page that is shown. Its address and title are empty while there is none.
     Q_PROPERTY(QString shownAddress READ shownAddress NOTIFY shownAddressChanged)
+    // The address asked for while its page is not there yet, and empty otherwise.
+    Q_PROPERTY(QString pendingAddress READ pendingAddress NOTIFY pendingAddressChanged)
     // Whether that is one of Wakaba's own pages, shown at the address of the site that
     // couldn't be. The page "not an address" has none, so shownAddress is empty then.
     Q_PROPERTY(bool ownPage READ isOwnPage NOTIFY ownPageChanged)
@@ -84,6 +86,7 @@ public:
     void setMouseHeld(bool held);
 
     QString shownAddress() const;
+    QString pendingAddress() const;
     bool isOwnPage() const;
     bool isEngineMessage() const;
     QString title() const;
@@ -140,6 +143,7 @@ signals:
     void awakeChanged();
     void mouseHeldChanged();
     void shownAddressChanged();
+    void pendingAddressChanged();
     void ownPageChanged();
     void titleChanged();
     void loadingChanged();

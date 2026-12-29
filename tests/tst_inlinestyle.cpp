@@ -87,6 +87,12 @@ private slots:
                 << u"/* color: 1; */ color: red"_s << u"color"_s << u"/* color: 1; */ color: V"_s;
         QTest::newRow("comment at the end")
                 << u"color: red; /* why */"_s << size << u"color: red; /* why */ font-size: V;"_s;
+        QTest::newRow("open comment as value")
+                << u"font-size: /*"_s << size << u"font-size: /**/V"_s;
+        QTest::newRow("open comment at the end")
+                << u"color: red; /* why"_s << size << u"color: red; /* why*/ font-size: V;"_s;
+        QTest::newRow("comment in quotes is none")
+                << u"--x: '/*'; color: red"_s << u"color"_s << u"--x: '/*'; color: V"_s;
         QTest::newRow("mistakes stay") << u";; nonsense; color red"_s << size
                                        << u";; nonsense; color red; font-size: V;"_s;
     }

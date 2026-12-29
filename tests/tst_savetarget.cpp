@@ -30,6 +30,7 @@ std::atomic<bool> removeByWriter = false;
 std::atomic<int> writerRemovals = 0;
 std::atomic<bool> noAtomicPublication = false;
 std::atomic<bool> noRenamePublication = false;
+std::atomic<std::atomic_bool *> cancelledByFullDisk = nullptr;
 std::atomic<int> renameAttempts = 0;
 std::atomic<int> linkAttempts = 0;
 
@@ -66,6 +67,11 @@ extern "C" int renameat2(int fromDirectory, const char *from, int toDirectory, c
                          unsigned int flags) noexcept
 {
     ++renameAttempts;
+    if (auto *cancelled = cancelledByFullDisk.load()) {
+        *cancelled = true;
+        errno = ENOSPC;
+        return -1;
+    }
     if (noAtomicPublication || noRenamePublication) {
         errno = EOPNOTSUPP;
         return -1;
@@ -77,6 +83,10 @@ extern "C" int linkat(int fromDirectory, const char *from, int toDirectory, cons
                       int flags) noexcept
 {
     ++linkAttempts;
+    if (cancelledByFullDisk) {
+        errno = ENOSPC;
+        return -1;
+    }
     if (noAtomicPublication) {
         errno = EOPNOTSUPP;
         return -1;
@@ -337,9 +347,14 @@ private slots:
             QVERIFY(writeFile(target.path(), "mine"));
             const QByteArray complete(200000, 'x');
             QVERIFY(writeFile(target.workingPath(), complete));
+            QVERIFY(QFile::setPermissions(target.workingPath(),
+                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup
+                                                  | QFile::ReadOther));
+            const auto permissions = QFile::permissions(target.workingPath());
             QCOMPARE(target.finish(), std::nullopt);
             QCOMPARE(target.path(), in(u"a (1).pdf"_s));
             QCOMPARE(readFile(target.path()), complete);
+            QCOMPARE(QFile::permissions(target.path()), permissions);
             QCOMPARE(readFile(in(u"a.pdf"_s)), QByteArray("mine"));
             QVERIFY(target.retainedPath().isEmpty());
         }
@@ -471,6 +486,52 @@ private slots:
         QCOMPARE(QFileInfo(target.path()).size(), 0);
         QCOMPARE(target.incompletePath(), target.path());
         QVERIFY(target.retainedPath().isEmpty());
+    }
+
+    void folderThatCannotBeRead_data()
+    {
+        QTest::addColumn<bool>("copied");
+        QTest::newRow("moved there") << false;
+        QTest::newRow("copied there") << true;
+    }
+    void folderThatCannotBeRead()
+    {
+        QFETCH(bool, copied);
+        noAtomicPublication = copied;
+        const auto reset = qScopeGuard([] { noAtomicPublication = false; });
+        const QString folder = in(u"closed"_s);
+        QVERIFY(QDir().mkpath(folder));
+        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        QVERIFY(QFile::setPermissions(folder, QFile::WriteOwner | QFile::ExeOwner));
+        const auto restore = qScopeGuard([&] { QFile::setPermissions(folder, all); });
+        {
+            auto result = createAt(folder);
+            QVERIFY(std::holds_alternative<SaveTarget>(result));
+            auto &target = std::get<SaveTarget>(result);
+            QVERIFY(writeFile(target.workingPath(), "lava"));
+            QCOMPARE(target.finish(), std::nullopt);
+            QCOMPARE(target.path(), folder + u"/a.pdf"_s);
+        }
+        QCOMPARE(readFile(folder + u"/a.pdf"_s), QByteArray("lava"));
+        QVERIFY(QFile::setPermissions(folder, all));
+        QCOMPARE(QDir(folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList{u"a.pdf"_s});
+    }
+
+    void nothingIsKeptOfACancelledFile()
+    {
+        {
+            auto target = std::get<SaveTarget>(create());
+            QVERIFY(writeFile(target.workingPath(), "complete"));
+            std::atomic_bool cancelled = false;
+            cancelledByFullDisk = &cancelled;
+            const auto reset = qScopeGuard([] { cancelledByFullDisk = nullptr; });
+            QCOMPARE(target.finish(&cancelled), std::nullopt);
+            QVERIFY(cancelled);
+            QCOMPARE(target.retainedPath(), QString());
+            QVERIFY(!target.workingPath().isEmpty());
+        }
+        QCOMPARE(files(), QStringList());
     }
 
     void directCancellationNeverTruncatesAReplacementPath()
