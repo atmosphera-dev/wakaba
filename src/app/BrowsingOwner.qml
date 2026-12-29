@@ -48,10 +48,10 @@ FocusScope {
 
     signal closeWanted()
     signal closingAsked()
-    signal stayed()
-    signal closeReady()
+    signal stayed(string round)
+    signal closeReady(string round)
     signal closingStarted()
-    signal pagesReady()
+    signal pagesReady(string round)
 
     // The admission boundary. Today's context readiness stays behind this
     // interface until filters-first supplies the stronger browsing contract.
@@ -103,7 +103,7 @@ FocusScope {
     }
     function showActiveTab() {
         const next = pageOf(tabList.activeTab)
-        if (next === current)
+        if (!next || next === current)
             return
         rememberPlace()
         target?.close()
@@ -153,12 +153,12 @@ FocusScope {
         closingStarted()
         closer.ask()
     }
-    function askPages() {
+    function askPages(round: string) {
         closingStarted()
-        closer.askPages()
+        closer.askPages(round)
     }
-    function askDownloads() {
-        closer.askDownloads()
+    function askDownloads(round: string) {
+        closer.askDownloads(round)
     }
     // Repeater-owned QObjects may be deleted later. Dispose their live data
     // synchronously, before the backend is allowed to request a native lock.
@@ -222,13 +222,13 @@ FocusScope {
         preparing: owner.preparingQuit
         actionFill: owner.surface?.deep ?? Theme.onDeep
         onCloseWanted: owner.closeWanted()
-        onReady: owner.closeReady()
-        onPagesReady: owner.pagesReady()
+        onReady: (round) => owner.closeReady(round)
+        onPagesReady: (round) => owner.pagesReady(round)
         onAsking: owner.closingAsked()
-        onStayed: {
+        onStayed: (round) => {
             if (tabList.activeTab === 0)
                 tabList.add()
-            owner.stayed()
+            owner.stayed(round)
         }
     }
     Repeater {

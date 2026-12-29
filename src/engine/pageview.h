@@ -116,7 +116,7 @@ public:
     Q_INVOKABLE bool requestClose();
     // Asks the page like requestClose(), but closes nothing. mayClose() follows, unless the
     // user stays. Whoever keeps the page open then has to call stay().
-    Q_INVOKABLE void askToClose();
+    Q_INVOKABLE void askToClose(const QString &question = {});
     Q_INVOKABLE void stay();
     // Irreversibly release this owner's page and all exposed page state.
     Q_INVOKABLE void retire();
@@ -150,7 +150,9 @@ signals:
     void arrived();
     // The page wants to open another one. It isn't opened unless a view adopts it at once.
     void popupAsked(wakaba::PopupRequest *request);
-    void mayClose();
+    void mayClose(const QString &question);
+    // Repeatedly interrupted native questions are not approval.
+    void closeRefused(const QString &question);
     // The user moved the mouse over the page, clicked, scrolled or pressed a key in it.
     void touched();
     // The mouse is about to move over the page. Sent before the page knows.

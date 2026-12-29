@@ -134,22 +134,22 @@ Window {
     Connections {
         target: window.browsing.closing
 
-        function onPagesRequested(id: string, generation: string) {
+        function onPagesRequested(id: string, generation: string, round: string) {
             const owner = window.ownerFor(id, generation)
             if (owner) {
                 window.controller.selectIdForClosing(id)
-                owner.askPages()
+                owner.askPages(round)
             } else {
-                window.browsing.closing.pagesReady(id, generation)
+                window.browsing.closing.pagesReady(id, generation, round)
             }
         }
-        function onDownloadsRequested(id: string, generation: string) {
+        function onDownloadsRequested(id: string, generation: string, round: string) {
             const owner = window.ownerFor(id, generation)
             if (owner) {
                 window.controller.selectIdForClosing(id)
-                owner.askDownloads()
+                owner.askDownloads(round)
             } else {
-                window.browsing.closing.downloadsReady(id, generation)
+                window.browsing.closing.downloadsReady(id, generation, round)
             }
         }
         function onResetRequested(id: string, generation: string) {
@@ -248,9 +248,11 @@ Window {
                 settings: model.settings
                 onCloseWanted: window.closeRequested()
                 onClosingAsked: window.closingAsked()
-                onPagesReady: window.browsing.closing.pagesReady(profileId, generation)
-                onCloseReady: window.browsing.closing.downloadsReady(profileId, generation)
-                onStayed: window.browsing.closing.refused(profileId, generation)
+                onPagesReady: (round) => window.browsing.closing.pagesReady(profileId, generation,
+                                                                         round)
+                onCloseReady: (round) => window.browsing.closing.downloadsReady(profileId, generation,
+                                                                             round)
+                onStayed: (round) => window.browsing.closing.refused(profileId, generation, round)
             }
         }
     }

@@ -24,7 +24,7 @@ void consent(ProfileClosing &closing, const QList<ProfileIdentity> &profiles)
     for (qsizetype row = 0; row < profiles.size(); ++row) {
         const auto &profile = profiles.at(row);
         QTRY_COMPARE(closing.phase(), ProfileClosing::Pages);
-        closing.pagesReady(idToText(profile.id), profile.generation);
+        closing.pagesReady(idToText(profile.id), profile.generation, closing.round());
         if (row + 1 < profiles.size()) {
             QTRY_VERIFY(!pages.isEmpty()
                         && pages.last().first().toString() == idToText(profiles.at(row + 1).id));
@@ -34,7 +34,7 @@ void consent(ProfileClosing &closing, const QList<ProfileIdentity> &profiles)
     for (qsizetype row = 0; row < profiles.size(); ++row) {
         const auto &profile = profiles.at(row);
         QTRY_COMPARE(closing.phase(), ProfileClosing::Downloads);
-        closing.downloadsReady(idToText(profile.id), profile.generation);
+        closing.downloadsReady(idToText(profile.id), profile.generation, closing.round());
         if (row + 1 < profiles.size()) {
             QTRY_VERIFY(downloads.last().first().toString() == idToText(profiles.at(row + 1).id));
         }
@@ -49,6 +49,36 @@ class TestProfileClosing : public QObject
     Q_OBJECT
 
 private slots:
+    void cancelledRoundCannotApproveTheSameGeneration()
+    {
+        ProfileClosing closing;
+        QSignalSpy pages(&closing, &ProfileClosing::pagesRequested);
+        QVERIFY(closing.request({first}, ProfileClosing::Goal::CloseWindow));
+        QTRY_COMPARE(pages.size(), 1);
+        const QString oldRound = pages.first().at(2).toString();
+        closing.cancel();
+        QVERIFY(closing.request({first}, ProfileClosing::Goal::CloseWindow));
+        QTRY_COMPARE(pages.size(), 2);
+        // Deliver the earlier answer only after the same owner is asked again.
+        QVERIFY(oldRound != closing.round());
+        closing.pagesReady(idToText(first.id), first.generation, oldRound);
+        QCoreApplication::processEvents();
+        QCOMPARE(closing.phase(), ProfileClosing::Pages);
+        closing.refused(idToText(first.id), first.generation, oldRound);
+        QCOMPARE(closing.phase(), ProfileClosing::Pages);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
+        QTRY_COMPARE(closing.phase(), ProfileClosing::Downloads);
+        closing.downloadsReady(idToText(first.id), first.generation, oldRound);
+        QCoreApplication::processEvents();
+        QCOMPARE(closing.phase(), ProfileClosing::Downloads);
+        closing.refused(idToText(first.id), first.generation, oldRound);
+        QCOMPARE(closing.phase(), ProfileClosing::Downloads);
+        closing.downloadsReady(idToText(first.id), first.generation, closing.round());
+        QTRY_COMPARE(closing.phase(), ProfileClosing::Prepared);
+        closing.refused(idToText(first.id), first.generation, oldRound);
+        QCOMPARE(closing.phase(), ProfileClosing::Prepared);
+    }
+
     void earlierOwnerCanWithdrawBeforeCommit_data()
     {
         QTest::addColumn<bool>("prepared");
@@ -66,20 +96,20 @@ private slots:
         QSignalSpy locks(&closing, &ProfileClosing::lockRequested);
         QVERIFY(closing.request({first, second}, ProfileClosing::Goal::CloseWindow));
         QTRY_COMPARE(pages.size(), 1);
-        closing.pagesReady(idToText(first.id), first.generation);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
         QTRY_COMPARE(pages.size(), 2);
-        closing.pagesReady(idToText(second.id), second.generation);
+        closing.pagesReady(idToText(second.id), second.generation, closing.round());
         QTRY_COMPARE(downloads.size(), 1);
-        closing.downloadsReady(idToText(first.id), first.generation);
+        closing.downloadsReady(idToText(first.id), first.generation, closing.round());
         QTRY_COMPARE(downloads.size(), 2);
         if (prepared) {
-            closing.downloadsReady(idToText(second.id), second.generation);
+            closing.downloadsReady(idToText(second.id), second.generation, closing.round());
             QTRY_COMPARE(closing.phase(), ProfileClosing::Prepared);
         }
         // An old unlock generation cannot withdraw this generation's consent.
-        closing.refused(idToText(first.id), u"stale"_s);
+        closing.refused(idToText(first.id), u"stale"_s, closing.round());
         QCOMPARE(reset.size(), 0);
-        closing.refused(idToText(first.id), first.generation);
+        closing.refused(idToText(first.id), first.generation, closing.round());
         QCOMPARE(closing.phase(), ProfileClosing::Idle);
         QCOMPARE(reset.size(), 2);
         closing.commit();
@@ -127,7 +157,7 @@ private slots:
                 events,
                 QStringList({u"page:"_s + a, u"page:"_s + b, u"download:"_s + a, u"download:"_s + b,
                              u"retire:"_s + a, u"retire:"_s + b, u"lock:"_s + a, u"lock:"_s + b}));
-        closing.refused(idToText(first.id), first.generation);
+        closing.refused(idToText(first.id), first.generation, closing.round());
         QCOMPARE(closing.phase(), ProfileClosing::Locking);
     }
 
@@ -141,15 +171,15 @@ private slots:
         QSignalSpy pages(&closing, &ProfileClosing::pagesRequested);
         QVERIFY(closing.request({first, second}, ProfileClosing::Goal::CloseWindow));
         QTRY_COMPARE(pages.size(), 1);
-        closing.pagesReady(idToText(first.id), first.generation);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
         QTRY_COMPARE(pages.size(), 2);
-        closing.refused(idToText(second.id), second.generation);
+        closing.refused(idToText(second.id), second.generation, closing.round());
         QCOMPARE(closing.phase(), ProfileClosing::Idle);
         QCOMPARE(reset.size(), 2);
         QCOMPARE(stayed.size(), 1);
         QCOMPARE(retired.size(), 0);
         QCOMPARE(locks.size(), 0);
-        closing.pagesReady(idToText(second.id), second.generation);
+        closing.pagesReady(idToText(second.id), second.generation, closing.round());
         closing.commit();
         QCOMPARE(locks.size(), 0);
     }
@@ -163,11 +193,11 @@ private slots:
         const ProfileIdentity newer{first.id, u"2"_s};
         QVERIFY(closing.request({newer}, ProfileClosing::Goal::LockProfiles));
         QTRY_COMPARE(pages.size(), 1);
-        QCOMPARE(pages.first().last().toString(), newer.generation);
-        closing.pagesReady(idToText(first.id), first.generation);
+        QCOMPARE(pages.first().at(1).toString(), newer.generation);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
         QCoreApplication::processEvents();
         QCOMPARE(closing.phase(), ProfileClosing::Pages);
-        closing.pagesReady(idToText(newer.id), newer.generation);
+        closing.pagesReady(idToText(newer.id), newer.generation, closing.round());
         QTRY_COMPARE(closing.phase(), ProfileClosing::Downloads);
     }
 
@@ -180,11 +210,11 @@ private slots:
         QSignalSpy locks(&closing, &ProfileClosing::lockRequested);
         QVERIFY(closing.request({first, second}, ProfileClosing::Goal::CloseWindow));
         QTRY_COMPARE(pages.size(), 1);
-        closing.pagesReady(idToText(first.id), first.generation);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
         QTRY_COMPARE(pages.size(), 2);
-        closing.pagesReady(idToText(second.id), second.generation);
+        closing.pagesReady(idToText(second.id), second.generation, closing.round());
         QTRY_COMPARE(downloads.size(), 1);
-        closing.refused(idToText(first.id), first.generation);
+        closing.refused(idToText(first.id), first.generation, closing.round());
         QCOMPARE(reset.size(), 2);
         QCOMPARE(locks.size(), 0);
         QCOMPARE(closing.phase(), ProfileClosing::Idle);
@@ -197,11 +227,11 @@ private slots:
         QVERIFY(closing.request({first, second}, ProfileClosing::Goal::CloseWindow));
         QTRY_COMPARE(pages.size(), 1);
         closing.ownerRetired(first);
-        closing.refused(idToText(first.id), first.generation);
+        closing.refused(idToText(first.id), first.generation, closing.round());
         QCOMPARE(closing.phase(), ProfileClosing::Pages);
         QTRY_COMPARE(pages.size(), 2);
         QCOMPARE(pages.last().first().toString(), idToText(second.id));
-        closing.pagesReady(idToText(first.id), first.generation);
+        closing.pagesReady(idToText(first.id), first.generation, closing.round());
         consent(closing, {second});
         QSignalSpy locks(&closing, &ProfileClosing::lockRequested);
         QSignalSpy retired(&closing, &ProfileClosing::retirementRequested);
