@@ -109,6 +109,11 @@ def forms(text):
     }
 
 
+def found_in(said):
+    """The first thing a page told that it found, whatever else was heard before."""
+    return next((what for what in said if what.startswith("found ")), None)
+
+
 def report(**what):
     if path := os.environ.get("WAKABA_REPORT"):
         with open(path, "a") as file:
@@ -350,12 +355,24 @@ class Profiles(unittest.TestCase):
                 self.fail(f"nobody said {what!r}, only {self.pages.said[-8:]}")
             time.sleep(0.05)
 
+    def wait_found(self):
+        """Waits until the page has stored its data and returns what it found from before.
+
+        It says both at nearly the same time, over two connections: either can be heard first.
+        """
+        self.wait_said("stored")
+        end = time.monotonic() + PATIENCE
+        while not (found := found_in(self.pages.said)):
+            if time.monotonic() > end:
+                self.fail(f"the page never told what it found, only {self.pages.said[-8:]}")
+            time.sleep(0.05)
+        return found
+
     def visit(self, wakaba, name, site=SITE):
         """Opens the page and returns what it found from before."""
         self.pages.said.clear()
         wakaba.send("open", name=name, url=self.pages.address(site))
-        self.wait_said("stored")
-        return self.pages.said[0]
+        return self.wait_found()
 
     def check_pages_work(self, wakaba, name):
         """What the page finds depends on Alloy; see the known failures below."""
@@ -985,8 +1002,7 @@ class Profiles(unittest.TestCase):
                     self.assertTrue(self.receipt(wakaba, "forgotten", token="delete A")["ok"])
                     if order == "after":
                         wakaba.send(**command)
-                    self.wait_said("stored")
-                    self.assertEqual(self.pages.said[0], FOUND)
+                    self.assertEqual(self.wait_found(), FOUND)
                     self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
                     self.other_site_survives_lock(wakaba)
                     report(check="other site during deletion", action=action, order=order,
@@ -1007,8 +1023,7 @@ class Profiles(unittest.TestCase):
                 self.assertTrue(self.receipt(wakaba, "decay set", seconds=1)["ok"])
                 self.receipt(wakaba, "close hook")
                 self.assertTrue(self.receipt(wakaba, "decay set", seconds=604800)["ok"])
-                self.wait_said("stored")
-                self.assertEqual(self.pages.said[0], NOTHING)
+                self.assertEqual(self.wait_found(), NOTHING)
                 self.assertEqual(list(self.records(wakaba, "school")), [OTHER])
                 self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
                 self.other_site_survives_lock(wakaba)
