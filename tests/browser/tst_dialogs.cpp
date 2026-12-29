@@ -760,38 +760,38 @@ private slots:
         QCOMPARE(request->patterns(), QStringList({u"*.png"_s, u"*.PNG"_s}));
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
         const QPointer<QObject> firstDialog = window->object(u"fileDialog"_s);
-        QPointer<QWindow> modal;
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QuickDialogSurface surface;
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
         request->choose({QUrl::fromLocalFile(paths.first())});
         QVERIFY(said(u"files etna.png"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
         QTRY_VERIFY(firstDialog.isNull());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
 
         QVERIFY(askForFiles(u"multiple = true"_s));
         QCOMPARE(request->kind(), FileRequest::Kind::Files);
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
         // The captured wrapper cannot deliver an answer to this new request.
         QVERIFY(firstDialog.isNull());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
         request->choose({QUrl::fromLocalFile(paths[0]), QUrl::fromLocalFile(paths[1])});
         QVERIFY(said(u"files etna.png,фудзи.PNG"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
 
         QVERIFY(askForFiles(u"removeAttribute('accept')"_s));
         QCOMPARE(request->patterns(), QStringList());
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
         request->cancel();
         QVERIFY(said(u"no files"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
 
         // A live accepted response still answers the page through the guarded handler.
         QVERIFY(askForFiles(u"multiple = false; document.getElementById('file').value = ''"_s));
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
         QObject *accepted = window->object(u"fileDialog"_s);
         QVERIFY(accepted->setProperty("selectedFile", QUrl::fromLocalFile(paths.first())));
         QVERIFY(accepted->property("selectedFiles").value<QList<QUrl>>().contains(
@@ -800,16 +800,16 @@ private slots:
         QTRY_COMPARE(request->kind(), FileRequest::Kind::None);
         QTRY_COMPARE(m_server.said().count(u"files etna.png"_s), 2);
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
 
         // A page that goes away takes its wish along.
         QVERIFY(askForFiles(u"multiple = false"_s));
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
         window->view->reload();
         QTRY_COMPARE(request->kind(), FileRequest::Kind::None);
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
     }
 
     // Alloy can't take a folder yet; the page hears that none was chosen.

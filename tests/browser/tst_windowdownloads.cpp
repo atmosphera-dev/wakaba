@@ -186,24 +186,24 @@ private slots:
         choose();
         QTRY_VERIFY(dialog());
         const QPointer<QObject> retiredDialog = dialog();
-        QPointer<QWindow> modal;
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QuickDialogSurface surface;
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         QQuickItem *strips = window->itemWith("mostShown", 200);
         QVERIFY(strips);
         QVERIFY(QMetaObject::invokeMethod(strips, "closeChooser"));
         QTRY_VERIFY(!dialog());
         QTRY_VERIFY(retiredDialog.isNull());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->phase(), DownloadList::Asking);
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 0);
 
         choose();
         QTRY_VERIFY(dialog());
         QVERIFY(retiredDialog.isNull());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         QVERIFY(QMetaObject::invokeMethod(dialog(), "reject"));
         QTRY_VERIFY(!dialog());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 0);
 
         // Another name was typed before; it stays.
@@ -211,11 +211,11 @@ private slots:
         name->setProperty("text", u"lava.bin"_s);
         choose();
         QTRY_VERIFY(dialog());
-        QTRY_VERIFY((modal = QGuiApplication::modalWindow()) && modal->isVisible());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
         dialog()->setProperty("selectedFolder", QUrl::fromLocalFile(other.path()));
         QVERIFY(QMetaObject::invokeMethod(dialog(), "accept"));
         QTRY_VERIFY(!dialog());
-        QTRY_VERIFY(!modal || !modal->isVisible());
+        QTRY_VERIFY(surface.retired());
         QCOMPARE(window->value(DownloadList::FolderRole).toInt(), 1);
         const QStringList shown = window->value(DownloadList::FoldersRole).toStringList();
         QTRY_VERIFY(window->itemWith("text", shown.at(1)));

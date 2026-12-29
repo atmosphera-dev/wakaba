@@ -4,6 +4,7 @@
 #pragma once
 
 #include "browserfortests.h"
+#include "../quickdialogsurface.h"
 
 #include "livepage.h"
 #include "pageview.h"
@@ -21,7 +22,7 @@ namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
-// Modal-window regressions observe Qt Quick's in-process dialog, not a portal.
+// Surface-retirement regressions observe Qt Quick's in-process dialog, not a portal.
 class ScopedQuickDialogs
 {
 public:
