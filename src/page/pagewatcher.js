@@ -609,17 +609,49 @@
         frame ||= requestAnimationFrame(tick);
     }
 
+    function clockTicks(milliseconds) {
+        // Blink clamps integer microseconds before exposing milliseconds. Its
+        // double subtraction leaves tiny noise on either side of that grid;
+        // compare clock units, not that noise (also for zero-width intervals).
+        return Math.round(milliseconds * 1000);
+    }
+
+    function clockResolution(view) {
+        // Blink TimeClamper's fine/coarse resolutions, in microseconds. The
+        // frame's isolation capability includes its own permission policy.
+        return view.crossOriginIsolated ? 5 : 100;
+    }
+
+    function pointerTime(event, view) {
+        const stamp = clockTicks(event.timeStamp);
+        if (view === window)
+            return { earliest: stamp, latest: stamp };
+        // Only same-origin frames can forward events here. Their event age
+        // cancels their own origin; these top-clock samples bracket that age
+        // sample. Adding exposed, independently rounded timeOrigins does not.
+        const before = clockTicks(performance.now());
+        const age = clockTicks(view.performance.now()) - stamp;
+        const after = clockTicks(performance.now());
+        // TimeClamper picks the lower OR upper grid point. Include exactly
+        // one step each for the child's stamp and now, the top's now, and
+        // the top-clock fence this interval is compared with.
+        const error = 2 * clockResolution(view) + 2 * clockResolution(window);
+        return { earliest: before - age - error, latest: after - age + error };
+    }
+
     function pointerMoved(event, view) {
         // The same place in the same view is not the mouse: the page moved under it.
         // A parent/child frame handoff can keep the screen point but change its target.
         const { screenX: x, screenY: y } = event;
         if (place?.x === x && place.y === y && place.view === view)
             return;
-        place = { x, y, view };
-        // Each frame has a clock of its own.
-        const when = view.performance.timeOrigin - performance.timeOrigin + event.timeStamp;
-        if (when < newest || when < passedBy)
+        const time = pointerTime(event, view);
+        if (time.latest < clockTicks(newest) || time.latest < clockTicks(passedBy))
             return;
+        // Keep a known lower bound, never the far end of a wide interval. Raw
+        // choice fences stay intact for the report's millisecond timestamp.
+        const when = Math.max(time.earliest / 1000, newest, passedBy);
+        place = { x, y, view };
         newest = when;
         pointer = { x: event.clientX, y: event.clientY, view };
         pointerIsNew = true;
