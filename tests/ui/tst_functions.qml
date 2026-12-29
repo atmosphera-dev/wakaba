@@ -88,8 +88,14 @@ TestCase {
 
     function test_leafMinimum() {
         compare(Geometry.leafMinimum(100), 136)
-        compare(Geometry.leafMinimum(444), 480)
-        compare(Geometry.leafMinimum(445), 513)
+        compare(Geometry.leafMinimum(412), 448)
+        compare(Geometry.leafMinimum(420), 488)
+        compare(Geometry.leafMinimum(444), 512)
+        // The content also fits when the leaf gets wider and its margins larger.
+        for (let content = 380; content < 480; ++content)
+            for (let width = Geometry.leafMinimum(content); width < 600; ++width)
+                verify(width - 2 * Geometry.leafMargin(width) >= content,
+                       content + " in " + width)
     }
     function test_united() {
         compare(Geometry.united(Qt.rect(10, 20, 40, 30), Qt.rect(70, 80, 20, 10)),

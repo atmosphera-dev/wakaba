@@ -144,11 +144,11 @@ function columnTop(available, content, margin, centered) {
     return centered ? Math.max(margin, Math.round((available - content) / 2)) : margin
 }
 
-// A leaf's intrinsic requirement uses the margin it will need at that minimum,
-// never the width the surrounding layout happened to assign it.
+// How wide a leaf has to be, so that its content fits then and also in every wider leaf,
+// where the margins may be larger.
 function leafMinimum(content) {
-    const narrow = content + 2 * leafMargin(0)
-    return narrow <= 480 ? narrow : content + 2 * leafMargin(480)
+    const wide = content + 2 * leafMargin(wideLeaf)
+    return wide <= wideLeaf ? content + 2 * leafMargin(0) : wide
 }
 
 // Scroll owners use the control's public reveal rectangle, if it supplies one.
@@ -164,9 +164,12 @@ function united(first, second) {
                    Math.max(first.y + first.height, second.y + second.height) - top)
 }
 
+// From here on, a leaf has the larger margins.
+const wideLeaf = 480
+
 // The margin at both sides of a leaf: less when there is little room.
 function leafMargin(width) {
-    return width < 480 ? 18 : 34
+    return width < wideLeaf ? 18 : 34
 }
 
 // Whether an item is another one or somewhere in it.
