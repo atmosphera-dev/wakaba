@@ -217,7 +217,9 @@ Window {
                 onCloseRequested: profileSurface.place = PlaceButtons.Place.None
             }
         }
-        Keys.onEscapePressed: window.currentOwner?.stop()
+        // Not a page behind the settings.
+        Keys.onEscapePressed: if (!profileSurface.placeShown)
+            window.currentOwner?.stop()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onQuitRequested: window.quitRequested()

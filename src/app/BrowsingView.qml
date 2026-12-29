@@ -55,6 +55,19 @@ Item {
     function focusPage() {
         displayedOwner?.current?.takeFocus()
     }
+    // The site records and the settings lie over the pages. Whatever acts on a page or a tab
+    // goes back there first, so that the kid sees what it does, and is told whether it had
+    // to. Nothing happens to them while something else takes the whole window.
+    function withPages(action: var) {
+        if (!displayedOwner || surface.covered)
+            return
+        const cameBack = surface.placeShown
+        if (cameBack) {
+            surface.placeLeft()
+            focusPage()
+        }
+        action(cameBack)
+    }
     onOwnerChanged: if (complete)
         showOwner()
     Component.onCompleted: {
@@ -166,10 +179,16 @@ Item {
     Connections {
         target: browser.surface
 
-        function onTabChosen(tabId: int) { browser.displayedOwner?.tabs.choose(tabId) }
-        function onTabCloseRequested(tabId: int) { browser.displayedOwner?.tabs.requestClose(tabId) }
+        function onTabChosen(tabId: int) {
+            browser.withPages(() => browser.displayedOwner.tabs.choose(tabId))
+        }
+        function onTabCloseRequested(tabId: int) {
+            browser.withPages(() => browser.displayedOwner.tabs.requestClose(tabId))
+        }
         function onTabMoved(tabId: int, row: int) { browser.displayedOwner?.tabs.moveTo(tabId, row) }
-        function onNewTabRequested() { browser.displayedOwner?.tabs.add() }
+        function onNewTabRequested() {
+            browser.withPages(() => browser.displayedOwner.tabs.add())
+        }
         function onBackRequested() { browser.view?.goBack() }
         function onForwardRequested() { browser.view?.goForward() }
         function onReloadRequested() { browser.view?.reload() }
@@ -260,36 +279,43 @@ Item {
     Shortcut {
         sequence: "Ctrl+T"
         autoRepeat: false
-        onActivated: browser.displayedOwner?.tabs.add()
+        onActivated: browser.withPages(() => browser.displayedOwner.tabs.add())
     }
     Shortcut {
         sequence: "Ctrl+W"
         autoRepeat: false
-        onActivated: browser.displayedOwner?.tabs.requestClose(browser.displayedOwner.tabs.activeTab)
+        onActivated: browser.withPages(() => {
+            const tabs = browser.displayedOwner.tabs
+            tabs.requestClose(tabs.activeTab)
+        })
     }
     Shortcut {
         sequence: "Ctrl+Tab"
-        onActivated: browser.displayedOwner?.tabs.chooseNext(1)
+        onActivated: browser.withPages(() => browser.displayedOwner.tabs.chooseNext(1))
     }
     Shortcut {
         sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab"]
-        onActivated: browser.displayedOwner?.tabs.chooseNext(-1)
+        onActivated: browser.withPages(() => browser.displayedOwner.tabs.chooseNext(-1))
     }
     Shortcut {
         sequence: "Ctrl+L"
-        onActivated: browser.surface.focusAddress(Qt.ShortcutFocusReason)
+        onActivated: browser.withPages((cameBack) => {
+            // A question that waited there comes first.
+            if (!cameBack || !browser.displayedOwner.current?.asking)
+                browser.surface.focusAddress(Qt.ShortcutFocusReason)
+        })
     }
     Shortcut {
         sequence: "Alt+Left"
-        onActivated: browser.view?.goBack()
+        onActivated: browser.withPages(() => browser.view?.goBack())
     }
     Shortcut {
         sequence: "Alt+Right"
-        onActivated: browser.view?.goForward()
+        onActivated: browser.withPages(() => browser.view?.goForward())
     }
     Shortcut {
         sequences: ["F5", "Ctrl+R"]
         autoRepeat: false
-        onActivated: browser.view?.reload()
+        onActivated: browser.withPages(() => browser.view?.reload())
     }
 }

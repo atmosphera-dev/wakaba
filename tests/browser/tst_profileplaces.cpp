@@ -15,6 +15,7 @@
 #include <QImage>
 #include <QQmlProperty>
 #include <QRegularExpression>
+#include <QTcpServer>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -99,6 +100,23 @@ private:
         return findItem(m_window->contentItem(), [](QQuickItem *item) {
             return item->property("historyUnavailable").isValid();
         });
+    }
+    // Whether the settings or the site records are shown.
+    bool isPlaceShown() const
+    {
+        return findItem(m_window->contentItem(), [&](QQuickItem *item) {
+            return item->inherits("QQuickAbstractButton")
+                    && QQmlProperty(item, u"Accessible.name"_s, qmlContext(item))
+                               .read()
+                               .toString()
+                               .startsWith(u"Back to ");
+        });
+    }
+    // Null while it isn't shown.
+    QQuickItem *addressField() const
+    {
+        return findItem(m_window->contentItem(),
+                        [](QQuickItem *item) { return item->property("edited").isValid(); });
     }
     QQuickItem *confirmation(const QString &text) const
     {
@@ -414,6 +432,130 @@ private slots:
         QVERIFY(waitFor([&] { return settings() && settings()->available(); }, profilePatience));
         QCOMPARE(settings()->lockMinutes(), 1);
         QVERIFY(settings()->popupNotice());
+    }
+
+    // The settings and the records lie over the pages. What acts on those goes back first.
+    void keysGoBackToThePages()
+    {
+        auto *tabs = m_window->property("tabs").value<WindowTabs *>();
+        QVERIFY(tabs);
+        const int other = tabs->activeTab();
+        tabs->add();
+        const int tab = tabs->activeTab();
+        QVERIFY(other != tab);
+        // Something to go back to, and something to go forward to.
+        for (const char *tag : {"one", "two", "three"})
+            QVERIFY(openCookies(QString::fromLatin1(tag)));
+        const auto isAt = [&](const QString &tag) {
+            return QUrl(view()->shownAddress()).query() == tag && !view()->isLoading();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(isAt(u"three"_s), patience);
+        view()->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(isAt(u"two"_s), patience);
+
+        const auto press = [&](const char *keys, const QString &place = u"Settings"_s) {
+            tabs->choose(tab);
+            if (!click(place) || !waitFor([&] { return isPlaceShown() && !addressField(); }))
+                return false;
+            QTest::keySequence(m_window, QKeySequence(QString::fromLatin1(keys)));
+            return waitFor([&] { return !isPlaceShown() && addressField(); });
+        };
+        for (const char *place : {"Settings", "Site records"}) {
+            QVERIFY2(press("Ctrl+L", QString::fromLatin1(place)), place);
+            QTRY_VERIFY2(addressField()->hasActiveFocus(), place);
+            QTest::keyClick(m_window, 'x');
+            QCOMPARE(addressField()->property("text").toString(), u"x"_s);
+            QTest::keyClick(m_window, Qt::Key_Escape);
+        }
+        for (const char *keys : {"F5", "Ctrl+R"}) {
+            QSignalSpy arrived(view(), &PageView::arrived);
+            QVERIFY2(press(keys), keys);
+            QTRY_VERIFY2_WITH_TIMEOUT(!arrived.isEmpty() && isAt(u"two"_s), keys, patience);
+            QTRY_VERIFY2(view()->hasActiveFocus(), keys);
+        }
+        QVERIFY(press("Alt+Left"));
+        QTRY_VERIFY_WITH_TIMEOUT(isAt(u"one"_s), patience);
+        QVERIFY(press("Alt+Right"));
+        QTRY_VERIFY_WITH_TIMEOUT(isAt(u"two"_s), patience);
+        for (const char *keys : {"Ctrl+Tab", "Ctrl+Shift+Tab"}) {
+            QVERIFY2(press(keys), keys);
+            QCOMPARE(tabs->activeTab(), other);
+        }
+        QVERIFY(press("Ctrl+T"));
+        QCOMPARE(tabs->rowCount(), 3);
+        QTRY_VERIFY(addressField()->hasActiveFocus());
+        QVERIFY(press("Ctrl+W"));
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->rowCount(), 2, patience);
+        QVERIFY(tabs->activeTab() != tab);
+    }
+
+    // The same with the mouse, where the tabs can be reached.
+    void tabsGoBackToThePages()
+    {
+        auto *tabs = m_window->property("tabs").value<WindowTabs *>();
+        QVERIFY(tabs);
+        QVERIFY(click(u"Settings"_s));
+        QTRY_VERIFY(isPlaceShown());
+        QVERIFY(click(u"Add tab"_s));
+        QTRY_VERIFY(!isPlaceShown());
+        QCOMPARE(tabs->rowCount(), 2);
+        QTRY_VERIFY(addressField() && addressField()->hasActiveFocus());
+    }
+
+    void questionComesBeforeTheAddress()
+    {
+        QVERIFY(openCookies(u"asks"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(!view()->isLoading(), patience);
+        QVERIFY(click(u"Settings"_s));
+        QTRY_VERIFY(isPlaceShown());
+        run(view(), u"alert('Look here!')"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(view()->dialogs()->kind(), PageDialogs::Kind::Alert, patience);
+        QTest::keySequence(m_window, QKeySequence(u"Ctrl+L"_s));
+        QTRY_VERIFY(!isPlaceShown());
+        QTRY_VERIFY(m_window->activeFocusItem()
+                    && m_window->activeFocusItem()->property("text") == u"OK"_s);
+        QVERIFY(!addressField()->hasActiveFocus());
+        QVERIFY(Window(m_window).press(u"OK"_s));
+        QTRY_COMPARE(view()->dialogs()->kind(), PageDialogs::Kind::None);
+    }
+
+    // Escape stops a page that is loading, but not one that nobody sees.
+    void escapeDoesNotStopThePageBehind()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        QVERIFY(openCookies(u"before"_s));
+        view()->open(QUrl(u"http://127.0.0.1:%1/"_s.arg(silent.serverPort())));
+        QTRY_VERIFY_WITH_TIMEOUT(silent.hasPendingConnections(), patience);
+        QVERIFY(click(u"Settings"_s));
+        QTRY_VERIFY(isPlaceShown());
+        control(u"30 minutes"_s)->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTest::qWait(300);
+        QVERIFY(view()->isLoading());
+        QVERIFY(backToBrowsing());
+        m_window->property("currentOwner").value<QQuickItem *>()->forceActiveFocus();
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!view()->isLoading());
+    }
+
+    // A form for a new profile takes the whole window. It isn't left, and no page changes.
+    void keysDoNothingBehindANewProfile()
+    {
+        auto *tabs = m_window->property("tabs").value<WindowTabs *>();
+        QVERIFY(tabs);
+        QVERIFY(click(u"Add profile"_s));
+        QTRY_COMPARE(passwordInputs(m_window).size(), 2);
+        const QQuickItem *keyboard = m_window->activeFocusItem();
+        for (const char *keys : {"Ctrl+T", "Ctrl+W", "Ctrl+L"}) {
+            const int before = tabs->activeTab();
+            QTest::keySequence(m_window, QKeySequence(QString::fromLatin1(keys)));
+            QTest::qWait(100);
+            QCOMPARE(tabs->rowCount(), 1);
+            QCOMPARE(tabs->activeTab(), before);
+            QCOMPARE(m_window->activeFocusItem(), keyboard);
+        }
+        QCOMPARE(passwordInputs(m_window).size(), 2);
     }
 
     void acceptedForgetFinishesAcrossWindowClose()
