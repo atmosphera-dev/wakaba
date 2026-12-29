@@ -16,6 +16,7 @@
 #include <QJSValue>
 #include <QQmlComponent>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QTcpServer>
 
 #include <memory>
@@ -576,6 +577,24 @@ private slots:
         QVERIFY(browser->hasTabs(1));
         QVERIFY(browser->window->isVisible());
         QCOMPARE(browser->title(0), u"New tab"_s);
+    }
+
+    // Pages and passwords are in the memory, which the system would store after a crash.
+    void memoryIsNotStoredAfterACrash()
+    {
+        const auto browser = open(u"volcano.html"_s, u"Volcanoes"_s);
+        QVERIFY(browser);
+        QList<pid_t> processes = pageProcesses();
+        QVERIFY(!processes.isEmpty());
+        processes << getpid();
+        for (const pid_t process : processes) {
+            QFile limits(u"/proc/%1/limits"_s.arg(process));
+            QVERIFY(limits.open(QIODevice::ReadOnly));
+            // The soft limit and the hard one.
+            static const QRegularExpression none(u"Max core file size +0 +0 "_s);
+            const QString text = QString::fromLatin1(limits.readAll());
+            QVERIFY2(none.match(text).hasMatch(), qPrintable(text));
+        }
     }
 
     void crashOfOneTab()
