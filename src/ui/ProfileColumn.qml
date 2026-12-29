@@ -111,9 +111,11 @@ Rectangle {
                         ProfileButton {
                             id: profile
 
+                            // What has the keyboard focus counts more, if both don't fit.
                             function revealSelection() {
                                 if (selected)
                                     area.show(y, height)
+                                area.revealFocus()
                             }
                             function requestReveal() {
                                 if (selected)
