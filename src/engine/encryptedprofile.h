@@ -54,9 +54,9 @@ struct ProfileTimes
     std::chrono::seconds siteMemory = std::chrono::weeks(1);
     // In place of the time the profile's setting says.
     std::optional<std::chrono::milliseconds> idle;
-    // After this, locking is said to have failed. It goes on all the same: on a slow
-    // disk, writing what is left can take longer.
-    std::chrono::milliseconds lockPatience = std::chrono::seconds(10);
+    // After this, locking is said to have failed. It goes on all the same. Alloy itself gives
+    // up when nothing could be written for 30 seconds, so it is not said before that.
+    std::chrono::milliseconds lockPatience = std::chrono::seconds(35);
     std::chrono::milliseconds lockRetry = std::chrono::milliseconds(20);
 };
 
