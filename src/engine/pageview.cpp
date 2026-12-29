@@ -228,6 +228,7 @@ struct PageView::Private
     void updateHidden();
     void updateScale();
     void setStopped(bool value);
+    void stopTrying();
     void setTakesText(bool value);
     void moveMouse(const QPointF &position, Qt::KeyboardModifiers modifiers,
                    Qt::MouseButtons buttons, bool left = false);
@@ -388,8 +389,11 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->popupAsked(&request);
     };
     result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
-        if (!ownPages.failed(problem, destination))
-            setStopped(true);
+        if (ownPages.failed(problem, destination))
+            return;
+        setStopped(true);
+        // Otherwise Alloy tries again every second. Not from inside of its own work on the page.
+        QMetaObject::invokeMethod(q, [this] { stopTrying(); }, Qt::QueuedConnection);
     };
     result.processGone = [this] {
         processGone = true;
@@ -707,6 +711,13 @@ void PageView::Private::setStopped(bool value)
     }
     emit q->stoppedChanged();
     updateEmpty();
+}
+
+void PageView::Private::stopTrying()
+{
+    // The kid may have gone somewhere else already.
+    if (browser && stopped)
+        browser->StopLoad();
 }
 
 void PageView::Private::setTakesText(bool value)

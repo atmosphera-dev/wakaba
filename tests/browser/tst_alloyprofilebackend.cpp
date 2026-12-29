@@ -372,6 +372,19 @@ private slots:
         QCOMPARE(setup.alloy->deletions, 0);
     }
 
+    void forgetsADamagedSite()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.alloy->holdListings = true;
+        setup.forget(false);
+        // Its details can't be read.
+        setup.alloy->answerListings(ALLOY_SETTINGS_INTEGRITY);
+        QTRY_COMPARE(setup.forgotten, QList<bool>{true});
+        QCOMPARE(setup.alloy->deleted, std::string("https://wikipedia.org/"));
+        QCOMPARE(setup.alloy->deletions, 1);
+    }
+
     void oldCompletionDoesNotCrossAnUnlock()
     {
         Setup setup;

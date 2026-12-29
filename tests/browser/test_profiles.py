@@ -1097,6 +1097,66 @@ class Profiles(unittest.TestCase):
         self.check_pages_work(wakaba, "school")
         self.assertEqual(wakaba.stop(), 0)
 
+    def damage_site(self, before):
+        """One bit in each file of the site that was visited since then."""
+        folder = self.folders()[0]
+        known = {path.parent for path in before}
+        damaged = [path for path in content_of(folder) if path.parent not in known]
+        self.assertTrue(damaged)
+        for path in damaged:
+            content = bytearray((folder / path).read_bytes())
+            content[len(content) // 2] ^= 1
+            (folder / path).write_bytes(content)
+
+    def check_forgetting_a_damaged_site(self, wakaba):
+        self.assertIn(SITE, self.records(wakaba, "school"))
+        wakaba.send("forget", name="school", site=SITE)
+        self.assertTrue(wakaba.wait("forgotten")["ok"])
+        self.assertNotIn(SITE, self.records(wakaba, "school"))
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        self.assertEqual(self.visit(wakaba, "school"), FOUND)
+
+    def test_damage_costs_one_site(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        self.visit(wakaba, "school", OTHER)
+        self.assertEqual(wakaba.stop(), 0)
+        before = content_of(self.folders()[0])
+        wakaba = self.start()
+        wakaba.unlock("school")
+        self.assertEqual(self.visit(wakaba, "school"), NOTHING)
+        self.assertEqual(wakaba.stop(), 0)
+        self.damage_site(before)
+
+        wakaba = self.start()
+        wakaba.unlock("school")
+        self.assertEqual(sorted(self.records(wakaba, "school")), sorted([SITE, OTHER]))
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+        self.pages.said.clear()
+        wakaba.send("open", name="school", url=self.pages.address(SITE))
+        end = time.monotonic() + PATIENCE
+        while not (page := self.page(wakaba))["stopped"] or page["loading"]:
+            self.assertLess(time.monotonic(), end, page)
+            time.sleep(0.05)
+        # It says so once, and doesn't go on trying.
+        for _ in range(30):
+            time.sleep(0.1)
+            page = self.page(wakaba)
+            self.assertTrue(page["stopped"])
+            self.assertFalse(page["loading"])
+        self.assertEqual(self.pages.said, [])
+        # Locking and unlocking doesn't help it, and does no harm.
+        wakaba.lock("school")
+        wakaba.unlock("school")
+        self.check_forgetting_a_damaged_site(wakaba)
+        self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)
+        self.assertNotIn("changes lost", [event["event"] for event in wakaba.seen])
+        self.assertEqual(wakaba.stop(), 0)
+
+    def page(self, wakaba):
+        wakaba.send("page")
+        return wakaba.wait("page")
+
     def test_every_single_file_damaged(self):
         wakaba = self.start()
         wakaba.create("school")
@@ -1137,8 +1197,13 @@ class Profiles(unittest.TestCase):
                     if events[-1].get("state") != "Locked":
                         wakaba.wait("state", state="Locked")
                 else:
+                    if observation is None:
+                        # The damage costs this site only.
+                        self.check_forgetting_a_damaged_site(wakaba)
+                        outcome = observation = "site refused, forgotten and new"
                     wakaba.lock("school")
-            require_stored_outcome(state, observation, FOUND, locked_itself)
+            if observation != "site refused, forgotten and new":
+                require_stored_outcome(state, observation, FOUND, locked_itself)
             outcomes.setdefault(outcome, []).append(str(path)[-20:])
             shutil.rmtree(folder)
             shutil.copytree(good, folder)

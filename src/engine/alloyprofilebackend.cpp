@@ -123,7 +123,10 @@ public:
     void OnComplete(alloy_site_settings_result_t result,
                     CefRefPtr<AlloySiteRecordDetails> details) override
     {
-        m_answer(result, details != nullptr);
+        // What a damaged site has stored can't be read. The site is there all the same, and
+        // forgetting it is the only thing that helps.
+        const bool isDamaged = result == ALLOY_SETTINGS_INTEGRITY;
+        m_answer(isDamaged ? ALLOY_SETTINGS_OK : result, isDamaged || details);
     }
 
 private:
