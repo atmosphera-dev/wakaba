@@ -9,12 +9,13 @@ SettingsPage {
 
     lockChoices: controller?.lockChoices ?? []
     lockMinutes: controller?.lockMinutes ?? 15
+    lockWithComputer: controller?.lockWithComputer ?? true
     showPopupNotice: controller?.popupNotice ?? true
     lockProblem: controller?.lockProblem ?? ""
     popupProblem: controller?.popupProblem ?? ""
     enabled: controller?.available ?? false
-    showComputerLock: false
     groups: []
     onLockMinutesRequested: (minutes) => { if (controller) controller.setLockMinutes(minutes) }
+    onLockWithComputerRequested: (on) => { if (controller) controller.setLockWithComputer(on) }
     onPopupNoticeRequested: (on) => { if (controller) controller.setPopupNotice(on) }
 }

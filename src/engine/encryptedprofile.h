@@ -154,7 +154,7 @@ private:
     void onLocked(alloy_profile_lock_reason_t reason, alloy_site_settings_result_t result);
 
     void dropContext();
-    void applyAutoLock(const AutoLock &autoLock);
+    bool applyAutoLock(const AutoLock &autoLock);
 
     const QString m_folder;
     const AlloyCalls m_alloy;

@@ -85,6 +85,8 @@ private slots:
                               << false;
         QTest::newRow("sleep") << int(Reason::Sleep) << u"Locked when the computer went to sleep"_s
                                << false;
+        QTest::newRow("sleep-changes-lost")
+                << int(Reason::Sleep) << u"Locked when the computer went to sleep"_s << true;
         QTest::newRow("screen") << int(Reason::ScreenLock) << u"Locked together with the screen"_s
                                 << false;
         QTest::newRow("user-switch") << int(Reason::UserSwitch)
