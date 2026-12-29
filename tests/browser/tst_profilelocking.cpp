@@ -164,8 +164,10 @@ private slots:
         auto *controller = setup.services.controller();
         controller->select(u"first"_s);
         const auto first = setup.native.value(controller->selected());
+        QVERIFY(first);
         controller->select(u"second"_s);
         const auto second = setup.native.value(controller->selected());
+        QVERIFY(second);
         setup.services.browsing()->noteActivity();
         QCOMPARE(first->activities, 0);
         QCOMPARE(second->activities, 1);
@@ -189,6 +191,8 @@ private slots:
         auto *browsing = setup.services.browsing();
         controller->select(u"first"_s);
         const QUuid first = controller->selected();
+        const auto native = setup.native.value(first);
+        QVERIFY(native);
         const auto row = browsing->index(browsing->selectedRow());
         const auto generation = row.data(ProfileBrowsers::GenerationRole).toString();
         QPointer<SiteRecordsModel> records =
@@ -196,7 +200,7 @@ private slots:
         QPointer<ProfileSettingsEditor> settings =
                 row.data(ProfileBrowsers::SettingsRole).value<ProfileSettingsEditor *>();
         QVERIFY(records && settings);
-        setup.native.value(first)->records = {new FakeSiteRecord("wikipedia.org", 0)};
+        native->records = {new FakeSiteRecord("wikipedia.org", 0)};
         records->setActive(true);
         QTRY_COMPARE(records->rowCount(), 1);
         controller->select(u"second"_s);
@@ -219,7 +223,7 @@ private slots:
         QVERIFY(!records->active());
         QCOMPARE(browsing->index(browsing->selectedRow()).data(ProfileBrowsers::RecordsRole),
                  secondRecords);
-        setup.native.value(first)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
         QTRY_VERIFY(!records && !settings);
         QString password = u"test password"_s;
@@ -239,6 +243,7 @@ private slots:
         auto *browsing = setup.services.browsing();
         const auto id = setup.services.controller()->selected();
         const auto native = setup.native.value(id);
+        QVERIFY(native);
         native->records = {new FakeSiteRecord("wikipedia.org", 0)};
         native->holdDeletions = true;
         const auto row = browsing->index(browsing->selectedRow());
@@ -281,10 +286,12 @@ private slots:
         auto *browsing = setup.services.browsing();
         controller->select(u"second"_s);
         const QUuid second = controller->selected();
+        const auto secondNative = setup.native.value(second);
+        QVERIFY(secondNative);
         auto *secondRecords = browsing->index(browsing->selectedRow())
                                       .data(ProfileBrowsers::RecordsRole)
                                       .value<SiteRecordsModel *>();
-        setup.native.value(second)->records = {new FakeSiteRecord("other.test", 0)};
+        secondNative->records = {new FakeSiteRecord("other.test", 0)};
         secondRecords->refresh();
         QTRY_COMPARE(secondRecords->rowCount(), 1);
         controller->select(u"first"_s);
@@ -293,6 +300,7 @@ private slots:
                                                      .data(ProfileBrowsers::RecordsRole)
                                                      .value<SiteRecordsModel *>();
         auto native = setup.native.value(first);
+        QVERIFY(native);
         native->records = {new FakeSiteRecord("wikipedia.org", 0)};
         native->holdDeletions = order != 0;
         native->holdListingsAfterDeletion = order == 0;
@@ -359,6 +367,8 @@ private slots:
         auto *controller = setup.services.controller();
         controller->select(u"first"_s);
         const auto first = controller->selected();
+        const auto native = setup.native.value(first);
+        QVERIFY(native);
         emit setup.engine.profiles()->changesLost(first);
         QVERIFY(controller->changesLost());
         controller->select(u"second"_s);
@@ -367,7 +377,7 @@ private slots:
         QVERIFY(controller->changesLost());
         auto *session = setup.services.sessions()->session(first);
         QVERIFY(session->lock(ProfileSession::LockReason::Trouble));
-        setup.native.value(first)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
         QVERIFY(controller->changesLost());
         QString password = u"test password"_s;
@@ -386,6 +396,7 @@ private slots:
         auto *current = setup.services.open();
         QVERIFY(current && current != retired);
         const auto profile = setup.native.value(setup.services.controller()->selected());
+        QVERIFY(profile);
         const int before = profile->activities;
         QTest::keyClick(retired, Qt::Key_Shift);
         QCOMPARE(profile->activities, before);
@@ -443,11 +454,13 @@ private slots:
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         const auto id = setup.services.controller()->selected();
+        const auto native = setup.native.value(id);
+        QVERIFY(native);
         QVERIFY(!window->close());
         auto *closing = setup.services.browsing()->closing();
         QTRY_COMPARE(closing->phase(), ProfileClosing::Unfinished);
         QVERIFY(window->isVisible());
-        QCOMPARE(setup.native.value(id)->lockTries, 0);
+        QCOMPARE(native->lockTries, 0);
         auto *card = window->findChild<QObject *>(u"unfinishedProfileLock"_s);
         QVERIFY(card);
         QVERIFY(card->property("message").toString().contains(u"Locking is not finished"_s));
@@ -475,6 +488,7 @@ private slots:
         auto *browsing = setup.services.browsing();
         QSignalSpy pages(browsing->closing(), &ProfileClosing::pagesRequested);
         const auto native = setup.native.value(first);
+        QVERIFY(native);
         native->state = ALLOY_PROFILE_LOCKED;
         native->handler->OnLocked(ALLOY_LOCK_IDLE, ALLOY_SETTINGS_OK);
         QTRY_COMPARE(setup.services.sessions()->session(first)->state(),
@@ -495,15 +509,17 @@ private slots:
         QVERIFY(window);
         auto *controller = setup.services.controller();
         const auto id = controller->selected();
+        const auto native = setup.native.value(id);
+        QVERIFY(native);
         controller->lock();
         QTRY_COMPARE(setup.flushes.size(), size_t(1));
         QCOMPARE(setup.services.browsing()->rowCount(), 0);
         auto *session = setup.services.sessions()->session(id);
         QVERIFY(session->lock(ProfileSession::LockReason::Sleep));
-        QCOMPARE(setup.native.value(id)->lockTries, 1);
+        QCOMPARE(native->lockTries, 1);
         setup.flushes.front()();
-        QCOMPARE(setup.native.value(id)->lockTries, 1);
-        setup.native.value(id)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QCOMPARE(native->lockTries, 1);
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
         QTRY_COMPARE(setup.services.browsing()->closing()->phase(), ProfileClosing::Idle);
         QCOMPARE(session->lockReason(), ProfileSession::LockReason::Sleep);
@@ -519,13 +535,15 @@ private slots:
         QVERIFY(window->setProperty("managedClosing", true));
         auto *controller = setup.services.controller();
         const auto id = controller->selected();
+        const auto native = setup.native.value(id);
+        QVERIFY(native);
         controller->lock();
         QTRY_COMPARE(setup.flushes.size(), size_t(1));
         QSignalSpy prepared(window, SIGNAL(closeReady()));
         QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
         QCOMPARE(prepared.size(), 1);
         setup.flushes.front()();
-        setup.native.value(id)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(setup.services.browsing()->closing()->phase(), ProfileClosing::Idle);
         QVERIFY(window->isVisible());
         QVERIFY(QMetaObject::invokeMethod(window, "finishClose"));
@@ -543,6 +561,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         const auto id = setup.services.controller()->selected();
         const auto native = setup.native.value(id);
+        QVERIFY(native);
         native->holdDeletions = true;
         setup.engine.profiles()->forgetAll(id, [&](bool ok) { forgotten << ok; });
         QTRY_COMPARE(native->waitingDeletions.size(), 1u);

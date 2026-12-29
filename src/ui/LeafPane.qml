@@ -15,6 +15,8 @@ Rectangle {
     // What the button at the end of the label does. Without a text there is none.
     property string closeLabel
     default property alias content: slot.data
+    property real contentMinimumWidth: 0
+    readonly property real minimumWidth: Math.max(contentMinimumWidth, label.minimumWidth)
 
     signal closeRequested()
 

@@ -8,6 +8,8 @@ import QtQuick.Layouts
 // remembers, and for how long.
 Spread {
     id: page
+    minimumLeftWidth: leftPane.minimumWidth
+    minimumRightWidth: rightPane.minimumWidth
 
     signal createRequested()
     signal guestWindowRequested()
@@ -22,12 +24,15 @@ Spread {
     Component.onCompleted: startOver()
 
     leftLeaf: LeafPane {
+        id: leftPane
+        contentMinimumWidth: leftColumn.minimumWidth
         anchors.fill: parent
         pageSide: true
         glyph: "disk"
         title: qsTr("With a password")
 
         LeafColumn {
+            id: leftColumn
             anchors.fill: parent
             widest: Theme.setupColumn
             margin: Theme.setupMargin
@@ -64,11 +69,14 @@ Spread {
         }
     }
     rightLeaf: LeafPane {
+        id: rightPane
+        contentMinimumWidth: rightColumn.minimumWidth
         anchors.fill: parent
         glyph: "unlock"
         title: qsTr("Without a password")
 
         LeafColumn {
+            id: rightColumn
             anchors.fill: parent
             widest: Theme.setupColumn
             margin: Theme.setupMargin

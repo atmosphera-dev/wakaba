@@ -35,6 +35,10 @@ Item {
 
     readonly property bool guest: handle === ""
     readonly property bool narrow: width < 520
+    readonly property real minimumWidth: Math.max(
+        Geometry.leafMinimum(Math.max(forgetAll.implicitWidth,
+            (guest ? 1 : 2) * Theme.recordDate + 42 + (guest ? 1 : 2) * 8 + 20)),
+        (list.currentItem as SiteRow)?.minimumWidth ?? 0)
 
     // Brings the keyboard back to the list, or to the button below it.
     function focusSite() {
@@ -57,6 +61,11 @@ Item {
         ListView {
             id: list
 
+            function reveal(row: int) {
+                positionViewAtIndex(row, ListView.Contain)
+                scrolled = !atYBeginning
+            }
+
             function goTo(row: int, reason: int) {
                 if (count === 0)
                     return
@@ -64,7 +73,7 @@ Item {
                 if (to === 0)
                     positionViewAtBeginning()
                 else
-                    positionViewAtIndex(to, ListView.Contain)
+                    reveal(to)
                 // The focus goes first. The list would move it too, but without a reason,
                 // and then no ring is shown.
                 const item = itemAtIndex(to) as SiteRow
@@ -217,6 +226,8 @@ Item {
                 narrow: view.narrow
                 decays: !view.guest
                 forgetting: view.forgettingAll || site === view.forgettingSite
+                onFocusedChanged: if (focused)
+                    list.reveal(index)
                 onPicked: {
                     list.goTo(index, Qt.MouseFocusReason)
                     view.siteChosen(site)

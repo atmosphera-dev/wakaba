@@ -8,6 +8,8 @@ import QtQuick.Layouts
 // kept about one site on the other. Looking at a record is not a visit.
 Spread {
     id: page
+    minimumLeftWidth: leftPane.minimumWidth
+    minimumRightWidth: rightPane.minimumWidth
 
     // What is asked before it is done.
     enum Question {
@@ -94,6 +96,8 @@ Spread {
     }
 
     leftLeaf: LeafPane {
+        id: leftPane
+        contentMinimumWidth: siteList.minimumWidth
         anchors.fill: parent
         pageSide: true
         glyph: "records"
@@ -111,6 +115,9 @@ Spread {
         }
     }
     rightLeaf: LeafPane {
+        id: rightPane
+        contentMinimumWidth: page.askingAll ? allColumn.minimumWidth
+                             : chosen.record ? details.minimumWidth : emptyColumn.minimumWidth
         anchors.fill: parent
         glyph: "disk"
         title: qsTr("What Wakaba remembers")
@@ -118,6 +125,7 @@ Spread {
         onCloseRequested: page.closeRequested()
 
         SiteDetails {
+            id: details
             anchors.fill: parent
             visible: chosen.record && !page.askingAll
             record: chosen.record
@@ -130,6 +138,7 @@ Spread {
             onConfirmed: page.forgetConfirmed(page.chosenSite)
         }
         LeafColumn {
+            id: emptyColumn
             anchors.fill: parent
             visible: !chosen.record && !page.askingAll
 
@@ -142,6 +151,7 @@ Spread {
             }
         }
         LeafColumn {
+            id: allColumn
             anchors.fill: parent
             visible: page.askingAll
 

@@ -10,6 +10,9 @@ import QtQuick.Templates as T
 T.Button {
     id: button
 
+    // A consumer can ask scroll owners to reveal related controls together.
+    property rect revealRectangle: Qt.rect(0, 0, width, height)
+
     property string glyph
     property real glyphSize: Theme.icon
     // A second, smaller icon after the text.

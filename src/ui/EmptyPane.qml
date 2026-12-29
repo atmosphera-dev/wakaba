@@ -38,9 +38,12 @@ Rectangle {
         Layout.alignment: Qt.AlignHCenter
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * Theme.panePadding, implicitWidth)
+    LeafColumn {
+        anchors.fill: parent
+        widest: naturalWidth
+        sideMargin: Theme.panePadding
+        margin: Theme.panePadding
+        centered: true
         spacing: 12
 
         BrandMark {

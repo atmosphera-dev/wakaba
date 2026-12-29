@@ -13,10 +13,13 @@ Rectangle {
     // A short second word, for example the language.
     property alias kind: kind.text
     default property alias actions: actions.data
+    readonly property real minimumWidth: row.Layout.minimumWidth + 2 * Theme.panePadding
 
     implicitHeight: Theme.paneLabel
 
     RowLayout {
+        id: row
+
         anchors { fill: parent; leftMargin: Theme.panePadding; rightMargin: Theme.panePadding }
         spacing: Theme.controlGap
 

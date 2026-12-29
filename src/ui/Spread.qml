@@ -16,37 +16,67 @@ Item {
     property alias rightLeaf: rightSlot.data
     // The left side's share of the width. Changes when the fold is moved.
     property real ratio: 0.51
+    property real minimumLeftWidth: Theme.paneMinimum
+    property real minimumRightWidth: Theme.paneMinimum
 
-    readonly property real available: width - spine.implicitWidth
-    readonly property real leftWidth: Geometry.pageWidth(available, ratio, Theme.paneMinimum)
+    readonly property real available: row.width - spine.implicitWidth
+    readonly property real leftWidth: Geometry.spreadWidth(available, ratio, minimumLeftWidth,
+                                                         minimumRightWidth)
+    readonly property Item focused: Window.activeFocusItem
 
     function setLeftWidth(wanted: real) {
-        ratio = Geometry.pageWidth(available, wanted / available, Theme.paneMinimum) / available
+        ratio = Geometry.spreadWidth(available, wanted / available, minimumLeftWidth,
+                                     minimumRightWidth) / available
+    }
+    function revealFocus() {
+        if (focused && Geometry.isInside(focused, row)) {
+            const place = Geometry.focusRectangle(focused, row)
+            area.show(place.x, place.width)
+        }
+    }
+    onFocusedChanged: Qt.callLater(revealFocus)
+    onWidthChanged: Qt.callLater(revealFocus)
+
+    Connections {
+        target: spread.focused
+        ignoreUnknownSignals: true
+        function onRevealRectangleChanged() { Qt.callLater(spread.revealFocus) }
     }
 
-    RowLayout {
+    ScrollArea {
+        id: area
+
         anchors.fill: parent
-        spacing: 0
+        contentLength: Math.max(width, spread.minimumLeftWidth + spread.minimumRightWidth
+                                       + spine.implicitWidth)
 
-        FocusScope {
-            id: leftSlot
+        RowLayout {
+            id: row
 
-            Layout.preferredWidth: spread.leftWidth
-            Layout.fillHeight: true
-        }
-        Spine {
-            id: spine
+            width: area.contentLength
+            height: area.height
+            spacing: 0
 
-            Layout.fillHeight: true
-            Accessible.name: qsTr("Fold between the two sides")
-            onDragged: (x) => spread.setLeftWidth(x)
-            onNudged: (distance) => spread.setLeftWidth(spread.leftWidth + distance)
-        }
-        FocusScope {
-            id: rightSlot
+            FocusScope {
+                id: leftSlot
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+                Layout.preferredWidth: spread.leftWidth
+                Layout.fillHeight: true
+            }
+            Spine {
+                id: spine
+
+                Layout.fillHeight: true
+                Accessible.name: qsTr("Fold between the two sides")
+                onDragged: (x) => spread.setLeftWidth(x)
+                onNudged: (distance) => spread.setLeftWidth(spread.leftWidth + distance)
+            }
+            FocusScope {
+                id: rightSlot
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
         }
     }
 }

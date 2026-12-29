@@ -12,6 +12,8 @@ import "Durations.js" as Durations
 // the values it is given and reports what the kid wants instead.
 Spread {
     id: page
+    minimumLeftWidth: leftPane.minimumWidth
+    minimumRightWidth: rightPane.minimumWidth
 
     enum Scope {
         Profile,
@@ -53,12 +55,15 @@ Spread {
     readonly property var group: groups[chosenGroup] ?? null
 
     leftLeaf: LeafPane {
+        id: leftPane
+        contentMinimumWidth: leftColumn.minimumWidth
         anchors.fill: parent
         pageSide: true
         glyph: "settings"
         title: qsTr("Settings")
 
         LeafColumn {
+            id: leftColumn
             anchors.fill: parent
 
             Flow {
@@ -195,6 +200,8 @@ Spread {
         }
     }
     rightLeaf: LeafPane {
+        id: rightPane
+        contentMinimumWidth: page.global ? globalColumn.minimumWidth : profileColumn.minimumWidth
         anchors.fill: parent
         glyph: page.global ? "globe" : "lock"
         title: page.global ? qsTr("Global settings") : qsTr("Lock after no use")
@@ -202,6 +209,7 @@ Spread {
         onCloseRequested: page.closeRequested()
 
         LeafColumn {
+            id: profileColumn
             anchors.fill: parent
             visible: !page.global
 
@@ -227,6 +235,7 @@ Spread {
             }
         }
         LeafColumn {
+            id: globalColumn
             anchors.fill: parent
             visible: page.global
 

@@ -42,7 +42,8 @@ Item {
                          .find((item) => item.handle === handle)
         }
         function area() {
-            return Finder.all(column, (item) => item instanceof ScrollArea)[0]
+            return Finder.all(column, (item) => item instanceof ScrollArea
+                          && item.Accessible.role === Accessible.List)[0]
         }
         function inView(thing) {
             const place = Finder.placeIn(thing, area())

@@ -148,8 +148,29 @@ FocusScope {
     }
     // Opens the menu for the keyboard, or closes it.
     function toggleMenu() {
-        if (!covered)
-            appMenu.toggle(locked && !placeShown ? lockBar.menuButton : menuButton, true)
+        if (!covered) {
+            const anchor = locked && !placeShown ? lockBar.menuButton : menuButton
+            revealControl(anchor)
+            appMenu.toggle(anchor, true)
+        }
+    }
+    function revealControl(control: Item) {
+        const place = Geometry.focusRectangle(control, rightContent)
+        rightArea.show(place.y, place.height)
+    }
+    function revealFocus() {
+        const focused = Window.activeFocusItem
+        if (focused && Geometry.isInside(focused, rightContent))
+            revealControl(focused)
+    }
+    readonly property Item focused: Window.activeFocusItem
+    onFocusedChanged: Qt.callLater(revealFocus)
+    onHeightChanged: Qt.callLater(revealFocus)
+
+    Connections {
+        target: view.focused
+        ignoreUnknownSignals: true
+        function onRevealRectangleChanged() { Qt.callLater(view.revealFocus) }
     }
     function closeMenu() {
         appMenu.close()
@@ -277,206 +298,232 @@ FocusScope {
             onNoProfileWindowRequested: view.noProfileWindowRequested()
         }
 
-        ColumnLayout {
-            visible: view.locked && !view.placeShown
-            spacing: 0
+        ScrollArea {
+            id: rightArea
 
-            LockBar {
-                id: lockBar
-
-                menu: appMenu
-                handle: view.selectedProfile
-                reason: lockPage.done ? view.lockReason : ""
-                done: lockPage.done
-                showSettings: view.hasSettings
-                fill: view.deep
-                Layout.fillWidth: true
-                onSettingsRequested: view.settingsRequested()
-            }
-            LockPage {
-                id: lockPage
-
-                handle: view.selectedProfile
-                actionFill: view.deep
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                onUnlockRequested: (password) => view.unlockRequested(password)
-                onLockRequested: view.lockRequested()
-            }
-        }
-
-        ColumnLayout {
-            visible: !view.locked || view.placeShown
-            spacing: 0
-
-            Rectangle {
-                id: rail
-
-                visible: !view.locked
-                color: Theme.baseColor(view.kind)
-                Layout.fillWidth: true
-                Layout.preferredHeight: railContent.implicitHeight + 13
-                z: 1
-
-                Rectangle {
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    height: 1
-                    color: Theme.line
-                }
-                RowLayout {
-                    id: railContent
-
-                    anchors {
-                        fill: parent
-                        leftMargin: view.narrow ? 8 : 14
-                        // Like the row below, whose last button is under the menu's.
-                        rightMargin: 14
-                        topMargin: 6
-                        bottomMargin: 7
-                    }
-                    spacing: view.narrow ? 0 : 5
-
-                    Brand {
-                        slim: view.narrow
-                        visible: !view.withProfiles
-                        Layout.rightMargin: 10
-                    }
-                    TabStrip {
-                        id: tabStrip
-
-                        compact: view.narrow
-                        Layout.fillWidth: true
-                        onTabChosen: (tabId) => view.tabChosen(tabId)
-                        onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
-                        onTabMoved: (tabId, row) => view.tabMoved(tabId, row)
-                        onNewTabRequested: view.newTabRequested()
-                    }
-                    FlatButton {
-                        id: modeButton
-
-                        glyph: view.modeGlyph
-                        text: view.modeName
-                        trailingGlyph: view.explained ? "up" : "down"
-                        tip: view.explained ? "" : view.explanation
-                        ink: Theme.onDeep
-                        fill: view.deep
-                        horizontalPadding: view.narrow ? 7 : 13
-                        Layout.leftMargin: view.narrow ? 0 : 6
-                        onClicked: view.explanationToggled()
-                    }
-                    MenuButton {
-                        id: menuButton
-
-                        menu: appMenu
-                    }
-                }
-            }
-
-            AddressRow {
-                id: addressRow
-
-                visible: !view.placeShown
-                compact: view.narrow
-                showLock: view.withProfiles
-                showRecords: view.hasRecords
-                showSettings: view.hasSettings
-                Layout.fillWidth: true
-                onBackRequested: view.backRequested()
-                onForwardRequested: view.forwardRequested()
-                onReloadRequested: view.reloadRequested()
-                onStopRequested: view.stopRequested()
-                onAddressEntered: (text) => view.addressEntered(text)
-                onAddressLeft: view.addressLeft()
-                onLockRequested: view.lockRequested()
-                onRecordsRequested: view.recordsRequested()
-                onSettingsRequested: view.settingsRequested()
-            }
-
-            PlaceRow {
-                id: placeRow
-
-                visible: view.placeShown
-                backLabel: qsTr("Back")
-                place: view.place
-                compact: view.narrow
-                showLock: view.withProfiles && !view.locked
-                showRecords: view.hasRecords && !view.locked
-                showSettings: view.hasSettings
-                Layout.fillWidth: true
-                onBackRequested: view.placeLeft()
-                onLockRequested: view.lockRequested()
-                onRecordsRequested: view.recordsRequested()
-                onSettingsRequested: view.settingsRequested()
-            }
-
-            InfoBar {
-                visible: view.explained && !view.locked
-                text: view.explanation
-                Layout.fillWidth: true
-            }
-
-            PopupNotice {
-                visible: view.popupBlocked && view.popupNotice && !view.placeShown
-                actionFill: view.deep
-                Layout.fillWidth: true
-                onOpenRequested: view.popupOpenRequested()
-                onDismissed: view.popupDismissed()
-            }
-
-            // Not a layout, which keeps its height when the last strip is hidden. It
-            // can say what a profile does, so it isn't shown while that is locked.
-            Column {
-                id: stripSlot
-
-                visible: !view.locked
-                Layout.fillWidth: true
-            }
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            vertical: true
+            contentLength: Math.max(height, view.locked && !view.placeShown
+                                    ? lockedContent.Layout.minimumHeight
+                                    : browsingContent.Layout.minimumHeight)
 
             Item {
-                id: placeSlot
+                id: rightContent
 
-                visible: view.placeShown
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
+                width: rightArea.width
+                height: rightArea.contentLength
 
-            Book {
-                id: book
-
-                visible: !view.placeShown
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                onPointed: (nodeId) => view.pointed(nodeId)
-                onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
-                onSourceTouched: view.sourceTouched()
-                showPage: view.sides.page
-                showSource: view.sides.source
-                glimpse: view.narrow ? "" : view.glimpse
-                onCloseSourceRequested: (reason) => view.closeSource(reason)
-                onOpenSourceRequested: (reason) => view.openSource(reason)
-
-                Item {
-                    id: pageSlot
+                ColumnLayout {
+                    id: lockedContent
 
                     anchors.fill: parent
-                    visible: view.hasPage
+                    visible: view.locked && !view.placeShown
+                    spacing: 0
+
+                    LockBar {
+                        id: lockBar
+
+                        menu: appMenu
+                        handle: view.selectedProfile
+                        reason: lockPage.done ? view.lockReason : ""
+                        done: lockPage.done
+                        showSettings: view.hasSettings
+                        fill: view.deep
+                        Layout.fillWidth: true
+                        onSettingsRequested: view.settingsRequested()
+                    }
+                    LockPage {
+                        id: lockPage
+
+                        handle: view.selectedProfile
+                        actionFill: view.deep
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        onUnlockRequested: (password) => view.unlockRequested(password)
+                        onLockRequested: view.lockRequested()
+                    }
                 }
-                EmptyPane {
+
+                ColumnLayout {
+                    id: browsingContent
+
                     anchors.fill: parent
-                    visible: !view.hasPage
-                    color: Theme.emptyPage
-                    title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest window")
-                         : view.withProfiles ? qsTr("%1 is unlocked").arg(view.selectedProfile)
-                                             : qsTr("No-profile window")
-                    picture: view.withProfiles ? view.profilePicture : ""
-                    text: view.withProfiles
-                          ? qsTr("Wakaba remembers sites in this profile because you unlocked it.")
-                          : view.explanation
-                    moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
-                    hint: view.kind === Theme.WindowKind.Guest
-                          ? qsTr("Each guest window starts fresh.")
-                          : view.withProfiles && view.hasRecords
-                            ? qsTr("To forget a site sooner, open Site records.") : ""
+                    visible: !view.locked || view.placeShown
+                    spacing: 0
+
+                    Rectangle {
+                        id: rail
+
+                        visible: !view.locked
+                        color: Theme.baseColor(view.kind)
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: railContent.implicitHeight + 13
+                        z: 1
+
+                        Rectangle {
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                            height: 1
+                            color: Theme.line
+                        }
+                        RowLayout {
+                            id: railContent
+
+                            anchors {
+                                fill: parent
+                                leftMargin: view.narrow ? 8 : 14
+                                // Like the row below, whose last button is under the menu's.
+                                rightMargin: 14
+                                topMargin: 6
+                                bottomMargin: 7
+                            }
+                            spacing: view.narrow ? 0 : 5
+
+                            Brand {
+                                slim: view.narrow
+                                visible: !view.withProfiles
+                                Layout.rightMargin: 10
+                            }
+                            TabStrip {
+                                id: tabStrip
+
+                                compact: view.narrow
+                                Layout.fillWidth: true
+                                onTabChosen: (tabId) => view.tabChosen(tabId)
+                                onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
+                                onTabMoved: (tabId, row) => view.tabMoved(tabId, row)
+                                onNewTabRequested: view.newTabRequested()
+                            }
+                            FlatButton {
+                                id: modeButton
+
+                                glyph: view.modeGlyph
+                                text: view.modeName
+                                trailingGlyph: view.explained ? "up" : "down"
+                                tip: view.explained ? "" : view.explanation
+                                ink: Theme.onDeep
+                                fill: view.deep
+                                horizontalPadding: view.narrow ? 7 : 13
+                                Layout.leftMargin: view.narrow ? 0 : 6
+                                onClicked: view.explanationToggled()
+                            }
+                            MenuButton {
+                                id: menuButton
+
+                                menu: appMenu
+                            }
+                        }
+                    }
+
+                    AddressRow {
+                        id: addressRow
+
+                        visible: !view.placeShown
+                        compact: view.narrow
+                        showLock: view.withProfiles
+                        showRecords: view.hasRecords
+                        showSettings: view.hasSettings
+                        Layout.fillWidth: true
+                        onBackRequested: view.backRequested()
+                        onForwardRequested: view.forwardRequested()
+                        onReloadRequested: view.reloadRequested()
+                        onStopRequested: view.stopRequested()
+                        onAddressEntered: (text) => view.addressEntered(text)
+                        onAddressLeft: view.addressLeft()
+                        onLockRequested: view.lockRequested()
+                        onRecordsRequested: view.recordsRequested()
+                        onSettingsRequested: view.settingsRequested()
+                    }
+
+                    PlaceRow {
+                        id: placeRow
+
+                        visible: view.placeShown
+                        backLabel: qsTr("Back")
+                        place: view.place
+                        compact: view.narrow
+                        showLock: view.withProfiles && !view.locked
+                        showRecords: view.hasRecords && !view.locked
+                        showSettings: view.hasSettings
+                        Layout.fillWidth: true
+                        onBackRequested: view.placeLeft()
+                        onLockRequested: view.lockRequested()
+                        onRecordsRequested: view.recordsRequested()
+                        onSettingsRequested: view.settingsRequested()
+                    }
+
+                    InfoBar {
+                        visible: view.explained && !view.locked
+                        text: view.explanation
+                        Layout.fillWidth: true
+                    }
+
+                    PopupNotice {
+                        visible: view.popupBlocked && view.popupNotice && !view.placeShown
+                        actionFill: view.deep
+                        Layout.fillWidth: true
+                        onOpenRequested: view.popupOpenRequested()
+                        onDismissed: view.popupDismissed()
+                    }
+
+                    // Not a layout, which keeps its height when the last strip is hidden. It
+                    // can say what a profile does, so it isn't shown while that is locked.
+                    Column {
+                        id: stripSlot
+
+                        visible: !view.locked
+                        Layout.fillWidth: true
+                    }
+
+                    Item {
+                        id: placeSlot
+
+                        visible: view.placeShown
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: Theme.paneLabel + Theme.control + 2 * Theme.panePadding
+                    }
+
+                    Book {
+                        id: book
+
+                        visible: !view.placeShown
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: Theme.paneLabel + Theme.control + 2 * Theme.cardMargin
+                        onPointed: (nodeId) => view.pointed(nodeId)
+                        onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
+                        onSourceTouched: view.sourceTouched()
+                        showPage: view.sides.page
+                        showSource: view.sides.source
+                        glimpse: view.narrow ? "" : view.glimpse
+                        onCloseSourceRequested: (reason) => view.closeSource(reason)
+                        onOpenSourceRequested: (reason) => view.openSource(reason)
+
+                        Item {
+                            id: pageSlot
+
+                            anchors.fill: parent
+                            visible: view.hasPage
+                        }
+                        EmptyPane {
+                            anchors.fill: parent
+                            visible: !view.hasPage
+                            color: Theme.emptyPage
+                            title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest window")
+                                 : view.withProfiles ? qsTr("%1 is unlocked").arg(view.selectedProfile)
+                                                     : qsTr("No-profile window")
+                            picture: view.withProfiles ? view.profilePicture : ""
+                            text: view.withProfiles
+                                  ? qsTr("Wakaba remembers sites in this profile because you unlocked it.")
+                                  : view.explanation
+                            moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
+                            hint: view.kind === Theme.WindowKind.Guest
+                                  ? qsTr("Each guest window starts fresh.")
+                                  : view.withProfiles && view.hasRecords
+                                    ? qsTr("To forget a site sooner, open Site records.") : ""
+                        }
+                    }
                 }
             }
         }

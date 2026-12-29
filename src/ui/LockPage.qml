@@ -62,13 +62,14 @@ Rectangle {
         refusal.announce()
     }
 
-    ColumnLayout {
+    LeafColumn {
         id: form
 
-        anchors.verticalCenter: parent.verticalCenter
-        // In the middle, on a whole pixel.
-        x: Math.round((parent.width - width) / 2)
-        width: Math.min(Theme.form, parent.width - 2 * Theme.panePadding)
+        anchors.fill: parent
+        widest: Theme.form
+        sideMargin: Theme.panePadding
+        margin: Theme.panePadding
+        centered: true
         spacing: 12
 
         Item {

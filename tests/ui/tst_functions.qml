@@ -62,6 +62,52 @@ TestCase {
         compare(Geometry.pageWidth(data.available, data.ratio, 220), data.width)
     }
 
+    function test_spreadWidth_data() {
+        return [
+            { tag: "ratio", available: 1000, ratio: 0.51, left: 300, right: 250, expected: 510 },
+            { tag: "left minimum", available: 800, ratio: 0, left: 350, right: 200, expected: 350 },
+            { tag: "right minimum", available: 800, ratio: 1, left: 200, right: 350, expected: 450 },
+            { tag: "intrinsic width", available: 650, ratio: 0.8, left: 350, right: 300, expected: 350 }
+        ]
+    }
+    function test_spreadWidth(data) {
+        compare(Geometry.spreadWidth(data.available, data.ratio, data.left, data.right),
+                data.expected)
+    }
+    function test_columnTop_data() {
+        return [
+            { tag: "normal", available: 800, content: 200, centered: false, expected: 18 },
+            { tag: "centered", available: 800, content: 200, centered: true, expected: 300 },
+            { tag: "overflow", available: 200, content: 400, centered: true, expected: 18 },
+            { tag: "margin", available: 200, content: 180, centered: true, expected: 18 }
+        ]
+    }
+    function test_columnTop(data) {
+        compare(Geometry.columnTop(data.available, data.content, 18, data.centered), data.expected)
+    }
+
+    function test_leafMinimum() {
+        compare(Geometry.leafMinimum(100), 136)
+        compare(Geometry.leafMinimum(444), 480)
+        compare(Geometry.leafMinimum(445), 513)
+    }
+    function test_united() {
+        compare(Geometry.united(Qt.rect(10, 20, 40, 30), Qt.rect(70, 80, 20, 10)),
+                Qt.rect(10, 20, 80, 70))
+        compare(Geometry.united(Qt.rect(10, 20, 40, 30), Qt.rect(-10, -20, 5, 5)),
+                Qt.rect(-10, -20, 60, 70))
+    }
+    function test_focusRectangle() {
+        const item = {
+            width: 30, height: 40,
+            mapToItem: (other, x, y, width, height) =>
+                Qt.rect(other.x + x, other.y + y, width, height)
+        }
+        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(10, 20, 30, 40))
+        item.revealRectangle = Qt.rect(-5, -6, 100, 80)
+        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(5, 14, 100, 80))
+    }
+
     function test_tabWidth_data() {
         return [
             { tag: "none", available: 500, count: 0, width: 184 },
@@ -91,6 +137,18 @@ TestCase {
     }
     function test_scrolledToShow(data) {
         compare(Geometry.scrolledToShow(data.offset, 100, data.start, data.length), data.to)
+    }
+
+    function test_scrolledToShowWithoutViewport_data() {
+        return [
+            { tag: "zero at start", shown: 0, offset: 0, start: 200 },
+            { tag: "zero already scrolled", shown: 0, offset: 50, start: 10 },
+            { tag: "negative at start", shown: -10, offset: 0, start: 200 },
+            { tag: "negative already scrolled", shown: -10, offset: 50, start: 10 }
+        ]
+    }
+    function test_scrolledToShowWithoutViewport(data) {
+        compare(Geometry.scrolledToShow(data.offset, data.shown, data.start, 20), data.offset)
     }
 
     function test_scrolledToRead_data() {

@@ -67,6 +67,23 @@ Item {
         function sites() {
             return all((item) => item instanceof SiteRow).map((row) => row.site)
         }
+        function revealText(text) {
+            const area = all((item) => item instanceof ScrollArea)[0]
+            tryVerify(() => {
+                const place = Finder.placeIn(text, page)
+                if (place.x >= -0.51 && place.x + place.width <= page.width + 0.51)
+                    return true
+                mouseWheel(area, area.width / 2, 20, place.x < 0 ? 120 : -120, 0)
+                return false
+            })
+        }
+        function focusRow(index) {
+            all((item) => item instanceof SiteList)[0].focusSite()
+            keyClick(Qt.Key_Home)
+            for (let row = 0; row < index; ++row)
+                keyClick(Qt.Key_Down)
+            waitForPolish(root.Window.window)
+        }
 
         function test_words_data() {
             const english = Qt.locale("en_US")
@@ -217,18 +234,28 @@ Item {
             open("wikipedia.org", data.width, 600)
             page.forgettingSite = "wikipedia.org"
             page.progress = ForgetQuestion.Progress.Working
-            const rows = all((item) => item instanceof SiteRow)
-            const pending = rows.find((row) => row.site === "wikipedia.org")
+            focusRow(1)
+            const pending = all((item) => item instanceof SiteRow)
+                            .find((row) => row.site === "wikipedia.org")
+            verify(pending)
             verify(pending.forgetting)
-            verify(!rows.find((row) => row.site === "atlas.example").forgetting)
             const status = Finder.all(pending, (item) => item instanceof UiText
                                       && item.visible && item.text === "Forgetting...")
             compare(status.length, 1)
             const place = Finder.placeIn(status[0], page)
             verify(place.x >= 0 && place.x + place.width <= page.width)
             verify(sites().includes("wikipedia.org"))
+            focusRow(3)
+            const atlas = all((item) => item instanceof SiteRow)
+                          .find((row) => row.site === "atlas.example")
+            verify(atlas)
+            verify(!atlas.forgetting)
             page.forgettingAll = true
-            verify(rows.every((row) => row.forgetting))
+            verify(all((item) => item instanceof SiteRow).every((row) => row.forgetting))
+            for (let index = 0; index < 4; ++index) {
+                focusRow(index)
+                verify(all((item) => item instanceof SiteRow).every((row) => row.forgetting))
+            }
         }
 
         function test_forgetAll() {
@@ -397,6 +424,7 @@ Item {
                     fuzzyCompare(Finder.centerY(name, row), row.height / 2, 1)
             }
             for (const text of all((item) => item instanceof UiText)) {
+                revealText(text)
                 const place = Finder.placeIn(text, page)
                 verify(text.contentWidth <= text.width + 1 || text.width === 0, text.text)
                 verify(place.x + place.width <= page.width + 1, text.text)

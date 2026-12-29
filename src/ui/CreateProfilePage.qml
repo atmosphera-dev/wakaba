@@ -8,6 +8,8 @@ import QtQuick.Layouts
 // handles and pictures are possible is decided outside.
 Spread {
     id: page
+    minimumLeftWidth: leftPane.minimumWidth
+    minimumRightWidth: rightPane.minimumWidth
 
     enum HandleProblem {
         None,
@@ -103,12 +105,15 @@ Spread {
     }
 
     leftLeaf: LeafPane {
+        id: leftPane
+        contentMinimumWidth: leftColumn.minimumWidth
         anchors.fill: parent
         pageSide: true
         glyph: "star"
         title: qsTr("Your profile")
 
         LeafColumn {
+            id: leftColumn
             anchors.fill: parent
             widest: Theme.setupColumn
             margin: Theme.setupMargin
@@ -237,11 +242,14 @@ Spread {
         }
     }
     rightLeaf: LeafPane {
+        id: rightPane
+        contentMinimumWidth: rightColumn.minimumWidth
         anchors.fill: parent
         glyph: "lock"
         title: qsTr("Your password")
 
         LeafColumn {
+            id: rightColumn
             anchors.fill: parent
             widest: Theme.setupColumn
             margin: Theme.setupMargin
