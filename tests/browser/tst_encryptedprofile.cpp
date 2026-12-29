@@ -849,6 +849,11 @@ private slots:
         QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
     }
 
+    void lockingIsNotCalledFailedWhileAlloyStillTries()
+    {
+        QVERIFY(ProfileTimes().lockPatience > 30s);
+    }
+
     void lockedProfileHasNoSettings()
     {
         Setup setup;
