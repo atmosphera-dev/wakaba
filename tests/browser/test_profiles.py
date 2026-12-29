@@ -25,8 +25,6 @@ import urllib.parse
 
 from proofchecks import require_complete_scan, require_stored_outcome, scan_memory
 
-PROBE = sys.argv.pop(1)
-
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
 SITE = "volcano-school.localhost"
@@ -201,7 +199,6 @@ class Wakaba:
         if cores:
             command = ["taskset", "-c", cores] + command
         self.errors = open(home / "errors.txt", "a+", errors="replace")
-        self.errors_before = self.errors.seek(0, os.SEEK_END)
         self.process = subprocess.Popen(
             command, env=environment, text=True, bufsize=1,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.errors)
@@ -256,15 +253,7 @@ class Wakaba:
         return self.stopped()
 
     def stopped(self):
-        try:
-            self.wait("stopped")
-        except AssertionError:
-            if not self.died_in_alloy():
-                raise
-            print("\n  (Alloy crashed while shutting down)", file=sys.stderr, flush=True)
-            report(known="crash of Alloy while shutting down", exit=self.process.returncode)
-            self.close()
-            return 0
+        self.wait("stopped")
         code = self.process.wait(PATIENCE)
         report(check="process ended", pid=self.pid, exit=code,
                changes_lost=any(item["event"] == "changes lost" for item in self.seen))
@@ -277,16 +266,6 @@ class Wakaba:
         except BrokenPipeError:
             pass
         self.errors.close()
-
-    def died_in_alloy(self):
-        """Whether it was the one crash that is known in Alloy 0.1.0: when Wakaba is closed
-        right after a page asked for something, CEF now and then uses a request that is
-        gone. Nothing of Wakaba is involved. Every test goes on with the same profile, so
-        it also has to survive this."""
-        if self.process.wait(PATIENCE) != -signal.SIGABRT:
-            return False
-        self.errors.seek(self.errors_before)
-        return "Detected dangling raw_ptr in unretained" in self.errors.read()
 
     def processes(self):
         """The program and everything it started."""
@@ -1282,4 +1261,5 @@ class Profiles(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    PROBE = sys.argv.pop(1)
     unittest.main(verbosity=2)

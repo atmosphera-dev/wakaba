@@ -388,6 +388,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     wanted = destination;
     otherwise = alternative;
+    // Native waiting can precede its first address callback. Keep the kid's intent visible.
+    if (destination != OwnPages::notAnAddress()) {
+        shownAddress = destination.toString();
+        emit q->shownAddressChanged();
+    }
     setPage(!wanted.isEmpty(), hasPage);
     if (browser && !wanted.isEmpty())
         load();
@@ -397,9 +402,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 
 void PageView::Private::setPage(bool isExpected, bool isThere)
 {
-    expecting = isExpected;
+    const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
+    if (changed)
+        emit q->loadingChanged();
 }
 
 void PageView::Private::updateEmpty()
@@ -765,8 +772,16 @@ bool PageView::isStopped() const
 
 void PageView::reload()
 {
-    if (!d->browser)
+    if (!d->browser) {
+        if (!d->client)
+            d->go(d->address, d->otherwise);
         return;
+    }
+    // Stop can cancel the first held navigation before there is an entry to reload.
+    if (!d->hasPage && !d->wanted.isEmpty()) {
+        d->go(d->wanted, d->otherwise);
+        return;
+    }
     d->leave();
     d->browser->GetHost()->SetFocus(hasActiveFocus());
     d->browser->Reload();
@@ -774,9 +789,22 @@ void PageView::reload()
 
 void PageView::stop()
 {
+    if (!d->browser) {
+        // Retain address for Reload, but no future context/creation callback may start it.
+        if (d->hasPage)
+            return;
+        d->wanted.clear();
+        d->release();
+        d->setPage(false, false);
+        return;
+    }
     // Wakaba's own page is not worth stopping, and what it is about is gone.
-    if (d->browser && !d->ownPages.isComing())
+    if (d->browser && !d->ownPages.isComing()) {
         d->browser->StopLoad();
+        d->loading.loading = false;
+        d->setPage(false, d->hasPage);
+        emit loadingChanged();
+    }
 }
 
 void PageView::setZoom(double zoom)
@@ -920,7 +948,7 @@ QString PageView::title() const
 
 bool PageView::isLoading() const
 {
-    return d->loading.loading;
+    return d->expecting || d->loading.loading;
 }
 
 bool PageView::canGoBack() const
@@ -1122,9 +1150,6 @@ void PageView::inputMethodEvent(QInputMethodEvent *event)
     const auto page = d->host();
     if (!page)
         return;
-    // Alloy 0.1.0 doesn't count this as use, and would lock a profile in mid-sentence.
-    if (d->context)
-        d->context->noteActivity();
     const Composition input = composition(*event);
     CefRange cursor = CefRange::InvalidRange();
     if (!input.commit.isEmpty() || input.replacementLength != 0) {

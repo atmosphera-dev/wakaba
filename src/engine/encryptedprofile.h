@@ -27,6 +27,9 @@
 
 namespace wakaba {
 
+// Native system-event mask; independent of idle locking.
+int systemLockReasons(const AutoLock &autoLock);
+
 // The calls to Alloy that make things. Tests put their own in place.
 struct AlloyCalls
 {

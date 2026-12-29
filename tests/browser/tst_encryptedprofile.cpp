@@ -322,6 +322,19 @@ private slots:
         QCOMPARE(setup.lockAnswers, QList<bool>{false});
     }
 
+    void systemLockPolicy()
+    {
+        AutoLock policy;
+        QCOMPARE(systemLockReasons(policy),
+                 (1 << ALLOY_LOCK_SLEEP) | (1 << ALLOY_LOCK_SCREEN)
+                         | (1 << ALLOY_LOCK_USER_SWITCH));
+        policy.withComputer = false;
+        QCOMPARE(systemLockReasons(policy), 0);
+        // Changing idle policy does not reenable a system trigger.
+        policy.time = AutoLockTime::Never;
+        QCOMPARE(systemLockReasons(policy), 0);
+    }
+
     void creates()
     {
         Setup setup;
@@ -333,6 +346,7 @@ private slots:
         QVERIFY(!setup.profile.context());
         // It locks by itself even before its own setting is read.
         QCOMPARE(setup.alloy->idleTimes, QList<qint64>{15 * 60 * 1000});
+        QCOMPARE(setup.alloy->systemReasons, QList<int>{systemLockReasons(AutoLock{})});
         QVERIFY(setup.alloy->handler);
 
         setup.giveContext();
@@ -602,7 +616,8 @@ private slots:
         setup.contexts.clear();
 
         setup.alloy->waitsWhileUnlocking = true;
-        const auto releaseUnlock = qScopeGuard([alloy = setup.alloy] { alloy->mayUnlock.release(); });
+        const auto releaseUnlock =
+                qScopeGuard([alloy = setup.alloy] { alloy->mayUnlock.release(); });
         setup.alloy->unlockWorks = unlockWorks;
         setup.unlock();
         QVERIFY(setup.alloy->unlockStarted.tryAcquire(1, 5000));
