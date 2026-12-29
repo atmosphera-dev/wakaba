@@ -372,7 +372,7 @@ private slots:
         QVERIFY(firstActivity.count > 0);
         QCOMPARE(secondActivity.count, 0);
         QVERIFY(!control(u"Global settings"_s));
-        QVERIFY(!control(
+        QVERIFY(control(
                 u"Lock when the computer sleeps, the screen locks or someone switches users."_s));
         QVERIFY(capture(u"settings"_s));
         const int firstBefore = firstActivity.count;
