@@ -5,6 +5,7 @@
 
 #include "downloadlist.h"
 #include "fileserver.h"
+#include "platform.h"
 #include "windowfortests.h"
 
 #include <QPointer>
@@ -229,6 +230,8 @@ private slots:
     // The page keeps its place, and the question is always in view.
     void many()
     {
+        const bool withoutScreen =
+                platform::displayBackend(QProcessEnvironment::systemEnvironment()) == "headless";
         const auto window = open(u"three"_s, {}, {900, 560});
         QVERIFY(window);
         QQuickItem *strips = nullptr;
@@ -237,6 +240,13 @@ private slots:
         for (int round = 0; round < 3; ++round) {
             QVERIFY(window->start());
             for (int row = 3 * round; row < 3 * round + 3; ++row) {
+                // Says so itself when that has changed in Alloy.
+                if (withoutScreen && row == 1) {
+                    QEXPECT_FAIL("",
+                                 "Without an X server the engine has no screen, and Chromium then "
+                                 "denies all downloads after the first without asking",
+                                 Abort);
+                }
                 QTRY_COMPARE_WITH_TIMEOUT(window->phase(row), DownloadList::Asking, patience);
                 QQuickItem *save = nullptr;
                 QTRY_VERIFY(save = window->button(u"Save"_s));
