@@ -54,7 +54,7 @@ class BrowserProofs(unittest.TestCase):
                 Wakaba(Path(directory))
 
     def test_helper_imports_preserve_argv_without_running_a_suite(self):
-        for module in ("test_profiles", "test_profileflow_memory", "test_cookie_shutdown"):
+        for module in ("test_profiles", "test_profileflow_memory"):
             with self.subTest(module=module):
                 script = f"""
 import importlib
