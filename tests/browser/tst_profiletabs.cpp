@@ -659,11 +659,16 @@ private slots:
         QTRY_VERIFY(frameFold() != 0);
         firstSource->toggleFold(frameFold());
         QTRY_VERIFY(sourceText(firstSource->rows()).contains(u"framed"_s));
-        firstLive->notePlace({50, 250});
-        firstLive->showPlaceInSource();
         auto *firstStyles = qobject_cast<StyleModel *>(firstLive->stylesModel());
         QVERIFY(firstStyles);
-        QTRY_COMPARE(firstStyles->label(), u"b"_s);
+        // The page hears a little later that its frame was unfolded. Until then the frame is
+        // one element, so ask again as the kid would.
+        const auto showFramed = [&] {
+            firstLive->notePlace({50, 250});
+            firstLive->showPlaceInSource();
+            return QTest::qWaitFor([&] { return firstStyles->label() == u"b"_s; }, 500);
+        };
+        QTRY_VERIFY(showFramed());
 
         QVERIFY(p.select(u"Ocean"_s));
         QVERIFY(p.open(m_server.address(u"strict.html"_s)));
