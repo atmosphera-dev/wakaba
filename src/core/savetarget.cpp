@@ -128,6 +128,10 @@ std::error_code copyFile(int input, int output, const std::atomic_bool *cancelle
     }
     if (stopped(cancelled))
         return std::make_error_code(std::errc::operation_canceled);
+    // Whoever may read the original may read the copy. Not every filesystem knows this.
+    struct stat info{};
+    if (::fstat(input, &info) == 0)
+        ::fchmod(output, info.st_mode & 0777);
     if (::fsync(output) != 0)
         return lastError();
     return {};
@@ -371,10 +375,11 @@ std::optional<SaveProblem> SaveTarget::finish(const std::atomic_bool *cancelled,
                 || error == std::errc::function_not_supported
                 || error == std::errc::invalid_argument))
             error = copyNew(m_workingPath, m_path, cancelled, step, m_incompletePath);
-        if (error == std::errc::operation_canceled)
-            return {};
         if (!error)
             break;
+        // Nobody wants it any more, whatever else went wrong meanwhile.
+        if (stopped(cancelled))
+            return {};
         if (error != std::errc::file_exists) {
             if (!keepComplete())
                 return SaveProblem::Other;
