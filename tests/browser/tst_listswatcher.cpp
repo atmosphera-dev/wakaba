@@ -67,6 +67,7 @@ private slots:
         CefRefPtr<AlloyDataReadinessObserver> observer;
         QStringList events;
         ListsReadiness access;
+        access.blockAll = [](auto) { return true; };
         access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> next) {
             events << (next ? u"observe"_s : u"clear"_s);
             observer = next;
@@ -104,6 +105,7 @@ private slots:
         CefRefPtr<AlloyDataReadinessObserver> retained;
         int changes = 0, clears = 0;
         ListsReadiness access;
+        access.blockAll = [](auto) { return true; };
         access.read = [&](auto) -> CefRefPtr<AlloyDataReadiness> { return lists; };
         access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> observer) {
             if (observer) {
@@ -125,10 +127,43 @@ private slots:
         QCOMPARE(changes, 1);
     }
 
+    // The lists may be fine, but ads that they name would be shown. The kid is told.
+    void refusedBlockingCountsAsFailed_data()
+    {
+        QTest::addColumn<bool>("works");
+        QTest::newRow("works") << true;
+        QTest::newRow("refused") << false;
+    }
+    void refusedBlockingCountsAsFailed()
+    {
+        QFETCH(bool, works);
+        const auto lists = CefRefPtr<FakeLists>(new FakeLists);
+        for (const auto provider :
+             {ALLOY_DATA_PROVIDER_ADBLOCK_DEFAULT_RESOURCES,
+              ALLOY_DATA_PROVIDER_ADBLOCK_FILTER_CATALOG, ALLOY_DATA_PROVIDER_ADBLOCK_FILTERS,
+              ALLOY_DATA_PROVIDER_LOCAL_DATA_FILES})
+            lists->states[provider] = ALLOY_DATA_READY;
+        QStringList calls;
+        ListsReadiness access;
+        access.blockAll = [&](auto) {
+            calls << u"block"_s;
+            return works;
+        };
+        access.observe = [](auto, auto) { return true; };
+        access.read = [&](auto) -> CefRefPtr<AlloyDataReadiness> {
+            calls << u"read"_s;
+            return lists;
+        };
+        ListsWatcher watcher(nullptr, [] { }, access);
+        QCOMPARE(watcher.failed(), !works);
+        QCOMPARE(calls, QStringList({u"block"_s, u"read"_s}));
+    }
+
     void refusedBindingDoesNotClearSomebodyElsesObserver()
     {
         int bindings = 0, clears = 0;
         ListsReadiness access;
+        access.blockAll = [](auto) { return true; };
         access.read = [](auto) -> CefRefPtr<AlloyDataReadiness> { return nullptr; };
         access.observe = [&](auto, CefRefPtr<AlloyDataReadinessObserver> observer) {
             observer ? ++bindings : ++clears;
