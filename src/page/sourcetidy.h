@@ -8,6 +8,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <utility>
+
 // The decisions that make a page's source readable. Each is one pure function. None of them
 // changes what the page says: whatever isn't shown at first is behind a fold.
 
@@ -32,10 +34,18 @@ bool keepsWhiteSpace(const DomNode &node);
 // Whether text directly in this element is written as it is, without escapes.
 bool holdsRawText(const DomNode &node);
 
+// Whether somebody can change this text: not in programs and style rules.
+bool isEditableText(const DomTree &tree, const DomNode &node);
+
+// The same for an attribute. Styles have their own place, and programs aren't edited.
+bool isEditableAttribute(const QString &name);
+
 // Whether this element never has a closing tag.
 bool isVoid(const DomNode &node);
 
 bool isWhiteSpace(const QString &text);
+// Where the words in a text start and how long they are, without the white space around them.
+std::pair<qsizetype, qsizetype> wordsIn(const QString &text);
 // Turns every run of white space into one space. Never drops one: "a <b>" isn't "a<b>".
 QString withSingleSpaces(const QString &text);
 QString escapedText(const QString &text);

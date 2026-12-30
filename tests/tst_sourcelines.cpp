@@ -8,6 +8,8 @@
 
 #include <QTest>
 
+#include <algorithm>
+
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 
@@ -35,6 +37,26 @@ private:
             for (SourceRow &row : rows)
                 --row.indent;
             return sourceText(rows);
+        }
+
+        // What can be edited, line by line: what is shown, and the real value it stands for.
+        QStringList pieces() const
+        {
+            QStringList found;
+            for (const SourceRow &row : writer.all()) {
+                for (const SourceSpan &span : row.spans) {
+                    const DomNode *node = tree.node(span.place.node);
+                    if (!node)
+                        continue;
+                    const auto attribute = std::ranges::find(node->attributes, span.place.attribute,
+                                                             &DomAttribute::name);
+                    const QString value =
+                            span.place.attribute.isEmpty() ? node->value : attribute->value;
+                    found << span.place.attribute + u'[' + span.text + u"] "_s
+                                    + value.sliced(span.start, span.length);
+                }
+            }
+            return found;
         }
 
         FakePage page;
@@ -233,6 +255,56 @@ private slots:
         QCOMPARE(row.foldId, foldIdOf(link, FoldKind::Attributes));
         QCOMPARE(row.folded, false);
         QCOMPARE(row.element, link);
+    }
+
+    void editablePieces_data()
+    {
+        QTest::addColumn<QString>("html");
+        QTest::addColumn<QStringList>("pieces");
+
+        QTest::newRow("text") << u"<h1>Lava</h1>"_s << QStringList{u"[Lava] Lava"_s};
+        QTest::newRow("escaped") << u"<p>1 &lt; 2</p>"_s << QStringList{u"[1 &lt; 2] 1 < 2"_s};
+        QTest::newRow("spaces around and inside")
+                << u"<p>\n  one\n  two\n</p>"_s << QStringList{u"[one two] one\n  two"_s};
+        QTest::newRow("only spaces") << u"<p> \n </p>"_s << QStringList();
+        QTest::newRow("several texts")
+                << u"<p>See <b>this</b>, or not</p>"_s
+                << QStringList{u"[See] See"_s, u"[this] this"_s, u"[, or not] , or not"_s};
+        QTest::newRow("texts beside each other")
+                << u"<p>one<!-- c -->two</p>"_s << QStringList{u"[one] one"_s, u"[two] two"_s};
+        QTest::newRow("attributes") << u"<img alt='' src='?a=1&amp;b=2' style='color: red'/>"_s
+                                    << QStringList{u"alt[] "_s, u"src[?a=1&amp;b=2] ?a=1&b=2"_s};
+        QTest::newRow("lines of <pre>") << u"<pre>a\n\n  b &amp; c</pre>"_s
+                                        << QStringList{u"[a] a"_s, u"[  b &amp; c]   b & c"_s};
+        QTest::newRow("programs and styles")
+                << u"<input onclick='a()' value='x'/>"_s << QStringList{u"value[x] x"_s};
+    }
+    void editablePieces()
+    {
+        QFETCH(QString, html);
+        QFETCH(QStringList, pieces);
+        QCOMPARE(Written(html).pieces(), pieces);
+    }
+
+    // Also what is only shown in part is edited as a whole.
+    void editableLongValue()
+    {
+        const QString file = "data:,"_L1 + QString(200, u'x');
+        QCOMPARE(Written(u"<img src='%1'/>"_s.arg(file)).pieces(),
+                 QStringList{u"src[%1] %2"_s.arg(file.first(60), file)});
+    }
+
+    void programsAreNotEdited()
+    {
+        Written written(u"<script>a()</script><style>b</style><svg><style>c</style><text>d</text>"
+                        "</svg>"_s);
+        for (const QString &name : {u"script"_s, u"style"_s, u"svg"_s})
+            written.open(written.page.find(name), FoldKind::Contents);
+        for (const int id : written.page.ids()) {
+            if (written.page.node(id)->name == u"style")
+                written.open(id, FoldKind::Contents);
+        }
+        QCOMPARE(written.pieces(), QStringList{u"[d] d"_s});
     }
 
     void openPartOfTheWrappers()

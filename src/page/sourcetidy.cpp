@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <iterator>
 
 namespace wakaba {
 
@@ -100,6 +101,21 @@ bool holdsRawText(const DomNode &node)
     return isHtmlElement(node) && names.contains(node.name);
 }
 
+bool isEditableText(const DomTree &tree, const DomNode &node)
+{
+    const DomNode *parent = tree.node(node.parent);
+    return node.type == DomNode::Text && parent
+            && !holdsRawText(*parent)
+            // Also those in a picture.
+            && parent->name != "script"_L1 && parent->name != "style"_L1;
+}
+
+bool isEditableAttribute(const QString &name)
+{
+    return name.compare("style"_L1, Qt::CaseInsensitive) != 0
+            && !name.startsWith("on"_L1, Qt::CaseInsensitive);
+}
+
 bool isVoid(const DomNode &node)
 {
     static const QSet<QString> names{
@@ -113,6 +129,14 @@ bool isVoid(const DomNode &node)
 bool isWhiteSpace(const QString &text)
 {
     return std::all_of(text.cbegin(), text.cend(), isHtmlSpace);
+}
+
+std::pair<qsizetype, qsizetype> wordsIn(const QString &text)
+{
+    const auto first = std::find_if_not(text.cbegin(), text.cend(), isHtmlSpace);
+    const auto last =
+            std::find_if_not(text.crbegin(), std::make_reverse_iterator(first), isHtmlSpace);
+    return {first - text.cbegin(), last.base() - first};
 }
 
 QString withSingleSpaces(const QString &text)

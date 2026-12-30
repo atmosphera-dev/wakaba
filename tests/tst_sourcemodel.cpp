@@ -169,9 +169,16 @@ private slots:
             return QVariantMap{{u"kind"_s, kind}, {u"text"_s, text}};
         };
         const QVariantList spans{
-                span(u"tag"_s, u"<h1"_s),   span(u"attribute"_s, u" style=\"color: red\""_s),
-                span(u"tag"_s, u" "_s),     span(u"fold"_s, u"+1"_s),
-                span(u"tag"_s, u">"_s),     span(u"text"_s, u"Hi"_s),
+                span(u"tag"_s, u"<h1"_s),
+                span(u"attribute"_s, u" style=\"color: red\""_s),
+                span(u"tag"_s, u" "_s),
+                span(u"fold"_s, u"+1"_s),
+                span(u"tag"_s, u">"_s),
+                QVariantMap{{u"kind"_s, u"text"_s},
+                            {u"text"_s, u"Hi"_s},
+                            {u"node"_s, f.page.findText(u"Hi"_s)},
+                            {u"attribute"_s, QString()},
+                            {u"start"_s, 0}},
                 span(u"tag"_s, u"</h1>"_s),
         };
         QCOMPARE(row.data(SourceModel::SpansRole).toList(), spans);

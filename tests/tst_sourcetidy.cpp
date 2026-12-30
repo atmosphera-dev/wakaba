@@ -56,6 +56,32 @@ private slots:
         QCOMPARE(foldsAtFirst(node), true);
     }
 
+    void words_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("only words") << u"a b"_s << u"a b"_s;
+        QTest::newRow("spaces around") << u" \n a  b\t"_s << u"a  b"_s;
+        QTest::newRow("only spaces") << u" \n "_s << QString();
+        QTest::newRow("nothing") << QString() << QString();
+        QTest::newRow("no-break space") << u"\u00a0"_s << u"\u00a0"_s;
+    }
+    void words()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, words);
+        const auto [start, length] = wordsIn(text);
+        QCOMPARE(text.sliced(start, length), words);
+    }
+
+    void editableAttributes()
+    {
+        for (const QString &name : {u"href"_s, u"class"_s, u"title"_s, u"data-style"_s})
+            QVERIFY2(isEditableAttribute(name), qPrintable(name));
+        for (const QString &name : {u"style"_s, u"onclick"_s, u"onLoad"_s})
+            QVERIFY2(!isEditableAttribute(name), qPrintable(name));
+    }
+
     void wrappers_data()
     {
         QTest::addColumn<QString>("html");

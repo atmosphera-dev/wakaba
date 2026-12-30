@@ -34,8 +34,15 @@ QVariantList variantsOf(const QList<SourceSpan> &spans)
 {
     QVariantList list;
     list.reserve(spans.size());
-    for (const SourceSpan &span : spans)
-        list.append(QVariantMap{{u"kind"_s, nameOf(span.kind)}, {u"text"_s, span.text}});
+    for (const SourceSpan &span : spans) {
+        QVariantMap map{{u"kind"_s, nameOf(span.kind)}, {u"text"_s, span.text}};
+        if (span.place.node != 0) {
+            map.insert(u"node"_s, span.place.node);
+            map.insert(u"attribute"_s, span.place.attribute);
+            map.insert(u"start"_s, span.start);
+        }
+        list.append(map);
+    }
     return list;
 }
 

@@ -14,12 +14,28 @@
 
 namespace wakaba {
 
+// Something in the page that has a value: a text, or an attribute of an element.
+struct SourcePlace
+{
+    // 0 for none.
+    int node = 0;
+    // Empty for the text of the node.
+    QString attribute;
+
+    bool operator==(const SourcePlace &) const = default;
+};
+
 struct SourceSpan
 {
     enum Kind { Tag, Attribute, Text, Fold };
 
     Kind kind = Text;
     QString text;
+    // What can be edited here, and which part of its real value this is. The text shows that
+    // part tidied up: with escapes, single spaces, and perhaps only its beginning.
+    SourcePlace place = {};
+    qsizetype start = 0;
+    qsizetype length = 0;
 
     bool operator==(const SourceSpan &) const = default;
 };
@@ -129,9 +145,12 @@ private:
     bool isOneLine(const DomNode &node) const;
     int elementOf(int nodeId) const;
     int addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, int foldOwner) const;
+    void addText(QList<SourceSpan> &spans, const DomNode &node) const;
     void addAttributeFold(SourceRow &row, int foldOwner) const;
-    QString textOf(const DomNode &node) const;
+    QString written(const DomNode &text, const QString &part) const;
+    bool isEditable(const DomNode &text) const;
     Verbatim writeVerbatim(int rootId, int wantedId) const;
+    void writeLines(Verbatim &lines, const DomNode &text) const;
 
     SourceRow foldRow(const DomNode &node, int indent) const;
     SourceRow wrapperRow(const QList<int> &run, int indent) const;

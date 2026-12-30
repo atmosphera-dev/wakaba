@@ -25,7 +25,8 @@ public:
         // The element to mark on the page for this row.
         NodeIdRole = Qt::UserRole + 1,
         IndentRole,
-        // A list of {kind, text}, where kind is "tag", "attribute", "text" or "fold".
+        // A list of {kind, text}, where kind is "tag", "attribute", "text" or "fold". What
+        // can be edited also has {node, attribute, start}; see SourceSpan.
         SpansRole,
         // 0 when there is no fold on this row.
         FoldIdRole,
