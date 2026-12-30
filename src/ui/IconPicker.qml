@@ -34,11 +34,11 @@ LeafPane {
         for (let index = 0; index < icons.count; ++index) {
             const tile = icons.itemAt(index) as T.Button
             if (tile?.Accessible.selected) {
-                tile.forceActiveFocus(Qt.TabFocusReason)
+                tile.forceActiveFocus(Qt.OtherFocusReason)
                 return
             }
         }
-        icons.itemAt(0)?.forceActiveFocus(Qt.TabFocusReason)
+        icons.itemAt(0)?.forceActiveFocus(Qt.OtherFocusReason)
     }
 
     glyph: "picture"
@@ -110,10 +110,8 @@ LeafPane {
         GridLayout {
             id: grid
 
-            // Leave a lane for a name between columns, even in a narrow window.
             readonly property int pictureSize: 64
-            readonly property int tileSize: pictureSize + 2
-            property T.Button pointed: null
+            readonly property int tileSize: pictureSize + 2 * 5
             property int current: 0
 
             function focusIcon(index: int) {
@@ -134,11 +132,12 @@ LeafPane {
 
             Layout.fillWidth: true
             Layout.minimumWidth: tileSize
+            Layout.maximumWidth: Infinity
             Layout.topMargin: 16
-            columns: Math.max(1, Math.min(10, Math.floor((width + columnSpacing) / (tileSize + columnSpacing))))
+            columns: Math.max(1, Math.min(10, Math.floor((width + columnSpacing) / (2 * pictureSize))))
             uniformCellWidths: true
-            columnSpacing: 70
-            rowSpacing: 26
+            columnSpacing: 26
+            rowSpacing: 18
 
             Repeater {
                 id: icons
@@ -149,21 +148,13 @@ LeafPane {
                     required property string iconId
                     required property string label
                     required property int index
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: grid.tileSize
+                    Layout.alignment: Qt.AlignCenter
                     Layout.preferredWidth: grid.tileSize
                     Layout.preferredHeight: grid.tileSize
                     focusPolicy: Qt.StrongFocus
                     activeFocusOnTab: index === grid.current
                     onActiveFocusChanged: if (activeFocus) grid.current = index
                     hoverEnabled: true
-                    onHoveredChanged: {
-                        if (hovered)
-                            grid.pointed = tile
-                        else if (grid.pointed === tile)
-                            grid.pointed = null
-                    }
-                    onVisualFocusChanged: if (visualFocus) grid.pointed = null
                     Accessible.name: label
                     Accessible.selected: picker.selected === iconId
                     Keys.onReturnPressed: click()
@@ -183,26 +174,6 @@ LeafPane {
                             height: width
                             radius: 12
                             source: ProfileIcons.picture(tile.iconId, Math.ceil(width * Screen.devicePixelRatio))
-                        }
-                    }
-                    Tip {
-                        readonly property bool last: grid.columns > 1 && (tile.index + 1) % grid.columns === 0
-
-                        text: tile.label
-                        shown: grid.pointed ? grid.pointed === tile : tile.visualFocus
-                        x: last ? -width - 6 : tile.width + 6
-                        y: (tile.height - height) / 2
-                        horizontalPadding: 3
-                        verticalPadding: 5
-                        implicitWidth: Math.min(grid.columnSpacing - 9, implicitContentWidth + 2 * horizontalPadding)
-                        implicitHeight: implicitContentHeight + 2 * verticalPadding
-                        contentItem: UiText {
-                            text: tile.label.split(" ").join("\n")
-                            font: Theme.sans(12, 550, -0.25)
-                            color: Theme.onDeep
-                            horizontalAlignment: Text.AlignHCenter
-                            fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 9
                         }
                     }
                 }

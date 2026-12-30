@@ -280,11 +280,31 @@ Item {
             const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
             tryVerify(() => tiles.some(tile => tile.activeFocus))
             waitForPolish(root.Window.window)
-            if (data.width === 1440) {
-                compare(tiles.length, 50)
-                for (const tile of tiles)
+            compare(tiles.length, 50)
+            for (const tile of tiles) {
+                compare(tile.width, tile.height, tile.label)
+                compare(Finder.placeIn(tile.background, tile), Qt.rect(0, 0, tile.width, tile.height))
+                const picture = Finder.all(tile, item => item instanceof RoundedPicture)[0]
+                const box = Finder.placeIn(picture, tile)
+                compare([box.width, box.height], [64, 64], tile.label)
+                const gap = box.left
+                verify(gap > tile.background.border.width, tile.label)
+                compare([box.top, tile.width - box.right, tile.height - box.bottom],
+                        [gap, gap, gap], tile.label)
+                if (data.width === 1440)
                     verify(shown(tile), description(tile))
             }
+            const chosen = tiles.find(tile => tile.Accessible.selected)
+            mouseMove(chosen)
+            tryCompare(chosen, "hovered", true)
+            compare(chosen.background.width, chosen.background.height)
+            mouseMove(root, 1, 1)
+            keyClick(Qt.Key_Right)
+            const focused = tiles.find(tile => tile.activeFocus)
+            const ring = Finder.all(focused, item => item instanceof FocusRing)[0]
+            compare(ring.width, ring.height)
+            compare(Finder.centerX(ring, focused), focused.width / 2)
+            compare(Finder.centerY(ring, focused), focused.height / 2)
             checkActions(picker, ["Cancel"])
         }
 

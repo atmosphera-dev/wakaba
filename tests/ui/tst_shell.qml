@@ -217,6 +217,12 @@ Item {
             return Qt.colorEqual(grabImage(root).pixel(Finder.centerX(item, root),
                                                        Finder.centerY(item, root)), "red")
         }
+        function checkPictureNames(labels) {
+            const visibleNames = item => item instanceof Text && labels.includes(item.text)
+            compare(all(visibleNames).length, 0)
+            compare(Finder.all(window.T.Overlay.overlay, visibleNames).length, 0)
+        }
+
         function test_icon() {
             open([])
             keyClick(Qt.Key_Return)
@@ -229,8 +235,10 @@ Item {
             compare(picker.title, "Create a profile")
             const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
             compare(tiles.length, 50)
+            const labels = tiles.map(tile => tile.label)
             for (const tile of tiles) {
                 compare(Finder.all(tile, item => item instanceof UiText).length, 0)
+                verify(!Array.from(tile.data).some(item => item instanceof T.ToolTip), tile.label)
                 compare(tile.Accessible.name, tile.label)
                 verify(tile.label.length > 0)
                 const picture = Finder.all(tile, item => item instanceof RoundedPicture)[0]
@@ -239,16 +247,18 @@ Item {
             const home = tiles[0]
             mouseMove(home)
             tryCompare(home, "hovered", true)
-            const tip = tile => Array.from(tile.data).find(item => item instanceof Tip)
-            tryCompare(tip(home), "visible", true)
-            compare(tip(home).text, "Home")
+            verify(Qt.colorEqual(home.background.color, Theme.current))
+            verify(Qt.colorEqual(home.background.border.color, Theme.quietButtonBorder))
+            checkPictureNames(labels)
             mouseMove(root, 1, 1)
+            keyClick(Qt.Key_Right)
+            verify(tiles[labels.indexOf("Open Book") + 1].activeFocus)
             keyClick(Qt.Key_Home)
             for (const tile of tiles) {
                 verify(tile.activeFocus && tile.visualFocus, tile.Accessible.name)
                 compare(tiles.filter(item => item.activeFocusOnTab).length, 1)
-                verify(tip(tile).shown)
-                compare(tip(tile).text, tile.Accessible.name)
+                compare(Finder.all(tile, item => item instanceof FocusRing).length, 1)
+                checkPictureNames(labels)
                 keyClick(Qt.Key_Right)
             }
             verify(tiles[49].activeFocus)
@@ -273,6 +283,7 @@ Item {
             click("Pick an icon")
             click("Bunny")
             compare(controller.newIconId, "bunny")
+            checkPictureNames(labels)
             compare(all(item => item instanceof TextBox)[0].text, "school")
             const fields = all(item => item instanceof PasswordInput)
             for (const field of fields) {
@@ -285,6 +296,7 @@ Item {
             compare(window.deep, ProfileIcons.deep("bunny"))
             compare(button("school").picture, ProfileIcons.picture("bunny", 42))
             click("Settings")
+            checkPictureNames(labels)
             click("Pick an icon")
             const settingsPicker = all(item => item instanceof IconPicker)[0]
             compare(settingsPicker.title, "Settings")
@@ -298,6 +310,7 @@ Item {
             compare(Finder.all(settingsPicker, item => item.glyph === "close").length, 0)
             click("Home")
             compare(controller.iconId, "home")
+            checkPictureNames(labels)
             compare(window.base, ProfileIcons.base("home"))
             const stored = []
             window.pickModeIcon = (kind, id) => {

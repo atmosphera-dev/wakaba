@@ -143,27 +143,9 @@ Item {
                     verify(box.top >= 0 && box.bottom <= area.height, tile.label)
                 }
             }
-            mouseMove(root, 1, 1)
-            const tipOf = tile => Array.from(tile.data).find(item => item instanceof Tip)
-            for (const tile of tiles)
-                tipOf(tile).delay = 0
             for (const tile of tiles) {
-                tile.forceActiveFocus(Qt.TabFocusReason)
-                const tip = tipOf(tile)
-                tryCompare(tip, "visible", true)
-                waitForPolish(root.Window.window)
-                const box = Finder.placeIn(tip.background, window)
-                const own = Finder.placeIn(tile, window)
-                verify(tip.contentItem.contentWidth <= tip.contentItem.width + 0.5, tile.label)
-                verify(tip.contentItem.contentHeight <= tip.contentItem.height + 0.5, tile.label)
-                fuzzyCompare(box.y + box.height / 2, own.y + own.height / 2, 0.51, tile.label)
-                verify(box.right <= own.left || box.left >= own.right, tile.label)
-                verify(box.left >= 0 && box.right <= window.width, tile.label)
-                for (const neighbor of tiles) {
-                    const other = Finder.placeIn(neighbor, window)
-                    verify(box.right <= other.left || box.left >= other.right
-                           || box.bottom <= other.top || box.top >= other.bottom, tile.label)
-                }
+                const box = Finder.placeIn(tile, area)
+                verify(box.left >= 0 && box.right <= area.width, tile.label)
             }
         }
 
