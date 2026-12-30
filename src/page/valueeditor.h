@@ -52,6 +52,9 @@ signals:
     // The first change in an element, or the last one was taken back. After the document was
     // read again, the changed elements are told again with their new node ids.
     void elementChanged(int elementId);
+    // There is something to say about a place, or not any more.
+    void remarked(const wakaba::SourcePlace &place,
+                  const std::optional<wakaba::SourceRemark> &remark);
     // See isSettled().
     void settled();
 
@@ -75,15 +78,21 @@ private:
         QString wanted;
         // What the page has now.
         QString present;
+        // What the page had when somebody began to type here. While an address makes no sense,
+        // the page has this.
+        QString kept;
         // What was sent last.
         QString written = {};
         // Whether the wish still has to be sent.
         bool wished = false;
+        // What there is to say about it.
+        std::optional<SourceRemark::Kind> remark = {};
     };
 
     std::optional<Place> placeOf(const SourcePlace &place) const;
     std::optional<QString> valueIn(const Place &place) const;
     int elementOf(const Place &place) const;
+    Value &remember(const Place &place, const QString &present);
     void set(const Place &place, const QString &value);
     void restore(const Place &place, const QString &before);
     void lookAt(int nodeId);
@@ -91,7 +100,11 @@ private:
     void look(const Place &place);
     void forgetIfUnchanged(const Place &place);
     void sendNext();
+    void send(const Place &place, const QString &value);
     void onAnswer(bool ok);
+    void onAddressChecked(const QString &address, bool makesSense);
+    void setRemark(const Place &place, std::optional<SourceRemark::Kind> kind);
+    void tellRemark(const Place &place);
 
     PageInspector *m_inspector;
     const DomTree *m_tree;

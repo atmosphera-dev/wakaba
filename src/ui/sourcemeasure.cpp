@@ -5,6 +5,7 @@
 
 #include "sourceplaces.h"
 
+#include <QTextLayout>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -12,6 +13,20 @@
 namespace wakaba {
 
 using namespace Qt::StringLiterals;
+
+// How many lines a text takes in a Text with Text.Wrap.
+static int wrappedLines(const QString &text, const QFont &font, double width)
+{
+    QTextLayout layout(text, font);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(option);
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine())
+        line.setLineWidth(width);
+    layout.endLayout();
+    return layout.lineCount();
+}
 
 void SourceMeasure::setFont(const QFont &font)
 {
@@ -38,6 +53,7 @@ void SourceMeasure::reset(const QAbstractItemModel *model)
         return;
     m_spansRole = model->roleNames().key("spans", -1);
     m_indentRole = model->roleNames().key("indent", -1);
+    m_remarkRole = model->roleNames().key("remark", -1);
     insert(*model, 0, model->rowCount());
 }
 
@@ -64,6 +80,7 @@ SourceMeasure::Line SourceMeasure::lineOf(const QAbstractItemModel &model, int r
     const QVariantList spans = index.data(m_spansRole).toList();
     Line line;
     line.indent = index.data(m_indentRole).toInt();
+    line.remark = index.data(m_remarkRole).toString();
     // The same as SourceMarkup.isFoldOnly().
     line.foldOnly =
             spans.size() == 1 && spans.first().toMap().value(u"kind"_s).toString() == "fold"_L1;
@@ -78,7 +95,19 @@ double SourceMeasure::height(int row, double width) const
     if (line.foldOnly)
         return m_foldHeight;
     const double room = std::max(1.0, width - m_start - m_end - line.indent * m_indent);
-    return wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
+    const double code = wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
+    if (line.remark.isEmpty())
+        return code;
+    return code + m_remarkAbove + remarkHeight(line.remark, line.indent, width) + m_remarkBelow;
+}
+
+double SourceMeasure::remarkHeight(const QString &text, int indent, double width) const
+{
+    if (text.isEmpty())
+        return 0;
+    const double room = width - m_start - indent * m_indent - m_remarkEnd - 2 * m_remarkPadding;
+    return wrappedLines(text, m_remarkFont, std::max(1.0, room)) * m_remarkLine
+            + 2 * m_remarkPadding;
 }
 
 } // namespace wakaba

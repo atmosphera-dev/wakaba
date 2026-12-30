@@ -41,6 +41,7 @@ QVariantList variantsOf(const QList<SourceSpan> &spans)
             map.insert(u"node"_s, span.place.node);
             map.insert(u"attribute"_s, span.place.attribute);
             map.insert(u"start"_s, span.start);
+            map.insert(u"wrong"_s, span.wrong);
         }
         list.append(map);
     }
@@ -62,6 +63,8 @@ QList<int> changedRoles(const SourceRow &before, const SourceRow &after)
         roles.append(SourceModel::FoldedRole);
     if (before.changed != after.changed)
         roles.append(SourceModel::ChangedRole);
+    if (before.remark != after.remark)
+        roles.append(SourceModel::RemarkRole);
     return roles;
 }
 
@@ -137,6 +140,8 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
         return row.folded;
     case ChangedRole:
         return row.changed;
+    case RemarkRole:
+        return row.remark;
     }
     return {};
 }
@@ -146,6 +151,7 @@ QHash<int, QByteArray> SourceModel::roleNames() const
     return {
             {NodeIdRole, "nodeId"}, {IndentRole, "indent"}, {SpansRole, "spans"},
             {FoldIdRole, "foldId"}, {FoldedRole, "folded"}, {ChangedRole, "changed"},
+            {RemarkRole, "remark"},
     };
 }
 
@@ -249,6 +255,10 @@ QVariant SourceModel::startEdit(int nodeId, const QString &attribute, int start)
             return {};
         value = found->value;
     }
+    // Somebody goes on with what the page didn't take.
+    const auto remark = std::ranges::find(m_state.remarks, place, &SourceRemark::place);
+    if (remark != m_state.remarks.cend())
+        value = remark->text;
     const int parent = attribute.isEmpty() ? node->parent : nodeId;
     for (int row = firstRow(parent); row >= 0 && row <= lastRow(parent); ++row) {
         const auto &spans = m_rows.at(row).spans;
@@ -290,6 +300,18 @@ void SourceModel::endEdit()
         return;
     emit editingChanged();
     emit editEnded();
+}
+
+void SourceModel::setRemark(const SourcePlace &place, const std::optional<SourceRemark> &remark)
+{
+    const auto known = std::ranges::find(m_state.remarks, place, &SourceRemark::place);
+    if (known == m_state.remarks.end() ? !remark : remark == *known)
+        return;
+    if (known != m_state.remarks.end())
+        m_state.remarks.erase(known);
+    if (remark)
+        m_state.remarks.append(*remark);
+    updatePlace(place);
 }
 
 void SourceModel::cancelEdit()
@@ -344,6 +366,8 @@ void SourceModel::forget(const QList<int> &nodeIds)
 {
     if (m_state.draft && nodeIds.contains(m_state.draft->place.node))
         stopEditing();
+    m_state.remarks.removeIf(
+            [&](const SourceRemark &remark) { return nodeIds.contains(remark.place.node); });
     for (const int id : nodeIds) {
         m_state.changed.remove(id);
         for (const FoldKind kind : {FoldKind::Contents, FoldKind::Attributes, FoldKind::Wrapper})

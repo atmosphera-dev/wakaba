@@ -29,7 +29,8 @@ public:
     // A place in an element got another value. As long as nothing else is changed and nobody
     // calls endStep(), all changes of one place are one step, so a word is not taken back
     // letter by letter. Back to how the step began, there is no step.
-    void changed(int element, const QString &place, const QString &before, const QString &after,
+    // Returns whether a new step began with this.
+    bool changed(int element, const QString &place, const QString &before, const QString &after,
                  Restore restore);
     void endStep() { m_open = false; }
 

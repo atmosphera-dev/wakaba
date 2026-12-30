@@ -14,6 +14,17 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+// What is still on the page although something else is written there.
+QString keptThing(const DomNode &node, const QString &attribute)
+{
+    if (attribute == "href"_L1)
+        return node.name == "a"_L1 || node.name == "area"_L1
+                ? u"Your old link still works."_s
+                : u"The page still uses the old one."_s;
+    return node.name == "img"_L1 ? u"Your old picture stays."_s
+                                 : u"The page still uses the old one."_s;
+}
+
 SourceSpan draftSpan(SourceSpan::Kind kind, const SourceDraft &draft)
 {
     return {.kind = kind,
@@ -181,7 +192,8 @@ SourceRow SourceWriter::openingRow(int nodeId, int indent) const
                   .element = elementOf(nodeId),
                   .indent = indent,
                   .spans = {},
-                  .changed = m_state.changed.contains(nodeId)};
+                  .changed = m_state.changed.contains(nodeId),
+                  .remark = remarkOf(opened)};
     if (addOpeningTag(row.spans, opened, nodeId) > 0)
         addAttributeFold(row, nodeId);
     if (isOneLine(opened)) {
@@ -363,18 +375,24 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
     const QChar sign = open ? u'-' : u'+';
     for (const DomAttribute &attribute : node.attributes) {
         const SourceDraft *draft = draftOf(node.id, attribute.name);
+        const SourceRemark *remark = remarkOn(node.id, attribute.name);
         const bool shown = isShownAttribute(node, attribute.name);
         if (!shown)
             ++foldable;
-        if (!shown && !open && !draft)
+        if (!shown && !open && !draft && !remark)
             continue;
         const qsizetype length = shownLength(node, attribute);
         const qsizetype rest = attribute.value.size() - length;
         const QString value = open ? attribute.value : attribute.value.first(length);
         const QString before = u' ' + attribute.name + "=\""_L1;
-        if (draft) {
+        if (draft || remark) {
             addSpan(spans, SourceSpan::Attribute, before);
-            spans.append(draftSpan(SourceSpan::Attribute, *draft));
+            spans.append(draft ? draftSpan(SourceSpan::Attribute, *draft)
+                               : SourceSpan{.kind = SourceSpan::Attribute,
+                                            .text = escapedAttribute(remark->text),
+                                            .place = remark->place,
+                                            .length = remark->text.size()});
+            spans.last().wrong = remark != nullptr;
             addSpan(spans, SourceSpan::Attribute, u"\""_s);
             continue;
         }
@@ -427,6 +445,29 @@ const SourceDraft *SourceWriter::draftOf(int nodeId, const QString &attribute) c
     const bool found = m_state.draft && m_state.draft->place.node == nodeId
             && m_state.draft->place.attribute == attribute;
     return found ? &*m_state.draft : nullptr;
+}
+
+const SourceRemark *SourceWriter::remarkOn(int nodeId, const QString &attribute) const
+{
+    const auto found = std::ranges::find_if(m_state.remarks, [&](const SourceRemark &remark) {
+        return remark.place.node == nodeId && remark.place.attribute == attribute;
+    });
+    return found == m_state.remarks.cend() ? nullptr : &*found;
+}
+
+// The first thing to say about an attribute of an element.
+QString SourceWriter::remarkOf(const DomNode &node) const
+{
+    const auto found = std::ranges::find_if(m_state.remarks, [&](const SourceRemark &remark) {
+        return remark.place.node == node.id;
+    });
+    if (found == m_state.remarks.cend())
+        return {};
+    const QString kept = keptThing(node, found->place.attribute);
+    if (found->kind == SourceRemark::NoAddress)
+        return "This address doesn't work. "_L1 + kept;
+    const QString scheme = found->text.trimmed().section(u':', 0, 0).toLower();
+    return "Add a site after "_L1 + scheme + "://. "_L1 + kept;
 }
 
 // Whether somebody deleted all of a text. Its place stays, so that something can be written there
@@ -584,8 +625,9 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
                       .element = node.id,
                       .indent = indent,
                       .spans = written.lines.at(line),
-                       .changed = written.changed.contains(line)
-                               || (line == 0 && m_state.changed.contains(node.id))};
+                      .changed = written.changed.contains(line)
+                              || (line == 0 && m_state.changed.contains(node.id)),
+                      .remark = line == 0 ? remarkOf(node) : QString()};
         if (written.folds.contains(line))
             addAttributeFold(row, node.id);
         rows.append(row);

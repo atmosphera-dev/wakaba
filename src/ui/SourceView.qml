@@ -400,6 +400,12 @@ FocusScope {
                 end: Theme.panePadding + 4
                 indent: Theme.sourceIndent
                 foldHeight: Theme.control + 14
+                remarkFont: Theme.problemFont
+                remarkLine: 20
+                remarkEnd: Theme.panePadding + 10
+                remarkPadding: 10
+                remarkAbove: 8
+                remarkBelow: 8
             }
             delegate: SourceRow {
                 id: row

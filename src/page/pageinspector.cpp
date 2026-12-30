@@ -290,6 +290,28 @@ void PageInspector::setAttribute(int nodeId, const QString &name, const QString 
             [callback = std::move(callback)](const ProtocolReply &reply) { callback(reply.ok()); });
 }
 
+void PageInspector::isAddress(int nodeId, const QString &text, const QObject *context,
+                              std::function<void(bool)> callback)
+{
+    privateObject(nodeId, context, [=, this](const QString &objectId, auto) {
+        if (objectId.isEmpty()) {
+            callback(true);
+            return;
+        }
+        m_client.request(u"Runtime.callFunctionOn"_s,
+                         {{u"objectId"_s, objectId},
+                          {u"functionDeclaration"_s,
+                           u"function(text) { return URL.canParse(text, this.baseURI); }"_s},
+                          {u"arguments"_s, QJsonArray{QJsonObject{{u"value"_s, text}}}},
+                          {u"returnByValue"_s, true},
+                          {u"silent"_s, true}},
+                         context, [callback](const ProtocolReply &reply) {
+                             callback(reply.result["result"_L1]["value"_L1].toBool(true));
+                         });
+        release(objectId);
+    });
+}
+
 void PageInspector::setUp(const QString &method, const QJsonObject &params,
                           std::function<void()> done)
 {

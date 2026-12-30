@@ -19,7 +19,7 @@ EditSteps::EditSteps(std::function<bool(int element)> isThere, QObject *parent)
 {
 }
 
-void EditSteps::changed(int element, const QString &place, const QString &before,
+bool EditSteps::changed(int element, const QString &place, const QString &before,
                         const QString &after, Restore restore)
 {
     const bool goesOn = m_open && !m_steps.isEmpty() && m_steps.last().element == element
@@ -32,6 +32,7 @@ void EditSteps::changed(int element, const QString &place, const QString &before
         m_open = false;
     }
     lookAgain();
+    return !goesOn;
 }
 
 bool EditSteps::canUndo() const

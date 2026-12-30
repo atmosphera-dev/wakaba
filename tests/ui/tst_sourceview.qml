@@ -76,6 +76,7 @@ Item {
             view.release()
             source.page = ""
             source.page = "volcanoes"
+            view.width = Qt.binding(() => root.width)
             view.height = Qt.binding(() => root.height)
             waitForPolish(root.Window.window)
             mouseMove(root, 5, root.height - 2)
@@ -369,6 +370,35 @@ Item {
             verify(view.activeFocus)
             type("x")
             compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+        }
+
+        // Below the line, and the lines after it make room. Also when it takes several lines.
+        function test_remark_data() {
+            return [{ tag: "wide", width: 600, lines: 1 }, { tag: "slim", width: 250, lines: 3 }]
+        }
+        function test_remark(data) {
+            view.width = data.width
+            clickHeading(0)
+            const lines = Finder.all(view, (item) => item instanceof RowView)[0]
+            const before = lines.rowHeight(2)
+            const note = () => Finder.all(view, (item) => item.objectName === "remark")
+            compare(note().length, 0)
+            source.setRemark(2, 2, "Add a site after https://. Your old link still works.")
+            waitForPolish(root.Window.window)
+            compare(note().length, 1)
+            compare(note()[0].height, 20 * data.lines + 20)
+            compare(lines.rowHeight(2), before + note()[0].height + 16)
+            compare(row(2).implicitHeight, lines.rowHeight(2))
+            const words = Finder.all(note()[0], (item) => item instanceof UiText)[0]
+            compare(words.lineCount, data.lines)
+            const field = Finder.all(view, (item) => item.objectName === "editField")[0]
+            compare(field.border.color, Theme.danger)
+            // It stays when the kid goes on with something else.
+            keyClick(Qt.Key_Return)
+            compare(note().length, 1)
+            source.setRemark(2, 2, "")
+            compare(note().length, 0)
+            compare(lines.rowHeight(2), before)
         }
 
         function test_escapeBringsBack() {

@@ -29,12 +29,14 @@ public:
         NodeIdRole = Qt::UserRole + 1,
         IndentRole,
         // A list of {kind, text}, where kind is "tag", "attribute", "text" or "fold". What
-        // can be edited also has {node, attribute, start}; see SourceSpan.
+        // can be edited also has {node, attribute, start, wrong}; see SourceSpan.
         SpansRole,
         // 0 when there is no fold on this row.
         FoldIdRole,
         FoldedRole,
         ChangedRole,
+        // Something to say below the line, or an empty text.
+        RemarkRole,
     };
     Q_ENUM(Role)
 
@@ -75,6 +77,8 @@ public:
     bool canUndo() const { return m_canUndo; }
     void setCanUndo(bool can);
 
+    // There is something to say about a place, or not any more.
+    void setRemark(const SourcePlace &place, const std::optional<SourceRemark> &remark);
     // The page has everything that was typed, or never will. Until then it is still shown.
     void forgetDraft();
 

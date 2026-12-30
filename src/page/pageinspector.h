@@ -114,6 +114,10 @@ public:
                  std::function<void(bool ok)> callback);
     void setAttribute(int nodeId, const QString &name, const QString &value, const QObject *context,
                       std::function<void(bool ok)> callback);
+    // Whether this makes sense as an address in the page, where a part of one can be enough.
+    // A page that can't tell takes any.
+    void isAddress(int nodeId, const QString &text, const QObject *context,
+                   std::function<void(bool)> callback);
     // Conditional cleanup is one synchronous operation in the isolated DOM world.
     void removeEmptyStyle(int nodeId, const QObject *context, std::function<void(bool)> callback);
 

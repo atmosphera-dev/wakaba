@@ -1330,7 +1330,7 @@ private slots:
         // The element stays, wherever the mouse goes meanwhile.
         QTest::mouseMove(book->window, book->scenePoint({60, 80}).toPoint());
         QTest::qWait(Book::rest);
-        QVERIFY(book->pointedText().contains(u"Hot Volcanoes!"));
+        QVERIFY2(book->pointedText().contains(u"Hot Volcanoes!"), qPrintable(book->pointedText()));
 
         QTest::keyClick(book->window, Qt::Key_Return);
         QVERIFY(!book->source()->isEditing());
@@ -1345,6 +1345,38 @@ private slots:
         QTRY_COMPARE(heading(), u"Volcanoes"_s);
         QTRY_COMPARE(book->rowWith(u"<h1>Volcanoes</h1>"_s) >= 0, true);
         QVERIFY(!book->source()->canUndo());
+    }
+
+    // While an address makes no sense, the page keeps the last one that did, and the line says so.
+    void typingAWrongAddress()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto address = [&] { return textInPage(*book, u"a.getAttribute('href')"_s); };
+        const auto remark = [&] {
+            const QQuickItem *note = book->itemWith("objectName", u"remark"_s);
+            return note ? note->parentItem()->property("remark").toString() : QString();
+        };
+        clickInRow(*book, u"<a href"_s, 9);
+        QTest::keyClick(book->window, Qt::Key_A, Qt::ControlModifier);
+        type(*book, u"https:"_s);
+        QTRY_COMPARE(remark(), u"Add a site after https://. Your old link still works."_s);
+        type(*book, u"//"_s);
+        QTRY_COMPARE(remark(), u"Add a site after https://. Your old link still works."_s);
+        // "https" on its own was an address, too.
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        type(*book, u"lava.example"_s);
+        QTRY_COMPARE(address(), u"https://lava.example"_s);
+        QCOMPARE(remark(), QString());
+        type(*book, u":x"_s);
+        QTRY_COMPARE(remark(), u"This address doesn't work. Your old link still works."_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+        QVERIFY(book->rowWith(u"https://lava.example:x"_s) >= 0);
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(book->itemWith("text", u"Undo"_s)));
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        QTRY_COMPARE(remark(), QString());
     }
 
     // A text beside others, an attribute, and all of a text deleted and written anew.

@@ -13,11 +13,13 @@ function escaped(text) {
                .replace(/\r?\n/g, "<br>")
 }
 
-// One span of a source line; colors has a color for tag, attribute and fold.
+// One span of a source line; colors has a color for tag, attribute and wrong.
 function spanMarkup(span, colors) {
     if (span.text === "")
         return ""
     const text = escaped(span.text)
+    if (span.wrong)
+        return "<b><font color=\"" + colors.wrong + "\">" + text + "</font></b>"
     switch (span.kind) {
     case "tag":
     case "attribute":

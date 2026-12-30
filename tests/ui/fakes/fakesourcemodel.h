@@ -29,6 +29,7 @@ public:
         FoldIdRole,
         FoldedRole,
         ChangedRole,
+        RemarkRole,
     };
 
     using QAbstractListModel::QAbstractListModel;
@@ -52,6 +53,8 @@ public:
     Q_INVOKABLE void undo() { emit undoWanted(); }
     bool isEditing() const { return m_editedRow >= 0; }
 
+    // Says something about a span of a row, which is wrong then; without a text it is fine.
+    Q_INVOKABLE void setRemark(int row, int span, const QString &remark);
     // Shows an inline style on an element; an empty one takes it away.
     Q_INVOKABLE void setInlineStyle(int nodeId, const QString &style);
     // Adds lines of text under the header, for tests that need a long page.
@@ -74,6 +77,7 @@ private:
         int foldId = 0;
         bool folded = false;
         bool changed = false;
+        QString remark = {};
     };
 
     int rowOfFold(int foldId) const;

@@ -73,6 +73,8 @@ QVariant FakeSourceModel::data(const QModelIndex &index, int role) const
         return line.folded;
     case ChangedRole:
         return line.changed;
+    case RemarkRole:
+        return line.remark;
     }
     return {};
 }
@@ -82,6 +84,7 @@ QHash<int, QByteArray> FakeSourceModel::roleNames() const
     return {
             {NodeIdRole, "nodeId"}, {IndentRole, "indent"}, {SpansRole, "spans"},
             {FoldIdRole, "foldId"}, {FoldedRole, "folded"}, {ChangedRole, "changed"},
+            {RemarkRole, "remark"},
     };
 }
 
@@ -106,6 +109,16 @@ void FakeSourceModel::setPage(const QString &page)
         m_lines << Line{elements.first().nodeId, 0, {lineSpan("tag", u"</article>"_s)}};
     endResetModel();
     emit pageChanged();
+}
+
+void FakeSourceModel::setRemark(int row, int span, const QString &remark)
+{
+    Line &line = m_lines[row];
+    line.remark = remark;
+    QVariantMap piece = line.spans.at(span).toMap();
+    piece.insert(u"wrong"_s, !remark.isEmpty());
+    line.spans[span] = piece;
+    emit dataChanged(index(row), index(row), {SpansRole, RemarkRole});
 }
 
 int FakeSourceModel::rowOfFold(int foldId) const

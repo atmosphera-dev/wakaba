@@ -3,6 +3,7 @@
 
 #include "sourcetidy.h"
 
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -114,6 +115,18 @@ bool isEditableAttribute(const QString &name)
 {
     return name.compare("style"_L1, Qt::CaseInsensitive) != 0
             && !name.startsWith("on"_L1, Qt::CaseInsensitive);
+}
+
+bool isAddressAttribute(const QString &name)
+{
+    return name == "href"_L1 || name == "src"_L1;
+}
+
+bool isBareScheme(const QString &address)
+{
+    static const QRegularExpression bare(u"^\\s*https?:/*\\s*$"_s,
+                                         QRegularExpression::CaseInsensitiveOption);
+    return bare.match(address).hasMatch();
 }
 
 bool isVoid(const DomNode &node)

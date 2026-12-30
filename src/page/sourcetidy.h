@@ -40,6 +40,11 @@ bool isEditableText(const DomTree &tree, const DomNode &node);
 // The same for an attribute. Styles have their own place, and programs aren't edited.
 bool isEditableAttribute(const QString &name);
 
+// Whether an attribute holds one address, which can be a wrong one.
+bool isAddressAttribute(const QString &name);
+// Whether this is only the beginning of a web address, for example "https://".
+bool isBareScheme(const QString &address);
+
 // Whether this element never has a closing tag.
 bool isVoid(const DomNode &node);
 

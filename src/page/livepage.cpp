@@ -71,6 +71,7 @@ void LivePage::connectEdits()
         if (m_values.isSettled())
             m_source.forgetDraft();
     });
+    connect(&m_values, &ValueEditor::remarked, &m_source, &SourceModel::setRemark);
     connect(&m_values, &ValueEditor::settled, &m_source, &SourceModel::forgetDraft);
     connect(&m_source, &SourceModel::undoWanted, &m_steps, &EditSteps::undo);
     connect(&m_steps, &EditSteps::canUndoChanged, &m_source,

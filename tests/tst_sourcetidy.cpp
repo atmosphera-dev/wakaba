@@ -197,6 +197,17 @@ private slots:
         QTEST(withTyped(text, typed), "result");
     }
 
+    void addresses()
+    {
+        QVERIFY(isAddressAttribute(u"href"_s));
+        QVERIFY(isAddressAttribute(u"src"_s));
+        QVERIFY(!isAddressAttribute(u"alt"_s));
+        for (const QString &text : {u"https://"_s, u"http:"_s, u" HTTPS:/ "_s, u"https:///"_s})
+            QVERIFY2(isBareScheme(text), qPrintable(text));
+        for (const QString &text : {u""_s, u"https"_s, u"https://a"_s, u"ftp://"_s, u"/"_s})
+            QVERIFY2(!isBareScheme(text), qPrintable(text));
+    }
+
     // One letter stays one letter.
     void lettersAsTyped()
     {

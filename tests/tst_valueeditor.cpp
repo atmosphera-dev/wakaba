@@ -42,7 +42,29 @@ private:
                                                        params.value("name"_L1).toString(),
                                                        params.value("value"_L1).toString()));
                      }},
+                    {u"DOM.resolveNode"_s,
+                     [](const QJsonObject &) {
+                         return ScriptedPage::Answer{
+                                 .result = {{u"object"_s, QJsonObject{{u"objectId"_s, u"o"_s}}}}};
+                     }},
+                    // An address with a site in it, or without a scheme.
+                    {u"Runtime.callFunctionOn"_s,
+                     [](const QJsonObject &params) {
+                         const QString address = params["arguments"_L1][0]["value"_L1].toString();
+                         const bool good = !address.contains(u':') || QUrl(address).host() != u"";
+                         return ScriptedPage::Answer{
+                                 .result = {{u"result"_s, QJsonObject{{u"value"_s, good}}}}};
+                     }},
             };
+            // The first report tells which world the private one is.
+            browser.event(u"Runtime.bindingCalled"_s,
+                          {{u"name"_s, u"wakabaReport"_s},
+                           {u"executionContextId"_s, 9},
+                           {u"payload"_s,
+                            u"{\"element\":0,\"box\":[0,0,0,0],\"scroll\":[0,0],"
+                            "\"view\":[8,6],\"page\":[8,6],\"pixelRatio\":1}"_s}});
+            browser.answerAll();
+            browser.sent.clear();
         }
 
         ScriptedPage::Answer take(const FakePage::Event &event)
@@ -164,6 +186,73 @@ private slots:
         s.browser.answerAll();
         QCOMPARE(s.sent(), QStringList{u"Lava"_s});
         QCOMPARE(s.shown(s.heading()), u"Mine"_s);
+    }
+
+    // The page keeps the last address that made sense.
+    void addressThatMakesNoSense()
+    {
+        Setup s;
+        QSignalSpy remarked(&s.editor, &ValueEditor::remarked);
+        QSignalSpy settled(&s.editor, &ValueEditor::settled);
+        const auto last = [&] {
+            return remarked.last().last().value<std::optional<SourceRemark>>();
+        };
+        s.editor.change(s.link(), u"https://"_s);
+        QVERIFY(!s.editor.isSettled());
+        s.browser.answerAll();
+        QVERIFY(s.editor.isSettled());
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(s.shown(s.link()), u"/x"_s);
+        QCOMPARE(s.editor.value(s.link()), u"https://"_s);
+        QCOMPARE(last(), (SourceRemark{s.link(), SourceRemark::NoSite, u"https://"_s}));
+
+        s.editor.change(s.link(), u"https://a.example"_s);
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.link()), u"https://a.example"_s);
+        QCOMPARE(last(), std::nullopt);
+        // Not the last one that made sense, but the one from before.
+        s.editor.change(s.link(), u"http://?"_s);
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.link()), u"/x"_s);
+        QCOMPARE(last()->kind, SourceRemark::NoAddress);
+        QVERIFY(s.editor.isSettled());
+
+        // Typed at another time, that is what was there then.
+        s.editor.change(s.link(), u"/y"_s);
+        s.browser.answerAll();
+        s.steps.endStep();
+        s.editor.change(s.link(), u"http"_s);
+        s.browser.answerAll();
+        s.editor.change(s.link(), u"http:"_s);
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.link()), u"/y"_s);
+        s.steps.endStep();
+        s.editor.change(s.link(), u"http:/"_s);
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.link()), u"/y"_s);
+
+        // The page changes it itself, which takes back the wrong one.
+        s.tell(s.html.setAttribute(s.link().node, u"href"_s, u"/z"_s));
+        QCOMPARE(last(), std::nullopt);
+        s.steps.endStep();
+        s.editor.change(s.link(), u"http:"_s);
+        s.browser.answerAll();
+        s.steps.undo();
+        s.browser.answerAll();
+        QCOMPARE(last(), std::nullopt);
+        QCOMPARE(s.shown(s.link()), u"/z"_s);
+    }
+
+    // What was typed while the page was asked counts.
+    void addressTypedFast()
+    {
+        Setup s;
+        QSignalSpy remarked(&s.editor, &ValueEditor::remarked);
+        for (const QString &text : {u"https:"_s, u"https://"_s, u"https://a"_s})
+            s.editor.change(s.link(), text);
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.link()), u"https://a"_s);
+        QCOMPARE(remarked.size(), 0);
     }
 
     void refusedChange()

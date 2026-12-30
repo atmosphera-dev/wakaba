@@ -37,6 +37,8 @@ struct SourceSpan
     SourcePlace place = {};
     qsizetype start = 0;
     qsizetype length = 0;
+    // The page can't use what is written here, and still has what was there before.
+    bool wrong = false;
 
     bool operator==(const SourceSpan &) const = default;
 };
@@ -67,6 +69,8 @@ struct SourceRow
     int foldId = 0;
     bool folded = false;
     bool changed = false;
+    // Something to say about a piece of this line, or nothing.
+    QString remark = {};
 
     bool isSameRowAs(const SourceRow &other) const
     {
@@ -103,10 +107,30 @@ struct SourceDraft
     QString text = {};
 };
 
+// What there is to say about a piece that somebody has changed.
+struct SourceRemark
+{
+    enum Kind {
+        // Of an address nothing is there but its beginning.
+        NoSite,
+        // An address that makes no sense.
+        NoAddress,
+    };
+
+    SourcePlace place;
+    Kind kind = NoAddress;
+    // What was written, which the page doesn't have.
+    QString text;
+
+    bool operator==(const SourceRemark &) const = default;
+};
+
 // What the kid did to the source, apart from the page itself.
 struct SourceState
 {
     std::optional<SourceDraft> draft = {};
+    // At most one for each place.
+    QList<SourceRemark> remarks = {};
     // Ids of the folds that are open.
     QSet<int> open = {};
     // Elements the kid changed. They are never hidden among folded wrappers.
@@ -164,6 +188,8 @@ private:
     QString written(const DomNode &text, const QString &part) const;
     bool isEditable(const DomNode &text) const;
     const SourceDraft *draftOf(int nodeId, const QString &attribute = {}) const;
+    const SourceRemark *remarkOn(int nodeId, const QString &attribute = {}) const;
+    QString remarkOf(const DomNode &node) const;
     bool isEmptied(const DomNode &text) const;
     Verbatim writeVerbatim(int rootId, int wantedId) const;
     void writeLines(Verbatim &lines, const DomNode &text) const;

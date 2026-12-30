@@ -6,7 +6,7 @@
 #include "domtree.h"
 #include "editsteps.h"
 #include "pageinspector.h"
-#include "protocolclient.h"
+#include "sourcetidy.h"
 
 #include <algorithm>
 #include <utility>
@@ -74,9 +74,12 @@ void ValueEditor::change(const SourcePlace &wished, const QString &value)
     const auto orOriginal = [&](const QString &text) {
         return text == original ? QString() : text;
     };
-    m_steps->changed(place->node, u"value "_s + place->attribute, orOriginal(wanted),
-                     orOriginal(given(value)),
-                     [this, place = *place](const QString &before) { restore(place, before); });
+    const bool isNewStep = m_steps->changed(
+            place->node, u"value "_s + place->attribute, orOriginal(wanted),
+            orOriginal(given(value)),
+            [this, place = *place](const QString &before) { restore(place, before); });
+    if (isNewStep)
+        remember(*place, *present).kept = *present;
     set(*place, given(value));
 }
 
@@ -98,14 +101,21 @@ void ValueEditor::restore(const Place &place, const QString &before)
         set(place, QString(known->original));
 }
 
+ValueEditor::Value &ValueEditor::remember(const Place &place, const QString &present)
+{
+    const auto known = m_values.find(place);
+    if (known != m_values.end())
+        return *known;
+    return *m_values.insert(
+            place, {.original = present, .wanted = present, .present = present, .kept = present});
+}
+
 void ValueEditor::set(const Place &place, const QString &value)
 {
     const auto present = valueIn(place);
     if (!present)
         return;
-    if (!m_values.contains(place))
-        m_values.insert(place, {.original = *present, .wanted = *present, .present = *present});
-    Value &known = m_values[place];
+    Value &known = remember(place, *present);
     known.wanted = value;
     known.wished = true;
     emit elementChanged(elementOf(place));
@@ -161,6 +171,8 @@ void ValueEditor::lookAtAll()
     for (const Place &place : places) {
         look(place);
         emit elementChanged(elementOf(place));
+        if (m_values.value(place).remark)
+            tellRemark(place);
     }
     sendNext();
 }
@@ -177,8 +189,11 @@ void ValueEditor::look(const Place &place)
         return;
     // The page has changed its own part, so that is what it had there.
     known.original = *present;
-    if (!known.wished)
+    known.kept = *present;
+    if (!known.wished) {
+        setRemark(place, std::nullopt);
         known.wanted = *present;
+    }
     emit elementChanged(elementOf(place));
     forgetIfUnchanged(place);
 }
@@ -200,15 +215,78 @@ void ValueEditor::sendNext()
     if (next == m_values.end())
         return;
     const Place place = next.key();
-    next->wished = false;
-    next->written = next->wanted;
     m_underWay = place;
+    // What the page had there itself is fine in any case.
+    if (!isAddressAttribute(place.attribute) || next->wanted == next->original) {
+        setRemark(place, std::nullopt);
+        send(place, next->wanted);
+        return;
+    }
+    m_inspector->isAddress(m_tree->nodeOf(place.node), next->wanted, this,
+                           [this, address = next->wanted](bool makesSense) {
+                               onAddressChecked(address, makesSense);
+                           });
+}
+
+void ValueEditor::send(const Place &place, const QString &value)
+{
+    Value &known = m_values[place];
+    known.wished = false;
+    known.written = value;
     const auto answered = [this](bool ok) { onAnswer(ok); };
     const int nodeId = m_tree->nodeOf(place.node);
     if (place.attribute.isEmpty())
-        m_inspector->setText(nodeId, next->written, this, answered);
+        m_inspector->setText(nodeId, known.written, this, answered);
     else
-        m_inspector->setAttribute(nodeId, place.attribute, next->written, this, answered);
+        m_inspector->setAttribute(nodeId, place.attribute, known.written, this, answered);
+}
+
+// While an address makes no sense, the page has the one from before. "https" on the way to
+// "https://" is an address too, so the last one that made sense would be of no use.
+void ValueEditor::onAddressChecked(const QString &address, bool makesSense)
+{
+    // The page may have gone meanwhile.
+    if (!m_underWay)
+        return;
+    const Place place = *m_underWay;
+    const auto known = m_values.find(place);
+    // Something newer counts instead.
+    if (known != m_values.end() && known->wanted == address) {
+        setRemark(place,
+                  makesSense                      ? std::nullopt
+                          : isBareScheme(address) ? std::optional(SourceRemark::NoSite)
+                                                  : std::optional(SourceRemark::NoAddress));
+        const QString value = makesSense ? address : known->kept;
+        if (value != known->present) {
+            send(place, value);
+            return;
+        }
+        known->wished = false;
+        known->written = value;
+    }
+    m_underWay.reset();
+    sendNext();
+    if (isSettled())
+        emit settled();
+}
+
+void ValueEditor::setRemark(const Place &place, std::optional<SourceRemark::Kind> kind)
+{
+    const auto known = m_values.find(place);
+    if (known == m_values.end())
+        return;
+    const bool hadOne = std::exchange(known->remark, kind).has_value();
+    if (hadOne || kind)
+        tellRemark(place);
+}
+
+void ValueEditor::tellRemark(const Place &place)
+{
+    const Value known = m_values.value(place);
+    const SourcePlace now{m_tree->nodeOf(place.node), place.attribute};
+    emit remarked(now,
+                  known.remark ? std::optional(SourceRemark{now, *known.remark, known.wanted})
+                               : std::nullopt);
 }
 
 void ValueEditor::onAnswer(bool ok)

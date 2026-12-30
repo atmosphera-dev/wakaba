@@ -17,6 +17,8 @@ Item {
     required property var spans
     required property int foldId
     required property bool changed
+    // Something to say about a piece of this line, or nothing.
+    required property string remark
 
     // Its sizes. The lines are laid out before there are rows, so both have to agree.
     required property SourceMeasure sizes
@@ -64,6 +66,16 @@ Item {
         // Somebody has to find those without a letter, too.
         return boxes.map((box) => box.width > 0 ? box : Qt.rect(box.x - 4, box.y, 8, box.height))
     }
+    // The boxes around what is typed into, and around what the page can't use.
+    function fields(): var {
+        const fields = []
+        spans.forEach((span, i) => {
+            const wrong = span.wrong ?? false
+            if (i === editedSpan || wrong)
+                places.boxes(i).forEach((box) => fields.push({ box: box, wrong: wrong }))
+        })
+        return fields
+    }
     // Where the cursor of the editor is, while it is in this line.
     readonly property rect cursorBox: Qt.rect(cursor.x, cursor.y, cursor.width, cursor.height)
     // Selects the word that the cursor is in.
@@ -87,6 +99,8 @@ Item {
 
     implicitHeight: foldOnly ? sizes.foldHeight
                              : code.lineCount * sizes.lineHeight + sizes.padding
+                               + (note.visible ? sizes.remarkAbove + note.height + sizes.remarkBelow
+                                               : 0)
 
     Accessible.role: Accessible.ListItem
     Accessible.name: SourceMarkup.plainText(spans)
@@ -151,24 +165,25 @@ Item {
         }
     }
 
-    // What is typed into, and what of it is selected.
     Repeater {
-        model: row.editedSpan >= 0 && places.version >= 0 ? places.boxes(row.editedSpan) : []
+        model: places.version >= 0 ? row.fields() : []
 
         Rectangle {
-            required property rect modelData
+            required property var modelData
+            readonly property rect box: modelData.box
 
             objectName: "editField"
-            x: Math.round(code.x + modelData.x) - 3
-            y: Math.round(code.y + modelData.y)
-            width: Math.round(modelData.width) + 6
-            height: Math.round(modelData.height)
+            x: Math.round(code.x + box.x) - 3
+            y: Math.round(code.y + box.y)
+            width: Math.round(box.width) + 6
+            height: Math.round(box.height)
             radius: 3
             color: Theme.editField
             border.width: 2
-            border.color: Theme.focus
+            border.color: modelData.wrong ? Theme.danger : Theme.focus
         }
     }
+    // What of the edited piece is selected.
     Repeater {
         model: row.editedSpan >= 0 && row.editor.selectionStart < row.editor.selectionEnd
                && places.version >= 0
@@ -200,7 +215,8 @@ Item {
         visible: !row.foldOnly
         text: row.foldOnly ? "" : SourceMarkup.lineMarkup(row.spans, {
             tag: row.inMatch ? Theme.matchTag : Theme.tag,
-            attribute: row.inMatch ? Theme.matchAttribute : Theme.attribute
+            attribute: row.inMatch ? Theme.matchAttribute : Theme.attribute,
+            wrong: Theme.danger
         })
         textFormat: Text.StyledText
         color: row.inMatch ? Theme.matchInk : Theme.sourceInk
@@ -255,6 +271,42 @@ Item {
         width: 2
         height: Math.round(row.sizes.lineHeight) - 6
         color: Theme.sourceInk
+    }
+    Rectangle {
+        id: note
+
+        objectName: "remark"
+        anchors {
+            left: code.left
+            right: parent.right
+            rightMargin: row.sizes.remarkEnd
+            top: parent.top
+            topMargin: row.sizes.padding + code.lineCount * row.sizes.lineHeight
+                       + row.sizes.remarkAbove
+        }
+        height: row.sizes.remarkHeight(row.remark, row.indent, row.width)
+        visible: row.remark !== ""
+        radius: 6
+        color: Theme.notice
+        // Said only while somebody works here, not when the line comes into view.
+        onVisibleChanged: if (visible && row.editedSpan >= 0)
+            Accessible.announce(row.remark, Accessible.Assertive)
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: row.remark
+
+        UiText {
+            anchors {
+                fill: parent
+                margins: row.sizes.remarkPadding
+            }
+            text: row.remark
+            font: row.sizes.remarkFont
+            color: Theme.danger
+            wrapMode: Text.Wrap
+            lineHeight: row.sizes.remarkLine
+            lineHeightMode: Text.FixedHeight
+            Accessible.ignored: true
+        }
     }
     // While somebody types here, the mouse moves the cursor and selects.
     MouseArea {

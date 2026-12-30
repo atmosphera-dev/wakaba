@@ -149,6 +149,7 @@ private slots:
                 {SourceModel::NodeIdRole, "nodeId"}, {SourceModel::IndentRole, "indent"},
                 {SourceModel::SpansRole, "spans"},   {SourceModel::FoldIdRole, "foldId"},
                 {SourceModel::FoldedRole, "folded"}, {SourceModel::ChangedRole, "changed"},
+                {SourceModel::RemarkRole, "remark"},
         };
         QCOMPARE(model.roleNames(), expected);
         QCOMPARE(model.rowCount(), 0);
@@ -178,7 +179,8 @@ private slots:
                             {u"text"_s, u"Hi"_s},
                             {u"node"_s, f.page.findText(u"Hi"_s)},
                             {u"attribute"_s, QString()},
-                            {u"start"_s, 0}},
+                            {u"start"_s, 0},
+                            {u"wrong"_s, false}},
                 span(u"tag"_s, u"</h1>"_s),
         };
         QCOMPARE(row.data(SourceModel::SpansRole).toList(), spans);
@@ -780,6 +782,41 @@ private slots:
         QCOMPARE(f.model.startEdit(image, u"title"_s, 0), QVariant());
         QCOMPARE(f.model.startEdit(image, u"none"_s, 0), QVariant());
         QVERIFY(!f.model.isEditing());
+    }
+
+    void addressThatMakesNoSense()
+    {
+        Followed f(Followed::bodyOf(u"<a href='/x'>Read</a><img src='/y'/>"_s));
+        const SourcePlace place{f.id(u"a"_s), u"href"_s};
+        const auto remark = [&](int nodeId) {
+            return f.model.index(f.model.firstRow(nodeId)).data(SourceModel::RemarkRole).toString();
+        };
+        QCOMPARE(f.model.startEdit(place.node, place.attribute, 0), u"/x"_s);
+        f.model.edit(u"https://"_s);
+        QSignalSpy changed(&f.model, &SourceModel::dataChanged);
+        f.model.setRemark(place, SourceRemark{place, SourceRemark::NoSite, u"https://"_s});
+        QVERIFY(changed.last().last().value<QList<int>>().contains(SourceModel::RemarkRole));
+        QCOMPARE(remark(place.node), u"Add a site after https://. Your old link still works."_s);
+        // What was typed stays there, though the page doesn't have it.
+        f.model.endEdit();
+        f.model.forgetDraft();
+        QVERIFY(f.text().contains(u"<a href=\"https://\">"));
+        QVERIFY(f.isCurrent());
+        QCOMPARE(f.model.startEdit(place.node, place.attribute, 0), u"https://"_s);
+        f.model.endEdit();
+
+        const SourcePlace picture{f.id(u"img"_s), u"src"_s};
+        f.model.setRemark(picture, SourceRemark{picture, SourceRemark::NoAddress, u"http://["_s});
+        QCOMPARE(remark(picture.node), u"This address doesn't work. Your old picture stays."_s);
+        f.model.setRemark(place, std::nullopt);
+        f.model.forgetDraft();
+        QCOMPARE(remark(place.node), QString());
+        QVERIFY(f.text().contains(u"<a href=\"/x\">"));
+
+        f.send(f.page.remove(picture.node));
+        QVERIFY(f.isCurrent());
+        f.tree.setDocument(f.page.document());
+        QVERIFY(f.isCurrent());
     }
 
     void typingInALineOfPre()
