@@ -13,20 +13,13 @@ BrowsingOwner {
     required property SiteRecordsModel records
     required property ProfileSettingsEditor settings
     required property ComputerSettings computer
-    property bool begun: false
-
-    // The setting is only for the beginning. Later the menu decides.
-    function begin() {
-        if (begun || settings && !settings.available)
-            return
-        begun = true
-        beginWithSource((settings ?? computer).showSource)
+    // Observe this value alone. Other settings must not undo a local menu choice.
+    readonly property var sourcePreference: !settings ? computer.showSource
+                                            : settings.available ? settings.showSource : null
+    function applySourcePreference() {
+        if (sourcePreference !== null)
+            beginWithSource(sourcePreference)
     }
-
-    Component.onCompleted: begin()
-    Connections {
-        target: tabs.settings
-
-        function onChanged() { tabs.begin() }
-    }
+    Component.onCompleted: applySourcePreference()
+    onSourcePreferenceChanged: applySourcePreference()
 }

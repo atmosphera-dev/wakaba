@@ -527,6 +527,8 @@ private slots:
         BrowserWindow *window = p.windows->open(EntryKind::Guest);
         BrowserWindow *other = p.windows->open();
         QVERIFY(Program::isShown(window) && Program::isShown(other));
+        QVERIFY(p.open(other, u"strict.html"_s, u"Strict"_s));
+        QTRY_VERIFY(isSourceShown(other));
         QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
         QTRY_VERIFY(isSourceShown(window));
         QVERIFY(Program::press(window, u"Settings"_s));
@@ -534,6 +536,7 @@ private slots:
         const Window shown(window->window());
         QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
         QTRY_VERIFY(!p.windows->computer()->showSource());
+        QTRY_VERIFY(!isSourceShown(other));
         QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
         QVERIFY(hasText(window, u"Pick an icon for Guest"_s));
         window->window()->grabWindow();
@@ -553,9 +556,9 @@ private slots:
         };
         const QVariant deep = colorOf(window);
         QVERIFY(deep != colorOf(other));
-        // What is open stays as it is, and the menu still changes it.
+        // The setting also applied to the window where it was changed.
         QVERIFY(Program::pressControl(window, u"Back to Strict"_s));
-        QTRY_VERIFY(isSourceShown(window));
+        QTRY_VERIFY(!isSourceShown(window));
         const QFile file(p.folder.filePath(u"settings.json"_s));
         QCOMPARE(QJsonDocument::fromJson(readFile(file.fileName())).object(),
                  QJsonObject({{u"guestIcon"_s, u"rocket"_s}, {u"showSource"_s, false}}));
@@ -579,14 +582,20 @@ private slots:
         Program &p = *m_program;
         BrowserWindow *window = openProfile(m_home);
         QVERIFY(window);
+        BrowserWindow *second = openAnother(window);
+        QVERIFY(second);
+        QVERIFY(p.open(second, u"strict.html"_s, u"Strict"_s));
+        QTRY_VERIFY(isSourceShown(second));
         QTRY_VERIFY(isSourceShown(window));
         QVERIFY(Program::press(window, u"Settings"_s));
         QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
         const auto stored = [&] { return m_engine.profiles()->settings(m_home); };
         QTRY_VERIFY(stored() && !stored()->showSource);
+        QTRY_VERIFY(!isSourceShown(second));
         QVERIFY(p.windows->computer()->showSource());
         QVERIFY(Program::choose(window, u"home"_s));
-        QTRY_VERIFY(isSourceShown(window));
+        QTRY_VERIFY(!isSourceShown(window));
+        QVERIFY(Program::press(second, u"Close"_s));
         // Opened again it begins with the setting.
         QVERIFY(Program::press(window, u"Close"_s));
         QVERIFY(p.becomesLocked(m_home));

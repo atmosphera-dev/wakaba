@@ -128,7 +128,7 @@ LeafPane {
                     onChangeRequested: (on) => page.sourceRequested(on)
                 }
                 LeafNote {
-                    words: qsTr("Wakaba starts this way. The menu changes it for the open window.")
+                    words: qsTr("This applies to all these windows now and next time. The menu changes only this window.")
                 }
                 ProblemText {
                     text: page.sourceProblem
