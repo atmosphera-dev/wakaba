@@ -71,7 +71,7 @@ T.Button {
         z: 1
         visible: button.secured || button.lockProgress === ProfileButton.LockProgress.Working
         name: button.secured ? "lock" : "unlock"
-        size: 34
+        size: button.secured ? 26 : 34
         opacity: button.secured ? Theme.lockOpacity : 1
         color: button.ink
     }

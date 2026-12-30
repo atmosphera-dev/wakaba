@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QColor>
+#include <QSet>
 #include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -27,6 +28,7 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
+    QString nextIcon(const QSet<QString> &used) const;
 
     Q_INVOKABLE QUrl picture(const QString &id, int pixels) const;
     Q_INVOKABLE QColor base(const QString &id) const;

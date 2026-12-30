@@ -193,6 +193,7 @@ Item {
             compare(Finder.all(two, (item) => item instanceof UiText).length, 0)
             const overlay = Finder.all(two, (item) => item instanceof Icon)[0]
             compare(overlay.name, "lock")
+            compare(overlay.width, 26)
             verify(overlay.z > two.contentItem.z)
             compare(overlay.opacity, 0.5)
             compare(Finder.centerY(overlay, two), Finder.centerY(two.contentItem, two))

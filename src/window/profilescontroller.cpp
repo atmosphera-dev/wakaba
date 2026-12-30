@@ -112,7 +112,13 @@ QUrl ProfilesController::newPicture() const
 
 QString ProfilesController::newIconId() const
 {
-    return m_newPicture ? m_newPicture->iconId() : QStringLiteral("open-book");
+    if (m_newPicture)
+        return m_newPicture->iconId();
+    QSet<QString> used;
+    const auto profiles = m_sessions.registry().profiles();
+    for (const auto &profile : profiles)
+        used.insert(profile.iconId);
+    return ProfileIcons().nextIcon(used);
 }
 
 void ProfilesController::chooseIcon(const QString &id)
@@ -212,8 +218,6 @@ void ProfilesController::create(const QString &handle, PasswordHandover *passwor
 {
     if (m_createAttempt == CreateWorking || !password)
         return;
-    if (!m_newPicture)
-        m_newPicture = ProfilePicture::icon(newIconId());
     auto request = std::make_shared<PendingCreate>(
             PendingCreate{handle, m_newPicture, password->take(), ++m_createGeneration});
     m_pendingCreate = request;
@@ -253,6 +257,8 @@ void ProfilesController::startCreating(const std::shared_ptr<PendingCreate> &req
     m_pendingCreate.reset();
     m_createsHere = true;
     emit createStarted();
+    if (!request->picture)
+        request->picture = ProfilePicture::icon(newIconId());
     const auto started =
             m_sessions.create(request->handle, request->picture, std::move(request->password));
     if (started != ProfileSessions::CreateResult::Created) {
@@ -303,6 +309,8 @@ void ProfilesController::onProfilesChanged()
     if (!profile())
         selectId({});
     emit profilesChanged();
+    if (!m_newPicture)
+        emit newProfileChanged();
     emit lockAvailabilityChanged();
     // The handle or the picture can be another one.
     emit selectedChanged();

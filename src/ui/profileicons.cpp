@@ -68,6 +68,18 @@ ProfileIcons::ProfileIcons(QObject *parent) : QAbstractListModel(parent)
     }
 }
 
+QString ProfileIcons::nextIcon(const QSet<QString> &used) const
+{
+    const auto book = u"open-book"_s;
+    if (used.contains(book)) {
+        for (const auto &icon : m_icons) {
+            if (!used.contains(icon.id))
+                return icon.id;
+        }
+    }
+    return book;
+}
+
 int ProfileIcons::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_icons.size();

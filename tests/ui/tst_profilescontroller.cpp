@@ -128,6 +128,29 @@ private slots:
         QVERIFY(!first.changesLost());
     }
 
+    void defaultPicturesFollowTheRegistry()
+    {
+        FakeProfiles fake;
+        fake.add(u"old"_s, u"meow"_s);
+        ProfilesController &controller = *fake.controller();
+        QVERIFY(controller.iconId().isEmpty());
+        QSet<QString> used;
+        QSignalSpy created(&controller, &ProfilesController::created);
+        for (const auto &name : {u"school"_s, u"personal"_s, u"general"_s}) {
+            const auto expected = controller.newIconId();
+            QVERIFY(!expected.isEmpty() && !used.contains(expected));
+            type(u"meow"_s, [&](PasswordHandover *password) { controller.create(name, password); });
+            QTRY_COMPARE(created.size(), 1);
+            controller.show(created.takeFirst().first().toUuid());
+            QCOMPARE(controller.iconId(), expected);
+            used.insert(expected);
+        }
+        controller.show(controller.idOf(u"old"_s));
+        QVERIFY(controller.iconId().isEmpty());
+        fake.sessions().lockAll(ProfileSession::LockReason::Closing);
+        QTRY_VERIFY(fake.sessions().allLocked());
+    }
+
     void newProfileOpensWhereItWasMade()
     {
         FakeProfiles fake;

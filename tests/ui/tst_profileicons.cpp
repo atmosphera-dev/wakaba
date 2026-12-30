@@ -27,6 +27,21 @@ class TestProfileIcons : public QObject
     Q_OBJECT
 
 private slots:
+    void useEveryIconBeforeRepeating()
+    {
+        ProfileIcons icons;
+        QSet<QString> used;
+        for (int i = 0; i < icons.rowCount(); ++i) {
+            const auto next = icons.nextIcon(used);
+            QVERIFY(!icons.picture(next, 42).isEmpty());
+            QVERIFY(!used.contains(next));
+            used.insert(next);
+        }
+        QVERIFY(used.contains(icons.nextIcon(used)));
+        used.remove(u"rocket"_s);
+        QCOMPARE(icons.nextIcon(used), u"rocket"_s);
+    }
+
     void ownPicture()
     {
         QImage image(8, 8, QImage::Format_ARGB32);
