@@ -12,6 +12,7 @@ namespace {
 constexpr auto autoLockTime = "wakaba.auto_lock_time";
 constexpr auto lockWithComputer = "wakaba.lock_with_computer";
 constexpr auto popupNotice = "wakaba.popup_notice";
+constexpr auto showSource = "wakaba.show_source";
 
 constexpr auto shown = "shown";
 constexpr auto hidden = "hidden";
@@ -24,12 +25,14 @@ struct Preference
 
 // All of them are texts, so that a value written by a later Wakaba can be told apart
 // from one that is missing.
-std::array<Preference, 3> toPreferences(const ProfileSettings &settings)
+std::array<Preference, 4> toPreferences(const ProfileSettings &settings)
 {
+    const auto toText = [](bool on) { return QString(QLatin1StringView(on ? shown : hidden)); };
     return {{
             {autoLockTime, autoLockTimeToText(settings.autoLock.time)},
             {lockWithComputer, withComputerToText(settings.autoLock.withComputer)},
-            {popupNotice, QLatin1StringView(settings.popupNotice ? shown : hidden)},
+            {popupNotice, toText(settings.popupNotice)},
+            {showSource, toText(settings.showSource)},
     }};
 }
 
@@ -63,14 +66,15 @@ std::optional<ProfileSettings> read(CefRefPtr<CefPreferenceManager> preferences)
     const auto time = textOf(preferences, autoLockTime);
     const auto withComputer = textOf(preferences, lockWithComputer);
     const auto notice = textOf(preferences, popupNotice);
-    if (!time || !withComputer || !notice)
+    const auto source = textOf(preferences, showSource);
+    if (!time || !withComputer || !notice || !source)
         return std::nullopt;
 
     ProfileSettings settings;
     settings.autoLock.time = autoLockTimeFromText(*time);
     settings.autoLock.withComputer = withComputerFromText(*withComputer);
-    if (*notice == QLatin1StringView(hidden))
-        settings.popupNotice = false;
+    settings.popupNotice = *notice != QLatin1StringView(hidden);
+    settings.showSource = *source != QLatin1StringView(hidden);
     return settings;
 }
 

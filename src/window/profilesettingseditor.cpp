@@ -70,6 +70,16 @@ void ProfileSettingsEditor::setPopupNotice(bool on)
     emit changed();
 }
 
+void ProfileSettingsEditor::setShowSource(bool show)
+{
+    if (m_retired)
+        return;
+    ProfileSettings next = m_settings;
+    next.showSource = show;
+    m_sourceProblem = save(next) ? QString() : tr("This setting could not be saved. Try again.");
+    emit changed();
+}
+
 void ProfileSettingsEditor::retire()
 {
     m_retired = true;
@@ -77,6 +87,7 @@ void ProfileSettingsEditor::retire()
     m_settings = {};
     m_lockProblem.clear();
     m_popupProblem.clear();
+    m_sourceProblem.clear();
     emit changed();
 }
 

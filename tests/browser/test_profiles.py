@@ -433,7 +433,8 @@ class Profiles(unittest.TestCase):
         visited = self.records(wakaba, "school")
         self.assertEqual(list(visited), [SITE])
         self.assertLess(abs(visited[SITE] / 1000 - time.time()), 60)
-        wakaba.send("set", name="school", time="4h", withComputer=False, popupNotice=False)
+        wakaba.send("set", name="school", time="4h", withComputer=False, popupNotice=False,
+                    showSource=False)
         self.assertTrue(wakaba.wait("set")["ok"])
         self.search_everything("unlocked")
         self.assertEqual(wakaba.stop(), 0)
@@ -449,7 +450,7 @@ class Profiles(unittest.TestCase):
         wakaba.send("settings", name="school")
         self.assertEqual(wakaba.wait("settings"), {
             "event": "settings", "ok": True, "time": "4h", "withComputer": False,
-            "popupNotice": False})
+            "popupNotice": False, "showSource": False})
         self.assertEqual(self.records(wakaba, "school"), visited)
         self.assertEqual(wakaba.stop(), 0)
 

@@ -20,7 +20,8 @@ public:
         const ProfileSettings defaults;
         values = {{u"wakaba.auto_lock_time"_s, autoLockTimeToText(defaults.autoLock.time)},
                   {u"wakaba.lock_with_computer"_s, withComputerToText(true)},
-                  {u"wakaba.popup_notice"_s, u"shown"_s}};
+                  {u"wakaba.popup_notice"_s, u"shown"_s},
+                  {u"wakaba.show_source"_s, u"shown"_s}};
     }
 
     bool HasPreference(const CefString &name) override
@@ -69,6 +70,7 @@ ProfileSettings changed()
     settings.autoLock.time = *autoLockTimeFromMinutes(30);
     settings.autoLock.withComputer = false;
     settings.popupNotice = false;
+    settings.showSource = false;
     return settings;
 }
 
@@ -93,6 +95,20 @@ private slots:
         QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
         QVERIFY(profilepreferences::write(preferences, changed()));
         QCOMPARE(profilepreferences::read(preferences), std::optional(changed()));
+    }
+
+    // Each of them has a value of its own.
+    void sourceAndNoticeAreApart()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        ProfileSettings settings;
+        settings.showSource = false;
+        QVERIFY(profilepreferences::write(preferences, settings));
+        QCOMPARE(preferences->values.value(u"wakaba.show_source"_s), u"hidden"_s);
+        QCOMPARE(preferences->values.value(u"wakaba.popup_notice"_s), u"shown"_s);
+        QCOMPARE(profilepreferences::read(preferences), std::optional(settings));
+        preferences->values[u"wakaba.show_source"_s] = u"from a later version"_s;
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
     }
 
     void unknownComputerLockUsesTheDefault()

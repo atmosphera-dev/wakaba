@@ -18,6 +18,9 @@ struct ProfileSettings
     // Whether to say that a site tried to open another page. Everything else that is
     // blocked is always shown.
     bool popupNotice = true;
+    // Whether the source is beside the page when the profile is opened in a window. The menu
+    // changes that for the window, and not here.
+    bool showSource = true;
 
     bool operator==(const ProfileSettings &) const = default;
 };

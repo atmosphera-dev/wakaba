@@ -328,6 +328,9 @@ private slots:
         QVERIFY(!m_settings->popupNotice());
         QVERIFY(!QQmlProperty(toggle, u"Accessible.checked"_s, qmlContext(toggle)).read().toBool());
         QVERIFY(!m_engine.profiles()->settings(m_id)->popupNotice);
+        QVERIFY(m_settings->showSource());
+        m_settings->setShowSource(false);
+        QVERIFY(m_settings->sourceProblem().isEmpty());
         QVERIFY(!text(u"Global settings"_s));
         auto *computer = findControl(
                 m_window->contentItem(),
@@ -361,6 +364,7 @@ private slots:
         QCOMPARE(fresh.lockMinutes(), 0);
         QVERIFY(!fresh.lockWithComputer());
         QVERIFY(!fresh.popupNotice());
+        QVERIFY(!fresh.showSource());
         // The old components never regain their old unlock's rights.
         m_settings->setLockMinutes(1);
         m_settings->setLockWithComputer(true);

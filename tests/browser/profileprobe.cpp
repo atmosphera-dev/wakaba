@@ -242,6 +242,7 @@ public:
             settings.autoLock.time = autoLockTimeFromText(command["time"_L1].toString());
             settings.autoLock.withComputer = command["withComputer"_L1].toBool();
             settings.popupNotice = command["popupNotice"_L1].toBool();
+            settings.showSource = command["showSource"_L1].toBool(true);
             tell({{"event"_L1, "set"_L1}, {"ok"_L1, backend->setSettings(id, settings)}});
         } else if (what == "records"_L1) {
             backend->list(id, [](const std::optional<QList<SiteRecord>> &records) {
@@ -376,7 +377,8 @@ private:
               {"ok"_L1, true},
               {"time"_L1, autoLockTimeToText(settings->autoLock.time)},
               {"withComputer"_L1, settings->autoLock.withComputer},
-              {"popupNotice"_L1, settings->popupNotice}});
+              {"popupNotice"_L1, settings->popupNotice},
+              {"showSource"_L1, settings->showSource}});
     }
 
     void open(const QUuid &id, const QUrl &address)

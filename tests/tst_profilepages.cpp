@@ -399,6 +399,28 @@ private slots:
         QVERIFY(store.value->popupNotice);
     }
 
+    void sourceSettingIsAValueOfItsOwn()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(editor.showSource());
+        editor.setShowSource(false);
+        QVERIFY(!editor.showSource());
+        QVERIFY(!store.value->showSource);
+        QVERIFY(store.value->popupNotice);
+        store.works = false;
+        editor.setShowSource(true);
+        QVERIFY(!editor.showSource());
+        QVERIFY(!editor.sourceProblem().isEmpty());
+        QVERIFY(editor.popupProblem().isEmpty() && editor.lockProblem().isEmpty());
+        store.works = true;
+        editor.setShowSource(true);
+        QVERIFY(editor.sourceProblem().isEmpty());
+        editor.retire();
+        editor.setShowSource(false);
+        QVERIFY(store.value->showSource);
+    }
+
     void unavailableSettingsAreNotEditable()
     {
         Settings store;
