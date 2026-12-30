@@ -108,6 +108,12 @@ public:
     // Which of these properties are "auto". Computed styles only tell the resulting size.
     void automaticProperties(int nodeId, const QStringList &properties, const QObject *context,
                               std::function<void(const std::optional<QStringList> &)> callback);
+    // The page takes these at once, and answers whether it did. Tells about them like about
+    // any other change of the tree.
+    void setText(int nodeId, const QString &text, const QObject *context,
+                 std::function<void(bool ok)> callback);
+    void setAttribute(int nodeId, const QString &name, const QString &value, const QObject *context,
+                      std::function<void(bool ok)> callback);
     // Conditional cleanup is one synchronous operation in the isolated DOM world.
     void removeEmptyStyle(int nodeId, const QObject *context, std::function<void(bool)> callback);
 

@@ -24,7 +24,7 @@ void StyleEditor::setNode(int element, int nodeId, bool hasStyleAttribute)
 {
     // Elements that were only looked at need no memory.
     m_elements.removeIf([this, element](const auto &it) {
-        return it.key() != element && it->wanted.isEmpty() && it->accepted.isEmpty()
+        return it.key() != element && !it->touched
                 && !(m_underWay && m_underWay->element == it.key());
     });
 
@@ -57,6 +57,7 @@ void StyleEditor::change(int element, const StyleChange &change)
     const auto it = m_elements.find(element);
     if (it == m_elements.end())
         return;
+    it->touched = true;
     const auto same = std::ranges::find(it->wanted, change.property, &StyleChange::property);
     if (same == it->wanted.end())
         it->wanted.append(change);
@@ -89,6 +90,12 @@ bool StyleEditor::isSettled(int element) const
             || (it->wanted == it->accepted && !(m_underWay && m_underWay->element == element));
 }
 
+bool StyleEditor::isChanged(int nodeId) const
+{
+    const auto it = m_elements.constFind(elementOf(nodeId));
+    return it != m_elements.cend() && !it->accepted.isEmpty();
+}
+
 void StyleEditor::expireNodeIds()
 {
     for (Element &element : m_elements)
@@ -100,7 +107,7 @@ void StyleEditor::renewNodeIds()
     QList<int> elements;
     QJsonArray backendIds;
     for (auto it = m_elements.cbegin(); it != m_elements.cend(); ++it) {
-        if (!it->wanted.isEmpty() || !it->accepted.isEmpty()) {
+        if (it->touched) {
             elements.append(it.key());
             backendIds.append(it.key());
         }

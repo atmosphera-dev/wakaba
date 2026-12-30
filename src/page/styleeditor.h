@@ -54,6 +54,8 @@ public:
     // The wished changes. One that the page refused is not among them any more.
     QList<StyleChange> changes(int element) const { return m_elements.value(element).wanted; }
     bool isSettled(int element) const;
+    // Whether the page has accepted a change to the element with this node id.
+    bool isChanged(int nodeId) const;
 
     // Asks for the present node ids of the changed elements, after expireNodeIds().
     void renewNodeIds();
@@ -92,6 +94,8 @@ private:
         QList<StyleChange> accepted;
         // The text of the accepted changes.
         QString written;
+        // Whether it was ever changed. Then a change can come back.
+        bool touched = false;
         // What nodeChanged() said last about the present node id.
         bool reported = false;
         // Missing when it has to be read (again).

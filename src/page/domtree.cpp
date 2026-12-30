@@ -32,6 +32,7 @@ DomNode nodeFrom(const QJsonObject &json, int parent, DomNode::Link link)
 {
     DomNode node;
     node.id = json.value("nodeId"_L1).toInt();
+    node.backendId = json.value("backendNodeId"_L1).toInt();
     node.parent = parent;
     node.type = json.value("nodeType"_L1).toInt();
     node.link = link;
@@ -162,6 +163,7 @@ bool DomTree::operator==(const DomTree &other) const
 void DomTree::clear()
 {
     m_nodes.clear();
+    m_backendIds.clear();
     m_document = 0;
 }
 
@@ -187,6 +189,8 @@ int DomTree::add(const QJsonObject &json, int parent, DomNode::Link link, QList<
         if (!node.childrenKnown)
             incomplete->append(node.id);
         m_nodes.insert(node.id, node);
+        if (node.backendId != 0)
+            m_backendIds.insert(node.backendId, node.id);
         if (top == 0) {
             top = node.id;
         } else {
@@ -207,6 +211,9 @@ QList<int> DomTree::remove(int nodeId)
     QList<int> removed{nodeId};
     for (qsizetype i = 0; i < removed.size(); ++i) {
         const DomNode node = m_nodes.take(removed.at(i));
+        // The same node may be somewhere else already.
+        if (m_backendIds.value(node.backendId) == node.id)
+            m_backendIds.remove(node.backendId);
         removed += node.attached;
         removed += node.children;
     }

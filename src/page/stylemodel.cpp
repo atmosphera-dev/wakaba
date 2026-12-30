@@ -4,6 +4,7 @@
 #include "stylemodel.h"
 
 #include "csscolor.h"
+#include "editsteps.h"
 #include "pageinspector.h"
 
 #include <QJsonArray>
@@ -55,8 +56,10 @@ static QString kindName(StyleValue::Kind kind)
     return u"text"_s;
 }
 
-StyleModel::StyleModel(PageInspector *inspector, QObject *parent)
-    : QAbstractListModel(parent), m_inspector(inspector),
+StyleModel::StyleModel(PageInspector *inspector, EditSteps *steps, QObject *parent)
+    : QAbstractListModel(parent),
+      m_inspector(inspector),
+      m_steps(steps),
       m_editor(inspector->client(), [inspector](int nodeId, const QObject *context, auto done) {
           inspector->removeEmptyStyle(nodeId, context, std::move(done));
       })
@@ -119,6 +122,12 @@ QHash<int, QByteArray> StyleModel::roleNames() const
 
 void StyleModel::choose()
 {
+    m_steps->endStep();
+    chooseShown();
+}
+
+void StyleModel::chooseShown()
+{
     if (m_nodeId == 0)
         return;
     // Another element that is being read must not take its place.
@@ -154,8 +163,39 @@ void StyleModel::undo(int row)
     if (!previous)
         return;
     choose();
+    noteStep(shown, {});
+    m_steps->endStep();
     showWish(row, *previous);
     m_editor.undo(m_element, shown.property);
+}
+
+// The value of a row is about to change. What the page itself has there is a null text.
+void StyleModel::noteStep(const StyleRow &shown, const QString &after)
+{
+    const QList<StyleChange> changes = m_editor.changes(m_element);
+    const auto before = std::ranges::find(changes, shown.property, &StyleChange::property);
+    const auto change = before == changes.cend() ? std::nullopt : std::optional(*before);
+    m_steps->changed(m_element, "style "_L1 + shown.property, change ? change->value : QString(),
+                     after,
+                     [this, element = m_element, property = shown.property,
+                      change](const QString &) { restore(element, property, change); });
+}
+
+// Gives a property back the change it had before, or none. Its element may not be shown.
+void StyleModel::restore(int element, const QString &property,
+                         const std::optional<StyleChange> &change)
+{
+    const auto shown = std::ranges::find(m_rows, property, &StyleRow::property);
+    if (element == m_element && shown != m_rows.cend()) {
+        const auto value =
+                change ? std::optional(readStyleValue(change->value)) : previousOf(property);
+        if (value)
+            showWish(int(shown - m_rows.begin()), *value);
+    }
+    if (change)
+        m_editor.change(element, *change);
+    else
+        m_editor.undo(element, property);
 }
 
 std::optional<StyleValue> StyleModel::previousOf(const QString &property) const
@@ -254,10 +294,12 @@ void StyleModel::changeTo(int row, const StyleValue &value)
     const StyleRow shown = m_rows.at(row);
     if (value == shown.value)
         return;
-    choose();
+    chooseShown();
+    const bool isOriginal = value == previousOf(shown.property);
+    noteStep(shown, isOriginal ? QString() : value.text);
     showWish(row, value);
     // Dragged back to where it began: nothing is changed any more.
-    if (value == previousOf(shown.property))
+    if (isOriginal)
         m_editor.undo(m_element, shown.property);
     else
         m_editor.change(m_element, {shown.property, value.text, shown.value});

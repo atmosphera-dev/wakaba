@@ -273,6 +273,23 @@ void PageInspector::automaticProperties(
     });
 }
 
+void PageInspector::setText(int nodeId, const QString &text, const QObject *context,
+                            std::function<void(bool ok)> callback)
+{
+    m_client.request(
+            u"DOM.setNodeValue"_s, {{u"nodeId"_s, nodeId}, {u"value"_s, text}}, context,
+            [callback = std::move(callback)](const ProtocolReply &reply) { callback(reply.ok()); });
+}
+
+void PageInspector::setAttribute(int nodeId, const QString &name, const QString &value,
+                                 const QObject *context, std::function<void(bool ok)> callback)
+{
+    m_client.request(
+            u"DOM.setAttributeValue"_s,
+            {{u"nodeId"_s, nodeId}, {u"name"_s, name}, {u"value"_s, value}}, context,
+            [callback = std::move(callback)](const ProtocolReply &reply) { callback(reply.ok()); });
+}
+
 void PageInspector::setUp(const QString &method, const QJsonObject &params,
                           std::function<void()> done)
 {

@@ -11,6 +11,7 @@
 
 #include "csscolor.h"
 #include "domtree.h"
+#include "editsteps.h"
 #include "pageinspector.h"
 #include "stylemodel.h"
 
@@ -35,6 +36,7 @@ class TestRealPage : public QObject
 private:
     std::unique_ptr<Chromium> m_browser;
     std::unique_ptr<PageInspector> m_inspector;
+    std::unique_ptr<EditSteps> m_steps;
     std::unique_ptr<StyleModel> m_styles;
     std::unique_ptr<DomTree> m_tree;
     QTemporaryDir m_pages;
@@ -66,7 +68,8 @@ private:
     void startCode()
     {
         m_inspector = std::make_unique<PageInspector>(&m_browser->transport);
-        m_styles = std::make_unique<StyleModel>(m_inspector.get());
+        m_steps = std::make_unique<EditSteps>([](int) { return true; });
+        m_styles = std::make_unique<StyleModel>(m_inspector.get(), m_steps.get());
         m_tree = std::make_unique<DomTree>();
         connect(m_inspector.get(), &PageInspector::documentRead, m_tree.get(),
                 &DomTree::setDocument);

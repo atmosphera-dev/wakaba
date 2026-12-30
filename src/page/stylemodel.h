@@ -19,6 +19,7 @@
 
 namespace wakaba {
 
+class EditSteps;
 class PageInspector;
 
 // The styles of the pointed element, one row per property. Changing a row changes the page.
@@ -50,17 +51,19 @@ public:
     };
     Q_ENUM(Role)
 
-    // The inspector must outlive the model.
-    explicit StyleModel(PageInspector *inspector, QObject *parent = nullptr);
+    // Both must outlive the model.
+    explicit StyleModel(PageInspector *inspector, EditSteps *steps, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
     QString label() const { return m_label; }
+    // Whether a style of this element is changed.
+    bool isChanged(int nodeId) const { return m_editor.isChanged(nodeId); }
 
     // The user starts to work with the element that is shown here, even if the page is about
-    // to show another one. Every change does this as well.
+    // to show another one. Every change does this as well. What follows is a new step.
     Q_INVOKABLE void choose();
 
     // Cheap enough for every step of a drag. The row shows the new value at once and, when
@@ -86,9 +89,12 @@ private:
     bool isRow(int row) const { return row >= 0 && row < m_rows.size(); }
     std::optional<StyleValue> previousOf(const QString &property) const;
     void select();
+    void chooseShown();
     void show(const Reading &reading);
     void showNothing();
     void changeTo(int row, const StyleValue &value);
+    void noteStep(const StyleRow &shown, const QString &after);
+    void restore(int element, const QString &property, const std::optional<StyleChange> &change);
     void showWish(int row, const StyleValue &value);
     void setValue(int row, const StyleValue &value);
     void onSettled(int element);
@@ -99,6 +105,7 @@ private:
     void compareWithWishes(const QHash<QString, QString> &computed);
 
     PageInspector *m_inspector;
+    EditSteps *m_steps;
     StyleEditor m_editor;
 
     QString m_label;

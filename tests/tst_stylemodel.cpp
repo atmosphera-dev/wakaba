@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "scriptedpage.h"
+#include "editsteps.h"
 #include "inlinestyle.h"
 #include "pageinspector.h"
 #include "stylemodel.h"
@@ -199,6 +200,7 @@ private:
 
     std::unique_ptr<StyledPage> m_page;
     std::unique_ptr<PageInspector> m_inspector;
+    std::unique_ptr<EditSteps> m_steps;
     std::unique_ptr<StyleModel> m_model;
     std::unique_ptr<QAbstractItemModelTester> m_tester;
 
@@ -231,7 +233,9 @@ private slots:
                               {{u"font-size"_s, u"48px"_s}, {u"color"_s, u"rgb(38, 54, 83)"_s}}}},
                             {P, {u"p"_s, u"padding: 8px"_s, {}}}};
         m_inspector = std::make_unique<PageInspector>(m_page.get());
-        m_model = std::make_unique<StyleModel>(m_inspector.get());
+        m_steps = std::make_unique<EditSteps>(
+                [this](int element) { return m_page->elements.contains(element - 1000); });
+        m_model = std::make_unique<StyleModel>(m_inspector.get(), m_steps.get());
         m_tester = std::make_unique<QAbstractItemModelTester>(
                 m_model.get(), QAbstractItemModelTester::FailureReportingMode::QtTest);
         m_inspector->start();
@@ -348,7 +352,9 @@ private slots:
     {
         cleanup();
         m_inspector = std::make_unique<PageInspector>(m_page.get());
-        m_model = std::make_unique<StyleModel>(m_inspector.get());
+        m_steps = std::make_unique<EditSteps>(
+                [this](int element) { return m_page->elements.contains(element - 1000); });
+        m_model = std::make_unique<StyleModel>(m_inspector.get(), m_steps.get());
         m_inspector->start();
         // Everything is answered except CSS.enable, which waits for style sheets.
         ScriptedPage::Request slow;
@@ -361,6 +367,56 @@ private slots:
         m_page->answer(slow.id, {});
         m_page->answerAll();
         QCOMPARE(m_model->label(), u"h1"_s);
+    }
+
+    void stepsBack()
+    {
+        pointAt(H1);
+        // One drag is one step.
+        m_model->choose();
+        for (int px = 49; px <= 60; ++px)
+            m_model->setNumber(FontSize, px);
+        m_model->choose();
+        m_model->setNumber(FontSize, 70);
+        m_model->setColor(Color, u"#ff0000"_s);
+        m_page->answerAll();
+        m_steps->undo();
+        QCOMPARE(value(Color), u"#263653"_s);
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"font-size: 70px;"_s);
+
+        // Also while another element is shown.
+        pointAt(P);
+        m_steps->undo();
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"font-size: 60px;"_s);
+        m_steps->undo();
+        m_page->answerAll();
+        QCOMPARE(m_page->elements[H1].style, std::nullopt);
+        QVERIFY(!m_steps->canUndo());
+    }
+
+    // Taking one change back is a step too, and can be taken back itself.
+    void stepsBackOverAnUndo()
+    {
+        pointAt(H1);
+        m_model->setNumber(FontSize, 60);
+        m_page->answerAll();
+        m_model->undo(FontSize);
+        m_page->answerAll();
+        QCOMPARE(m_page->elements[H1].style, std::nullopt);
+        pointAt(P);
+        pointAt(H1);
+        m_steps->undo();
+        QCOMPARE(value(FontSize), u"60px"_s);
+        QCOMPARE(previous(FontSize), u"48px"_s);
+        m_page->answerAll();
+        QCOMPARE(style(H1), u"font-size: 60px;"_s);
+        QVERIFY(m_model->isChanged(m_page->firstNodeId + H1));
+        m_steps->undo();
+        m_page->answerAll();
+        QCOMPARE(value(FontSize), u"48px"_s);
+        QVERIFY(!m_model->isChanged(m_page->firstNodeId + H1));
     }
 
     void quickChangesSendTheNewest()
