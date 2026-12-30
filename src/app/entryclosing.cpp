@@ -98,10 +98,19 @@ QList<WindowId> EntryClosing::windowsToClose() const
     return windows;
 }
 
+QList<WindowId> EntryClosing::windowsInOrder() const
+{
+    QList<WindowId> windows = m_entries.windows();
+    std::reverse(windows.begin(), windows.end());
+    if (const auto used = windows.indexOf(m_used); used > 0)
+        windows.move(used, 0);
+    return windows;
+}
+
 QList<Entry> EntryClosing::concerned() const
 {
     QList<Entry> result;
-    const auto windows = m_entries.windows();
+    const auto windows = windowsInOrder();
     const auto closing = windowsToClose();
     for (const WindowId window : windows) {
         const auto entries = m_entries.inWindow(window);

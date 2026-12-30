@@ -34,6 +34,14 @@ inline void typeInto(QQuickItem *input, const QString &text)
     QCoreApplication::sendEvent(input, &event);
 }
 
+// The field itself, and not the row that it is in.
+inline QQuickItem *handleField(QQuickWindow *window)
+{
+    return findItem(window->contentItem(), [](QQuickItem *item) {
+        return item->property("label") == u"Handle"_s && item->property("readOnly").isValid();
+    });
+}
+
 inline QList<PasswordInput *> prepareProfileForm(QQuickWindow *window, const QString &handle)
 {
     const Window shown(window);
@@ -44,7 +52,7 @@ inline QList<PasswordInput *> prepareProfileForm(QQuickWindow *window, const QSt
     QQuickItem *handleBox = nullptr;
     if (!QTest::qWaitFor(
                 [&] {
-                    handleBox = shown.itemWith("label", u"Handle"_s);
+                    handleBox = handleField(window);
                     return handleBox && passwordInputs(window).size() == 2;
                 },
                 patience))

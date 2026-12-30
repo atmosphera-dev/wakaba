@@ -76,7 +76,7 @@ Item {
                   buttons: ["Stay here", "Reload"] },
                 { tag: "close", kind: kinds.Close, heading: "Close this page?",
                   buttons: ["Stay here", "Close"] },
-                { tag: "end saving", kind: kinds.EndSaving, heading: "Close this window?",
+                { tag: "end saving", kind: kinds.EndSaving, heading: "Close now?",
                   buttons: ["Stay here", "Close"] }
             ]
         }

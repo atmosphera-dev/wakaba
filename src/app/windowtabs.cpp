@@ -36,14 +36,6 @@ WindowTabs::WindowTabs(QObject *parent) : TabListModel(parent)
     });
 }
 
-void WindowTabs::setKeepLastTab(bool keep)
-{
-    if (m_keepLastTab == keep)
-        return;
-    m_keepLastTab = keep;
-    emit keepLastTabChanged();
-}
-
 void WindowTabs::setView(qint64 tab, PageView *view)
 {
     if (rowOf(tab) < 0 || !view)
@@ -134,10 +126,6 @@ void WindowTabs::requestClose(qint64 tab)
 {
     if (rowOf(tab) < 0)
         return;
-    if (rowCount() == 1 && !m_keepLastTab) {
-        emit windowCloseWanted();
-        return;
-    }
     PageView *view = m_pages.value(tab).view;
     if (!view || !view->requestClose())
         remove(tab);
@@ -182,7 +170,7 @@ void WindowTabs::remove(TabId tab)
     }
     // Publish the owner's replacement before removing the ending delegate,
     // regardless of whether the page, its opener or the kid closed it.
-    if (m_keepLastTab && rowCount() == 1) {
+    if (rowCount() == 1) {
         m_replacing = tab;
         m_addingReplacement = true;
         m_replacement = append();
@@ -197,8 +185,6 @@ void WindowTabs::remove(TabId tab)
     emit popupBlockedChanged();
     if (tab == m_asked)
         askNext();
-    else if (rowCount() == 0)
-        emit windowCloseWanted();
 }
 
 void WindowTabs::finishReplacement()

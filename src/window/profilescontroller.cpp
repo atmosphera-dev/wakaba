@@ -17,8 +17,8 @@ using State = ProfileSession::State;
 using LockReason = ProfileSession::LockReason;
 
 ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
-                                       QObject *parent, Start start)
-    : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions), m_start(start)
+                                       QObject *parent)
+    : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions)
 {
     m_createDispatch = [this](std::function<void()> work) {
         QMetaObject::invokeMethod(this, std::move(work), Qt::QueuedConnection);
@@ -140,14 +140,13 @@ bool ProfilesController::replacePicture(const QUrl &file)
     return picture && m_sessions.registry().setPicture(m_selected, picture) == RegistryResult::Done;
 }
 
-void ProfilesController::select(const QString &handle)
+QUuid ProfilesController::idOf(const QString &handle) const
 {
     const QList<Profile> profiles = m_sessions.registry().profiles();
     const auto found = std::find_if(profiles.begin(), profiles.end(), [&](const Profile &profile) {
         return profile.handle == handle;
     });
-    if (found != profiles.end())
-        selectId(found->id);
+    return found == profiles.end() ? QUuid() : found->id;
 }
 
 void ProfilesController::unlock(PasswordHandover *password)
@@ -162,30 +161,10 @@ void ProfilesController::unlock(PasswordHandover *password)
     }
 }
 
-void ProfilesController::selectIdForClosing(const QString &id)
-{
-    const QUuid uuid(id);
-    if (m_sessions.registry().profile(uuid))
-        selectId(uuid);
-}
-
 void ProfilesController::lock()
 {
-    if (m_lockDispatch) {
-        m_lockDispatch(m_selected);
-        return;
-    }
     if (ProfileSession *found = m_sessions.session(m_selected))
         found->lock(LockReason::Kid);
-}
-
-void ProfilesController::lockAll()
-{
-    if (m_lockDispatch) {
-        m_lockDispatch({});
-        return;
-    }
-    m_sessions.lockAll(LockReason::Kid);
 }
 
 void ProfilesController::setLockMinutes(int minutes)
@@ -321,10 +300,8 @@ void ProfilesController::selectId(const QUuid &id)
 
 void ProfilesController::onProfilesChanged()
 {
-    if (!profile()) {
-        const QList<Profile> profiles = m_sessions.registry().profiles();
-        selectId(profiles.isEmpty() || m_start == Start::NoProfile ? QUuid() : profiles.first().id);
-    }
+    if (!profile())
+        selectId({});
     emit profilesChanged();
     emit lockAvailabilityChanged();
     // The handle or the picture can be another one.
@@ -349,21 +326,6 @@ void ProfilesController::onSessionChanged(const QUuid &id)
     emit settingsChanged();
 }
 
-void ProfilesController::refreshSettings(const QUuid &id)
-{
-    const auto *found = m_sessions.session(id);
-    if (!found || found->state() != State::Unlocked)
-        return;
-    const auto now = m_settings.settings(id);
-    if (!now)
-        return;
-    m_sessions.noteLockMinutes(id, toMinutes(now->autoLock.time));
-    if (id == m_selected) {
-        emit selectedChanged();
-        emit settingsChanged();
-    }
-}
-
 void ProfilesController::onUnlockRefused(const QUuid &id)
 {
     if (!m_unlocking.remove(id))
@@ -385,8 +347,7 @@ void ProfilesController::onCreateFinished(ProfileSessions::CreateResult result, 
     m_createAttempt = CreateIdle;
     forgetNewProfile();
     onSessionChanged(id);
-    selectId(id);
-    emit created();
+    emit created(id);
 }
 
 } // namespace wakaba

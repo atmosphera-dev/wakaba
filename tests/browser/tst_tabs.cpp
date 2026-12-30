@@ -36,7 +36,7 @@ class TabWindow : public Browser
 public:
     TabWindow(Engine &engine, const QUrl &address = {}) : Browser(engine, address, {1200, 700})
     {
-        tabs = window->findChild<WindowTabs *>();
+        tabs = window->property("tabs").value<WindowTabs *>();
         if (!tabs)
             qFatal("The window has no tabs");
     }
@@ -249,7 +249,7 @@ private slots:
         const auto browser = open(u"volcano.html"_s, u"Volcanoes"_s);
         QVERIFY(browser);
         auto *surface = browser->window->findChild<QQuickItem *>(u"browsingView"_s);
-        auto *owner = browser->window->findChild<QQuickItem *>(u"browsingOwner"_s);
+        auto *owner = qobject_cast<QQuickItem *>(shownOwner(browser->window));
         QVERIFY(surface && owner);
         auto *windowView =
                 qobject_cast<QQuickItem *>(surface->property("surface").value<QObject *>());
@@ -281,7 +281,7 @@ private slots:
         QCOMPARE(browser->title(0), u"New tab"_s);
         QVERIFY(browser->field()->hasActiveFocus());
         QVERIFY(browser->itemWith("title", u"No page yet"_s));
-        QVERIFY(browser->itemWith("title", u"No-profile window"_s));
+        QVERIFY(browser->itemWith("title", u"No profile"_s));
 
         // One part of a server's name, a port and a path: http first.
         browser->go(typed(u"volcano.html"_s));
@@ -338,9 +338,13 @@ private slots:
         browser->key(Qt::Key_W, Qt::ControlModifier);
         QVERIFY(browser->hasTabs(1));
         QVERIFY(browser->tab(0) != first);
-        QVERIFY(browser->window->isVisible());
+        // The window doesn't go with its last tab.
+        const auto last = browser->tab(0);
         browser->key(Qt::Key_W, Qt::ControlModifier);
-        QTRY_VERIFY(!browser->window->isVisible());
+        QTRY_VERIFY(browser->tabs->rowOf(last) < 0);
+        QCOMPARE(browser->tabs->rowCount(), 1);
+        QCOMPARE(browser->title(0), u"New tab"_s);
+        QVERIFY(browser->window->isVisible());
     }
 
     // Every tab has its own source, changes and address, and only one is painted.

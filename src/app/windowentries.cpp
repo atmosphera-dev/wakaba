@@ -15,6 +15,10 @@ WindowEntries::WindowEntries(OpenEntries &entries, QObject *parent)
     m_window = m_entries.addWindow();
     m_rows = m_entries.inWindow(m_window);
     connect(&m_entries, &OpenEntries::opened, this, &WindowEntries::add);
+    connect(&m_entries, &OpenEntries::ending, this, [this](const Entry &entry) {
+        if (entry.window == m_window)
+            emit retiring(entry.id);
+    });
     connect(&m_entries, &OpenEntries::ended, this, &WindowEntries::remove);
     connect(&m_entries, &OpenEntries::available, this, [this](const QUuid &profile) {
         if (m_kind == EntryKind::Profile && profile == m_profile)
@@ -41,12 +45,6 @@ EntryId WindowEntries::selectedEntry() const
     return found == m_rows.cend() ? 0 : found->id;
 }
 
-void WindowEntries::selectProfile(const QString &id)
-{
-    if (const auto profile = idFromText(id))
-        select(EntryKind::Profile, *profile);
-}
-
 void WindowEntries::select(EntryKind kind, const QUuid &profile)
 {
     if ((kind == EntryKind::Profile) == profile.isNull())
@@ -61,10 +59,15 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
         emit selectionChanged();
 }
 
-void WindowEntries::show(EntryId entry)
+void WindowEntries::show(qint64 entry)
 {
     if (const int row = rowOf(entry); row >= 0)
         select(m_rows.at(row).kind, m_rows.at(row).profile);
+}
+
+void WindowEntries::openProfile(const QUuid &id)
+{
+    m_entries.open(m_window, EntryKind::Profile, id);
 }
 
 void WindowEntries::openSelected()

@@ -88,6 +88,8 @@ void FakeProfiles::add(const QString &handle, const QString &password)
     m_registry.add(*id, handle,
                    ProfilePicture::fromFile(u":/qt/qml/Wakaba/Fakes/fakes/pictures/"_s + handle
                                             + u".svg"_s));
+    if (m_controller.selected().isNull())
+        m_controller.show(*id);
 }
 
 void FakeProfiles::lock(const QString &handle, int reason)

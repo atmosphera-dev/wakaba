@@ -21,7 +21,7 @@ Item {
     Component {
         id: windowComponent
 
-        FakeProfilesWindow {
+        FakeShell {
             width: root.width
             height: root.height
         }
@@ -33,10 +33,10 @@ Item {
     }
 
     TestCase {
-        name: "ProfilesWindow"
+        name: "Shell"
         when: windowShown
 
-        property FakeProfilesWindow window
+        property FakeShell window
 
         function open(handles) {
             window = createTemporaryObject(windowComponent, root)
@@ -269,9 +269,11 @@ Item {
             click("Home")
             compare(controller.iconId, "home")
             compare(window.base, ProfileIcons.base("home"))
-            const mode = createTemporaryObject(spyComponent, root, {
-                target: window, signalName: "modeIconChosen"
-            })
+            const stored = []
+            window.pickModeIcon = (kind, id) => {
+                stored.push([kind, id])
+                return ""
+            }
             for (const name of ["Guest", "No profile"]) {
                 click("Pick an icon")
                 waitForPolish(root.Window.window)
@@ -281,7 +283,7 @@ Item {
                 compare(panel.targetName, name)
                 verify(!Finder.all(panel, item => item.text === "Or use your own picture").length)
                 click("Bunny")
-                compare(Array.from(mode.signalArguments.pop()),
+                compare(stored.pop(),
                         [name === "Guest" ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile, "bunny"])
                 compare(controller.iconId, "home")
             }
@@ -448,7 +450,8 @@ Item {
             waitForPolish(root.Window.window)
             mouseClick(settings())
             tryVerify(() => shows(SettingsPage))
-            verify(texts().includes("Global settings") && !texts().includes("Profile settings"))
+            verify(texts().includes("Settings for Guest and No profile"))
+            verify(!texts().includes("Profile settings") && !texts().includes("Locking"))
             window.placeLeft()
             unlock("meow")
             tryVerify(() => shows(Book))
@@ -483,6 +486,46 @@ Item {
             verify(!shows(PopupNotice))
             window.controller.setPopupNotice(true)
             verify(shows(PopupNotice))
+        }
+
+        // The bar leads away from the welcome page and the form, and the settings are those of
+        // the place that is selected.
+        function test_places() {
+            open([])
+            verify(shows(FirstStartPage))
+            compare(all(item => item instanceof ProfileButton && item.selected).length, 0)
+            click("Guest")
+            verify(!shows(FirstStartPage) && shows(Book))
+            verify(button("Guest").selected)
+            verify(texts().includes("Guest: kept until you close this window"))
+            verify(button("Close"))
+            click("Settings")
+            verify(texts().includes("Settings for Guest and No profile"))
+            click("Pick an icon")
+            tryVerify(() => texts().includes("Pick an icon for Guest"))
+            window.pickModeIcon = () => "It didn't work."
+            click("Bunny")
+            verify(shows(IconPicker) && texts().includes("It didn't work."))
+            window.pickModeIcon = (kind, id) => {
+                window.guestIcon = id
+                return ""
+            }
+            click("Bunny")
+            verify(!shows(IconPicker))
+            compare(window.deep, ProfileIcons.deep("bunny"))
+            compare(button("Guest").picture, ProfileIcons.picture("bunny", 42))
+
+            click("Add profile")
+            verify(shows(CreateProfilePage) && !shows(SettingsPage))
+            type("half a name")
+            click("No profile")
+            verify(!shows(CreateProfilePage) && shows(Book))
+            verify(button("No profile").selected)
+            // It stays as long as the window.
+            compare(all(item => item instanceof T.AbstractButton
+                        && item.Accessible.name === "Close").length, 0)
+            click("Add profile")
+            compare(all(item => item instanceof TextBox)[0].text, "")
         }
 
         // Tab reaches everything on the first start, and nothing behind it.

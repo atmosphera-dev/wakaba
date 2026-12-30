@@ -9,7 +9,7 @@
 #include "idtext.h"
 #include "pageview.h"
 #include "profilepagepatience.h"
-#include "profilewindows.h"
+#include "browserwindows.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 
@@ -317,9 +317,19 @@ private slots:
     void settingsControlsPersistAndRetire()
     {
         m_window->setProperty("showSettings", true);
-        QVERIFY(waitFor([&] { return text(u"30 minutes"_s); }));
+        // The times open in their row, and move what is below.
+        const auto openTimes = [&](bool open) {
+            const auto shows = [&] { return text(u"8 hours"_s) != nullptr; };
+            if (!waitFor([&] { return text(u"Lock after no use"_s); }))
+                return false;
+            if (shows() != open)
+                click(text(u"Lock after no use"_s));
+            return waitFor([&] { return shows() == open; });
+        };
+        QVERIFY(openTimes(true));
         click(text(u"30 minutes"_s));
         QCOMPARE(m_settings->lockMinutes(), 30);
+        QVERIFY(openTimes(false));
         // The setting switch contains the event-receiving template button.
         auto *toggle = findControl(m_window->contentItem(),
                                    u"Show a notice when a site tries to open another page."_s);
@@ -328,8 +338,11 @@ private slots:
         QVERIFY(!m_settings->popupNotice());
         QVERIFY(!QQmlProperty(toggle, u"Accessible.checked"_s, qmlContext(toggle)).read().toBool());
         QVERIFY(!m_engine.profiles()->settings(m_id)->popupNotice);
+        auto *source = findControl(m_window->contentItem(), u"Show the source beside the page"_s);
+        QVERIFY(source);
         QVERIFY(m_settings->showSource());
-        m_settings->setShowSource(false);
+        click(source);
+        QVERIFY(!m_settings->showSource());
         QVERIFY(m_settings->sourceProblem().isEmpty());
         QVERIFY(!text(u"Global settings"_s));
         auto *computer = findControl(
@@ -346,6 +359,7 @@ private slots:
                              .toBool(),
                      on);
         }
+        QVERIFY(openTimes(true));
         click(text(u"Never"_s));
         QCOMPARE(m_settings->lockMinutes(), 0);
         QVERIFY(!m_settings->lockWithComputer());
@@ -466,13 +480,18 @@ private slots:
         const QString handle = u"opening-"_s + idToText(m_id).left(8);
         ProfileRegistry registry(m_home.path());
         QCOMPARE(registry.add(m_id, handle), RegistryResult::Done);
-        QQmlEngine qml;
-        ProfileWindows profiles(m_engine, qml, m_home.path());
-        profiles.controller()->select(handle);
-        auto *session = profiles.sessions()->session(m_id);
+        BrowserWindows windows(&m_engine, m_home.path());
+        BrowserWindow *opened = windows.open(EntryKind::Profile, m_id);
+        QVERIFY(opened);
+        QQuickWindow *window = opened->window();
+        auto *session = windows.sessions()->session(m_id);
         QVERIFY(session);
-        QQuickWindow *window = profiles.open();
-        QVERIFY(window);
+        const auto unlock = [&] {
+            if (!session->unlock(password()))
+                return false;
+            windows.holders()->expect(opened->entries()->window(), m_id);
+            return true;
+        };
         Browser(window).resize({1440, 900});
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
@@ -483,7 +502,7 @@ private slots:
                 ++published;
         });
         m_contextGate.holdNext();
-        QVERIFY(session->unlock(password()));
+        QVERIFY(unlock());
         QVERIFY(waitFor([&] { return m_contextGate.waiting(); }, profilePatience));
         QCOMPARE(session->state(), ProfileSession::State::Unlocking);
         QCOMPARE(native->GetState(), ALLOY_PROFILE_UNLOCKED);
@@ -496,10 +515,10 @@ private slots:
                 },
                 profilePatience));
         QCOMPARE(published, 0);
-        QCOMPARE(profiles.controller()->lockReason(), int(reason));
+        QCOMPARE(opened->controller()->lockReason(), int(reason));
         QVERIFY(waitFor([&] { return findText(window->contentItem(), message); }));
         m_contextGate.release();
-        QVERIFY(session->unlock(password()));
+        QVERIFY(unlock());
         QVERIFY(waitFor([&] { return session->state() == ProfileSession::State::Unlocked; },
                         profilePatience));
         QCOMPARE(published, 1);

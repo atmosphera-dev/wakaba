@@ -30,13 +30,14 @@ public:
     TabWindow(Engine &engine, const QUrl &address, const QString &folder)
         : Window(engine, address), list(QStringList{folder})
     {
-        window->setProperty("downloads", QVariant::fromValue(&list));
-        tabs = window->findChild<WindowTabs *>();
+        if (!useDownloads(window, &list))
+            qFatal("The window has no downloads");
+        tabs = window->property("tabs").value<WindowTabs *>();
         if (!tabs)
             qFatal("The window has no tabs");
     }
     // The list goes last, as in the program.
-    ~TabWindow() { delete window; }
+    ~TabWindow() { program.reset(); }
 
     PageView *page() const { return window->property("view").value<PageView *>(); }
     TabId tab(int row) const { return tabs->index(row).data(TabListModel::IdRole).toLongLong(); }
@@ -66,7 +67,7 @@ public:
     }
 
     QQuickItem *card() const { return itemWith("ready", true); }
-    QQuickItem *closingQuestion() const { return itemWith("text", u"Close this window?"_s); }
+    QQuickItem *closingQuestion() const { return itemWith("text", u"Close now?"_s); }
     int phase() const
     {
         return list.rowCount() == 0 ? -1
@@ -196,7 +197,8 @@ private slots:
         QVERIFY(window->open(page(u"popups.html?loop"_s)));
         QTRY_VERIFY(window->tabs->isPopupBlocked());
         QCOMPARE(window->tabs->rowCount(), 3);
-        const auto notices = window->window->findChildren<QQuickItem *>(u"unprotectedNotice"_s);
+        const auto notices =
+                shownOwner(window->window)->findChildren<QQuickItem *>(u"unprotectedNotice"_s);
         QCOMPARE(notices.size(), 1);
         auto *notice = notices.first();
         auto *context = window->window->property("context").value<BrowsingContext *>();
@@ -261,7 +263,8 @@ private slots:
         QTRY_VERIFY(dialog());
         const QPointer<QObject> firstDialog = dialog();
         QuickDialogSurface surface;
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         QCOMPARE(changed.size(), 1);
         window->showTab(1);
         QTRY_VERIFY(!dialog());
@@ -274,7 +277,8 @@ private slots:
         window->showTab(0);
         QTRY_VERIFY(dialog());
         QVERIFY(firstDialog.isNull());
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         QCOMPARE(changed.size(), 1);
         QVERIFY(QMetaObject::invokeMethod(dialog(), "reject"));
         QTRY_VERIFY(m_server.said().contains(u"no files"_s));
@@ -329,7 +333,7 @@ private slots:
             QVERIFY(window->press(stays ? u"Stay here"_s : u"Close"_s));
             QTRY_COMPARE(window->tabs->rowCount(), stays ? 2 : 1);
         }
-        QVERIFY(window->window->isVisible());
+        QVERIFY(!window->isClosed());
     }
 
     void closingTheWindow()
@@ -364,7 +368,7 @@ private slots:
         QVERIFY(window->press(u"Stay here"_s));
         QTRY_COMPARE(last->dialogs()->kind(), Kind::None);
         QTest::qWait(500);
-        QVERIFY(window->window->isVisible());
+        QVERIFY(!window->isClosed());
         QCOMPARE(window->tabs->rowCount(), 3);
         // Nobody was told that it ends, and all can ask again.
         QCOMPARE(first->title(), u"Dialogs"_s);
@@ -379,7 +383,7 @@ private slots:
         QVERIFY(window->press(u"Close"_s));
         QTRY_COMPARE(last->dialogs()->kind(), Kind::Close);
         QVERIFY(window->press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
     }
 
     // Forced removals end the page. An opener's close waits for the kid (user decision).
@@ -445,7 +449,7 @@ private slots:
             QVERIFY(asking);
             QCOMPARE(asking->dialogs()->kind(), Kind::Close);
             QCOMPARE(window->tabs->rowCount(), 2);
-            QVERIFY(window->window->isVisible());
+            QVERIFY(!window->isClosed());
             QCOMPARE(window->activeRow(), 1);
             QVERIFY(window->press(stay ? u"Stay here"_s : u"Close"_s));
             if (stay) {
@@ -466,9 +470,9 @@ private slots:
                         QVERIFY(window->press(u"Close"_s));
                 } else {
                     qInfo("Stay here: opener's page closed properly; window visible=%d, tabs=%d",
-                          window->window->isVisible(), window->tabs->rowCount());
+                          !window->isClosed(), window->tabs->rowCount());
                     // A refusal may have cancelled the window-wide close sequence.
-                    if (wholeWindow && window->window->isVisible())
+                    if (wholeWindow && !window->isClosed())
                         window->window->close();
                 }
             }
@@ -482,8 +486,7 @@ private slots:
             return;
         }
         // Closing goes on without it.
-        QTRY_VERIFY_WITH_TIMEOUT(wholeWindow ? !window->window->isVisible()
-                                             : window->tabs->rowCount() == 1,
+        QTRY_VERIFY_WITH_TIMEOUT(wholeWindow ? window->isClosed() : window->tabs->rowCount() == 1,
                                  patience);
     }
 
@@ -567,40 +570,44 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(window->phase(), DownloadList::Saved, patience);
         QCOMPARE(readFile(m_folder->filePath(u"volcano.bin"_s)), fileContent());
         window->window->close();
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
     }
 
-    // Closing the last tab is closing the window. The page asks first, then its download.
+    // An empty tab takes the place of the last one, and its download goes on: only closing the
+    // window ends that, and asks.
+    void lastTabWithADownload_data()
+    {
+        QTest::addColumn<bool>("byItself");
+        QTest::newRow("closed by the kid") << false;
+        QTest::newRow("closes itself") << true;
+    }
     void lastTabWithADownload()
     {
+        QFETCH(bool, byItself);
         const auto window = std::make_unique<TabWindow>(m_engine, offer(), m_folder->path());
         QVERIFY(QTest::qWaitForWindowActive(window->window));
         QVERIFY(window->saveHalf());
-        run(window->view, asksBeforeItEnds);
-        QTest::qWait(200);
-        QTest::keyClick(window->window, Qt::Key_W, Qt::ControlModifier);
-        QTRY_COMPARE(window->view->dialogs()->kind(), Kind::Close);
+        const TabId last = window->tab(0);
+        if (byItself) {
+            run(window->view, u"close()"_s);
+        } else {
+            run(window->view, asksBeforeItEnds);
+            QTest::qWait(200);
+            QTest::keyClick(window->window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_COMPARE(window->view->dialogs()->kind(), Kind::Close);
+            QVERIFY(window->press(u"Close"_s));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(window->tabs->rowOf(last) < 0, patience);
+        QCOMPARE(window->tabs->rowCount(), 1);
+        QVERIFY(window->page()->isEmpty());
+        QTest::qWait(500);
         QVERIFY(!window->closingQuestion());
-        QVERIFY(window->press(u"Close"_s));
+        QCOMPARE(window->phase(), DownloadList::Saving);
+        window->window->close();
         QTRY_VERIFY(window->closingQuestion());
         QVERIFY(window->press(u"Stay here"_s));
         QTRY_VERIFY(!window->closingQuestion());
-        QCOMPARE(window->tabs->rowCount(), 1);
-        QVERIFY(!window->view->isEmpty());
-        QCOMPARE(window->phase(), DownloadList::Saving);
-    }
-
-    // The last page closes itself. The window stays for its download, with an empty tab.
-    void lastPageClosesItself()
-    {
-        const auto window = std::make_unique<TabWindow>(m_engine, offer(), m_folder->path());
-        QVERIFY(QTest::qWaitForWindowActive(window->window));
-        QVERIFY(window->saveHalf());
-        run(window->view, u"close()"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(window->closingQuestion(), patience);
-        QVERIFY(window->press(u"Stay here"_s));
-        QTRY_COMPARE(window->tabs->rowCount(), 1);
-        QVERIFY(window->page()->isEmpty());
+        QVERIFY(!window->isClosed());
         m_files.sendRest();
         QTRY_COMPARE_WITH_TIMEOUT(window->phase(), DownloadList::Saved, patience);
     }

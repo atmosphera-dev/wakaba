@@ -26,15 +26,11 @@ using namespace Qt::StringLiterals;
 class ScopedQuickDialogs
 {
 public:
-    ScopedQuickDialogs()
-        : m_wasSet(QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs))
+    ScopedQuickDialogs() : m_wasSet(QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs))
     {
         QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
     }
-    ~ScopedQuickDialogs()
-    {
-        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, m_wasSet);
-    }
+    ~ScopedQuickDialogs() { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, m_wasSet); }
 
     Q_DISABLE_COPY_MOVE(ScopedQuickDialogs)
 
@@ -143,19 +139,26 @@ public:
         return found || !overlay ? found : findItem(overlay, matches);
     }
     QObject *object(const QString &name) const { return findObject(window->contentItem(), name); }
-    QQuickItem *button(const QString &text) const
+    static QQuickItem *buttonIn(QQuickItem *where, const QString &text)
     {
-        return findItem(window->contentItem(), [&](QQuickItem *item) {
+        return findItem(where, [&](QQuickItem *item) {
             return item->property("text") == text && item->inherits("QQuickAbstractButton");
         });
     }
-    // Only once an answer is taken at all, which is late when the window draws slowly.
+    QQuickItem *button(const QString &text) const { return buttonIn(window->contentItem(), text); }
+    // An answer in the question that is shown; elsewhere there may be a button with the same
+    // text. Only once an answer is taken at all, which is late when the window draws slowly.
     bool press(const QString &text) const
     {
-        const auto isReady = [&] { return itemWith("ready", true) && button(text); };
+        QQuickItem *answer = nullptr;
+        const auto isReady = [&] {
+            QQuickItem *question = itemWith("ready", true);
+            answer = question ? buttonIn(question, text) : nullptr;
+            return answer != nullptr;
+        };
         if (!QTest::qWaitFor(isReady, patience))
             return false;
-        click(button(text));
+        click(answer);
         return true;
     }
     void click(const QQuickItem *item) const

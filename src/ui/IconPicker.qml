@@ -19,6 +19,8 @@ LeafPane {
     property int kind: Theme.WindowKind.Profiles
     property bool creating: false
     property string problem
+    // What went wrong with a pick is about the one it was for.
+    signal targetChosen()
     readonly property string selected: kind === Theme.WindowKind.Guest ? guestIcon
             : kind === Theme.WindowKind.NoProfile ? noProfileIcon : profileIcon
     readonly property string targetName: kind === Theme.WindowKind.Guest ? qsTr("Guest")
@@ -78,7 +80,10 @@ LeafPane {
                     Accessible.selected: modelData === picker.kind
                     fill: Accessible.selected ? Theme.current : Theme.card
                     edge: Accessible.selected ? Theme.blue : Theme.quietButtonBorder
-                    onClicked: picker.kind = modelData
+                    onClicked: {
+                        picker.kind = modelData
+                        picker.targetChosen()
+                    }
                     contentItem: RowLayout {
                         spacing: 10
                         RoundedPicture {

@@ -267,7 +267,7 @@ private slots:
         QFETCH(bool, hidden);
         const auto window = open(m_server.address(u"dialogs.html"_s));
         QVERIFY(window);
-        auto *tabs = window->window->findChild<WindowTabs *>();
+        auto *tabs = window->window->property("tabs").value<WindowTabs *>();
         QVERIFY(tabs);
         const TabId askingId = tabs->activeTab();
         tabs->add();

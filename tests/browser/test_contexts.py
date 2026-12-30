@@ -26,6 +26,8 @@ from ownnetwork import PATIENCE, SITES, Names, Wakaba, enter_network
 
 WINDOWS = 20
 MODES = ('no profile', 'guest')
+# In one window. No profile is always there, too.
+CONTEXTS = {'no profile': 1, 'guest': 2}
 
 # Says what it finds from before, and leaves something.
 PAGE = b'''<!doctype html><meta charset="utf-8"><title>Volcano</title>
@@ -176,7 +178,7 @@ class ContextsTest(unittest.TestCase):
                 for _ in range(WINDOWS):
                     found, _ = self.visit('open', mode=mode)
                     self.assertEqual(found, '[] []')
-                    self.assertEqual(self.left(), (1, 0))
+                    self.assertEqual(self.left(), (CONTEXTS[mode], 0))
                     self.close()
                     self.assert_nothing_left()
                     used.append(memory(self.wakaba.pid))
@@ -215,7 +217,7 @@ class ContextsTest(unittest.TestCase):
         for window in (1, 2):
             self.assertEqual(self.visit('open', window, mode='guest')[0], '[] []')
         self.close(1)
-        self.wait_for(lambda: self.left() == (1, 0), 'the first context to end')
+        self.wait_for(lambda: self.left() == (CONTEXTS['guest'], 0), 'the first context to end')
         self.assertEqual(self.visit('go on', 2)[0], '[visited=yes] [basalt]')
         self.close(2)
         self.assert_nothing_left()
@@ -232,7 +234,7 @@ class ContextsTest(unittest.TestCase):
     def test_guest_tabs_share_only_their_window(self):
         self.assertEqual(self.visit('open', mode='guest')[0], '[] []')
         self.assertEqual(self.visit('new tab')[0], '[visited=yes] [basalt]')
-        self.assertEqual(self.left(), (1, 0))
+        self.assertEqual(self.left(), (CONTEXTS['guest'], 0))
         self.assert_no_site_files()
         self.assertEqual(self.visit('open', window=1, mode='guest')[0], '[] []')
         self.assertEqual(self.visit('go on', window=1)[0], '[visited=yes] [basalt]')

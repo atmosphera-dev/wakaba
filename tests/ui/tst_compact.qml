@@ -17,7 +17,7 @@ Item {
     height: 560
 
     Component { id: browserComponent; FakeWindow { anchors.fill: parent } }
-    Component { id: profilesComponent; FakeProfilesWindow { anchors.fill: parent } }
+    Component { id: profilesComponent; FakeShell { anchors.fill: parent } }
     Component { id: setupComponent; FakeSetup { anchors.fill: parent } }
     Component { id: questionComponent; QuestionCard { anchors.fill: parent } }
     Component {

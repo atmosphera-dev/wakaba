@@ -9,7 +9,6 @@
 #include "profilepagepatience.h"
 #include "profilescontroller.h"
 #include "profilesessions.h"
-#include "profilewindows.h"
 #include "windowfortests.h"
 #include "windowtabs.h"
 
@@ -102,7 +101,7 @@ private:
 // Opening and locking a profile wait for the disk.
 constexpr int endingPatience = 60000;
 
-const QStringList actions{u"window"_s, u"tab"_s, u"quit"_s, u"lock"_s};
+const QStringList actions{u"window"_s, u"tab"_s, u"quit"_s, u"close"_s};
 
 // The window of the profile in this folder, with one page in it.
 struct Fixture
@@ -111,8 +110,8 @@ struct Fixture
     ~Fixture()
     {
         // The next one unlocks the same profile.
-        profiles()->sessions()->lockAll(ProfileSession::LockReason::Closing);
-        if (!waitFor([&] { return profiles()->sessions()->allLocked(); }, endingPatience))
+        windows.sessions()->lockAll(ProfileSession::LockReason::Closing);
+        if (!waitFor([&] { return windows.sessions()->allLocked(); }, endingPatience))
             qWarning("The profile is not locked yet");
     }
 
@@ -120,18 +119,28 @@ struct Fixture
     {
         QString text = u"closing navigation test"_s;
         Password password = Password::take(text);
-        ProfileSessions &sessions = *profiles()->sessions();
+        ProfileSessions &sessions = *windows.sessions();
         const auto known = sessions.registry().profiles();
-        if (known.isEmpty())
+        // The welcome page would lie over everything.
+        opened = known.isEmpty() ? windows.open() : windows.openInitial();
+        if (!opened)
+            return false;
+        window = opened->window();
+        if (known.isEmpty()) {
+            QObject::connect(&sessions, &ProfileSessions::createFinished, opened,
+                             [this](ProfileSessions::CreateResult, const QUuid &created) {
+                                 opened->entries()->select(EntryKind::Profile, created);
+                             });
+            windows.holders()->expectNew(opened->entries()->window());
             sessions.create(u"Closing"_s, {}, std::move(password));
-        else if (!sessions.session(known.first().id)->unlock(std::move(password)))
+        } else if (sessions.session(known.first().id)->unlock(std::move(password))) {
+            windows.holders()->expect(opened->entries()->window(), known.first().id);
+        } else {
             return false;
-        if (!waitFor([&] { return !profiles()->controller()->isLocked(); }, endingPatience))
+        }
+        if (!waitFor([&] { return opened->entries()->usedContext(); }, endingPatience))
             return false;
-        id = profiles()->controller()->selected();
-        window = windows.openProfiles();
-        if (!window)
-            return false;
+        id = opened->entries()->profile();
         window->resize(1200, 700);
         if (!QTest::qWaitForWindowExposed(window)
             || !waitFor([&] { return window->property("view").value<PageView *>(); }))
@@ -141,7 +150,6 @@ struct Fixture
         tab = tabs->activeTab();
         return true;
     }
-    ProfileWindows *profiles() { return windows.profiles(); }
 
     void end(const QString &action)
     {
@@ -150,9 +158,9 @@ struct Fixture
         else if (action == u"tab")
             tabs->requestClose(tab);
         else if (action == u"quit")
-            windows.windows()->quit();
+            windows.quit();
         else
-            profiles()->controller()->lock();
+            windows.closing()->closeEntry(opened->entries()->selectedEntry());
     }
     bool hasEnded(const QString &action)
     {
@@ -160,12 +168,12 @@ struct Fixture
             return !window || !window->isVisible();
         if (action == u"tab")
             return tabs && tabs->rowOf(tab) < 0;
-        return profiles()->sessions()->session(id)->state() == ProfileSession::State::Locked;
+        return windows.sessions()->session(id)->state() == ProfileSession::State::Locked;
     }
     bool isKept()
     {
         return window && window->isVisible() && tabs && tabs->rowOf(tab) >= 0
-                && !profiles()->controller()->isLocked();
+                && opened->entries()->usedContext();
     }
     // The address as the kid sees it.
     QString shownInTheRow() const
@@ -179,6 +187,7 @@ struct Fixture
 
     BrowserWindows windows;
     QUuid id;
+    QPointer<BrowserWindow> opened;
     QPointer<QQuickWindow> window;
     QPointer<PageView> page;
     QPointer<WindowTabs> tabs;
@@ -273,7 +282,7 @@ private slots:
             f.page->dialogs()->accept();
         }
         QTRY_VERIFY_WITH_TIMEOUT(f.hasEnded(action), endingPatience);
-        if (action == u"lock")
+        if (action == u"close")
             QVERIFY(!m_engine.profiles()->context(f.id));
     }
 

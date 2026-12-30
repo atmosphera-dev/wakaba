@@ -25,7 +25,7 @@ Item {
         y: 60
         width: 127
         glyph: "guest"
-        text: "New guest window"
+        text: "Forget all the sites"
         stacked: true
         horizontalPadding: 6
         verticalPadding: 6

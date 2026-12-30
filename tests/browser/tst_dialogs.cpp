@@ -281,7 +281,7 @@ private slots:
         run(window->view, u"setTimeout(() => { for (;;) alert('again') })"_s);
         QTRY_COMPARE(window->dialogs()->kind(), Kind::Alert);
         window->window->close();
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
     }
 
     void closing()
@@ -299,7 +299,7 @@ private slots:
         window->window->close();
         QVERIFY(window->press(u"Stay here"_s));
         QTest::qWait(500);
-        QVERIFY(window->window->isVisible());
+        QVERIFY(!window->isClosed());
         run(window->view, u"say('still here')"_s);
         QVERIFY(said(u"still here"_s));
 
@@ -309,7 +309,7 @@ private slots:
         QTest::qWait(3500);
         QCOMPARE(window->dialogs()->kind(), Kind::Close);
         QVERIFY(window->press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
     }
 
     void leaving_data()
@@ -381,7 +381,7 @@ private slots:
         QTest::qWait(300);
         if (askedToClose) {
             window->window->close();
-            QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
         }
         window.reset();
         // Alloy keeps one empty process ready for the next page.
@@ -554,7 +554,7 @@ private slots:
         QVERIFY(window->choose(u"Show in source"_s));
         QTRY_COMPARE(window->pointedText(), u"<h1>Lava</h1>"_s);
         const int heading = window->live()->pointedNode();
-        QTRY_VERIFY(window->window->property("goingToSource").toBool());
+        QTRY_VERIFY(shownOwner(window->window)->property("goingToSource").toBool());
         window->moveOnPage(60, 90);
         QVERIFY(window->view->isMouseHeld());
 
@@ -759,7 +759,8 @@ private slots:
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
         const QPointer<QObject> firstDialog = window->object(u"fileDialog"_s);
         QuickDialogSurface surface;
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         request->choose({QUrl::fromLocalFile(paths.first())});
         QVERIFY(said(u"files etna.png"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
@@ -771,7 +772,8 @@ private slots:
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
         // The captured wrapper cannot deliver an answer to this new request.
         QVERIFY(firstDialog.isNull());
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         request->choose({QUrl::fromLocalFile(paths[0]), QUrl::fromLocalFile(paths[1])});
         QVERIFY(said(u"files etna.png,фудзи.PNG"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
@@ -780,7 +782,8 @@ private slots:
         QVERIFY(askForFiles(u"removeAttribute('accept')"_s));
         QCOMPARE(request->patterns(), QStringList());
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         request->cancel();
         QVERIFY(said(u"no files"_s));
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));
@@ -789,11 +792,13 @@ private slots:
         // A live accepted response still answers the page through the guarded handler.
         QVERIFY(askForFiles(u"multiple = false; document.getElementById('file').value = ''"_s));
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         QObject *accepted = window->object(u"fileDialog"_s);
         QVERIFY(accepted->setProperty("selectedFile", QUrl::fromLocalFile(paths.first())));
-        QVERIFY(accepted->property("selectedFiles").value<QList<QUrl>>().contains(
-            QUrl::fromLocalFile(paths.first())));
+        QVERIFY(accepted->property("selectedFiles")
+                        .value<QList<QUrl>>()
+                        .contains(QUrl::fromLocalFile(paths.first())));
         QVERIFY(QMetaObject::invokeMethod(accepted, "accepted"));
         QTRY_COMPARE(request->kind(), FileRequest::Kind::None);
         QTRY_COMPARE(m_server.said().count(u"files etna.png"_s), 2);
@@ -803,7 +808,8 @@ private slots:
         // A page that goes away takes its wish along.
         QVERIFY(askForFiles(u"multiple = false"_s));
         QTRY_VERIFY(hasDialog(u"fileDialog"_s));
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFileDialogImpl"))
+                            .shown());
         window->view->reload();
         QTRY_COMPARE(request->kind(), FileRequest::Kind::None);
         QTRY_VERIFY(!hasDialog(u"fileDialog"_s));

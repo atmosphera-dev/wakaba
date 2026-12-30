@@ -11,7 +11,7 @@ import tempfile
 
 def main(program, holder):
     failed = False
-    for action in ("window", "tab", "quit", "lock"):
+    for action in ("window", "tab", "quit", "close"):
         with tempfile.TemporaryDirectory(prefix="closing-filters-") as folder:
             env = dict(os.environ, LD_PRELOAD=holder, WAKABA_TEST_FILTER_HOLD=folder)
             result = subprocess.run([program, f"waitsForTheLists:{action}"], env=env, timeout=300)

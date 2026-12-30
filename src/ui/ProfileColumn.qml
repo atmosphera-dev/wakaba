@@ -13,7 +13,7 @@ Rectangle {
     id: column
 
     required property var entries
-    property bool canLockAll: true
+    property bool canLockAll: false
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal chosen(int kind, string name)

@@ -23,7 +23,8 @@ from pathlib import Path
 SKIPPED = 77
 PATIENCE = 60
 MODES = ('no profile', 'guest', 'profile')
-PROFILE = '5e0ef0a3-0b7c-4c57-8f2e-6a7f0c6f9b11'
+# Where the program keeps the one that a test may make.
+PROFILE = 'profiles'
 
 # Each address is a server here. Nothing answers at the last one, where all other names lead.
 SITES, TRACKERS, ORDINARY, WRAPPER, NAMES, NOWHERE = (f'198.51.100.{i}' for i in range(1, 7))
@@ -156,7 +157,7 @@ class Wakaba:
             (self.home / name).mkdir(mode=0o700)
         self.events = queue.Queue()
         self.process = subprocess.Popen(
-            [*as_user(), str(program), str(self.home / PROFILE), *arguments], env=environment, text=True,
+            [*as_user(), str(program), str(self.home), *arguments], env=environment, text=True,
             bufsize=1, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self.read, daemon=True).start()
         self.pid = self.wait('ready')['pid']

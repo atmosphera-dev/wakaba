@@ -14,7 +14,7 @@ namespace wakaba {
 int runUntilTheEnd(Engine &engine, std::unique_ptr<BrowserWindows> windows)
 {
     QGuiApplication::setQuitOnLastWindowClosed(false);
-    QObject::connect(windows->windows(), &OpenWindows::allClosed, qApp,
+    QObject::connect(windows.get(), &BrowserWindows::allClosed, qApp,
                      [] { QCoreApplication::exit(); });
     platform::whenAskedToEnd(windows.get(), [] { QCoreApplication::exit(); });
     const int exitCode = QGuiApplication::exec();

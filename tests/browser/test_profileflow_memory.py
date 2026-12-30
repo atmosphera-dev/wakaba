@@ -11,6 +11,7 @@ import pathlib
 import secrets
 import sys
 import tempfile
+import time
 import unicodedata
 import unittest
 
@@ -59,6 +60,67 @@ class ProfileFlowMemory(unittest.TestCase):
                     app.process.wait()
                 app.process.stdout.close()
                 app.close()
+
+    def test_closing_in_two_windows(self):
+        password = "profile-" + secrets.token_hex(16)
+        with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:
+            app = support.Wakaba(pathlib.Path(directory), PROBE).ready()
+            try:
+                app.create("school", password)
+                app.send("another window")
+                self.assertEqual(app.wait("windows")["open"], 2)
+                app.send("close profile")
+                self.wait_for_windows(app, 1)
+                self.assert_absent_once_readable(app, password, "closed in one of two windows")
+                app.send("choose")
+                self.assertEqual(app.wait("windows")["open"], 2)
+                app.send("close window")
+                app.wait("window closed")
+                self.wait_for_windows(app, 1)
+                self.assert_absent_once_readable(app, password, "one of two windows closed")
+                app.send("lock")
+                app.wait("locked")
+                self.assert_absent_once_readable(app, password, "all locked")
+                app.send("unlock", password=support.scrambled(password))
+                app.wait("unlocked")
+                self.wait_for_windows(app, 1)
+                app.send("close profile")
+                app.wait("locked")
+                self.assert_absent_once_readable(app, password, "closed in the last window")
+                app.send("keep password", password=support.scrambled(password))
+                app.wait("kept")
+                found, unread = app.search(password)
+                require_complete_scan(unread)
+                self.assertTrue(found, "positive-control password was not found")
+                app.send("stop")
+                app.wait("stopped")
+                self.assertEqual(app.process.wait(support.PATIENCE), 0)
+            finally:
+                if app.process.poll() is None:
+                    app.process.kill()
+                    app.process.wait()
+                app.process.stdout.close()
+                app.close()
+
+    def wait_for_windows(self, app, count):
+        end = time.monotonic() + support.PATIENCE
+        while True:
+            app.send("windows")
+            if app.wait("windows")["open"] == count:
+                return
+            self.assertLess(time.monotonic(), end, "the profile is still open elsewhere")
+            time.sleep(0.05)
+
+    def assert_absent_once_readable(self, app, text, stage):
+        # Memory that is just given back, like that of a window that has gone, can't be read by
+        # anybody for a moment. What could be read counts each time.
+        for _ in range(10):
+            found, unread = app.search(text)
+            self.assertFalse(found, f"{stage}: {len(found)} retained copies")
+            if not unread:
+                break
+            time.sleep(1)
+        self.assert_absent(app, text, stage)
 
     def assert_absent(self, app, text, stage):
         found, unread = app.search(text)

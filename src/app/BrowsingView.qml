@@ -7,8 +7,8 @@ import QtQuick
 import Wakaba.Engine
 import Wakaba.Ui
 
-// Connects an owner to a WindowView, including the existing ProfilesWindow
-// adapter. Neither the owner nor this wiring knows which window consumes it.
+// Connects an owner to a WindowView. Neither the owner nor this wiring knows which window
+// they are in.
 Item {
     id: browser
 
@@ -206,6 +206,10 @@ Item {
         function onPopupDismissed() { browser.displayedOwner?.tabs.dismissBlockedPopup() }
         function onAboutRequested(byKeyboard: bool) { about.show(byKeyboard) }
         function onPointed(nodeId: int) { browser.livePage?.pointFromSource(nodeId) }
+        function onCoveredChanged() {
+            if (!browser.surface.covered)
+                browser.displayedOwner?.takeKeyboard()
+        }
         function onHeldChanged() {
             if (browser.surface.held)
                 browser.livePage?.passBy()

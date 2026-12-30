@@ -21,7 +21,7 @@ qt_add_qml_module(wakaba_fakes
         fakes/fakestylemodel.cpp fakes/fakestylemodel.h
     QML_FILES
         fakes/FakePage.qml
-        fakes/FakeProfilesWindow.qml
+        fakes/FakeShell.qml
         fakes/FakeRecords.qml
         fakes/FakeSettings.qml
         fakes/FakeSetup.qml
@@ -65,7 +65,7 @@ target_link_libraries(tst_ui PRIVATE
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn colormixer downloadstrip windowview words setup records
-        settings places profileswindow questioncard busycard pagemenu appmenu aboutcard compact)
+        settings places shell questioncard busycard pagemenu appmenu aboutcard compact)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 

@@ -6,9 +6,9 @@ import QtQuick.Templates as T
 import Wakaba.Engine
 import Wakaba.Ui
 
-// Decides whether a window may close. Asks one question at a time: first the page of each
-// tab, then, while something is being saved, whether that should end. Until all have said
-// yes, nothing is closed.
+// Asks whether what is in one place of a window may end: first the page of each tab and
+// later, when all places that will close have agreed so far, whether to give up what is being
+// saved. It ends nothing by itself; see EntryClosing.
 Item {
     id: closing
 
@@ -16,109 +16,74 @@ Item {
     required property DownloadList downloads
     property color actionFill
 
-    // Nobody has anything against it any more.
-    property bool agreed: false
-    property bool preparing: false
-    // Whether the window was told to close and the user hasn't answered no.
-    property bool waiting: false
-    // A profiles coordinator collects every owner's pages before any downloads.
-    property bool pagesOnly: false
-    property bool downloadsOnly: false
+    // Of which this is part. Empty while nobody asks.
     property string round: ""
-    property int nextRound: 0
+    readonly property bool waiting: round !== ""
+    // Nothing that is being saved has to be kept.
+    property bool agreed: false
 
-    // The window should close now.
-    signal closeWanted()
-    // A question about it is there and has to be seen.
-    signal asking()
-    // The user keeps the window open.
+    // A question about it is there and has to be seen, in the page or over the window.
+    signal asking(bool inPage)
+    // Not after all: the user stays, or there is something new.
     signal stayed(string round)
-    signal ready(string round)
     signal pagesReady(string round)
+    signal downloadsReady(string round)
 
     function askPages(request: string) {
         round = request
-        pagesOnly = true
-        downloadsOnly = false
-        waiting = true
+        agreed = false
         tabs.askToClose(round)
     }
     function askDownloads(request: string) {
         round = request
-        pagesOnly = false
-        downloadsOnly = true
-        waiting = true
         if (downloads.saving > 0)
             question.open()
         else
             agree()
     }
-
-    function ask() {
-        if (!waiting)
-            round = "window-" + (++nextRound)
-        pagesOnly = false
-        downloadsOnly = false
-        waiting = true
+    // It may be in another tab.
+    function showQuestion() {
         if (question.opened)
-            asking()
-        else
+            asking(false)
+        else if (waiting)
             tabs.askToClose(round)
-    }
-    function stay() {
-        if (!waiting)
-            return
-        waiting = false
-        tabs.stay()
-        stayed(round)
-    }
-    function reset() {
-        waiting = false
-        agreed = false
-        pagesOnly = false
-        downloadsOnly = false
-        round = ""
-        question.close()
-        tabs.stay()
     }
     function agree() {
         agreed = true
         question.close()
-        if (preparing || downloadsOnly) {
-            ready(round)
-        } else {
-            downloads.cancelAll()
-            closeWanted()
-        }
+        downloadsReady(round)
     }
-    // Downloads agreed during preparation end only after all windows agree.
-    onPreparingChanged: if (!preparing && agreed && !downloadsOnly)
-        downloads.cancelAll()
+    function stay() {
+        if (!waiting)
+            return
+        const left = round
+        reset()
+        stayed(left)
+    }
+    function reset() {
+        round = ""
+        agreed = false
+        question.close()
+        tabs.stay()
+    }
     Connections {
         target: closing.tabs
 
         function onClosingAsked() {
-            closing.asking()
+            closing.asking(true)
         }
         function onStayed() {
             closing.stay()
         }
         function onMayClose(request: string) {
-            if (!closing.waiting || request !== closing.round)
-                return
-            if (closing.pagesOnly)
+            if (closing.waiting && request === closing.round)
                 closing.pagesReady(request)
-            else if (closing.downloads.saving > 0)
-                question.open()
-            else
-                closing.agree()
         }
     }
     Connections {
         target: closing.downloads
 
-        // Applies to both window quit and coordinated profile closing. A start of
-        // saving can belong to an already-present Asking row.
+        // It can belong to a row that was there already, and asked where to save.
         function onWorkStarted() {
             if (closing.waiting && closing.agreed)
                 closing.stay()
@@ -143,7 +108,7 @@ Item {
         focus: true
         closePolicy: T.Popup.NoAutoClose
         onOpened: {
-            closing.asking()
+            closing.asking(false)
             card.takeFocus()
         }
 
@@ -153,15 +118,12 @@ Item {
             objectName: "closingQuestion"
             kind: question.visible ? QuestionCard.Kind.EndSaving : QuestionCard.Kind.None
             message: closing.downloads.saving === 1
-                     ? qsTr("A file is still being saved. It is not kept if you close the window now.")
-                     : qsTr("%1 files are still being saved. They are not kept if you close the window now.")
+                     ? qsTr("A file is still being saved. It is not kept if you close now.")
+                     : qsTr("%1 files are still being saved. They are not kept if you close now.")
                        .arg(closing.downloads.saving)
             actionFill: closing.actionFill
             onAccepted: closing.agree()
-            onDismissed: {
-                question.close()
-                closing.stay()
-            }
+            onDismissed: closing.stay()
         }
     }
 }

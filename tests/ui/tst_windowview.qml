@@ -93,14 +93,14 @@ Item {
                     "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
-                    "No profile", "Guest", "Add profile",
+                    "No profile", "Guest", "school", "personal", "general", "Add profile",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
-                    "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
+                    "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Settings", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
-                    "No profile", "Guest", "Add profile",
+                    "No profile", "Guest", "school", "personal", "general", "Add profile",
                     "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Site records", "Settings",
+                    "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings",
                     "Fold between page and source"
                 ] }
             ]
@@ -193,8 +193,8 @@ Item {
                 { tag: "Add profile", name: "addProfileRequested" },
                 { tag: "personal", name: "profileChosen", argument: "personal" },
                 { tag: "Lock all", name: "lockAllRequested" },
-                { tag: "Guest", name: "guestWindowRequested" },
-                { tag: "No profile", name: "noProfileWindowRequested" },
+                { tag: "Guest", name: "guestChosen" },
+                { tag: "No profile", name: "noProfileChosen" },
                 { tag: "Rock types", name: "tabChosen", argument: 3 },
                 { tag: "Close World atlas", name: "tabCloseRequested", argument: 2 },
                 { tag: "Add tab", name: "newTabRequested" },
@@ -650,16 +650,15 @@ Item {
 
         function test_menuEntries_data() {
             return [
-                { tag: "profiles", frame: 1, texts: ["New tab", "New window", "New guest window",
-                    "New no-profile window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "no profile", frame: 5, texts: ["New tab", "New window", "New guest window",
-                    "New no-profile window", "Password profiles", "Hide the source", "About Wakaba", "Quit"] },
-                { tag: "guest", frame: 6, texts: ["New tab", "New window", "New guest window",
-                    "New no-profile window", "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "locked", frame: 4, texts: ["New window", "New guest window", "New no-profile window",
-                    "Settings", "About Wakaba", "Quit"] },
+                { tag: "profiles", frame: 1, texts: ["New tab", "New window",
+                    "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                { tag: "no profile", frame: 5, texts: ["New tab", "New window",
+                    "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                { tag: "guest", frame: 6, texts: ["New tab", "New window",
+                    "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                { tag: "locked", frame: 4, texts: ["New window", "Settings", "About Wakaba", "Quit"] },
                 { tag: "settings", frame: 1, screen: "settings", texts: ["New tab", "New window",
-                    "New guest window", "New no-profile window", "Settings", "About Wakaba", "Quit"] }
+                    "Settings", "About Wakaba", "Quit"] }
             ]
         }
         function test_menuEntries(data) {
@@ -682,9 +681,6 @@ Item {
             return [
                 { tag: "New tab", name: "newTabRequested" },
                 { tag: "New window", name: "newWindowRequested" },
-                { tag: "New guest window", name: "guestWindowRequested" },
-                { tag: "New no-profile window", name: "noProfileWindowRequested" },
-                { tag: "Password profiles", name: "profilesWindowRequested", frame: 5 },
                 { tag: "Settings", name: "settingsRequested" },
                 { tag: "About Wakaba", name: "aboutRequested" },
                 { tag: "Quit", name: "quitRequested" }

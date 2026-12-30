@@ -4,11 +4,10 @@
 #include "windowfortests.h"
 
 #include "alloyprofilebackend.h"
+#include "browserwindows.h"
 #include "contexts_p.h"
 #include "fileserver.h"
 #include "listswatcher.h"
-#include "openwindows.h"
-#include "profilebrowsers.h"
 #include "profilepagepatience.h"
 #include "profilescontroller.h"
 #include "profilesessions.h"
@@ -20,7 +19,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
-#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <QQmlListReference>
@@ -71,27 +69,40 @@ QStringList accessibleText(QAccessibleInterface *item)
     return result;
 }
 
+// Two profiles that are open in one window.
 class Profiles
 {
 public:
     Profiles(Engine &engine, PageServer &pages)
         : server(pages),
           backend(*engine.profiles()),
-          registry(directory.path()),
-          sessions(registry, backend),
-          controller(sessions, backend),
-          browsers(sessions, backend, controller),
-          modelTester(&browsers, QAbstractItemModelTester::FailureReportingMode::QtTest)
+          windows(std::make_unique<BrowserWindows>(&engine, directory.path()))
     {
-        QObject::connect(&backend, &AlloyProfileBackend::lockedByItself, &sessions,
-                         &ProfileSessions::backendLocked);
     }
+
+    ProfileSessions &sessions() const { return *windows->sessions(); }
+    EntryClosing *closing() const { return windows->closing(); }
+    WindowEntries *entries() const { return opened->entries(); }
+    ProfilesController &controller() const { return *opened->controller(); }
+    int openCount() const { return entries()->rowCount() - 1; }
 
     bool create()
     {
+        opened = windows->open();
+        if (!opened)
+            return false;
+        window = opened->window();
+        tester = std::make_unique<QAbstractItemModelTester>(
+                entries(), QAbstractItemModelTester::FailureReportingMode::QtTest);
         for (const QString &handle : {u"Volcano"_s, u"Ocean"_s}) {
-            QSignalSpy created(&sessions, &ProfileSessions::createFinished);
-            if (sessions.create(handle, {}, testPassword())
+            QSignalSpy created(&sessions(), &ProfileSessions::createFinished);
+            QObject context;
+            QObject::connect(&sessions(), &ProfileSessions::createFinished, &context,
+                             [this](ProfileSessions::CreateResult, const QUuid &id) {
+                                 entries()->select(EntryKind::Profile, id);
+                             });
+            windows->holders()->expectNew(entries()->window());
+            if (sessions().create(handle, {}, testPassword())
                         != ProfileSessions::CreateResult::Created
                 || !QTest::qWaitFor([&] { return created.size() == 1; }, patience)
                 || created.first().first().value<ProfileSessions::CreateResult>()
@@ -99,34 +110,32 @@ public:
                 return false;
             }
         }
-        return browsers.rowCount() == 2;
+        return openCount() == 2;
     }
 
     bool show()
     {
-        QQmlComponent component(&qml, "Wakaba", "ProfileBrowserWindow");
-        QObject *object = component.createWithInitialProperties({
-                {u"controller"_s, QVariant::fromValue(&controller)},
-                {u"browsing"_s, QVariant::fromValue(&browsers)},
-                {u"visible"_s, false},
-        });
-        window = qobject_cast<QQuickWindow *>(object);
-        if (!window) {
-            qWarning("%s", qPrintable(component.errorString()));
-            delete object;
-            return false;
-        }
         Browser(window).resize({1440, 900});
-        window->show();
         return QTest::qWaitForWindowExposed(window)
                 && QTest::qWaitFor([&] { return owner() && view(); }, patience);
     }
 
+    // In this window, as after the right password.
+    bool unlock(const QUuid &id)
+    {
+        if (!sessions().session(id)->unlock(testPassword()))
+            return false;
+        windows->holders()->expect(entries()->window(), id);
+        return true;
+    }
+
     bool finish()
     {
-        delete window.data();
-        sessions.lockAll(ProfileSession::LockReason::Closing);
-        return QTest::qWaitFor([&] { return sessions.allLocked(); }, 2 * patience);
+        sessions().lockAll(ProfileSession::LockReason::Closing);
+        const bool locked = QTest::qWaitFor([&] { return sessions().allLocked(); }, 2 * patience);
+        tester.reset();
+        windows.reset();
+        return locked;
     }
 
     QObject *owner() const
@@ -141,10 +150,10 @@ public:
     }
     bool select(const QString &handle)
     {
-        controller.select(handle);
+        entries()->selectProfile(controller().idOf(handle));
         return QTest::qWaitFor([&] {
-            return browsers.selectedRow() >= 0 && owner()
-                    && QUuid(owner()->property("profileId").toString()) == controller.selected();
+            return owner() && owner() == shownOwner(window) && controller().handle() == handle
+                    && entries()->selectedEntry();
         });
     }
     bool open(const QUrl &address)
@@ -160,13 +169,13 @@ public:
                     return view() && view()->title() == title && !view()->isLoading()
                             && shown.source() && shown.source()->rowCount() > 0;
                 },
-                profilePagePatience(pagesWaited, controller.selected(), patience));
+                profilePagePatience(pagesWaited, controller().selected(), patience));
         if (!ready) {
             const Window shown(window);
             const PageView *page = view();
             qWarning() << "Profile page wait" << title << "owner shown"
                        << (owner() && owner()->property("shown").toBool()) << "locked"
-                       << controller.isLocked() << "window visible" << window->isVisible()
+                       << controller().isLocked() << "window visible" << window->isVisible()
                        << "server requests" << server.requests();
             if (page) {
                 qWarning() << "Page" << page->title() << page->shownAddress() << "wanted"
@@ -201,12 +210,9 @@ public:
     QTemporaryDir directory;
     PageServer &server;
     AlloyProfileBackend &backend;
-    ProfileRegistry registry;
-    ProfileSessions sessions;
-    ProfilesController controller;
-    ProfileBrowsers browsers;
-    QAbstractItemModelTester modelTester;
-    QQmlEngine qml;
+    std::unique_ptr<BrowserWindows> windows;
+    BrowserWindow *opened = nullptr;
+    std::unique_ptr<QAbstractItemModelTester> tester;
     QPointer<QQuickWindow> window;
     QSet<QUuid> pagesWaited;
 };
@@ -229,6 +235,33 @@ class TestProfileTabs : public QObject
 
 public:
     explicit TestProfileTabs(Engine &engine) : m_engine(engine) { }
+
+private:
+    // Has everything asked until only a download is left: in the profile that is selected
+    // while all profiles are locked, or in another window while the program quits.
+    bool askElsewhere(bool otherWindow, const std::shared_ptr<int> &cancelled)
+    {
+        Profiles &p = *m_profiles;
+        if (!otherWindow) {
+            addPendingDownload(p.downloads(), cancelled);
+            p.closing()->lockAll();
+            return QTest::qWaitFor([&] { return Window(p.window).button(u"Stay here"_s); },
+                                   patience);
+        }
+        const BrowserWindow *other = p.windows->open();
+        if (!other || !QTest::qWaitForWindowActive(other->window()))
+            return false;
+        addPendingDownload(other->window()->property("downloads").value<DownloadList *>(),
+                           std::make_shared<int>(0));
+        // As if the kid was in the window with the profiles, whatever the desktop says.
+        QObject::disconnect(qGuiApp, &QGuiApplication::focusWindowChanged, p.windows.get(),
+                            nullptr);
+        p.closing()->noteUsed(p.entries()->window());
+        p.closing()->quit();
+        return QTest::qWaitFor(
+                [&] { return Window(other->window()).button(u"Stay here"_s) != nullptr; },
+                patience);
+    }
 
 private slots:
     void profileTabClosingPolicy_data()
@@ -256,10 +289,9 @@ private slots:
         QFETCH(bool, shown);
         Profiles &p = *m_profiles;
         QVERIFY(p.select(u"Volcano"_s));
-        const QUuid id = p.controller.selected();
+        const QUuid id = p.controller().selected();
         const QPointer<QObject> owner = p.owner();
         const QPointer<WindowTabs> tabs = p.tabs();
-        QVERIFY(tabs->keepLastTab());
         const TabId opener = tabs->activeTab();
         TabId next = TabListModel::NoTab;
         if (several) {
@@ -277,11 +309,11 @@ private slots:
         QVERIFY(page);
         if (!shown)
             QVERIFY(p.select(u"Ocean"_s));
-        const QUuid selected = p.controller.selected();
+        const QUuid selected = p.controller().selected();
         const QPointer<QObject> selectedOwner = p.owner();
         const QPointer<PageView> selectedPage = p.view();
-        QSignalSpy selection(&p.controller, &ProfilesController::selectedChanged);
-        QSignalSpy wanted(p.window, SIGNAL(closeRequested()));
+        QSignalSpy selection(&p.controller(), &ProfilesController::selectedChanged);
+        QSignalSpy wanted(p.closing(), &EntryClosing::pagesRequested);
         QSignalSpy active(tabs, &WindowTabs::activeTabChanged);
         QObject guard;
         int frames = 0;
@@ -319,7 +351,7 @@ private slots:
         QCOMPARE(active.size(), 1);
         QCOMPARE(wanted.size(), 0);
         QCOMPARE(selection.size(), 0);
-        QCOMPARE(p.controller.selected(), selected);
+        QCOMPARE(p.controller().selected(), selected);
         QCOMPARE(p.owner(), selectedOwner);
         QCOMPARE(owner->property("shown").toBool(), shown);
         if (several)
@@ -330,8 +362,8 @@ private slots:
         }
         if (!shown)
             QCOMPARE(p.view(), selectedPage);
-        QCOMPARE(p.sessions.session(id)->state(), ProfileSession::State::Unlocked);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QCOMPARE(p.sessions().session(id)->state(), ProfileSession::State::Unlocked);
+        QCOMPARE(p.openCount(), 2);
         QVERIFY(p.window->isVisible());
     }
 
@@ -353,38 +385,16 @@ private slots:
         Profiles &p = *m_profiles;
         const auto cancelled = std::make_shared<int>(0);
         QVERIFY(p.select(u"Volcano"_s));
-        const QUuid firstId = p.controller.selected();
+        const QUuid firstId = p.controller().selected();
         const QPointer<QObject> firstOwner = p.owner();
         const QPointer<WindowTabs> firstTabs = p.tabs();
         const QPointer<PageView> firstPage = p.view();
         QVERIFY(p.select(u"Ocean"_s));
         const QPointer<QObject> secondOwner = p.owner();
-        auto *closing = p.browsers.closing();
-        std::unique_ptr<Browser> other;
-        std::unique_ptr<OpenWindows> windows;
-        if (otherWindow) {
-            other = std::make_unique<Browser>(m_engine, m_server.address(u"dialogs.html"_s),
-                                              QSize(1200, 700));
-            const Window asking(other->window);
-            QTRY_COMPARE_WITH_TIMEOUT(asking.view->title(), u"Dialogs"_s, patience);
-            run(asking.view,
-                u"onbeforeunload = event => event.preventDefault();"
-                "document.title = 'asks'"_s);
-            QTRY_COMPARE(asking.view->title(), u"asks"_s);
-            windows = std::make_unique<OpenWindows>();
-            windows->add(other->window);
-            windows->add(p.window);
-            QVERIFY(!p.window->close());
-            windows->quit();
-            QTRY_COMPARE(closing->phase(), ProfileClosing::Prepared);
-            QTRY_COMPARE_WITH_TIMEOUT(asking.view->dialogs()->kind(), PageDialogs::Kind::Close,
-                                      patience);
-        } else {
-            addPendingDownload(p.downloads(), cancelled);
-            p.controller.lockAll();
-            QTRY_COMPARE(closing->phase(), ProfileClosing::Downloads);
-        }
-        QTRY_VERIFY(firstOwner && firstOwner->property("agreed").toBool());
+        auto *closing = p.closing();
+        QSignalSpy agreed(firstOwner, SIGNAL(downloadsReady(QString)));
+        QVERIFY(askElsewhere(otherWindow, cancelled));
+        QCOMPARE(agreed.size(), 1);
         const int pagePatience = profilePagePatience(p.pagesWaited, firstId, patience);
         PageView *newPage = firstPage;
         if (kind == u"document") {
@@ -400,12 +410,8 @@ private slots:
             QVERIFY(newPage);
             newPage->open(m_server.address(u"dialogs.html"_s));
         }
-        QTRY_COMPARE_WITH_TIMEOUT(closing->phase(), ProfileClosing::Idle, pagePatience);
-        if (windows)
-            QVERIFY(!windows->isQuitting());
+        QTRY_VERIFY_WITH_TIMEOUT(!closing->isAsking(), pagePatience);
         QVERIFY(firstOwner && secondOwner && p.window->isVisible());
-        QVERIFY(!firstOwner->property("agreed").toBool());
-        QVERIFY(!secondOwner->property("agreed").toBool());
         QCOMPARE(*cancelled, 0);
         QVERIFY(newPage);
         QTRY_COMPARE_WITH_TIMEOUT(newPage->title(), u"Dialogs"_s, pagePatience);
@@ -413,12 +419,12 @@ private slots:
             u"onbeforeunload = event => event.preventDefault();"
             "document.title = 'new work asks'"_s);
         QTRY_COMPARE(newPage->title(), u"new work asks"_s);
-        p.controller.lockAll();
-        QTRY_COMPARE(p.controller.selected(), firstId);
+        p.closing()->lockAll();
+        QTRY_COMPARE(p.controller().selected(), firstId);
         QTRY_COMPARE_WITH_TIMEOUT(newPage->dialogs()->kind(), PageDialogs::Kind::Close, patience);
         QVERIFY(Window(p.window).press(u"Stay here"_s));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QTRY_VERIFY(!closing->isAsking());
+        QCOMPARE(p.openCount(), 2);
         QCOMPARE(*cancelled, 0);
     }
 
@@ -434,31 +440,32 @@ private slots:
             u"onbeforeunload = event => event.preventDefault();"
             "document.title = 'asks'"_s);
         QTRY_COMPARE(page->title(), u"asks"_s);
-        auto *closing = p.browsers.closing();
-        p.controller.lockAll();
+        auto *closing = p.closing();
+        QSignalSpy asked(closing, &EntryClosing::pagesRequested);
+        p.closing()->lockAll();
         QTRY_VERIFY_WITH_TIMEOUT(page && page->dialogs()->kind() == PageDialogs::Kind::Close,
                                  patience);
-        const QString oldRound = closing->round();
-        closing->cancel();
-        QCOMPARE(closing->phase(), ProfileClosing::Idle);
+        const QString oldRound = asked.last().at(1).toString();
+        QVERIFY(Window(p.window).press(u"Stay here"_s));
+        QTRY_VERIFY(!closing->isAsking());
         QCOMPARE(page->dialogs()->kind(), PageDialogs::Kind::None);
-        p.controller.lockAll();
+        p.closing()->lockAll();
         QTRY_VERIFY_WITH_TIMEOUT(page && page->dialogs()->kind() == PageDialogs::Kind::Close,
                                  patience);
-        QVERIFY(closing->round() != oldRound);
-        QSignalSpy downloads(closing, &ProfileClosing::downloadsRequested);
-        QSignalSpy stayed(closing, &ProfileClosing::stayed);
-        for (const char *signal : {"pagesReady", "closeReady", "stayed"}) {
+        QVERIFY(asked.last().at(1).toString() != oldRound);
+        QSignalSpy downloads(closing, &EntryClosing::downloadsRequested);
+        QSignalSpy stayed(closing, &EntryClosing::stayed);
+        for (const char *signal : {"pagesReady", "downloadsReady", "stayed"}) {
             QVERIFY(QMetaObject::invokeMethod(owner, signal, Qt::QueuedConnection,
                                               Q_ARG(QString, oldRound)));
         }
         QCoreApplication::sendPostedEvents();
-        QCOMPARE(closing->phase(), ProfileClosing::Pages);
+        QVERIFY(closing->isAsking());
         QCOMPARE(downloads.size(), 0);
         QCOMPARE(stayed.size(), 0);
         QCOMPARE(page->dialogs()->kind(), PageDialogs::Kind::Close);
         QVERIFY(Window(p.window).press(u"Stay here"_s));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QTRY_VERIFY(!closing->isAsking());
         QCOMPARE(stayed.size(), 1);
     }
 
@@ -478,7 +485,7 @@ private slots:
         Profiles &p = *m_profiles;
         const auto cancelled = std::make_shared<int>(0);
         QVERIFY(p.select(u"Volcano"_s));
-        const QUuid firstId = p.controller.selected();
+        const QUuid firstId = p.controller().selected();
         const QPointer<QObject> firstOwner = p.owner();
         const QPointer<DownloadList> firstDownloads = p.downloads();
         const QPointer<WindowTabs> firstTabs = p.tabs();
@@ -490,57 +497,29 @@ private slots:
         const TabId firstTab = firstTabs->activeTab();
         QVERIFY(p.select(u"Ocean"_s));
         const QPointer<QObject> secondOwner = p.owner();
-        auto *closing = p.browsers.closing();
-        std::unique_ptr<Browser> other;
-        std::unique_ptr<OpenWindows> windows;
-        if (otherWindow) {
-            other = std::make_unique<Browser>(m_engine, m_server.address(u"dialogs.html"_s),
-                                              QSize(1200, 700));
-            const Window asking(other->window);
-            QTRY_COMPARE_WITH_TIMEOUT(asking.view->title(), u"Dialogs"_s, patience);
-            run(asking.view,
-                u"onbeforeunload = event => event.preventDefault();"
-                "document.title = 'asks'"_s);
-            QTRY_COMPARE(asking.view->title(), u"asks"_s);
-            windows = std::make_unique<OpenWindows>();
-            windows->add(other->window);
-            windows->add(p.window);
-            // Seed the coordinator explicitly: independent of compositor focus.
-            QVERIFY(!p.window->close());
-            windows->quit();
-            QTRY_COMPARE(closing->phase(), ProfileClosing::Prepared);
-            QTRY_COMPARE_WITH_TIMEOUT(asking.view->dialogs()->kind(), PageDialogs::Kind::Close,
-                                      patience);
-        } else {
-            addPendingDownload(p.downloads(), cancelled);
-            p.controller.lockAll();
-            QTRY_COMPARE(closing->phase(), ProfileClosing::Downloads);
-            QTRY_VERIFY(firstOwner->property("agreed").toBool());
-        }
-        QVERIFY(firstOwner->property("agreed").toBool());
+        auto *closing = p.closing();
+        QSignalSpy agreed(firstOwner, SIGNAL(downloadsReady(QString)));
+        QVERIFY(askElsewhere(otherWindow, cancelled));
+        QCOMPARE(agreed.size(), 1);
         if (endPage) {
-            QSignalSpy wanted(p.window, SIGNAL(closeRequested()));
+            QSignalSpy wanted(p.closing(), &EntryClosing::pagesRequested);
             run(firstPage, u"close()"_s);
             QTRY_VERIFY(firstTabs->activeTab() != firstTab);
             QCOMPARE(firstTabs->rowCount(), 1);
             QCOMPARE(wanted.size(), 0);
-            QVERIFY(windows->isQuitting());
+            QVERIFY(closing->isAsking());
         }
         addPendingDownload(firstDownloads, cancelled);
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
-        if (windows)
-            QVERIFY(!windows->isQuitting());
+        QTRY_VERIFY(!closing->isAsking());
         QVERIFY(firstOwner && secondOwner && p.window->isVisible());
-        QVERIFY(!firstOwner->property("agreed").toBool());
-        QVERIFY(!secondOwner->property("agreed").toBool());
         QCOMPARE(firstDownloads->saving(), 1);
         QCOMPARE(*cancelled, 0);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QCOMPARE(p.openCount(), 2);
 
-        p.controller.lockAll();
-        QTRY_COMPARE(p.controller.selected(), firstId);
+        p.closing()->lockAll();
+        QTRY_COMPARE(p.controller().selected(), firstId);
         QVERIFY(Window(p.window).press(u"Stay here"_s));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QTRY_VERIFY(!closing->isAsking());
         QCOMPARE(*cancelled, 0);
     }
 
@@ -559,7 +538,7 @@ private slots:
         WindowTabs *tabs = p.tabs();
         const TabId old = tabs->activeTab();
         const QPointer<PageView> page = p.view();
-        QSignalSpy wanted(p.window, SIGNAL(closeRequested()));
+        QSignalSpy wanted(p.closing(), &EntryClosing::pagesRequested);
         QObject guard;
         bool callbackReturned = false;
         connect(page, &PageView::closed, &guard, [&] {
@@ -605,7 +584,7 @@ private slots:
         const QPointer<PageView> ending = p.view();
         const TabId old = tabs->activeTab();
         QSignalSpy closed(ending, &PageView::closed);
-        QSignalSpy wanted(p.window, SIGNAL(closeRequested()));
+        QSignalSpy wanted(p.closing(), &EntryClosing::pagesRequested);
         QObject guard;
         connect(tabs, &WindowTabs::rowsRemoved, &guard, [&] { QVERIFY(tabs->rowCount() > 0); });
         if (byOpener)
@@ -662,13 +641,13 @@ private slots:
         QVERIFY(p.select(u"Ocean"_s));
         QVERIFY(p.open(m_server.address(u"strict.html"_s)));
         QVERIFY(p.shows(u"Strict"_s));
-        const auto secondId = p.controller.selected();
+        const auto secondId = p.controller().selected();
         const QPointer<PageView> secondPage = p.view();
         const QPointer<LivePage> secondLive = Window(p.window).live();
         QVERIFY(secondPage->context() != firstPage->context());
         firstPage->open(m_server.address(u"strict.html"_s));
         QTRY_COMPARE_WITH_TIMEOUT(firstPage->title(), u"Strict"_s, patience);
-        QCOMPARE(p.controller.selected(), secondId);
+        QCOMPARE(p.controller().selected(), secondId);
         QCOMPARE(p.view(), secondPage);
         QCOMPARE(Window(p.window).live(), secondLive);
         QVERIFY(p.select(u"Volcano"_s));
@@ -713,7 +692,7 @@ private slots:
                              .isEmpty());
         QVERIFY(!QFileInfo::exists(QDir(destination.path()).filePath(u"unfinished.bin"_s)));
         const QPointer<PageView> page = p.view();
-        const QUuid id = p.controller.selected();
+        const QUuid id = p.controller().selected();
         QObject guard;
         bool checked = false;
         connect(&p.backend, &AlloyProfileBackend::contextChanged, &guard,
@@ -724,14 +703,14 @@ private slots:
                     QVERIFY(!list || (list->rowCount() == 0 && list->saving() == 0));
                     QVERIFY(!page || (page->context() == nullptr && page->address().isEmpty()));
                 });
-        p.controller.lock();
+        p.closing()->closeEntry(p.entries()->selectedEntry());
         QVERIFY(Window(p.window).press(u"Close"_s));
         QTRY_VERIFY(checked);
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(staging), 2 * patience);
-        QTRY_COMPARE_WITH_TIMEOUT(p.sessions.session(id)->state(), ProfileSession::State::Locked,
+        QTRY_COMPARE_WITH_TIMEOUT(p.sessions().session(id)->state(), ProfileSession::State::Locked,
                                   2 * patience);
         QCOMPARE(entries(), QStringList());
-        QCOMPARE(p.browsers.rowCount(), 1);
+        QCOMPARE(p.openCount(), 1);
     }
 
     void persistentCookieSurvivesLockAndSessionCookieEnds_data()
@@ -748,19 +727,19 @@ private slots:
         QFETCH(bool, remembered);
         Profiles &p = *m_profiles;
         QVERIFY(p.select(u"Volcano"_s));
-        const QUuid id = p.controller.selected();
+        const QUuid id = p.controller().selected();
         QVERIFY(p.open(m_server.address(u"strict.html"_s)));
         QVERIFY(p.shows(u"Strict"_s));
         run(p.view(),
             u"document.cookie = 'profile_lock_proof=remembered; Path=/%1';"
             "document.title = document.cookie"_s.arg(cookieAttributes));
         QTRY_VERIFY(p.view()->title().contains(u"profile_lock_proof=remembered"_s));
-        p.controller.lock();
-        QTRY_COMPARE_WITH_TIMEOUT(p.sessions.session(id)->state(), ProfileSession::State::Locked,
+        p.closing()->lockAll();
+        QTRY_COMPARE_WITH_TIMEOUT(p.sessions().session(id)->state(), ProfileSession::State::Locked,
                                   patience);
         QVERIFY(!p.view());
-        QVERIFY(p.sessions.session(id)->unlock(testPassword()));
-        QTRY_COMPARE_WITH_TIMEOUT(p.browsers.rowCount(), 2, patience);
+        QVERIFY(p.unlock(id));
+        QTRY_COMPARE_WITH_TIMEOUT(p.openCount(), 1, patience);
         QVERIFY(p.select(u"Volcano"_s));
         QCOMPARE(p.tabs()->rowCount(), 1);
         QVERIFY(p.open(m_server.address(u"strict.html"_s)));
@@ -783,7 +762,7 @@ private slots:
                 u"onbeforeunload = event => event.preventDefault(); document.title = 'asks'"_s);
             QTRY_COMPARE(p.view()->title(), u"asks"_s);
             pages << p.view();
-            ids << p.controller.selected();
+            ids << p.controller().selected();
         }
         QVERIFY(p.select(u"Volcano"_s));
         const auto cancelled = std::make_shared<bool>(false);
@@ -794,42 +773,42 @@ private slots:
                  },
                  [cancelled] { *cancelled = true; }});
         p.downloads()->save(download, u"unfinished.bin"_s, 0);
-        auto *closing = p.browsers.closing();
-        QSignalSpy askedDownloads(closing, &ProfileClosing::downloadsRequested);
-        p.controller.lockAll();
+        auto *closing = p.closing();
+        QSignalSpy askedDownloads(closing, &EntryClosing::downloadsRequested);
+        p.closing()->lockAll();
         QTRY_COMPARE(pages[0]->dialogs()->kind(), PageDialogs::Kind::Close);
-        QCOMPARE(p.controller.selected(), ids[0]);
+        QCOMPARE(p.controller().selected(), ids[0]);
         QCOMPARE(askedDownloads.size(), 0);
         pages[0]->dialogs()->accept();
         QTRY_COMPARE(pages[1]->dialogs()->kind(), PageDialogs::Kind::Close);
-        QCOMPARE(p.controller.selected(), ids[1]);
+        QCOMPARE(p.controller().selected(), ids[1]);
         pages[1]->dialogs()->dismiss();
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QTRY_VERIFY(!closing->isAsking());
+        QCOMPARE(p.openCount(), 2);
         QVERIFY(!*cancelled);
 
-        p.controller.lockAll();
+        p.closing()->lockAll();
         QTRY_COMPARE(pages[0]->dialogs()->kind(), PageDialogs::Kind::Close);
         pages[0]->dialogs()->accept();
         QTRY_COMPARE(pages[1]->dialogs()->kind(), PageDialogs::Kind::Close);
         pages[1]->dialogs()->accept();
         QTRY_COMPARE(askedDownloads.size(), 1);
-        QCOMPARE(p.controller.selected(), ids[0]);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QCOMPARE(p.controller().selected(), ids[0]);
+        QCOMPARE(p.openCount(), 2);
         QVERIFY(!*cancelled);
         QVERIFY(Window(p.window).press(u"Stay here"_s));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QTRY_VERIFY(!closing->isAsking());
         for (const auto &id : ids)
-            QCOMPARE(p.sessions.session(id)->state(), ProfileSession::State::Unlocked);
+            QCOMPARE(p.sessions().session(id)->state(), ProfileSession::State::Unlocked);
         QVERIFY(!*cancelled);
 
-        p.controller.lockAll();
+        p.closing()->lockAll();
         QTRY_COMPARE(pages[0]->dialogs()->kind(), PageDialogs::Kind::Close);
         pages[0]->dialogs()->accept();
         QTRY_COMPARE(pages[1]->dialogs()->kind(), PageDialogs::Kind::Close);
         pages[1]->dialogs()->accept();
         QVERIFY(Window(p.window).press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(p.sessions.allLocked(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(p.sessions().allLocked(), patience);
         QVERIFY(*cancelled);
     }
 
@@ -853,40 +832,40 @@ private slots:
                      [cancelled, which] { (*cancelled)[which] = true; }});
             p.downloads()->save(id, u"unfinished.bin"_s, 0);
         }
-        auto *closing = p.browsers.closing();
-        QSignalSpy pages(closing, &ProfileClosing::pagesRequested);
-        QSignalSpy downloads(closing, &ProfileClosing::downloadsRequested);
-        p.controller.lockAll();
+        auto *closing = p.closing();
+        QSignalSpy pages(closing, &EntryClosing::pagesRequested);
+        QSignalSpy downloads(closing, &EntryClosing::downloadsRequested);
+        p.closing()->lockAll();
         QTRY_COMPARE(downloads.size(), 1);
         QCOMPARE(pages.size(), 2);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QCOMPARE(p.openCount(), 2);
         QCOMPARE(*cancelled, QList<bool>({false, false}));
         QQuickItem *question = nullptr;
         QTRY_VERIFY(question = Window(p.window).itemWith("objectName", u"closingQuestion"_s));
         QVERIFY(QMetaObject::invokeMethod(question, "accepted", Q_ARG(QString, QString())));
         QTRY_COMPARE(downloads.size(), 2);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QCOMPARE(p.openCount(), 2);
         QCOMPARE(*cancelled, QList<bool>({false, false}));
         QTRY_VERIFY(question = Window(p.window).itemWith("objectName", u"closingQuestion"_s));
         // A refusal must reset the earlier agreement without cancelling either file.
         QVERIFY(QMetaObject::invokeMethod(question, "dismissed"));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
-        QCOMPARE(p.browsers.rowCount(), 2);
+        QTRY_VERIFY(!closing->isAsking());
+        QCOMPARE(p.openCount(), 2);
         QCOMPARE(*cancelled, QList<bool>({false, false}));
         for (const auto &owner : owners)
-            QVERIFY(owner && !owner->property("agreed").toBool());
+            QVERIFY(owner);
 
-        p.controller.lockAll();
+        p.closing()->lockAll();
         QTRY_COMPARE(downloads.size(), 3);
         QTRY_VERIFY(question = Window(p.window).itemWith("objectName", u"closingQuestion"_s));
         QVERIFY(QMetaObject::invokeMethod(question, "accepted", Q_ARG(QString, QString())));
         QTRY_COMPARE(downloads.size(), 4);
         QTRY_VERIFY(question = Window(p.window).itemWith("objectName", u"closingQuestion"_s));
         QVERIFY(QMetaObject::invokeMethod(question, "accepted", Q_ARG(QString, QString())));
-        QTRY_COMPARE(p.browsers.rowCount(), 0);
+        QTRY_COMPARE(p.openCount(), 0);
         QCOMPARE(*cancelled, QList<bool>({true, true}));
-        QTRY_VERIFY_WITH_TIMEOUT(p.sessions.allLocked(), patience);
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+        QTRY_VERIFY_WITH_TIMEOUT(p.sessions().allLocked(), patience);
+        QTRY_VERIFY(!closing->isAsking());
     }
 
     void retirementClearsPageDraftSourceAndTitleBeforeBackendContextEnds()
@@ -904,7 +883,7 @@ private slots:
         const QPointer<QObject> owner = p.owner();
         const QPointer<PageView> page = p.view();
         const QPointer<LivePage> source = p.window->property("livePage").value<LivePage *>();
-        const QUuid id = p.controller.selected();
+        const QUuid id = p.controller().selected();
         bool checked = false;
         QObject guard;
         connect(&p.backend, &AlloyProfileBackend::contextChanged, &guard,
@@ -935,12 +914,12 @@ private slots:
                     QVERIFY(!texts.contains(u"Strict"_s));
                     QVERIFY(!texts.contains(u"strict.html"_s));
                 });
-        p.controller.lock();
-        QTRY_VERIFY_WITH_TIMEOUT(p.sessions.session(id)->state() == ProfileSession::State::Locked,
+        p.closing()->lockAll();
+        QTRY_VERIFY_WITH_TIMEOUT(p.sessions().session(id)->state() == ProfileSession::State::Locked,
                                  patience);
         QVERIFY(checked);
         QTRY_VERIFY(owner.isNull());
-        QCOMPARE(p.browsers.rowCount(), 1);
+        QCOMPARE(p.openCount(), 0);
         const QString output = qEnvironmentVariable("WAKABA_PROFILE_LOCK_CAPTURE");
         if (!output.isEmpty()) {
             QVERIFY(QDir().mkpath(output));
@@ -967,29 +946,29 @@ private slots:
     void exactContextsAndGenerations()
     {
         Profiles &p = *m_profiles;
-        QSignalSpy reset(&p.browsers, &QAbstractItemModel::modelReset);
+        QSignalSpy reset(p.entries(), &QAbstractItemModel::modelReset);
         QVERIFY(p.select(u"Volcano"_s));
-        const QUuid first = p.controller.selected();
+        const QUuid first = p.controller().selected();
         const QPointer<QObject> oldOwner = p.owner();
-        const QString generation = oldOwner->property("generation").toString();
+        const EntryId entry = p.entries()->selectedEntry();
         QCOMPARE(oldOwner->property("context").value<BrowsingContext *>(),
                  p.backend.context(first));
         QVERIFY(p.select(u"Ocean"_s));
         const QPointer<QObject> secondOwner = p.owner();
         QCOMPARE(secondOwner->property("context").value<BrowsingContext *>(),
-                 p.backend.context(p.controller.selected()));
+                 p.backend.context(p.controller().selected()));
         QVERIFY(secondOwner != oldOwner);
         QSignalSpy changed(p.window, SIGNAL(currentOwnerChanged()));
-        QVERIFY(p.sessions.session(first)->lock(ProfileSession::LockReason::Kid));
-        QTRY_COMPARE(p.browsers.rowCount(), 1);
+        QVERIFY(p.sessions().session(first)->lock(ProfileSession::LockReason::Kid));
+        QTRY_COMPARE(p.openCount(), 1);
         QTRY_VERIFY(oldOwner.isNull());
         QCOMPARE(p.owner(), secondOwner.data());
         QCOMPARE(changed.size(), 0);
-        QTRY_VERIFY(p.sessions.session(first)->state() == ProfileSession::State::Locked);
-        QVERIFY(p.sessions.session(first)->unlock(testPassword()));
-        QTRY_COMPARE_WITH_TIMEOUT(p.browsers.rowCount(), 2, patience);
+        QTRY_VERIFY(p.sessions().session(first)->state() == ProfileSession::State::Locked);
+        QVERIFY(p.unlock(first));
+        QTRY_COMPARE_WITH_TIMEOUT(p.openCount(), 2, patience);
         QVERIFY(p.select(u"Volcano"_s));
-        QVERIFY(p.owner()->property("generation").toString() != generation);
+        QVERIFY(p.entries()->selectedEntry() != entry);
         QCOMPARE(p.tabs()->rowCount(), 1);
         QVERIFY(p.view()->isEmpty());
         QVERIFY(p.select(u"Ocean"_s));
@@ -1079,7 +1058,7 @@ private slots:
         QVERIFY(second->isEmpty());
         QVERIFY(p.select(u"Volcano"_s));
         QVERIFY(p.shows(u"Volcanoes"_s));
-        QCOMPARE(p.view()->context(), p.backend.context(p.controller.selected()));
+        QCOMPARE(p.view()->context(), p.backend.context(p.controller().selected()));
     }
 
     void hiddenQuestionsWaitForSelection()
@@ -1093,7 +1072,7 @@ private slots:
         run(first, u"alert('Only Volcano')"_s);
         QTRY_COMPARE_WITH_TIMEOUT(first->dialogs()->kind(), PageDialogs::Kind::Alert, patience);
         QVERIFY(!first->hasActiveFocus());
-        QCOMPARE(p.controller.handle(), u"Ocean"_s);
+        QCOMPARE(p.controller().handle(), u"Ocean"_s);
         QVERIFY(p.select(u"Volcano"_s));
         QTRY_VERIFY(Window(p.window).button(u"OK"_s));
         QVERIFY(Window(p.window).button(u"OK"_s)->hasActiveFocus());
@@ -1142,8 +1121,8 @@ private slots:
         QVERIFY(p.shows(u"Strict"_s));
         QVERIFY(p.select(u"Volcano"_s));
         QVERIFY(p.shows(u"Volcanoes"_s));
-        QCOMPARE(p.browsers.rowCount(), 2);
-        QVERIFY(!p.controller.isLocked());
+        QCOMPARE(p.openCount(), 2);
+        QVERIFY(!p.controller().isLocked());
         QCOMPARE(p.window->title(), u"Volcanoes - Wakaba"_s);
         const QString output = qEnvironmentVariable("WAKABA_PROFILE_CAPTURE");
         if (!output.isEmpty()) {

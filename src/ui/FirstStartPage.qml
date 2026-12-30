@@ -10,8 +10,11 @@ LeafPane {
     id: page
 
     signal createRequested()
-    signal guestWindowRequested()
-    signal noProfileWindowRequested()
+    signal guestChosen()
+    signal noProfileChosen()
+
+    property string guestIcon: Theme.defaultIcon(Theme.WindowKind.Guest)
+    property string noProfileIcon: Theme.defaultIcon(Theme.WindowKind.NoProfile)
 
     function startOver() {
         if (visible)
@@ -87,21 +90,21 @@ LeafPane {
         LeafRule {}
         Option {
             heading: qsTr("Guest")
-            picture: ProfileIcons.picture(Theme.defaultIcon(Theme.WindowKind.Guest), 44)
+            picture: ProfileIcons.picture(page.guestIcon, 44)
             description: qsTr("Kept in memory until you close this window, then gone.")
             action: LeafButton {
                 text: qsTr("Use Guest")
-                onClicked: page.guestWindowRequested()
+                onClicked: page.guestChosen()
             }
         }
         LeafRule {}
         Option {
             heading: qsTr("No profile")
-            picture: ProfileIcons.picture(Theme.defaultIcon(Theme.WindowKind.NoProfile), 44)
+            picture: ProfileIcons.picture(page.noProfileIcon, 44)
             description: qsTr("Nothing about the sites you visit is kept, not even until you close the tab.")
             action: LeafButton {
                 text: qsTr("Use no profile")
-                onClicked: page.noProfileWindowRequested()
+                onClicked: page.noProfileChosen()
             }
         }
     }

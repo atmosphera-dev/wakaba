@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "browserwindows.h"
 #include "contexts.h"
 #include "engine.h"
 #include "pageserver.h"
@@ -13,10 +14,12 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QKeyEvent>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 
@@ -52,23 +55,28 @@ inline bool waitFor(const std::function<bool()> &condition, int timeout = patien
 // A window with a page, with a size of our choice.
 struct Browser
 {
-    // Without a file, the window of the program.
+    // Without a file, a window of the program with No profile.
     Browser(wakaba::Engine &engine, const QUrl &address, const QSize &size, const QUrl &file = {})
     {
-        wakaba::BrowsingContext *context = engine.createNoProfileContext();
-        qml.setInitialProperties({
-                {QStringLiteral("context"), QVariant::fromValue(context)},
-                {QStringLiteral("address"), address},
-                {QStringLiteral("visible"), false},
-        });
-        if (file.isEmpty())
-            qml.loadFromModule("Wakaba", "BrowserWindow");
-        else
+        if (file.isEmpty()) {
+            folder = std::make_unique<QTemporaryDir>();
+            program = std::make_unique<wakaba::BrowserWindows>(&engine, folder->path());
+            const auto *opened = program->open(wakaba::EntryKind::NoProfile, {}, address);
+            window = opened ? opened->window() : nullptr;
+        } else {
+            wakaba::BrowsingContext *context = engine.createNoProfileContext();
+            qml.setInitialProperties({
+                    {QStringLiteral("context"), QVariant::fromValue(context)},
+                    {QStringLiteral("address"), address},
+                    {QStringLiteral("visible"), false},
+            });
             qml.load(file);
-        if (qml.rootObjects().isEmpty())
+            window = qobject_cast<QQuickWindow *>(qml.rootObjects().value(0));
+            if (window)
+                context->endWith(window);
+        }
+        if (!window)
             qFatal("The window can't be loaded");
-        window = qobject_cast<QQuickWindow *>(qml.rootObjects().front());
-        context->endWith(window);
         resize(size);
         window->show();
     }
@@ -84,9 +92,32 @@ struct Browser
         window->resize(size);
     }
 
+    std::unique_ptr<QTemporaryDir> folder;
+    std::unique_ptr<wakaba::BrowserWindows> program;
     QQmlApplicationEngine qml;
-    QQuickWindow *window = nullptr;
+    // The program deletes one that was closed.
+    QPointer<QQuickWindow> window;
+
+    bool isClosed() const { return !window || !window->isVisible(); }
 };
+
+namespace wakaba {
+// Opens an address in what is shown in a window of the program.
+inline bool openAddress(QQuickWindow *window, const QUrl &address)
+{
+    return QMetaObject::invokeMethod(window, "open", Q_ARG(QUrl, address), Q_ARG(QUrl, QUrl()));
+}
+// The tabs, and what else belongs to what is shown. Null for a locked profile.
+inline QObject *shownOwner(const QQuickWindow *window)
+{
+    return window->property("currentOwner").value<QObject *>();
+}
+inline bool useDownloads(const QQuickWindow *window, QObject *downloads)
+{
+    return shownOwner(window)
+            && shownOwner(window)->setProperty("downloads", QVariant::fromValue(downloads));
+}
+} // namespace wakaba
 
 // Saves what the window shows at this size, once two pictures in a row are the same. A
 // picture has device pixels, a window's size doesn't.

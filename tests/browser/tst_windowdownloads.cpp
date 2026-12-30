@@ -27,10 +27,11 @@ public:
     DownloadWindow(Engine &engine, const QUrl &address, const QSize &size, const QString &folder)
         : Window(engine, address, size), list(QStringList{folder})
     {
-        window->setProperty("downloads", QVariant::fromValue(&list));
+        if (!useDownloads(window, &list))
+            qFatal("The window has no downloads");
     }
     // The list goes last, as in the program.
-    ~DownloadWindow() { delete window; }
+    ~DownloadWindow() { program.reset(); }
 
     // Clicks on what starts the download, once it can be seen.
     bool start() const
@@ -65,7 +66,7 @@ public:
         return QTest::qWaitFor([&] { return value(DownloadList::ProgressRole).toDouble() == 0.5; },
                                patience);
     }
-    QQuickItem *closingQuestion() const { return itemWith("text", u"Close this window?"_s); }
+    QQuickItem *closingQuestion() const { return itemWith("text", u"Close now?"_s); }
     // Asked again, because the page may still be arriving.
     bool pageSays(const QString &title) const
     {
@@ -182,7 +183,9 @@ private slots:
         QVERIFY(window);
         QVERIFY(window->start());
         QVERIFY(window->isAsked());
-        const auto dialog = [&] { return window->window->findChild<QObject *>(u"folderDialog"_s); };
+        const auto dialog = [&] {
+            return shownOwner(window->window)->findChild<QObject *>(u"folderDialog"_s);
+        };
         const auto choose = [&] {
             QQuickItem *folders =
                     window->itemWith("folder", window->value(DownloadList::FolderRole));
@@ -193,7 +196,8 @@ private slots:
         QTRY_VERIFY(dialog());
         const QPointer<QObject> retiredDialog = dialog();
         QuickDialogSurface surface;
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl"))
+                            .shown());
         QQuickItem *strips = window->itemWith("mostShown", 200);
         QVERIFY(strips);
         QVERIFY(QMetaObject::invokeMethod(strips, "closeChooser"));
@@ -206,7 +210,8 @@ private slots:
         choose();
         QTRY_VERIFY(dialog());
         QVERIFY(retiredDialog.isNull());
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl"))
+                            .shown());
         QVERIFY(QMetaObject::invokeMethod(dialog(), "reject"));
         QTRY_VERIFY(!dialog());
         QTRY_VERIFY(surface.retired());
@@ -217,7 +222,8 @@ private slots:
         name->setProperty("text", u"lava.bin"_s);
         choose();
         QTRY_VERIFY(dialog());
-        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl")).shown());
+        QTRY_VERIFY((surface = QuickDialogSurface::find(window->window, "QQuickFolderDialogImpl"))
+                            .shown());
         dialog()->setProperty("selectedFolder", QUrl::fromLocalFile(other.path()));
         QVERIFY(QMetaObject::invokeMethod(dialog(), "accept"));
         QTRY_VERIFY(!dialog());
@@ -352,19 +358,19 @@ private slots:
         QVERIFY(window->saveHalf());
         window->window->close();
         QTRY_VERIFY(window->closingQuestion());
-        QVERIFY(window->window->isVisible());
+        QVERIFY(!window->isClosed());
         // Again changes nothing.
         window->window->close();
         QVERIFY(window->press(u"Stay here"_s));
         QTRY_VERIFY(!window->closingQuestion());
-        QVERIFY(window->window->isVisible());
+        QVERIFY(!window->isClosed());
         QCOMPARE(window->phase(), DownloadList::Saving);
         QVERIFY(window->pageSays(u"still here"_s));
 
         window->window->close();
         QTRY_VERIFY(window->closingQuestion());
         QVERIFY(window->press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
         window.reset();
         QTRY_COMPARE(files(), QStringList());
     }
@@ -399,7 +405,7 @@ private slots:
             QVERIFY(window->press(u"OK"_s));
         }
         QVERIFY(window->press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
         window.reset();
         QTRY_COMPARE(files(), QStringList());
     }
@@ -412,7 +418,7 @@ private slots:
         window->window->close();
         QTRY_VERIFY(window->closingQuestion());
         m_server.sendRest();
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
         QCOMPARE(readFile(m_folder->filePath(u"volcano.bin"_s)), fileContent());
     }
 
@@ -427,7 +433,7 @@ private slots:
         window->window->close();
         QTRY_VERIFY_WITH_TIMEOUT(window->closingQuestion(), patience);
         QVERIFY(window->press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(!window->window->isVisible(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(window->isClosed(), patience);
     }
 
     // The page is gone for the user, so it has nothing to ask any more.

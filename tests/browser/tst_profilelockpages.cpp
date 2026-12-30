@@ -5,7 +5,7 @@
 
 #include "alloyprofilebackend.h"
 #include "browserwindows.h"
-#include "profilewindows.h"
+#include "browserwindows.h"
 
 #include <QDir>
 #include <QImage>
@@ -34,15 +34,14 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         QVERIFY(beginProfile(m_window, u"Volcano"_s, u"lock-page-test"_s));
         QVERIFY(waitFor([&] {
-            return m_windows->profiles()->hasProfiles()
-                    && !m_windows->profiles()->controller()->isLocked();
+            return m_opened->controller()->hasProfiles() && !m_opened->controller()->isLocked();
         }));
     }
 
     void cleanup()
     {
-        m_windows->profiles()->sessions()->lockAll(ProfileSession::LockReason::Sleep);
-        QVERIFY(waitFor([&] { return m_windows->profiles()->sessions()->allLocked(); }));
+        m_windows->sessions()->lockAll(ProfileSession::LockReason::Sleep);
+        QVERIFY(waitFor([&] { return m_windows->sessions()->allLocked(); }));
         m_windows.reset();
         m_directory.reset();
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
@@ -67,8 +66,8 @@ private slots:
                                 << false;
         QTest::newRow("user-switch") << int(Reason::UserSwitch)
                                      << u"Locked when someone else used the computer"_s << false;
-        QTest::newRow("closing") << int(Reason::Closing) << u"Locked when Wakaba was closed"_s
-                                 << false;
+        QTest::newRow("closing") << int(Reason::Closing)
+                                 << u"Locked when its last window was closed"_s << false;
         QTest::newRow("trouble") << int(Reason::Trouble)
                                  << u"Locked because Wakaba could not read or save this profile"_s
                                  << false;
@@ -82,24 +81,22 @@ private slots:
         QFETCH(int, reason);
         QFETCH(QString, message);
         QFETCH(bool, loss);
-        auto *profiles = m_windows->profiles();
-        const QUuid id = profiles->controller()->selected();
+        const QUuid id = m_opened->controller()->selected();
         if (loss)
             emit m_engine.profiles()->changesLost(id);
         const auto lockReason = static_cast<ProfileSession::LockReason>(reason);
         // Inject the documented reason, not an OS sleep/screen-switch event.
-        QVERIFY(profiles->sessions()->session(id)->lock(
+        QVERIFY(m_windows->sessions()->session(id)->lock(
                 lockReason == ProfileSession::LockReason::None ? ProfileSession::LockReason::Closing
                                                                : lockReason));
-        QVERIFY(waitFor([&] { return profiles->sessions()->allLocked(); }));
+        QVERIFY(waitFor([&] { return m_windows->sessions()->allLocked(); }));
         if (lockReason == ProfileSession::LockReason::None) {
             m_windows.reset();
             openWindow();
             QVERIFY(m_window);
             QVERIFY(QTest::qWaitForWindowExposed(m_window));
-            profiles = m_windows->profiles();
         }
-        QCOMPARE(profiles->controller()->lockReason(), reason);
+        QCOMPARE(m_opened->controller()->lockReason(), reason);
         QVERIFY(!m_window->property("view").value<PageView *>());
         QVERIFY(!m_engine.profiles()->context(id));
         QCOMPARE(m_window->title(), u"Wakaba"_s);
@@ -123,7 +120,8 @@ private:
     void openWindow()
     {
         m_windows = std::make_unique<BrowserWindows>(&m_engine, m_directory->path());
-        m_window = m_windows->openProfiles();
+        m_opened = m_windows->openInitial();
+        m_window = m_opened ? m_opened->window() : nullptr;
         if (m_window)
             Browser(m_window).resize({1440, 900});
     }
@@ -131,6 +129,7 @@ private:
     Engine &m_engine;
     std::unique_ptr<QTemporaryDir> m_directory;
     std::unique_ptr<BrowserWindows> m_windows;
+    QPointer<BrowserWindow> m_opened;
     QPointer<QQuickWindow> m_window;
 };
 

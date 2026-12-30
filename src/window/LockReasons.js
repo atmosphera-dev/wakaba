@@ -5,7 +5,7 @@
 
 // Why a profile is locked, in words. The reasons are in the order of
 // wakaba::ProfileSession::LockReason: none since Wakaba started, the kid, no use,
-// sleep, the locked screen, another user, and closing Wakaba.
+// sleep, the locked screen, another user, and closing the last window that had it.
 function reasonText(reason, idleMinutes) {
     switch (reason) {
     case 1:
@@ -20,7 +20,7 @@ function reasonText(reason, idleMinutes) {
     case 5:
         return qsTr("Locked when someone else used the computer")
     case 6:
-        return qsTr("Locked when Wakaba was closed")
+        return qsTr("Locked when its last window was closed")
     case 7:
         return qsTr("Locked because Wakaba could not read or save this profile")
     default:

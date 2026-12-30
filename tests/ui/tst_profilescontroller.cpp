@@ -3,7 +3,6 @@
 
 #include "fakeprofiles.h"
 #include "passwordinput.h"
-#include "profilesettingseditor.h"
 
 #include <QInputMethodEvent>
 #include <QSignalSpy>
@@ -87,12 +86,11 @@ private slots:
         fake.add(u"school"_s, u"meow"_s);
         fake.add(u"personal"_s, u"meow"_s);
         FakeSettingsStore store(fake.sessions());
-        using Start = ProfilesController::Start;
-        ProfilesController first(fake.sessions(), store, nullptr, Start::NoProfile);
-        ProfilesController second(fake.sessions(), store, nullptr, Start::NoProfile);
+        ProfilesController first(fake.sessions(), store);
+        ProfilesController second(fake.sessions(), store);
         QVERIFY(first.selected().isNull());
         QVERIFY(first.isLocked());
-        first.select(u"school"_s);
+        first.show(first.idOf(u"school"_s));
         QVERIFY(second.selected().isNull());
         second.show(first.selected());
         QCOMPARE(second.handle(), u"school"_s);
@@ -119,7 +117,7 @@ private slots:
         QVERIFY(fake.sessions().session(first.selected())->lock(ProfileSession::LockReason::Idle));
         QTRY_COMPARE(first.lockProgress(), int(ProfileSession::LockProgress::Done));
         fake.sessions().noteChangesLost(first.selected());
-        ProfilesController third(fake.sessions(), store, nullptr, Start::NoProfile);
+        ProfilesController third(fake.sessions(), store);
         third.show(first.selected());
         for (const ProfilesController *controller : {&first, &second, &third}) {
             QVERIFY(controller->changesLost());
@@ -134,49 +132,23 @@ private slots:
     {
         FakeProfiles fake;
         FakeSettingsStore store(fake.sessions());
-        using Start = ProfilesController::Start;
-        ProfilesController first(fake.sessions(), store, nullptr, Start::NoProfile);
-        ProfilesController second(fake.sessions(), store, nullptr, Start::NoProfile);
+        ProfilesController first(fake.sessions(), store);
+        ProfilesController second(fake.sessions(), store);
         QSignalSpy created(&first, &ProfilesController::created);
         QSignalSpy started(&first, &ProfilesController::createStarted);
         QSignalSpy createdElsewhere(&second, &ProfilesController::created);
         type(u"meow"_s, [&](PasswordHandover *password) { first.create(u"school"_s, password); });
         QTRY_COMPARE(created.size(), 1);
         QCOMPARE(started.size(), 1);
-        QCOMPARE(first.handle(), u"school"_s);
+        // Whoever has the window decides whether it is shown now.
+        QCOMPARE(created.first().first().toUuid(), first.idOf(u"school"_s));
+        QVERIFY(first.selected().isNull());
         QVERIFY(second.hasProfiles());
         QVERIFY(second.selected().isNull());
         QCOMPARE(createdElsewhere.size(), 0);
         QCOMPARE(second.createAttempt(), int(ProfilesController::CreateIdle));
         fake.sessions().lockAll(ProfileSession::LockReason::Closing);
         QTRY_VERIFY(fake.sessions().allLocked());
-    }
-
-    void externalEditorRefreshesTheOriginalProfilesIdleReason()
-    {
-        FakeProfiles fake;
-        fake.add(u"school"_s, u"meow"_s);
-        fake.add(u"personal"_s, u"meow"_s);
-        FakeSettingsStore store(fake.sessions());
-        ProfilesController controller(fake.sessions(), store);
-        const QUuid id = controller.selected();
-        QString password = u"meow"_s;
-        QVERIFY(fake.sessions().session(id)->unlock(Password::take(password)));
-        QTRY_VERIFY(!controller.isLocked());
-        ProfileSettingsEditor editor(store, id);
-        QVERIFY(editor.available());
-        controller.select(u"personal"_s);
-        QVERIFY(controller.selected() != id);
-        editor.setLockMinutes(1);
-        controller.refreshSettings(id);
-        QVERIFY(fake.sessions().session(id)->lock(ProfileSession::LockReason::Idle));
-        QTRY_COMPARE(fake.sessions().session(id)->state(), ProfileSession::State::Locked);
-        controller.select(u"school"_s);
-        QCOMPARE(controller.idleMinutes(), 1);
-        // A locked or missing setting cannot replace the last accepted value.
-        controller.refreshSettings(id);
-        controller.refreshSettings(QUuid::createUuid());
-        QCOMPARE(controller.idleMinutes(), 1);
     }
 };
 

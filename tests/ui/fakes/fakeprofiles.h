@@ -80,8 +80,9 @@ public:
     bool failsToStore() const { return m_settings.failsToStore; }
     void setFailsToStore(bool fails);
 
-    // Adds a locked profile, as if it was made earlier.
+    // Adds a locked profile, as if it was made earlier. The first one is selected.
     Q_INVOKABLE void add(const QString &handle, const QString &password);
+    Q_INVOKABLE void lockAll() { m_sessions.lockAll(ProfileSession::LockReason::Kid); }
     // Locks a profile; for the reasons see ProfileSession::LockReason.
     Q_INVOKABLE void lock(const QString &handle, int reason);
     Q_INVOKABLE QStringList receivedPasswords() const { return m_backend.received; }

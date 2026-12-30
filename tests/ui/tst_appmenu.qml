@@ -34,9 +34,6 @@ Item {
 
             onNewTabRequested: wanted.push("New tab")
             onNewWindowRequested: wanted.push("New window")
-            onGuestWindowRequested: wanted.push("New guest window")
-            onNoProfileWindowRequested: wanted.push("New no-profile window")
-            onProfilesWindowRequested: wanted.push("Password profiles")
             onSourceToggled: wanted.push("source")
             onSettingsRequested: wanted.push("Settings")
             onAboutRequested: wanted.push("About Wakaba")
@@ -53,9 +50,7 @@ Item {
         name: "AppMenu"
         when: windowShown
 
-        readonly property var switches: ["canOpenTab", "canOpenGuestWindow",
-                                         "canOpenNoProfileWindow", "canOpenProfilesWindow",
-                                         "hasSource", "hasSettings"]
+        readonly property var switches: ["canOpenTab", "hasSource", "hasSettings"]
         readonly property MenuEntry currentEntry:
             (menu.contentItem as ListView).currentItem as MenuEntry
         property size originalWindowSize
@@ -84,7 +79,7 @@ Item {
         }
         function viewportCases() {
             return [
-                { tag: "640x400", width: 640, height: 400, overflows: true },
+                { tag: "640x400", width: 640, height: 400, overflows: false },
                 { tag: "960x600", width: 960, height: 600, overflows: false },
                 { tag: "480x320", width: 480, height: 320 },
                 { tag: "628x370", width: 628, height: 370 },
@@ -159,12 +154,10 @@ Item {
         function test_entries_data() {
             return [
                 { tag: "everything", off: [], lines: 2,
-                  texts: ["New tab", "New window", "New guest window", "New no-profile window",
-                          "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                  texts: ["New tab", "New window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "nothing special", off: switches, lines: 2, texts: ["New window", "About Wakaba", "Quit"] },
-                { tag: "no-profile window with one page",
-                  off: ["canOpenTab", "canOpenGuestWindow", "hasSettings", "canOpenProfilesWindow"], lines: 2,
-                  texts: ["New window", "New no-profile window", "Hide the source", "About Wakaba", "Quit"] }
+                { tag: "settings", off: ["hasSource"], lines: 2,
+                  texts: ["New tab", "New window", "Settings", "About Wakaba", "Quit"] }
             ]
         }
         function test_entries(data) {
@@ -186,8 +179,7 @@ Item {
         }
 
         function test_choosing() {
-            for (const text of ["New tab", "New window", "New guest window", "New no-profile window",
-                                "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
+            for (const text of ["New tab", "New window", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
                 open()
                 mouseClick(entry(text))
                 tryVerify(() => !menu.visible)
@@ -344,7 +336,7 @@ Item {
         // Opened with a key from anywhere, it begins at what is there, and gives the
         // keyboard back.
         function test_openedFromElsewhere() {
-            menu.canOpenTab = menu.canOpenGuestWindow = false
+            menu.canOpenTab = false
             menu.toggle(button, true)
             tryVerify(() => menu.opened)
             compare(currentEntry.text, "New window")

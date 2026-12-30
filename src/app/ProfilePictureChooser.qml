@@ -8,7 +8,7 @@ import QtQuick
 import QtQuick.Dialogs
 import Wakaba.Window
 
-// The chooser belongs to this profiles window, not to a profile-row delegate.
+// Belongs to a window, and not to one of its profiles.
 Item {
     id: chooser
 

@@ -286,7 +286,6 @@ private slots:
     void lastTabWaitsForItsReplacementView()
     {
         WindowTabs tabs;
-        tabs.setKeepLastTab(true);
         tabs.add();
         const TabId ending = tabs.activeTab();
         PageView original;
@@ -314,7 +313,6 @@ private slots:
     void replacementReadinessDoesNotTakeANewerSelection()
     {
         WindowTabs tabs;
-        tabs.setKeepLastTab(true);
         tabs.add();
         const TabId ending = tabs.activeTab();
         PageView original;
@@ -337,7 +335,6 @@ private slots:
     void removingAnUnreadyReplacementWaitsForTheNewerSelection()
     {
         WindowTabs tabs;
-        tabs.setKeepLastTab(true);
         tabs.add();
         const TabId ending = tabs.activeTab();
         PageView original;
@@ -359,7 +356,6 @@ private slots:
     void aReadyNewerSelectionDoesNotWaitForAnUnusedReplacement()
     {
         WindowTabs tabs;
-        tabs.setKeepLastTab(true);
         tabs.add();
         const TabId ending = tabs.activeTab();
         PageView original;
@@ -378,7 +374,6 @@ private slots:
     void endingAnUnreadyReplacementStillKeepsAPresentedTab()
     {
         WindowTabs tabs;
-        tabs.setKeepLastTab(true);
         tabs.add();
         const TabId ending = tabs.activeTab();
         PageView original;
@@ -466,21 +461,17 @@ private slots:
 
     void closingPolicy_data()
     {
-        QTest::addColumn<QString>("mode");
         QTest::addColumn<QString>("cause");
         QTest::addColumn<bool>("several");
         QTest::addColumn<bool>("shown");
-        for (const QString &mode : {u"no profile"_s, u"guest"_s, u"password"_s}) {
-            for (const QString &cause : {u"self"_s, u"opener"_s, u"kid"_s}) {
-                for (const bool several : {false, true}) {
-                    for (const bool shown : {false, true}) {
-                        const auto name =
-                                u"%1/%2/%3/%4"_s
-                                        .arg(mode, cause, several ? u"several"_s : u"one"_s,
-                                             shown ? u"shown"_s : u"hidden"_s)
-                                        .toUtf8();
-                        QTest::newRow(name.constData()) << mode << cause << several << shown;
-                    }
+        for (const QString &cause : {u"self"_s, u"opener"_s, u"kid"_s}) {
+            for (const bool several : {false, true}) {
+                for (const bool shown : {false, true}) {
+                    const auto name = u"%1/%2/%3"_s
+                                              .arg(cause, several ? u"several"_s : u"one"_s,
+                                                   shown ? u"shown"_s : u"hidden"_s)
+                                              .toUtf8();
+                    QTest::newRow(name.constData()) << cause << several << shown;
                 }
             }
         }
@@ -488,17 +479,10 @@ private slots:
 
     void closingPolicy()
     {
-        QFETCH(QString, mode);
         QFETCH(QString, cause);
         QFETCH(bool, several);
         QFETCH(bool, shown);
         Setup setup(shown);
-        const bool keep = mode == u"password";
-        QSignalSpy policy(&setup.tabs, &WindowTabs::keepLastTabChanged);
-        setup.tabs.setKeepLastTab(keep);
-        QCOMPARE(setup.tabs.keepLastTab(), keep);
-        setup.tabs.setKeepLastTab(keep);
-        QCOMPARE(policy.size(), keep ? 1 : 0);
         TabId ending = setup.first;
         TabId next = TabListModel::NoTab;
         if (several) {
@@ -511,13 +495,10 @@ private slots:
             next = cause == u"opener" ? setup.first : setup.tabs.activeTab();
             setup.tabs.choose(ending);
         }
-        QSignalSpy wanted(&setup.tabs, &WindowTabs::windowCloseWanted);
         QSignalSpy active(&setup.tabs, &WindowTabs::activeTabChanged);
         QObject guard;
-        connect(&setup.tabs, &WindowTabs::rowsRemoved, &guard, [&] {
-            if (keep)
-                QVERIFY(setup.tabs.rowCount() > 0);
-        });
+        connect(&setup.tabs, &WindowTabs::rowsRemoved, &guard,
+                [&] { QVERIFY(setup.tabs.rowCount() > 0); });
         if (cause == u"kid")
             setup.tabs.requestClose(ending);
         else {
@@ -525,24 +506,16 @@ private slots:
             emit setup.views.at(ending)->closed(true);
             QCOMPARE(setup.tabs.activeTab(), ending);
         }
-        if (!keep && !several && cause == u"kid") {
-            QCOMPARE(wanted.size(), 1);
-            QCOMPARE(setup.tabs.rowCount(), 1);
-            QCOMPARE(active.size(), 0);
-            return;
-        }
         QTRY_COMPARE(setup.tabs.rowOf(ending), -1);
-        QCOMPARE(setup.tabs.rowCount(), several ? 2 : (keep ? 1 : 0));
-        QCOMPARE(wanted.size(), !keep && !several ? 1 : 0);
+        QCOMPARE(setup.tabs.rowCount(), several ? 2 : 1);
         QCOMPARE(active.size(), 1);
-        if (several)
+        if (several) {
             QCOMPARE(setup.tabs.activeTab(), next);
-        else if (keep) {
+        } else {
             QCOMPARE(setup.address(setup.tabs.activeTab()), QUrl());
             QCOMPARE(setup.title(0), u"New tab"_s);
         }
-        if (setup.tabs.activeTab() != TabListModel::NoTab)
-            QCOMPARE(setup.views.at(setup.tabs.activeTab())->isVisible(), shown);
+        QCOMPARE(setup.views.at(setup.tabs.activeTab())->isVisible(), shown);
     }
 
     void retiredTabsForgetViewsAndIgnoreLatePageSignals()
@@ -550,14 +523,12 @@ private slots:
         Setup setup;
         setup.views.at(setup.first)->open(m_a);
         setup.tabs.add();
-        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
         setup.tabs.retire();
         QCOMPARE(setup.tabs.rowCount(), 0);
         QCOMPARE(setup.tabs.activeTab(), TabListModel::NoTab);
         emit setup.views.at(setup.first)->closed();
         emit setup.views.at(setup.first)->titleChanged();
         QCOMPARE(setup.tabs.rowCount(), 0);
-        QCOMPARE(closeWanted.size(), 0);
     }
 
     void retiredPageDiscardsPendingAddressAndCannotBeReopened()
@@ -584,9 +555,7 @@ private slots:
     void nativeRetirementReplacesTheTabAfterTheCallback()
     {
         Setup setup;
-        setup.tabs.setKeepLastTab(true);
         const auto old = setup.first;
-        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
         connect(&setup.tabs, &WindowTabs::rowsRemoved, &setup.tabs,
                 [&] { QCOMPARE(setup.tabs.rowCount(), 1); });
         bool returned = false;
@@ -600,7 +569,6 @@ private slots:
         QVERIFY(returned);
         QTRY_VERIFY(setup.tabs.activeTab() != old);
         QCOMPARE(setup.tabs.rowCount(), 1);
-        QCOMPARE(closeWanted.size(), 0);
         QCOMPARE(setup.title(0), u"New tab"_s);
         QVERIFY(setup.address(setup.tabs.activeTab()).isEmpty());
     }
@@ -608,7 +576,6 @@ private slots:
     void queuedNativeRetirementCannotRemoveAReplacementView()
     {
         Setup setup;
-        setup.tabs.setKeepLastTab(true);
         const auto tab = setup.first;
         emit setup.views.at(tab)->closed(false);
         auto replacement = std::make_unique<PageView>();
@@ -621,7 +588,6 @@ private slots:
     void queuedNativeRetirementCannotRecreateLockedTabs()
     {
         Setup setup;
-        setup.tabs.setKeepLastTab(true);
         emit setup.views.at(setup.first)->closed(false);
         setup.tabs.retire();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
@@ -680,19 +646,20 @@ private slots:
     {
         Setup setup;
         setup.tabs.add();
-        QSignalSpy closeWanted(&setup.tabs, &WindowTabs::windowCloseWanted);
         setup.tabs.requestClose(setup.first);
         setup.tabs.requestClose(setup.first);
         QCOMPARE(setup.tabs.rowCount(), 1);
-        QCOMPARE(closeWanted.count(), 0);
-        // The last one only goes with the window.
-        setup.tabs.requestClose(setup.tabs.activeTab());
-        QCOMPARE(closeWanted.count(), 1);
-        QCOMPARE(setup.tabs.rowCount(), 1);
-        // One that closes itself.
-        emit setup.views.at(setup.tabs.activeTab())->closed();
-        QTRY_COMPARE(setup.tabs.rowCount(), 0);
-        QCOMPARE(closeWanted.count(), 2);
+        // An empty one takes the place of the last one, also when that closes itself.
+        for (const bool byItself : {false, true}) {
+            const TabId last = setup.tabs.activeTab();
+            if (byItself)
+                emit setup.views.at(last)->closed();
+            else
+                setup.tabs.requestClose(last);
+            QTRY_COMPARE(setup.tabs.rowOf(last), -1);
+            QCOMPARE(setup.tabs.rowCount(), 1);
+            QCOMPARE(setup.title(0), u"New tab"_s);
+        }
     }
 
     // Pages without an engine have nothing to say.

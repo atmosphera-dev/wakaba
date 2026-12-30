@@ -217,10 +217,17 @@ Item {
 
         function test_withoutProfile() {
             open({ handle: "" })
-            verify(page.global)
+            verify(!page.global)
             compare(all((item) => item.Accessible.name === "Global settings"
                                   && item instanceof T.AbstractButton).length, 0)
             verify(!texts().includes("Profile settings"))
+            // Those of Guest and No profile: an icon, and how they begin.
+            verify(texts().includes("Settings for Guest and No profile"))
+            verify(!texts().includes("Locking") && !texts().includes("Pop-ups"))
+            compare(all((item) => item instanceof T.AbstractButton).map((item) => item.Accessible.name),
+                    ["Pick an icon", "Show the source beside the page"])
+            page.sourceProblem = "This setting could not be saved. Try again."
+            verify(texts().includes(page.sourceProblem))
         }
 
         function test_headingAndTimes() {

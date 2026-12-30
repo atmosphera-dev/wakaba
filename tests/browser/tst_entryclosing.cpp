@@ -268,6 +268,32 @@ private slots:
         QCOMPARE(s.asked.size(), 10);
     }
 
+    // The kid is in one of them, and sees its question first. Then the newest one.
+    void usedWindowIsAskedFirst()
+    {
+        Setup s;
+        WindowEntries third(s.p.entries);
+        const auto pagesOf = [&](std::initializer_list<const WindowEntries *> windows) {
+            QStringList pages;
+            for (const WindowEntries *window : windows)
+                pages << u"page %1"_s.arg(window->selectedEntry());
+            return pages;
+        };
+        const QStringList newest = pagesOf({&third, s.second.get(), s.first.get()});
+        const QStringList used = pagesOf({s.second.get(), &third, s.first.get()});
+        s.closing.quit();
+        QTRY_VERIFY(s.asked.size() >= 3);
+        QCOMPARE(s.asked.first(3), newest);
+        s.closing.stay();
+
+        Setup other;
+        WindowEntries last(other.p.entries);
+        other.closing.noteUsed(other.second->window());
+        other.closing.quit();
+        QTRY_VERIFY(other.asked.size() >= 3);
+        QCOMPARE(other.asked.first(3), used);
+    }
+
     // The trap of two windows with one profile.
     void noWindowAgreesForAnother()
     {
@@ -276,6 +302,7 @@ private slots:
         const EntryId mine = s.entryOf(*s.first, s.home);
         const EntryId other = s.entryOf(*s.second, s.home);
         s.waiting = {mine};
+        s.closing.noteUsed(s.first->window());
         s.closing.lockAll();
         QTRY_VERIFY(!s.asked.isEmpty());
         const QString round = s.rounds.last();

@@ -95,20 +95,20 @@ private slots:
         p.contexts.unlock(p.entries, p.school);
         WindowEntries window(p.entries);
         QSignalSpy selected(&window, &WindowEntries::selectionChanged);
-        window.selectProfile(idToText(p.home));
+        window.selectProfile(p.home);
         const EntryId home = window.selectedEntry();
         QVERIFY(home);
         QCOMPARE(selected.size(), 1);
-        window.selectProfile(idToText(p.school));
+        window.selectProfile(p.school);
         const EntryId school = window.selectedEntry();
         QVERIFY(school && school != home);
-        window.selectProfile(idToText(p.home));
+        window.selectProfile(p.home);
         QCOMPARE(window.selectedEntry(), home);
         QCOMPARE(window.rowCount(), 3);
         QCOMPARE(selected.size(), 3);
         QCOMPARE(contextOf(window), p.contexts.of(p.home));
         // The same one again changes nothing.
-        window.selectProfile(idToText(p.home));
+        window.selectProfile(p.home);
         QCOMPARE(selected.size(), 3);
     }
 

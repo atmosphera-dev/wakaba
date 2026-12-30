@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The window of the program, with any kind of context, for the tests in Python. Every line
+// The windows of the program, with any kind of context, for the tests in Python. Every line
 // on standard input is a JSON object with a command in "do"; answers are written the same way.
 
 #include "alloyprofilebackend.h"
@@ -35,18 +35,6 @@ void tell(const QJsonObject &what)
 {
     std::printf("%s\n", QJsonDocument(what).toJson(QJsonDocument::Compact).constData());
     std::fflush(stdout);
-}
-
-void tellLockFinished()
-{
-    tell({{"event"_L1, "locked"_L1}, {"ok"_L1, true}});
-}
-
-void tellLockAnswer(bool ok)
-{
-    tell({{"event"_L1, "lock answer"_L1}, {"ok"_L1, ok}});
-    if (ok)
-        tellLockFinished();
 }
 
 void unfoldSourceAttributes(SourceModel &source)
@@ -89,14 +77,19 @@ class Probe : public QObject
     Q_OBJECT
 
 public:
-    Probe(Engine &engine, const QString &profile)
-        : m_engine(engine), m_profile(profile), m_component(&m_qml, "Wakaba", "BrowserWindow")
+    Probe(Engine &engine, const QString &folder) : m_engine(engine), m_program(&engine, folder)
     {
-        // A patience failure can be followed by successful native lock completion.
-        connect(m_engine.profiles(), &AlloyProfileBackend::lockedByItself, this,
-                [](const QUuid &, ProfileSession::LockReason reason) {
-                    if (reason == ProfileSession::LockReason::None)
-                        tellLockFinished();
+        connect(m_program.sessions(), &ProfileSessions::createFinished, this,
+                [this](ProfileSessions::CreateResult result, const QUuid &id) {
+                    m_holder->select(EntryKind::Profile, id);
+                    tell({{"event"_L1, "created"_L1},
+                          {"ok"_L1, result == ProfileSessions::CreateResult::Created}});
+                });
+        connect(m_program.sessions(), &ProfileSessions::sessionChanged, this,
+                [this](const QUuid &id) {
+                    const auto *session = m_program.sessions()->session(id);
+                    if (session && session->state() == ProfileSession::State::Locked)
+                        tell({{"event"_L1, "locked"_L1}, {"ok"_L1, true}});
                 });
     }
 
@@ -106,8 +99,6 @@ public:
             AlloyObserveDataReadiness(m_observedContext, nullptr);
         m_observedContext = nullptr;
         m_observer = nullptr;
-        for (const auto &[number, opened] : m_windows)
-            delete opened.window.data();
     }
 
     // Returns false when it is time to go. Commands are about the window with the number in
@@ -121,15 +112,15 @@ public:
             return false;
         if (what == "create profile"_L1) {
             QString password = u"correct horse battery"_s;
-            m_engine.profiles()->create(m_profile, Password::take(password), [](bool ok) {
-                tell({{"event"_L1, "created"_L1}, {"ok"_L1, ok}});
-            });
+            // It stays open without a window, too, until it is locked from here.
+            m_holder = std::make_unique<WindowEntries>(*m_program.entries());
+            m_program.holders()->expectNew(m_holder->window());
+            m_program.sessions()->create(u"profile"_s, {}, Password::take(password));
         } else if (what == "lock profile"_L1) {
-            m_engine.profiles()->lock(m_profile, &tellLockAnswer);
+            const QUuid id = m_holder->profile();
+            m_program.sessions()->session(id)->lock(ProfileSession::LockReason::Kid);
             tell({{"event"_L1, "locking"_L1},
-                  {"context"_L1,
-                   m_engine.profiles()->context(QUuid(QFileInfo(m_profile).fileName()))
-                           != nullptr}});
+                  {"context"_L1, m_engine.profiles()->context(id) != nullptr}});
         } else if (what == "observe"_L1) {
             observe(opened);
         } else if (what == "stop observing"_L1) {
@@ -167,9 +158,10 @@ public:
                   {"reader"_L1, window->property("livePage").value<LivePage *>() != nullptr},
                   {"address"_L1, addressIn(window)},
                   {"title"_L1, page->title()},
-                  {"tabs"_L1, window->findChild<WindowTabs *>()->rowCount()},
+                  {"tabs"_L1, window->property("tabs").value<WindowTabs *>()->rowCount()},
                   {"back"_L1, page->canGoBack()},
-                  {"popupBlocked"_L1, window->findChild<WindowTabs *>()->isPopupBlocked()},
+                  {"popupBlocked"_L1,
+                   window->property("tabs").value<WindowTabs *>()->isPopupBlocked()},
                   {"userPages"_L1, opened.context && !opened.context->native().pages->isEmpty()}});
         } else if (what == "stop page"_L1) {
             view(window)->stop();
@@ -178,11 +170,11 @@ public:
         } else if (what == "when drawn"_L1) {
             runWhenDrawn(view(window), command["text"_L1].toString());
         } else if (what == "new tab"_L1) {
-            auto *tabs = window->findChild<WindowTabs *>();
+            auto *tabs = window->property("tabs").value<WindowTabs *>();
             tabs->add();
             view(window)->open(QUrl(command["url"_L1].toString()));
         } else if (what == "close tab"_L1) {
-            auto *tabs = window->findChild<WindowTabs *>();
+            auto *tabs = window->property("tabs").value<WindowTabs *>();
             tabs->requestClose(tabs->activeTab());
         } else if (what == "click"_L1) {
             const QPoint place =
@@ -199,7 +191,8 @@ public:
             tell({{"event"_L1, "source"_L1},
                   {"text"_L1, source ? sourceText(source->rows()) : QString()}});
         } else if (what == "notice"_L1) {
-            const auto *notice = window->findChild<QQuickItem *>(u"unprotectedNotice"_s);
+            const auto *notice =
+                    shownOwner(window)->findChild<QQuickItem *>(u"unprotectedNotice"_s);
             tell({{"event"_L1, "notice"_L1},
                   {"text"_L1,
                    notice && notice->isVisible() ? notice->property("text").toString()
@@ -308,33 +301,18 @@ private:
         return true;
     }
 
-    BrowsingContext *createContext(const QString &mode)
-    {
-        if (mode == "profile"_L1)
-            return m_engine.profiles()->context(QUuid(QFileInfo(m_profile).fileName()));
-        if (mode == "no profile"_L1)
-            return m_engine.createNoProfileContext();
-        return m_engine.createGuestContext();
-    }
-
     Opened open(const QString &mode, const QUrl &address, const QSize &size)
     {
-        BrowsingContext *context = createContext(mode);
-        const auto publications = std::make_shared<ContextSignals>(context);
-        QObject *object = m_component.createWithInitialProperties({
-                {u"context"_s, QVariant::fromValue(context)},
-                {u"address"_s, address},
-                {u"guest"_s, mode == "guest"_L1},
-                {u"width"_s, size.width()},
-                {u"height"_s, size.height()},
-        });
-        auto *window = qobject_cast<QQuickWindow *>(object);
-        if (!window)
-            qFatal("The window can't be loaded: %s", qPrintable(m_component.errorString()));
-        // That of a profile ends when it is locked.
-        if (mode != "profile"_L1)
-            context->endWith(window);
-        return {window, context, publications};
+        const BrowserWindow *opened = mode == "profile"_L1
+                ? m_program.open(EntryKind::Profile, m_holder->profile(), address)
+                : m_program.open(mode == "guest"_L1 ? EntryKind::Guest : EntryKind::NoProfile, {},
+                                 address);
+        if (!opened)
+            qFatal("The window can't be loaded");
+        opened->window()->resize(size);
+        // The page gets it when it is ready.
+        auto *context = opened->window()->property("context").value<BrowsingContext *>();
+        return {opened->window(), context, std::make_shared<ContextSignals>(context)};
     }
 
     // As the user does it.
@@ -343,10 +321,6 @@ private:
         QQuickWindow *window = opened.window;
         if (opened.context->isReady())
             m_ended.push_back(opened.context->native().context);
-        connect(window, &QWindow::visibleChanged, window, [window](bool visible) {
-            if (!visible)
-                window->deleteLater();
-        });
         window->close();
     }
 
@@ -379,9 +353,8 @@ private:
     }
 
     Engine &m_engine;
-    const QString m_profile;
-    QQmlEngine m_qml;
-    QQmlComponent m_component;
+    BrowserWindows m_program;
+    std::unique_ptr<WindowEntries> m_holder;
     std::map<int, Opened> m_windows;
     // Kept here to see when nobody else has them any more.
     std::vector<CefRefPtr<CefRequestContext>> m_ended;
@@ -391,7 +364,7 @@ private:
 
 } // namespace
 
-// windowprobe <folder of the profile, named by its id> [initial address]
+// windowprobe <folder of the profiles> [initial address]
 int main(int argc, char **argv)
 {
     if (const auto exitCode = Engine::runHelperProcess(argc, argv))

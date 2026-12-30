@@ -19,9 +19,11 @@ class WindowEntries : public QAbstractListModel
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Each window of the program has one.")
+    Q_PROPERTY(qint64 window READ window CONSTANT)
     Q_PROPERTY(Kind kind READ kind NOTIFY selectionChanged)
-    // Empty unless a profile is selected.
+    // Empty, or null, unless a profile is selected.
     Q_PROPERTY(QString profileId READ profileId NOTIFY selectionChanged)
+    Q_PROPERTY(QUuid profile READ profile NOTIFY selectionChanged)
     // The entry that is shown. Zero for a locked profile.
     Q_PROPERTY(qint64 selectedEntry READ selectedEntry NOTIFY selectionChanged)
     Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
@@ -48,12 +50,14 @@ public:
     Q_INVOKABLE void selectNoProfile() { select(EntryKind::NoProfile); }
     // Begins a new session if none is open in this window.
     Q_INVOKABLE void selectGuest() { select(EntryKind::Guest); }
-    Q_INVOKABLE void selectProfile(const QString &id);
+    Q_INVOKABLE void selectProfile(const QUuid &id) { select(EntryKind::Profile, id); }
     void select(EntryKind kind, const QUuid &profile = {});
     // The same place as in another window, with tabs of its own.
     void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
     // Shows an entry of this window, because it has a question.
-    void show(EntryId entry);
+    Q_INVOKABLE void show(qint64 entry);
+    // Opens an unlocked profile, and goes on with what is selected.
+    Q_INVOKABLE void openProfile(const QUuid &id);
 
     // The profile that is used when the kid uses this window, as its context. Null for No
     // profile and Guest: browsing there keeps no profile from locking.
@@ -66,6 +70,8 @@ public:
 
 signals:
     void selectionChanged();
+    // The entry is still there, but its pages have to go now.
+    void retiring(qint64 entry);
 
 private:
     int rowOf(EntryId id) const;

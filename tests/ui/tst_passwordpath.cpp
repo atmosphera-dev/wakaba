@@ -43,11 +43,18 @@ private:
         QVERIFY(input.isEmpty());
     }
 
+    // As a window does it when its kid has waited for the new profile.
+    static void showNew(ProfilesController &controller)
+    {
+        connect(&controller, &ProfilesController::created, &controller, &ProfilesController::show);
+    }
+
 private slots:
     void creatingIsPublishedBeforeDeferredBackendWork()
     {
         FakeProfiles fake;
         ProfilesController &controller = *fake.controller();
+        showNew(controller);
         std::function<void()> work;
         controller.setCreateDispatch([&](std::function<void()> next) {
             QCOMPARE(controller.createAttempt(), int(ProfilesController::CreateWorking));
@@ -99,6 +106,7 @@ private slots:
     {
         FakeProfiles fake;
         ProfilesController &controller = *fake.controller();
+        showNew(controller);
         QList<std::function<void()>> work;
         controller.setCreateDispatch(
                 [&](std::function<void()> next) { work.append(std::move(next)); });
@@ -133,6 +141,7 @@ private slots:
         QFETCH(const bool, opens);
         FakeProfiles fake;
         ProfilesController &controller = *fake.controller();
+        showNew(controller);
         QSignalSpy created(&controller, &ProfilesController::created);
 
         submit(chosen,

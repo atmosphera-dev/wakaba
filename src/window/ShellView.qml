@@ -8,21 +8,23 @@ import Wakaba.Ui
 
 import "LockReasons.js" as LockReasons
 
-// The window of the password profiles, connected to them: first start, a new profile,
-// locking, unlocking and the settings. Tabs, pages and site records come from whoever
-// uses it, as with WindowView.
+// The view of a window, connected to the password profiles: the welcome page, a new profile,
+// unlocking, the settings and the icons. What is open, tabs and pages come from whoever uses
+// it, as with WindowView.
 WindowView {
     id: window
 
     required property ProfilesController controller
     // Whether the form for a new profile is shown.
     property bool creating: false
+    // Whether the welcome page is, unless there is that form.
+    property bool welcoming: false
     // The application supplies its exact-unlock places. Standalone previews
     // keep the controller-wired settings below.
     property Component places: Component {
         SettingsPage {
             visible: window.place === PlaceButtons.Place.Settings
-            handle: window.profileLocked ? "" : window.selectedProfile
+            handle: window.locked || !window.withProfiles ? "" : window.selectedProfile
             showSource: !window.sourceClosed
             onPickerRequested: window.pickIcon()
             onSourceRequested: (shown) => window.sourceClosed = !shown
@@ -39,31 +41,48 @@ WindowView {
     // The kid wants to choose a picture; controller.choosePicture() takes it.
     signal pictureRequested()
     signal replacementRequested()
-    signal modeIconChosen(int kind, string iconId)
+    // There is a new profile, and whether the kid still waits for it.
+    signal profileCreated(var id, bool wanted)
+
+    // Stores an icon for Guest or No profile, and returns what went wrong.
+    property var pickModeIcon: (kind, id) => ""
     property bool picking: false
     property string pictureProblem
     readonly property FocusKeeper previous: FocusKeeper {}
 
     function pickIcon() {
-        if (profileLocked || place !== PlaceButtons.Place.Settings)
+        if (locked || place !== PlaceButtons.Place.Settings)
             return
         previous.note(window)
         pictureProblem = ""
         picking = true
     }
-    function finishPick(saved: bool) {
-        if (saved) {
+    function finishPick(problem: string) {
+        pictureProblem = problem
+        if (problem === "") {
             picking = false
             previous.giveBack()
-        } else {
-            pictureProblem = qsTr("Wakaba couldn't save this picture.")
         }
+    }
+    function pickedText(saved: bool): string {
+        return saved ? "" : qsTr("Wakaba couldn't save this picture.")
     }
     function replacePicture(file: url) {
         if (picking)
-            finishPick(controller.replacePicture(file))
+            finishPick(pickedText(controller.replacePicture(file)))
+    }
+    // Something of the bar was chosen: that is what the kid wants to see now.
+    function leavePages() {
+        welcoming = false
+        stopCreating()
+        place = PlaceButtons.Place.None
+    }
+    function stopCreating() {
+        creating = false
+        controller.forgetNewProfile()
     }
     onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
+    onKindChanged: picking = false
     onSelectedProfileChanged: picking = false
     onCoveredChanged: picking = false
 
@@ -78,31 +97,29 @@ WindowView {
     lockReason: LockReasons.reasonText(controller.lockReason, controller.idleMinutes)
     unlockAttempt: controller.unlockAttempt
     popupNotice: controller.popupNotice
-    covered: creating || !controller.hasProfiles
+    covered: creating || welcoming
 
-    onProfileChosen: (handle) => {
-        controller.select(handle)
-        place = PlaceButtons.Place.None
-    }
+    onProfileChosen: leavePages()
+    onGuestChosen: leavePages()
+    onNoProfileChosen: leavePages()
     onUnlockRequested: (password) => controller.unlock(password)
     onLockRequested: controller.lock()
-    // This adapter owns the only profiles window, so closing is always the last close.
-    onProfileCloseRequested: controller.lock()
-    onLockAllRequested: controller.lockAll()
     onAddProfileRequested: creating = true
     onRecordsRequested: place = PlaceButtons.Place.Records
     onSettingsRequested: place = PlaceButtons.Place.Settings
     onPlaceLeft: place = PlaceButtons.Place.None
     // The page to unlock it, and not the settings, says what happened.
-    onProfileLockedChanged: if (profileLocked)
+    onLockedChanged: if (locked)
         place = PlaceButtons.Place.None
 
     Connections {
         target: window.controller
 
-        function onCreated() {
-            window.creating = false
-            window.place = PlaceButtons.Place.None
+        function onCreated(id: var) {
+            const wanted = window.creating
+            if (wanted)
+                window.leavePages()
+            window.profileCreated(id, wanted)
         }
     }
 
@@ -111,6 +128,8 @@ WindowView {
         focus: window.covered
         hasProfiles: window.controller.hasProfiles
         creating: window.creating
+        guestIcon: window.guestIcon
+        noProfileIcon: window.noProfileIcon
         handleProblem: window.controller.handleProblem(handle)
         iconId: window.controller.newIconId
         picture: Theme.profileImage(iconId, window.controller.newPicture, 48)
@@ -118,14 +137,11 @@ WindowView {
         pictureProblem: window.controller.newPictureProblem
         attempt: window.controller.createAttempt
         onStarted: window.creating = true
-        onCanceled: {
-            window.creating = false
-            window.controller.forgetNewProfile()
-        }
+        onCanceled: window.stopCreating()
         onPictureRequested: window.pictureRequested()
         onCreateRequested: (handle, password) => window.controller.create(handle, password)
-        onGuestWindowRequested: window.guestWindowRequested()
-        onNoProfileWindowRequested: window.noProfileWindowRequested()
+        onGuestChosen: window.guestChosen()
+        onNoProfileChosen: window.noProfileChosen()
     }
     placeItem: Item {
         anchors.fill: parent
@@ -139,20 +155,19 @@ WindowView {
             active: window.picking
             focus: active
             sourceComponent: IconPicker {
-                handle: window.selectedProfile
+                handle: window.withProfiles ? window.selectedProfile : ""
+                kind: window.kind
                 profileIcon: window.controller.iconId
                 profilePicture: window.controller.picture
+                guestIcon: window.guestIcon
+                noProfileIcon: window.noProfileIcon
                 problem: window.pictureProblem
-                onCloseRequested: window.finishPick(true)
+                onTargetChosen: window.pictureProblem = ""
+                onCloseRequested: window.finishPick("")
                 onPictureRequested: window.replacementRequested()
-                onPicked: (kind, id) => {
-                    if (kind === Theme.WindowKind.Profiles) {
-                        window.finishPick(window.controller.setIcon(id))
-                    } else {
-                        window.modeIconChosen(kind, id)
-                        window.finishPick(true)
-                    }
-                }
+                onPicked: (kind, id) => window.finishPick(kind === Theme.WindowKind.Profiles
+                        ? window.pickedText(window.controller.setIcon(id))
+                        : window.pickModeIcon(kind, id))
             }
         }
     }

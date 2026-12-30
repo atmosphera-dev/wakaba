@@ -176,7 +176,7 @@ FocusScope {
                             case QuestionCard.Kind.Leave: return qsTr("Leave this page?")
                             case QuestionCard.Kind.Reload: return qsTr("Reload this page?")
                             case QuestionCard.Kind.Close: return qsTr("Close this page?")
-                            case QuestionCard.Kind.EndSaving: return qsTr("Close this window?")
+                            case QuestionCard.Kind.EndSaving: return qsTr("Close now?")
                             case QuestionCard.Kind.Message: return qsTr("%1 says").arg(name.elidedText)
                             default: return qsTr("%1 asks").arg(name.elidedText)
                             }

@@ -5,7 +5,6 @@
 
 #include "alloyprofilebackend.h"
 #include "browserwindows.h"
-#include "profilewindows.h"
 #include "windowtabs.h"
 
 #include <QAccessible>
@@ -31,32 +30,6 @@ QStringList menuTexts(QQuickWindow *window)
     return texts;
 }
 
-bool chooseProfiles(QQuickWindow *window, bool byReader)
-{
-    window->requestActivate();
-    if (!QTest::qWaitFor([&] { return window->isActive(); }, patience))
-        return false;
-    QTest::keyClick(window, Qt::Key_F10);
-    const QString text = u"Password profiles"_s;
-    if (!QTest::qWaitFor([&] { return menuTexts(window).contains(text); }, patience))
-        return false;
-    if (byReader) {
-        auto *item = Window(window).itemWith("text", text);
-        auto *accessible = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
-        auto *action = accessible ? accessible->actionInterface() : nullptr;
-        const auto press = QAccessibleActionInterface::pressAction();
-        if (!action || !action->actionNames().contains(press))
-            return false;
-        action->doAction(press);
-    } else {
-        const auto index = menuTexts(window).indexOf(text);
-        for (qsizetype i = 0; i < index; ++i)
-            QTest::keyClick(window, Qt::Key_Down);
-        QTest::keyClick(window, Qt::Key_Return);
-    }
-    return QTest::qWaitFor([&] { return menuTexts(window).isEmpty(); }, patience);
-}
-
 } // namespace
 
 class TestStartWindows : public QObject
@@ -69,30 +42,20 @@ public:
 private:
     bool provisionProfile()
     {
-        QQuickWindow *window = m_windows->openProfiles();
+        const BrowserWindow *opened = m_windows->openInitial();
+        QQuickWindow *window = opened ? opened->window() : nullptr;
         if (!window || !QTest::qWaitForWindowExposed(window)
             || !beginProfile(window, u"Volcano"_s, u"startup-test"_s))
             return false;
-        auto *profiles = m_windows->profiles();
-        if (!waitFor(
-                    [&] { return profiles->hasProfiles() && !profiles->controller()->isLocked(); }))
+        if (!waitFor([&] { return opened->entries()->usedContext(); }))
             return false;
-        profiles->sessions()->lockAll(ProfileSession::LockReason::Closing);
-        if (!waitFor([&] { return profiles->sessions()->allLocked(); }, profilePatience))
+        m_windows->sessions()->lockAll(ProfileSession::LockReason::Closing);
+        if (!waitFor([&] { return m_windows->sessions()->allLocked(); }, profilePatience))
             return false;
         // A new registry and new sessions, not a raised, previously unlocked window.
         m_windows.reset();
         m_windows = std::make_unique<BrowserWindows>(&m_engine, m_directory->path());
         return true;
-    }
-
-    QQuickWindow *profilesWindow() const
-    {
-        for (QWindow *window : m_windows->windows()->windows()) {
-            if (window->property("controller").value<ProfilesController *>())
-                return qobject_cast<QQuickWindow *>(window);
-        }
-        return nullptr;
     }
 
 private slots:
@@ -107,45 +70,47 @@ private slots:
 
     void cleanup()
     {
-        m_windows->profiles()->sessions()->lockAll(ProfileSession::LockReason::Sleep);
-        QVERIFY(waitFor([&] { return m_windows->profiles()->sessions()->allLocked(); },
-                        profilePatience));
+        m_windows->sessions()->lockAll(ProfileSession::LockReason::Sleep);
+        QVERIFY(waitFor([&] { return m_windows->sessions()->allLocked(); }, profilePatience));
         m_windows.reset();
         m_directory.reset();
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
     }
 
-    void emptyRegistryStartsWithoutAProfile()
+    void emptyRegistryStartsWithTheWelcomePage()
     {
-        auto *window = m_windows->openInitial();
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        QVERIFY(window->property("context").value<BrowsingContext *>());
-        QVERIFY(!window->property("guest").toBool());
-        QVERIFY(Window(window).button(u"No profile"_s));
-        QVERIFY(!profilesWindow());
+        const BrowserWindow *opened = m_windows->openInitial();
+        QVERIFY(opened);
+        QVERIFY(QTest::qWaitForWindowExposed(opened->window()));
+        QVERIFY(opened->isWelcoming());
+        QCOMPARE(opened->entries()->kind(), WindowEntries::NoProfile);
+        QTRY_VERIFY(Window(opened->window()).button(u"Create a profile"_s));
+        QTRY_VERIFY(Window(opened->window()).button(u"Create a profile"_s)->hasActiveFocus());
+        QVERIFY(!Window(opened->window()).itemWith("label", u"Lock all"_s));
     }
 
     void existingRegistryStartsLocked()
     {
         QVERIFY(provisionProfile());
-        auto *window = m_windows->openInitial();
-        QVERIFY(window);
+        BrowserWindow *opened = m_windows->openInitial();
+        QVERIFY(opened);
+        QQuickWindow *window = opened->window();
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        QCOMPARE(window, profilesWindow());
-        auto *profiles = m_windows->profiles();
-        QVERIFY(profiles->controller()->isLocked());
-        QVERIFY(profiles->sessions()->allLocked());
-        QCOMPARE(profiles->browsing()->rowCount(), 0);
-        QVERIFY(!window->property("currentOwner").value<QObject *>());
-        QVERIFY(!m_engine.profiles()->context(profiles->controller()->selected()));
+        QVERIFY(!opened->isWelcoming());
+        QCOMPARE(opened->entries()->kind(), WindowEntries::Profile);
+        QVERIFY(opened->controller()->isLocked());
+        QVERIFY(m_windows->sessions()->allLocked());
+        QCOMPARE(opened->entries()->selectedEntry(), 0);
+        QVERIFY(!shownOwner(window));
+        QVERIFY(!m_engine.profiles()->context(opened->controller()->selected()));
         QVERIFY(Window(window).button(u"Unlock Volcano"_s));
-        QVERIFY(!Window(window).button(u"Lock all"_s));
+        QVERIFY(!Window(window).itemWith("label", u"Lock all"_s));
         QVERIFY(!Window(window).itemWith("label", u"Settings"_s));
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
         QTest::keyClick(window, Qt::Key_F10);
         QTRY_VERIFY(!menuTexts(window).isEmpty());
-        QVERIFY(!menuTexts(window).contains(u"Password profiles"_s));
-        QVERIFY(!menuTexts(window).contains(u"Settings"_s));
+        QCOMPARE(menuTexts(window), QStringList({u"New window"_s, u"About Wakaba"_s, u"Quit"_s}));
         QTest::keyClick(window, Qt::Key_Escape);
     }
 
@@ -154,103 +119,34 @@ private slots:
         QVERIFY(provisionProfile());
         const QUrl first = m_server.address(u"volcano.html"_s);
         const QUrl otherwise = m_server.address(u"strict.html"_s);
-        auto *window = m_windows->openInitial(first, otherwise);
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        QVERIFY(!profilesWindow());
-        QVERIFY(!window->property("guest").toBool());
-        QVERIFY(window->property("context").value<BrowsingContext *>());
-        QCOMPARE(window->property("address").toUrl(), first);
-        QCOMPARE(window->property("otherAddress").toUrl(), otherwise);
-        auto *view = window->property("view").value<PageView *>();
-        QVERIFY(view);
+        const BrowserWindow *opened = m_windows->openInitial(first, otherwise);
+        QVERIFY(opened);
+        QVERIFY(QTest::qWaitForWindowExposed(opened->window()));
+        QVERIFY(!opened->isWelcoming());
+        QCOMPARE(opened->entries()->kind(), WindowEntries::NoProfile);
+        auto *view = Window(opened->window()).view;
         QVERIFY(waitFor([&] { return view->title() == u"Volcanoes" && !view->isLoading(); }));
         QCOMPARE(view->address(), first);
-        QVERIFY(m_windows->profiles()->sessions()->allLocked());
-        QCOMPARE(m_windows->profiles()->browsing()->rowCount(), 0);
-    }
-
-    void menuOpensOrRaisesOneProfilesWindow_data()
-    {
-        QTest::addColumn<bool>("guest");
-        QTest::addColumn<bool>("reader");
-        QTest::newRow("no-profile-keyboard") << false << false;
-        QTest::newRow("no-profile-reader") << false << true;
-        QTest::newRow("guest-keyboard") << true << false;
-        QTest::newRow("guest-reader") << true << true;
-    }
-
-    void menuOpensOrRaisesOneProfilesWindow()
-    {
-        QFETCH(bool, guest);
-        QFETCH(bool, reader);
-        auto *from = guest ? m_windows->openGuest() : m_windows->open();
-        QVERIFY(from);
-        QVERIFY(QTest::qWaitForWindowExposed(from));
-        QVERIFY(chooseProfiles(from, reader));
-        QTRY_VERIFY(profilesWindow());
-        QPointer<QQuickWindow> profiles = profilesWindow();
-        QVERIFY(QTest::qWaitForWindowExposed(profiles));
-        QVERIFY(Window(profiles).button(u"Create a profile"_s));
-        QCOMPARE(m_windows->windows()->windows().size(), 2);
-        QVERIFY(chooseProfiles(from, !reader));
-        QCOMPARE(profilesWindow(), profiles.data());
-        QCOMPARE(m_windows->windows()->windows().size(), 2);
-        auto *other = guest ? m_windows->open() : m_windows->openGuest();
-        QVERIFY(other);
-        QVERIFY(QTest::qWaitForWindowExposed(other));
-        QVERIFY(chooseProfiles(other, reader));
-        QCOMPARE(profilesWindow(), profiles.data());
-        QCOMPARE(m_windows->windows()->windows().size(), 3);
-        QTRY_VERIFY(profiles->isActive());
-    }
-
-    void raisingKeepsTheUnlockedOwner()
-    {
-        auto *window = m_windows->openProfiles();
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        QVERIFY(beginProfile(window, u"Volcano"_s, u"startup-test"_s));
-        auto *profiles = m_windows->profiles();
-        QVERIFY(waitFor(
-                [&] { return profiles->hasProfiles() && !profiles->controller()->isLocked(); }));
-        QTRY_VERIFY(window->property("currentOwner").value<QObject *>());
-        const QPointer<QObject> owner = window->property("currentOwner").value<QObject *>();
-        const QVariant generation = owner->property("generation");
-        auto *tabs = window->property("tabs").value<WindowTabs *>();
-        QVERIFY(tabs);
-        tabs->add();
-        const int rows = tabs->rowCount();
-        const QPointer<BrowsingContext> context =
-                m_engine.profiles()->context(profiles->controller()->selected());
-        auto *other = m_windows->openGuest();
-        QVERIFY(other);
-        QVERIFY(QTest::qWaitForWindowExposed(other));
-        QVERIFY(chooseProfiles(other, false));
-        QCOMPARE(profilesWindow(), window);
-        QCOMPARE(window->property("currentOwner").value<QObject *>(), owner.data());
-        QCOMPARE(owner->property("generation"), generation);
-        QCOMPARE(window->property("tabs").value<WindowTabs *>(), tabs);
-        QCOMPARE(tabs->rowCount(), rows);
-        QCOMPARE(m_engine.profiles()->context(profiles->controller()->selected()), context.data());
-        QVERIFY(!profiles->controller()->isLocked());
+        QVERIFY(m_windows->sessions()->allLocked());
+        QCOMPARE(opened->entries()->rowCount(), 1);
     }
 
     void lockAllTracksAnotherProfilesState()
     {
-        auto *window = m_windows->openProfiles();
-        QVERIFY(window);
+        BrowserWindow *opened = m_windows->openInitial();
+        QVERIFY(opened);
+        QQuickWindow *window = opened->window();
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QVERIFY(beginProfile(window, u"Volcano"_s, u"startup-test"_s));
-        auto *profiles = m_windows->profiles();
-        auto *controller = profiles->controller();
-        QVERIFY(waitFor([&] { return profiles->hasProfiles() && !controller->isLocked(); }));
+        ProfilesController *controller = opened->controller();
+        ProfileSessions *sessions = m_windows->sessions();
+        QVERIFY(waitFor([&] { return opened->entries()->usedContext(); }));
         const QUuid first = controller->selected();
         auto *add = Window(window).itemWith("label", u"Add profile"_s);
         QVERIFY(add);
         Window(window).click(add);
         QVERIFY(waitFor([&] { return passwordInputs(window).size() == 2; }));
-        auto *handle = Window(window).itemWith("label", u"Handle"_s);
+        auto *handle = handleField(window);
         QVERIFY(handle);
         typeInto(handle, u"School"_s);
         const auto inputs = passwordInputs(window);
@@ -260,33 +156,31 @@ private slots:
         QVERIFY(waitFor(
                 [&] { return controller->selected() != first && !controller->isLocked(); }));
         const QUuid second = controller->selected();
-        QVERIFY(profiles->sessions()->session(second)->lock(ProfileSession::LockReason::Kid));
+        QVERIFY(sessions->session(second)->lock(ProfileSession::LockReason::Kid));
         QVERIFY(waitFor(
-                [&] {
-                    return profiles->sessions()->session(second)->state()
-                            == ProfileSession::State::Locked;
-                },
+                [&] { return sessions->session(second)->state() == ProfileSession::State::Locked; },
                 profilePatience));
         QVERIFY(controller->isLocked());
         QVERIFY(controller->canLockAll());
-        QVERIFY(Window(window).button(u"Lock all"_s));
+        QVERIFY(Window(window).itemWith("label", u"Lock all"_s));
         QVERIFY(!Window(window).itemWith("label", u"Settings"_s));
-        QVERIFY(profiles->sessions()->session(first)->lock(ProfileSession::LockReason::Kid));
-        QVERIFY(waitFor([&] { return profiles->sessions()->allLocked(); }, profilePatience));
+        QVERIFY(sessions->session(first)->lock(ProfileSession::LockReason::Kid));
+        QVERIFY(waitFor([&] { return sessions->allLocked(); }, profilePatience));
         QVERIFY(!controller->canLockAll());
-        QTRY_VERIFY(!Window(window).button(u"Lock all"_s));
+        QTRY_VERIFY(!Window(window).itemWith("label", u"Lock all"_s));
         QCOMPARE(controller->selected(), second);
         // An unselected profile unlocking must restore the action, too.
         QString password = u"startup-test"_s;
-        QVERIFY(profiles->sessions()->session(first)->unlock(Password::take(password)));
+        QVERIFY(sessions->session(first)->unlock(Password::take(password)));
+        m_windows->holders()->expect(opened->entries()->window(), first);
         QVERIFY(waitFor([&] {
-            return profiles->sessions()->session(first)->state() == ProfileSession::State::Unlocked;
+            return sessions->session(first)->state() == ProfileSession::State::Unlocked;
         }));
-        QTRY_VERIFY(Window(window).button(u"Lock all"_s));
+        QTRY_VERIFY(Window(window).itemWith("label", u"Lock all"_s));
         QCOMPARE(controller->selected(), second);
-        Window(window).click(Window(window).button(u"Lock all"_s));
-        QVERIFY(waitFor([&] { return profiles->sessions()->allLocked(); }));
-        QTRY_VERIFY(!Window(window).button(u"Lock all"_s));
+        Window(window).click(Window(window).itemWith("label", u"Lock all"_s));
+        QVERIFY(waitFor([&] { return sessions->allLocked(); }));
+        QTRY_VERIFY(!Window(window).itemWith("label", u"Lock all"_s));
     }
 
 private:

@@ -5,16 +5,18 @@ import QtQuick
 import Wakaba.Ui
 import Wakaba.Window
 
-// One shared presentation, with explicit inputs from the selected unlock.
+// The site records and the settings of what is selected: those of an unlocked profile, or
+// for Guest and No profile the settings of the computer.
 Item {
     id: places
 
+    // Of the unlock. Null for Guest and No profile.
     required property SiteRecordsModel records
     required property ProfileSettingsEditor settings
+    required property ComputerSettings computer
+    required property bool ofProfile
     required property int place
     required property string handle
-    property bool showSource: true
-    signal sourceRequested(bool shown)
     signal pickerRequested()
 
     ProfileRecordsPage {
@@ -25,11 +27,17 @@ Item {
     }
     ProfileSettingsPage {
         anchors.fill: parent
-        visible: places.place === PlaceButtons.Place.Settings
+        visible: places.place === PlaceButtons.Place.Settings && places.ofProfile
         controller: places.settings
-        showSource: places.showSource
         onPickerRequested: places.pickerRequested()
-        onSourceRequested: (shown) => places.sourceRequested(shown)
         handle: places.handle
+    }
+    SettingsPage {
+        anchors.fill: parent
+        visible: places.place === PlaceButtons.Place.Settings && !places.ofProfile
+        showSource: places.computer.showSource
+        sourceProblem: places.computer.sourceProblem
+        onPickerRequested: places.pickerRequested()
+        onSourceRequested: (shown) => places.computer.setShowSource(shown)
     }
 }

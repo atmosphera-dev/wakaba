@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-// The window while there is no profile yet, and while a new one is made.
+// The welcome page, and the form for a new profile.
 FocusScope {
     id: view
 
@@ -32,8 +32,10 @@ FocusScope {
     signal createRequested(string handle, PasswordHandover password)
     // The kid doesn't want a new profile after all.
     signal canceled()
-    signal guestWindowRequested()
-    signal noProfileWindowRequested()
+    property alias guestIcon: firstStart.guestIcon
+    property alias noProfileIcon: firstStart.noProfileIcon
+    signal guestChosen()
+    signal noProfileChosen()
 
     ColumnLayout {
         anchors.fill: parent
@@ -41,12 +43,14 @@ FocusScope {
         enabled: !view.picking
 
         FirstStartPage {
+            id: firstStart
+
             visible: !view.creating
             Layout.fillWidth: true
             Layout.fillHeight: true
             onCreateRequested: view.started()
-            onGuestWindowRequested: view.guestWindowRequested()
-            onNoProfileWindowRequested: view.noProfileWindowRequested()
+            onGuestChosen: view.guestChosen()
+            onNoProfileChosen: view.noProfileChosen()
         }
         CreateProfilePage {
             id: createPage

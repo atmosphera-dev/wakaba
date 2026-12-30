@@ -10,6 +10,7 @@ qt_add_qml_module(wakaba_app
     SOURCES
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
+        browserwindow.cpp browserwindow.h
         browserwindows.cpp browserwindows.h
         computersettings.cpp computersettings.h
         dialogkeeper.cpp dialogkeeper.h
@@ -17,12 +18,8 @@ qt_add_qml_module(wakaba_app
         entrycontexts.cpp entrycontexts.h
         frameaction.cpp frameaction.h
         openentries.cpp openentries.h
-        openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
-        profilebrowsers.cpp profilebrowsers.h
-        profileclosing.cpp profileclosing.h
         profileholders.cpp profileholders.h
-        profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
         untiltheend.cpp untiltheend.h
         windowentries.cpp windowentries.h
@@ -33,12 +30,11 @@ qt_add_qml_module(wakaba_app
         BrowsingView.qml
         DesktopDialog.qml
         DownloadStrips.qml
+        EntryTabs.qml
         FileChooser.qml
         Page.qml
-        ProfileBrowserWindow.qml
         ProfilePictureChooser.qml
-        ProfilePlaces.qml
-        ProfileTabs.qml
+        PlacePages.qml
         TabPage.qml
         WindowClosing.qml
 )

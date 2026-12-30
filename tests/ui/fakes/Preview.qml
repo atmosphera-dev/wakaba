@@ -56,7 +56,7 @@ Window {
     Component {
         id: profilesComponent
 
-        FakeProfilesWindow {
+        FakeShell {
             id: profilesWindow
 
             focus: true

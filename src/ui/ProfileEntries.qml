@@ -5,11 +5,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Adapts the current windows to one ordered list. Keep each entry alive when
+// The places of the bar in one ordered list. Keep each entry alive when
 // its selection or lock state changes, so the keyboard stays on its button.
 QtObject {
     id: entries
 
+    // Which one is selected, or -1 for none.
     property int kind: Theme.WindowKind.Profiles
     property string selectedProfile
     property var profiles
@@ -37,7 +38,7 @@ QtObject {
         icon: entries.guestIcon
     }
     readonly property Instantiator passwords: Instantiator {
-        model: entries.kind === Theme.WindowKind.Profiles ? entries.profiles ?? null : null
+        model: entries.profiles ?? null
         delegate: QtObject {
             required property string handle
             required property var model
@@ -46,7 +47,7 @@ QtObject {
             required property int lockProgress
             readonly property int kind: Theme.WindowKind.Profiles
             readonly property string name: handle
-            readonly property bool selected: entries.selectedProfile === handle
+            readonly property bool selected: entries.kind === kind && entries.selectedProfile === handle
         }
     }
     readonly property var list: {

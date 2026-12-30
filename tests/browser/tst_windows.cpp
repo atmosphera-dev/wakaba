@@ -1,0 +1,602 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// What a kid can count on when several places are open in several windows, with all of it
+// real: windows, pages and profiles.
+
+#include "programfortests.h"
+
+#include "profilesettingseditor.h"
+#include "testfiles.h"
+
+#include <QJsonDocument>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+using State = ProfileSession::State;
+using Kind = PageDialogs::Kind;
+
+namespace {
+
+bool hasText(const BrowserWindow *window, const QString &text)
+{
+    return QTest::qWaitFor([&] { return Window(window->window()).itemWith("text", text); },
+                           patience);
+}
+
+QString addressText(const BrowserWindow *window)
+{
+    const QQuickItem *field = findItem(window->window()->contentItem(), [](QQuickItem *item) {
+        return item->inherits("QQuickTextField");
+    });
+    return field ? field->property("text").toString() : QString();
+}
+
+// The names in the bar that are open or closed locks, or have none.
+QStringList bar(const BrowserWindow *window)
+{
+    QStringList names;
+    findItem(window->window()->contentItem(), [&](QQuickItem *item) {
+        if (item->property("passwordProfile").isValid()) {
+            names << item->property("handle").toString()
+                            + (item->property("secured").toBool() ? u" locked"_s : QString());
+        }
+        return false;
+    });
+    return names;
+}
+
+bool isSourceShown(const BrowserWindow *window)
+{
+    return Window(window->window()).itemWith("objectName", u"sourceLines"_s);
+}
+
+} // namespace
+
+class TestWindows : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit TestWindows(Engine &engine) : m_engine(engine) { }
+
+private:
+    // A window where this profile is open, with a page that has something of its own.
+    BrowserWindow *openProfile(const QUuid &id)
+    {
+        BrowserWindow *window = m_program->windows->open(EntryKind::Profile, id);
+        return Program::isShown(window) && Program::unlock(window)
+                        && m_program->open(window, u"strict.html"_s, u"Strict"_s)
+                ? window
+                : nullptr;
+    }
+    // Another one for the same place.
+    BrowserWindow *openAnother(BrowserWindow *window)
+    {
+        if (!Program::use(window))
+            return nullptr;
+        const auto before = m_program->windows->windows().size();
+        QTest::keyClick(window->window(), Qt::Key_N, Qt::ControlModifier);
+        if (!QTest::qWaitFor([&] { return m_program->windows->windows().size() == before + 1; }))
+            return nullptr;
+        BrowserWindow *opened = m_program->windows->windows().last();
+        return Program::isShown(opened) ? opened : nullptr;
+    }
+    bool ask(const BrowserWindow *window, const QString &title = u"asks"_s)
+    {
+        PageView *view = Program::pageOf(window);
+        run(view,
+            u"onbeforeunload = event => event.preventDefault(); document.title = '%1'"_s.arg(
+                    title));
+        return waitFor([&] { return view->title() == title; });
+    }
+    // The cookies of the page that is shown, and one more afterwards.
+    std::optional<QString> cookies(const BrowserWindow *window, const QString &added = {})
+    {
+        if (!m_program->open(window, u"strict.html"_s, u"Strict"_s))
+            return std::nullopt;
+        PageView *view = Program::pageOf(window);
+        run(view,
+            u"document.title = 'has ' + document.cookie;"
+            "if ('%1') document.cookie = '%1; path=/'"_s.arg(added));
+        if (!waitFor([&] { return view->title().startsWith(u"has"); }))
+            return std::nullopt;
+        // The server sets one, too, in every context.
+        return view->title().sliced(3).remove(u"fromserver=1"_s).remove(u';').trimmed();
+    }
+
+    Engine &m_engine;
+    std::unique_ptr<Program> m_program;
+    QUuid m_home;
+    QUuid m_school;
+
+private slots:
+    void init()
+    {
+        QTest::failOnWarning(
+                QRegularExpression(u".*(TypeError|No such signal|ReferenceError).*"_s));
+        m_program = std::make_unique<Program>(m_engine);
+        m_home = m_program->addProfile(u"home"_s, u"home"_s);
+        m_school = m_program->addProfile(u"school"_s);
+        QVERIFY(!m_home.isNull() && !m_school.isNull());
+    }
+    void cleanup()
+    {
+        m_program.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
+    }
+
+    // Line 1. In the second row another window has the same profiles and does something else.
+    void switchingKeepsEverything_data()
+    {
+        QTest::addColumn<bool>("two");
+        QTest::newRow("one window") << false;
+        QTest::newRow("two windows") << true;
+    }
+
+    void switchingKeepsEverything()
+    {
+        QFETCH(bool, two);
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        Program::tabsOf(window)->add();
+        QVERIFY(p.open(window, u"volcano.html"_s, u"Volcanoes"_s));
+        const QPointer<PageView> page = Program::pageOf(window);
+        // Something typed, and nowhere sent.
+        QTest::keyClick(window->window(), Qt::Key_L, Qt::ControlModifier);
+        for (const char letter : "lava lak")
+            if (letter)
+                QTest::keyClick(window->window(), letter);
+        QCOMPARE(addressText(window), u"lava lak"_s);
+
+        QVERIFY(Program::choose(window, u"school"_s));
+        QVERIFY(Program::unlock(window));
+        QVERIFY(p.isUnlocked(m_home));
+        const QPointer<PageView> other = Program::pageOf(window);
+        QVERIFY(other != page);
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
+        BrowserWindow *second = nullptr;
+        if (two) {
+            QVERIFY((second = openAnother(window)));
+            QVERIFY(Program::choose(second, u"home"_s));
+            QTRY_COMPARE(second->entries()->profile(), m_home);
+            // Tabs are not shared, only what the profile remembers.
+            QCOMPARE(Program::tabsOf(second)->rowCount(), 1);
+            QVERIFY(Program::pageOf(second)->isEmpty());
+        }
+        QVERIFY(Program::choose(window, u"No profile"_s));
+        QVERIFY(Program::choose(window, u"home"_s));
+        QTRY_COMPARE(Program::pageOf(window), page.data());
+        QVERIFY(passwordInputs(window->window()).isEmpty());
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 2);
+        QCOMPARE(page->title(), u"Volcanoes"_s);
+        QCOMPARE(addressText(window), u"lava lak"_s);
+        QVERIFY(Program::choose(window, u"school"_s));
+        QTRY_COMPARE(Program::pageOf(window), other.data());
+        QVERIFY(p.isUnlocked(m_home) && p.isUnlocked(m_school));
+        if (second)
+            QCOMPARE(second->entries()->profile(), m_home);
+    }
+
+    // Line 2.
+    void unlockedProfileOpensInAnotherWindow()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        QCOMPARE(cookies(first, u"stone=lava"_s), QString());
+        BrowserWindow *second = p.windows->open();
+        QVERIFY(Program::isShown(second));
+        QCOMPARE(bar(second),
+                 QStringList({u"No profile"_s, u"Guest"_s, u"home"_s, u"school locked"_s}));
+        QVERIFY(Program::choose(second, u"home"_s));
+        QTRY_VERIFY(second->entries()->profile() == m_home && Program::pageOf(second));
+        QVERIFY(passwordInputs(second->window()).isEmpty());
+        QCOMPARE(Program::tabsOf(second)->rowCount(), 1);
+        QVERIFY(Program::pageOf(second)->isEmpty());
+        QCOMPARE(cookies(second), u"stone=lava"_s);
+    }
+
+    // A lock page in two windows: unlocked in one, it opens in both, and a wrong password is
+    // only said where it was typed.
+    void lockPagesInTwoWindows()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = p.windows->open(EntryKind::Profile, m_home);
+        BrowserWindow *second = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(first) && Program::isShown(second));
+        const QString wrong = u"Wrong password. You can try as often as you like."_s;
+        QTRY_COMPARE(passwordInputs(first->window()).size(), 1);
+        QVERIFY(Program::use(first));
+        QVERIFY(submitUnlock(first->window(), u"wrong"_s));
+        QVERIFY(waitFor([&] { return Window(first->window()).itemWith("text", wrong); }));
+        QVERIFY(!Window(second->window()).itemWith("text", wrong));
+        QVERIFY(Program::unlock(first));
+        QTRY_VERIFY(Program::pageOf(second));
+        QVERIFY(passwordInputs(second->window()).isEmpty());
+    }
+
+    // Line 3.
+    void closingAProfile_data() { switchingKeepsEverything_data(); }
+    void closingAProfile()
+    {
+        QFETCH(bool, two);
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        BrowserWindow *second = two ? openAnother(window) : nullptr;
+        QCOMPARE(second != nullptr, two);
+        const QPointer<PageView> page = Program::pageOf(window);
+        QVERIFY(ask(window));
+        QVERIFY(Program::press(window, u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(page->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(window->window()).press(u"Stay here"_s));
+        QTRY_VERIFY(!p.windows->closing()->isAsking());
+        QCOMPARE(Program::pageOf(window), page.data());
+        QVERIFY(p.isUnlocked(m_home));
+
+        QVERIFY(Program::press(window, u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(page->dialogs()->kind(), Kind::Close, patience);
+        QVERIFY(Window(window->window()).press(u"Close"_s));
+        // The window goes on with No profile, and the place in the bar is still there.
+        QTRY_COMPARE(window->entries()->kind(), WindowEntries::NoProfile);
+        QTRY_VERIFY(!page);
+        QVERIFY(window->window()->isVisible());
+        QVERIFY(Program::pageOf(window)->isEmpty());
+        if (second) {
+            QTest::qWait(500);
+            QVERIFY(p.isUnlocked(m_home));
+            QVERIFY(bar(window).contains(u"home"_s));
+            QVERIFY(p.open(second, u"volcano.html"_s, u"Volcanoes"_s));
+            QVERIFY(Program::press(second, u"Close"_s));
+        }
+        QVERIFY(p.becomesLocked(m_home));
+        QTRY_VERIFY(bar(window).contains(u"home locked"_s));
+        QVERIFY(Program::choose(window, u"home"_s));
+        QVERIFY(hasText(window, u"You locked it"_s));
+    }
+
+    // Line 4.
+    void closingGuest_data() { switchingKeepsEverything_data(); }
+    void closingGuest()
+    {
+        QFETCH(bool, two);
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(window));
+        QCOMPARE(cookies(window, u"stone=lava"_s), QString());
+        BrowserWindow *second = two ? openAnother(window) : nullptr;
+        QCOMPARE(second != nullptr, two);
+        if (second) {
+            // A session of its own.
+            QCOMPARE(second->entries()->kind(), WindowEntries::Guest);
+            QCOMPARE(cookies(second, u"stone=ash"_s), QString());
+        }
+        QVERIFY(Program::choose(window, u"No profile"_s));
+        QVERIFY(!Window(window->window()).itemWith("label", u"Close"_s));
+        QVERIFY(Program::choose(window, u"Guest"_s));
+        QCOMPARE(cookies(window), u"stone=lava"_s);
+        const QPointer<BrowsingContext> context = Program::pageOf(window)->context();
+        QVERIFY(Program::press(window, u"Close"_s));
+        QTRY_COMPARE(window->entries()->kind(), WindowEntries::NoProfile);
+        QTRY_VERIFY(!context);
+        QVERIFY(Program::choose(window, u"Guest"_s));
+        QCOMPARE(cookies(window), QString());
+        if (second)
+            QCOMPARE(cookies(second), u"stone=ash"_s);
+    }
+
+    // Lines 5 and 6.
+    void closingWindows()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second);
+        QVERIFY(Program::choose(first, u"school"_s));
+        QVERIFY(Program::unlock(first));
+        QVERIFY(Program::choose(first, u"Guest"_s));
+        QTRY_COMPARE(first->entries()->rowCount(), 4);
+        const QPointer<BrowsingContext> guest = Program::pageOf(first)->context();
+        const QPointer<QQuickWindow> closing = first->window();
+        State schoolThen = State::Unlocked;
+        connect(closing, &QWindow::visibleChanged, this, [&] { schoolThen = p.state(m_school); });
+        QVERIFY(!closing->close());
+        QTRY_VERIFY_WITH_TIMEOUT(!closing, Program::profilePatience);
+        // It didn't go before what only it had open was locked.
+        QCOMPARE(schoolThen, State::Locked);
+        QTRY_VERIFY(!guest);
+        QVERIFY(p.isUnlocked(m_home));
+        QCOMPARE(p.windows->windows(), QList<BrowserWindow *>{second});
+        QCOMPARE(p.allClosed->size(), 0);
+        QVERIFY(p.open(second, u"volcano.html"_s, u"Volcanoes"_s));
+
+        const QPointer<QQuickWindow> last = second->window();
+        QVERIFY(!last->close());
+        QTRY_COMPARE_WITH_TIMEOUT(p.allClosed->size(), 1, Program::profilePatience);
+        QCOMPARE(p.state(m_home), State::Locked);
+        QTRY_VERIFY(!last);
+    }
+
+    // Line 6. All pages in all windows are asked, wherever they are, and then all of it ends.
+    void quitting()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        QVERIFY(ask(first));
+        const QPointer<PageView> hidden = Program::pageOf(first);
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second);
+        QVERIFY(p.open(second, u"strict.html"_s, u"Strict"_s));
+        QVERIFY(ask(second));
+        // The one that asks is not to be seen: something else is selected, and the settings
+        // are shown.
+        QVERIFY(Program::choose(first, u"No profile"_s));
+        QVERIFY(Program::press(first, u"Settings"_s));
+        QVERIFY(Program::use(second));
+        QTest::keyPress(second->window(), Qt::Key_Q, Qt::ControlModifier);
+        QTRY_COMPARE_WITH_TIMEOUT(Program::pageOf(second)->dialogs()->kind(), Kind::Close,
+                                  patience);
+        QCOMPARE(hidden->dialogs()->kind(), Kind::None);
+        QVERIFY(Window(second->window()).press(u"Close"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(hidden->dialogs()->kind(), Kind::Close, patience);
+        QTRY_COMPARE(Program::pageOf(first), hidden.data());
+        // A Wayland desktop decides by itself what comes to the front.
+        if (QGuiApplication::platformName() == u"xcb")
+            QTRY_VERIFY(first->window()->isActive());
+        QVERIFY(Window(first->window()).press(u"Stay here"_s));
+        QTRY_VERIFY(!p.windows->closing()->isAsking());
+        QCOMPARE(p.windows->windows().size(), 2);
+        QVERIFY(p.isUnlocked(m_home));
+        QVERIFY(Program::pageOf(second));
+
+        p.windows->quit();
+        for (BrowserWindow *window : {first, second}) {
+            QTRY_COMPARE_WITH_TIMEOUT(Program::pageOf(window)->dialogs()->kind(), Kind::Close,
+                                      patience);
+            QVERIFY(Window(window->window()).press(u"Close"_s));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(p.allClosed->size(), 1, Program::profilePatience);
+        QVERIFY(p.windows->sessions()->allLocked());
+    }
+
+    // A question must be seen, wherever its window is.
+    void questionBringsItsWindowBack()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open();
+        QVERIFY(Program::isShown(window));
+        QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
+        QVERIFY(ask(window));
+        window->window()->setWindowStates(Qt::WindowMinimized);
+        QVERIFY(window->window()->windowStates() & Qt::WindowMinimized);
+        p.windows->quit();
+        QTRY_COMPARE_WITH_TIMEOUT(Program::pageOf(window)->dialogs()->kind(), Kind::Close,
+                                  patience);
+        QTRY_VERIFY(!(window->window()->windowStates() & Qt::WindowMinimized));
+        // Behind something else again, and wanted once more.
+        window->window()->setWindowStates(Qt::WindowMinimized);
+        p.windows->quit();
+        QTRY_VERIFY(!(window->window()->windowStates() & Qt::WindowMinimized));
+        QVERIFY(Window(window->window()).press(u"Stay here"_s));
+        QTRY_VERIFY(!p.windows->closing()->isAsking());
+    }
+
+    // Line 7.
+    void lockAll()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second);
+        QVERIFY(Program::choose(first, u"school"_s));
+        QVERIFY(Program::unlock(first));
+        BrowserWindow *third = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(third));
+        const QPointer<PageView> guest = Program::pageOf(third);
+        QVERIFY(Program::press(third, u"Lock all"_s));
+        QVERIFY(p.becomesLocked(m_home) && p.becomesLocked(m_school));
+        // Each window stays where it was, and its lock page says why.
+        QCOMPARE(first->entries()->profile(), m_school);
+        QCOMPARE(second->entries()->profile(), m_home);
+        for (const BrowserWindow *window : {first, second}) {
+            QVERIFY(!Program::pageOf(window));
+            QVERIFY(hasText(window, u"You locked it"_s));
+            QCOMPARE(passwordInputs(window->window()).size(), 1);
+        }
+        QCOMPARE(Program::pageOf(third), guest.data());
+        QTRY_VERIFY(!Window(third->window()).itemWith("label", u"Lock all"_s));
+    }
+
+    // Line 8.
+    void lockedByTheComputer()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second);
+        QVERIFY(ask(first));
+        QVERIFY(p.windows->sessions()->session(m_home)->lock(ProfileSession::LockReason::Sleep));
+        // At once, and without a question.
+        QVERIFY(!Program::pageOf(first) && !Program::pageOf(second));
+        QVERIFY(p.becomesLocked(m_home));
+        for (const BrowserWindow *window : {first, second})
+            QVERIFY(hasText(window, u"Locked when the computer went to sleep"_s));
+    }
+
+    // Line 8, with the shortest time that a kid can choose.
+    void lockedWithoutUse()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first);
+        auto *settings =
+                shownOwner(first->window())->property("settings").value<ProfileSettingsEditor *>();
+        QVERIFY(settings && settings->available());
+        settings->setLockMinutes(1);
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second);
+        // Used in one window, and only there, for longer than that.
+        QVERIFY(Program::use(second));
+        for (int i = 0; i < 16; ++i) {
+            QTest::qWait(5000);
+            QTest::keyClick(second->window(), Qt::Key_Shift);
+        }
+        QVERIFY(p.isUnlocked(m_home));
+        // Open in both, but only in the background: using Guest is not using it.
+        QVERIFY(Program::choose(first, u"No profile"_s));
+        QVERIFY(Program::choose(second, u"Guest"_s));
+        QTimer elsewhere;
+        connect(&elsewhere, &QTimer::timeout, this,
+                [&] { QTest::keyClick(second->window(), Qt::Key_Shift); });
+        elsewhere.start(3000);
+        QVERIFY(waitFor([&] { return p.state(m_home) != State::Unlocked; }, 90000));
+        QVERIFY(p.becomesLocked(m_home));
+        elsewhere.stop();
+        QCOMPARE(second->entries()->kind(), WindowEntries::Guest);
+        QVERIFY(Program::choose(second, u"home"_s));
+        QVERIFY(hasText(second, u"Locked after 1 minute without use"_s));
+    }
+
+    // Line 9.
+    void lastTab_data()
+    {
+        QTest::addColumn<int>("kind");
+        QTest::newRow("No profile") << int(EntryKind::NoProfile);
+        QTest::newRow("Guest") << int(EntryKind::Guest);
+        QTest::newRow("profile") << int(EntryKind::Profile);
+    }
+    void lastTab()
+    {
+        QFETCH(int, kind);
+        Program &p = *m_program;
+        BrowserWindow *window = kind == int(EntryKind::Profile) ? openProfile(m_home)
+                                                                : p.windows->open(EntryKind(kind));
+        QVERIFY(Program::isShown(window));
+        QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
+        const QPointer<BrowsingContext> context = Program::pageOf(window)->context();
+        const TabId tab = Program::tabsOf(window)->activeTab();
+        QVERIFY(Program::use(window));
+        QTest::keyClick(window->window(), Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY_WITH_TIMEOUT(Program::tabsOf(window)->activeTab() != tab, patience);
+        QTRY_COMPARE(Program::tabsOf(window)->rowCount(), 1);
+        QTRY_VERIFY(Program::pageOf(window)->isEmpty());
+        QCOMPARE(Program::pageOf(window)->context(), context.data());
+        QVERIFY(window->window()->isVisible());
+        QCOMPARE(int(window->entries()->kind()), kind);
+        QCOMPARE(p.windows->closing()->isAsking(), false);
+    }
+
+    // Line 10.
+    void anotherWindow_data() { lastTab_data(); }
+    void anotherWindow()
+    {
+        QFETCH(int, kind);
+        Program &p = *m_program;
+        BrowserWindow *window = kind == int(EntryKind::Profile) ? openProfile(m_home)
+                                                                : p.windows->open(EntryKind(kind));
+        QVERIFY(Program::isShown(window));
+        BrowserWindow *second = openAnother(window);
+        QVERIFY(second);
+        QCOMPARE(int(second->entries()->kind()), kind);
+        QTRY_VERIFY(Program::pageOf(second) && Program::pageOf(second)->isEmpty());
+        for (const BrowserWindow *one : {window, second})
+            QTRY_VERIFY(Program::pageOf(one)->context());
+        QCOMPARE(Program::pageOf(second)->context() == Program::pageOf(window)->context(),
+                 kind == int(EntryKind::Profile));
+        // Of a locked profile it is another page to unlock it.
+        if (kind != int(EntryKind::Profile))
+            return;
+        QVERIFY(Program::press(window, u"Lock all"_s));
+        QVERIFY(p.becomesLocked(m_home));
+        BrowserWindow *third = openAnother(second);
+        QVERIFY(third);
+        QCOMPARE(third->entries()->profile(), m_home);
+        QTRY_COMPARE(passwordInputs(third->window()).size(), 1);
+    }
+
+    // The settings of the computer: stored, used by all windows, and how a place begins.
+    void settingsOfTheComputer()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Guest);
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(window) && Program::isShown(other));
+        QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
+        QTRY_VERIFY(isSourceShown(window));
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
+        const Window shown(window->window());
+        QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
+        QTRY_VERIFY(!p.windows->computer()->showSource());
+        QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
+        QVERIFY(hasText(window, u"Pick an icon for Guest"_s));
+        window->window()->grabWindow();
+        // The keyboard is on the choice of now.
+        QTRY_VERIFY(window->window()->activeFocusItem()
+                    && window->window()->activeFocusItem()->property("iconId") == u"waving-hand"_s);
+        window->window()->grabWindow();
+        QQuickItem *rocket = nullptr;
+        QTRY_VERIFY((rocket = shown.itemWith("iconId", u"rocket"_s)));
+        // It may be further down. As with a real click, what drawing has put off comes first.
+        QCoreApplication::processEvents();
+        QVERIFY(QMetaObject::invokeMethod(rocket, "clicked"));
+        QTRY_COMPARE(p.windows->computer()->guestIcon(), u"rocket"_s);
+        QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
+        const auto colorOf = [](const BrowserWindow *from) {
+            return Window(from->window()).itemWith("covered", false)->property("deep");
+        };
+        const QVariant deep = colorOf(window);
+        QVERIFY(deep != colorOf(other));
+        // What is open stays as it is, and the menu still changes it.
+        QVERIFY(Program::pressControl(window, u"Back to Strict"_s));
+        QTRY_VERIFY(isSourceShown(window));
+        const QFile file(p.folder.filePath(u"settings.json"_s));
+        QCOMPARE(QJsonDocument::fromJson(readFile(file.fileName())).object(),
+                 QJsonObject({{u"guestIcon"_s, u"rocket"_s}, {u"showSource"_s, false}}));
+
+        BrowserWindow *next = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(next));
+        QVERIFY(p.open(next, u"strict.html"_s, u"Strict"_s));
+        QCOMPARE(colorOf(next), deep);
+        QVERIFY(!isSourceShown(next));
+        // A profile has a value of its own.
+        QVERIFY(Program::choose(next, u"home"_s));
+        QVERIFY(Program::unlock(next));
+        QVERIFY(p.open(next, u"strict.html"_s, u"Strict"_s));
+        QTRY_VERIFY(isSourceShown(next));
+        QVERIFY(Program::choose(next, u"Guest"_s));
+        QTRY_VERIFY(!isSourceShown(next));
+    }
+
+    void sourceSettingOfAProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        QTRY_VERIFY(isSourceShown(window));
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
+        const auto stored = [&] { return m_engine.profiles()->settings(m_home); };
+        QTRY_VERIFY(stored() && !stored()->showSource);
+        QVERIFY(p.windows->computer()->showSource());
+        QVERIFY(Program::choose(window, u"home"_s));
+        QTRY_VERIFY(isSourceShown(window));
+        // Opened again it begins with the setting.
+        QVERIFY(Program::press(window, u"Close"_s));
+        QVERIFY(p.becomesLocked(m_home));
+        QVERIFY(Program::choose(window, u"home"_s));
+        QVERIFY(Program::unlock(window));
+        QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
+        QTest::qWait(300);
+        QVERIFY(!isSourceShown(window));
+    }
+};
+
+WAKABA_BROWSER_TEST_MAIN(TestWindows)
+#include "tst_windows.moc"

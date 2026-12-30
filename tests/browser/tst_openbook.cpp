@@ -30,6 +30,9 @@ using namespace std::chrono_literals;
 
 namespace {
 
+// The places in every window, beside the book: Theme.profileColumn.
+constexpr int bar = 68;
+
 const QColor outlineGreen(0x12, 0x67, 0x46);
 
 class Book : public Browser
@@ -872,7 +875,7 @@ private slots:
         QTRY_VERIFY(strip = book->foldedSource());
         QCOMPARE(strip->property("glimpse"), u"<h1>How volcanoes form</h1>"_s);
         // The page has the whole width, and is an ordinary page.
-        QTRY_COMPARE(book->page->width(), book->window->width());
+        QTRY_COMPARE(book->page->width(), book->window->width() - bar);
         QVERIFY(!book->joiningLine());
         QVERIFY(!isOutlined());
 
@@ -889,7 +892,7 @@ private slots:
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
         QVERIFY(book);
-        const double all = book->window->width() - 10;
+        const double all = book->window->width() - bar - 10;
         QTRY_VERIFY(std::abs(book->page->width() - all * 0.6) < 2);
         const auto fold = [&] {
             return QPoint(int(book->scenePoint({book->page->width(), 0}).x()) + 5, 500);
@@ -922,13 +925,13 @@ private slots:
         const auto book = open(u"volcano.html"_s, u"</body>"_s, {900, 600});
         QVERIFY(book);
         // Here is still room for both.
-        QTRY_COMPARE(book->page->width(), 534);
+        QTRY_COMPARE(book->page->width(), 493);
         QVERIFY(book->list->isVisible());
         QVERIFY(pointAtTitle(*book));
         QTRY_VERIFY(book->joiningLine());
 
         book->resize({690, 600});
-        QTRY_COMPARE(book->page->width(), 690);
+        QTRY_COMPARE(book->page->width(), 690 - bar);
         QVERIFY(!book->list->isVisible());
         QVERIFY(!book->foldedSource());
         QVERIFY(pointAtTitle(*book));
@@ -971,11 +974,13 @@ private slots:
                           {});
         const std::unique_ptr<QObject> strip(component.create());
         QVERIFY2(strip, qPrintable(component.errorString()));
-        QQmlListReference(book->window, "strips").append(strip.get());
+        auto *view = book->itemWith("covered", false);
+        QVERIFY(view);
+        QQmlListReference(view, "strips").append(strip.get());
 
         QTRY_COMPARE(book->scenePoint({}).y(), top + 57);
         QCOMPARE(book->page->height(), height - 57);
-        QCOMPARE(strip->property("width").toDouble(), book->window->width());
+        QCOMPARE(strip->property("width").toDouble(), book->window->width() - bar);
         QVERIFY(pointAtHeading(*book));
         QTRY_VERIFY(!book->boxOfColor(outlineGreen).isEmpty());
         const QRectF outline = book->boxOfColor(outlineGreen);
@@ -1206,7 +1211,7 @@ private slots:
         const QPoint place = pressFontSize(*book);
         QVERIFY(!place.isNull());
         drag(*book, place, 10);
-        book->window->setProperty("address", m_server.address(u"strict.html"_s));
+        QVERIFY(openAddress(book->window, m_server.address(u"strict.html"_s)));
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
         QVERIFY(!book->sourceTextNow().contains(u"volcano"_s));
         QCOMPARE(book->styles()->label(), QString());
@@ -1307,7 +1312,7 @@ private slots:
         };
         QVERIFY(!book->itemWith("label", u"Back"_s)->isEnabled());
 
-        book->window->setProperty("address", m_server.address(u"strict.html"_s));
+        QVERIFY(openAddress(book->window, m_server.address(u"strict.html"_s)));
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Strict</h1>"_s) >= 0, 15000);
         QTRY_VERIFY(book->page->canGoBack());
         press(u"Back"_s);
@@ -1350,9 +1355,12 @@ private slots:
         QVERIFY(book->pointAtPage({60, 40}, [&] { return book->styles()->label() == u"h1"_s; }));
         QTest::mouseClick(book->window, Qt::LeftButton, {}, book->scenePoint({60, 40}).toPoint());
         QTest::keyClick(book->window, Qt::Key_C);
-        // It was the only one in the window.
-        QTRY_VERIFY(!book->live());
-        QTRY_VERIFY(!book->window->isVisible());
+        // It was the only one in the window, which stays with an empty tab.
+        const QPointer<PageView> closed = book->page;
+        QTRY_VERIFY(!closed);
+        QTRY_VERIFY(book->window->property("view").value<PageView *>());
+        QVERIFY(book->window->property("view").value<PageView *>()->isEmpty());
+        QVERIFY(book->window->isVisible());
         QVERIFY(open(u"strict.html"_s, u"Strict"_s));
     }
 
@@ -1681,7 +1689,8 @@ private slots:
             address = QUrl(u"https://127.0.0.1:%1/a"_s.arg(untrusted->serverPort()));
         }
 
-        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        // Wide enough for the heading of the source to say all it has to.
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1300, 700});
         QVERIFY(book);
         // The engine has a message of its own, which should not be seen, not even shortly.
         bool sawEngine = false;

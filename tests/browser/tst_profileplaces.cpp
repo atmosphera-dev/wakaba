@@ -6,7 +6,7 @@
 #include "alloyprofilebackend.h"
 #include "browserwindows.h"
 #include "contexts_p.h"
-#include "profilewindows.h"
+#include "browserwindows.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 #include "windowtabs.h"
@@ -68,8 +68,12 @@ public:
     explicit TestProfilePlaces(Engine &engine) : m_engine(engine) { }
 
 private:
-    ProfileWindows *profiles() const { return m_windows->profiles(); }
-    ProfilesController *controller() const { return profiles()->controller(); }
+    ProfilesController *controller() const { return m_opened->controller(); }
+    void select(const QString &handle)
+    {
+        m_opened->entries()->selectProfile(controller()->idOf(handle));
+    }
+    EntryId entry() const { return m_opened->entries()->selectedEntry(); }
     PageView *view() const { return m_window->property("view").value<PageView *>(); }
     QObject *owner() const { return m_window->property("currentOwner").value<QObject *>(); }
     SiteRecordsModel *records() const
@@ -92,8 +96,32 @@ private:
         QQuickItem *item = nullptr;
         if (!waitFor([&] { return (item = control(name)); }))
             return false;
-        Window(m_window).click(item);
-        return true;
+        return clickWhenStill(item);
+    }
+    // What opens in a list moves it, until all of it can be seen.
+    bool clickWhenStill(const QPointer<QQuickItem> &item)
+    {
+        const auto place = [&] {
+            return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+        };
+        QRectF last;
+        const bool still = waitFor([&] {
+            m_window->grabWindow();
+            const QRectF now = place();
+            // The keyboard scrolls to what it reaches.
+            if (item && now == last && !QRectF({}, m_window->size()).contains(now))
+                item->forceActiveFocus(Qt::TabFocusReason);
+            return !now.isEmpty() && now == std::exchange(last, now)
+                    && QRectF({}, m_window->size()).contains(now);
+        });
+        if (still)
+            Window(m_window).click(item);
+        return still;
+    }
+    bool chooseTime(const QString &time)
+    {
+        const auto shows = [&] { return control(time) != nullptr; };
+        return (shows() || click(u"Lock after no use"_s)) && waitFor(shows) && click(time);
     }
     QQuickItem *recordsPage() const
     {
@@ -149,14 +177,14 @@ private:
     }
     bool create(const QString &handle)
     {
-        if (!profiles()->hasProfiles()) {
+        if (!controller()->hasProfiles()) {
             if (!beginProfile(m_window, handle, u"places-test"_s))
                 return false;
         } else {
             if (!click(u"Add profile"_s)
                 || !waitFor([&] { return passwordInputs(m_window).size() == 2; }))
                 return false;
-            QQuickItem *field = Window(m_window).itemWith("label", u"Handle"_s);
+            QQuickItem *field = handleField(m_window);
             if (!field)
                 return false;
             typeInto(field, handle);
@@ -254,7 +282,8 @@ private slots:
         m_directory = std::make_unique<QTemporaryDir>();
         QVERIFY(m_directory->isValid());
         m_windows = std::make_unique<BrowserWindows>(&m_engine, m_directory->path());
-        m_window = m_windows->openProfiles();
+        m_opened = m_windows->openInitial();
+        m_window = m_opened->window();
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         m_window->requestActivate();
@@ -263,8 +292,8 @@ private slots:
     }
     void cleanup()
     {
-        profiles()->sessions()->lockAll(ProfileSession::LockReason::Sleep);
-        QVERIFY(waitFor([&] { return profiles()->sessions()->allLocked(); }, profilePatience));
+        m_windows->sessions()->lockAll(ProfileSession::LockReason::Sleep);
+        QVERIFY(waitFor([&] { return m_windows->sessions()->allLocked(); }, profilePatience));
         m_windows.reset();
         m_directory.reset();
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
@@ -287,7 +316,7 @@ private slots:
         QVERIFY(click(u"Forget 127.0.0.1"_s));
         QTRY_VERIFY(confirmation(u"Forget 127.0.0.1"_s));
         QVERIFY(capture(u"forget-site"_s));
-        Window(m_window).click(confirmation(u"Forget 127.0.0.1"_s));
+        QVERIFY(clickWhenStill(confirmation(u"Forget 127.0.0.1"_s)));
         QVERIFY(recordCount(0));
         QTRY_VERIFY(records() && records()->progress() == 0);
         QVERIFY(backToBrowsing());
@@ -298,7 +327,7 @@ private slots:
         QVERIFY(click(u"Forget all sites"_s));
         QTRY_VERIFY(confirmation(u"Forget all sites"_s));
         QVERIFY(capture(u"forget-all"_s));
-        Window(m_window).click(confirmation(u"Forget all sites"_s));
+        QVERIFY(clickWhenStill(confirmation(u"Forget all sites"_s)));
         QVERIFY(recordCount(0));
         QTRY_VERIFY(records() && records()->progress() == 0);
         QVERIFY(backToBrowsing());
@@ -339,16 +368,16 @@ private slots:
         QCOMPARE(recordsPage()->property("question").toInt(), 0);
         QVERIFY(chooseSite());
         QPointer<SiteRecordsModel> old = records();
-        const QString generation = owner()->property("generation").toString();
+        const EntryId before = entry();
         QVERIFY(click(u"School"_s));
-        QVERIFY(profiles()->sessions()->session(first)->lock(ProfileSession::LockReason::Sleep));
+        QVERIFY(m_windows->sessions()->session(first)->lock(ProfileSession::LockReason::Sleep));
         QVERIFY(old);
         QCOMPARE(old->rowCount(), 0);
         QVERIFY(!old->active());
         QVERIFY(!firstSettings->available());
         QVERIFY(waitFor(
                 [&] {
-                    return profiles()->sessions()->session(first)->state()
+                    return m_windows->sessions()->session(first)->state()
                             == ProfileSession::State::Locked;
                 },
                 profilePatience));
@@ -358,7 +387,7 @@ private slots:
         QVERIFY(submitUnlock(m_window, u"places-test"_s));
         QVERIFY(waitFor([&] { return records() && settings() && settings()->available(); },
                         profilePatience));
-        QVERIFY(owner()->property("generation").toString() != generation);
+        QVERIFY(entry() != before);
         QTRY_VERIFY(!old && !firstSettings);
         QVERIFY(click(u"Site records"_s));
         QTRY_VERIFY(recordsPage());
@@ -370,12 +399,12 @@ private slots:
         const QUuid first = controller()->selected();
         QVERIFY(create(u"School"_s));
         const QUuid second = controller()->selected();
-        controller()->select(u"Volcano"_s);
+        select(u"Volcano"_s);
         QTRY_VERIFY(settings() && settings()->available());
         ActivityObservation firstActivity(m_engine.profiles()->context(first));
         ActivityObservation secondActivity(m_engine.profiles()->context(second));
         QVERIFY(click(u"Settings"_s));
-        QVERIFY(click(u"30 minutes"_s));
+        QVERIFY(chooseTime(u"30 minutes"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 30);
         QVERIFY(click(noticeSetting));
         QTRY_VERIFY(settings() && !settings()->popupNotice());
@@ -386,16 +415,16 @@ private slots:
                 u"Lock when the computer sleeps, the screen locks or someone switches users."_s));
         QVERIFY(capture(u"settings"_s));
         const int firstBefore = firstActivity.count;
-        controller()->select(u"School"_s);
+        select(u"School"_s);
         QTRY_VERIFY(settings() && settings()->available());
         QVERIFY(settings()->popupNotice());
         QCOMPARE(settings()->lockMinutes(), 15);
         QVERIFY(click(u"Settings"_s));
-        QVERIFY(click(u"1 hour"_s));
+        QVERIFY(chooseTime(u"1 hour"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 60);
         QCOMPARE(firstActivity.count, firstBefore);
         QVERIFY(secondActivity.count > 0);
-        controller()->select(u"Volcano"_s);
+        select(u"Volcano"_s);
         QTRY_VERIFY(view());
         view()->open(m_server.address(u"popups.html?loop"_s));
         auto *tabs = m_window->property("tabs").value<WindowTabs *>();
@@ -410,12 +439,12 @@ private slots:
         // The short idle choice is applied only for this reason/cache check,
         // not as a deadline for the preceding native-window operations.
         QVERIFY(click(u"Settings"_s));
-        QVERIFY(click(u"1 minute"_s));
+        QVERIFY(chooseTime(u"1 minute"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 1);
-        QVERIFY(profiles()->sessions()->session(first)->lock(ProfileSession::LockReason::Idle));
+        QVERIFY(m_windows->sessions()->session(first)->lock(ProfileSession::LockReason::Idle));
         QVERIFY(waitFor(
                 [&] {
-                    return profiles()->sessions()->session(first)->state()
+                    return m_windows->sessions()->session(first)->state()
                             == ProfileSession::State::Locked;
                 },
                 profilePatience));
@@ -521,7 +550,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(silent.hasPendingConnections(), patience);
         QVERIFY(click(u"Settings"_s));
         QTRY_VERIFY(isPlaceShown());
-        control(u"30 minutes"_s)->forceActiveFocus(Qt::TabFocusReason);
+        QQuickItem *setting = nullptr;
+        QTRY_VERIFY((setting = control(noticeSetting)));
+        setting->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTest::qWait(300);
         QVERIFY(view()->isLoading());
@@ -559,17 +590,18 @@ private slots:
         QVERIFY(chooseSite());
         QVERIFY(click(u"Forget 127.0.0.1"_s));
         QTRY_VERIFY(confirmation(u"Forget 127.0.0.1"_s));
-        Window(m_window).click(confirmation(u"Forget 127.0.0.1"_s));
+        QVERIFY(clickWhenStill(confirmation(u"Forget 127.0.0.1"_s)));
         QCOMPARE(records()->progress(), 1);
         QVERIFY(!m_window->close());
         QVERIFY(waitFor(
                 [&] {
-                    return profiles()->sessions()->allLocked()
+                    return m_windows->sessions()->allLocked()
                             && (!m_window || !m_window->isVisible());
                 },
                 profilePatience));
         QVERIFY(!m_engine.profiles()->context(id));
-        m_window = m_windows->openProfiles();
+        m_opened = m_windows->openInitial();
+        m_window = m_opened->window();
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         QVERIFY(submitUnlock(m_window, u"places-test"_s));
@@ -584,6 +616,7 @@ private:
     PageServer m_server;
     std::unique_ptr<QTemporaryDir> m_directory;
     std::unique_ptr<BrowserWindows> m_windows;
+    QPointer<BrowserWindow> m_opened;
     QPointer<QQuickWindow> m_window;
 };
 

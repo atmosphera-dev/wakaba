@@ -7,8 +7,8 @@ import QtQuick
 import Wakaba.Engine
 import Wakaba.Ui
 
-// A set of tabs and everything that lives as long as they do. A window or an
-// unlocked profile keeps this owner; the shared surface only shows one of them.
+// A set of tabs and everything that lives as long as they do. Each place that is open in a
+// window has one; the window shows one of them at a time.
 FocusScope {
     id: owner
 
@@ -16,8 +16,8 @@ FocusScope {
     required property BrowsingContext context
     property DownloadList downloads: DownloadList {}
     readonly property alias tabs: tabList
-    readonly property alias agreed: closer.agreed
-    property bool preparingQuit: false
+    // Whether the kid closed the source here.
+    property bool sourceClosed: false
     property WindowView surface: null
     readonly property bool shown: surface !== null
     readonly property list<QtObject> notices: [
@@ -46,12 +46,12 @@ FocusScope {
     property bool openingPending: false
     property bool retired: false
 
-    signal closeWanted()
-    signal closingAsked()
-    signal stayed(string round)
-    signal closeReady(string round)
     signal closingStarted()
+    // See WindowClosing.
+    signal closingAsked(bool inPage)
     signal pagesReady(string round)
+    signal downloadsReady(string round)
+    signal stayed(string round)
 
     // The admission boundary. Today's context readiness stays behind this
     // interface until filters-first supplies the stronger browsing contract.
@@ -73,17 +73,31 @@ FocusScope {
         goingToSource = false
         rest.stop()
         surface?.resetPointer()
+        if (surface)
+            sourceClosed = surface.sourceClosed
         surface = null
     }
     function showOn(nextSurface: WindowView) {
         surface = nextSurface
+        surface.sourceClosed = sourceClosed
         restorePlace()
+    }
+    function beginWithSource(shown: bool) {
+        sourceClosed = !shown
+        if (surface)
+            surface.sourceClosed = sourceClosed
     }
     function restorePlace() {
         if (!current || !surface)
             return
         surface.putAddressDraft(current.draft)
         surface.goToSourcePlace(current.sourcePlace)
+        takeKeyboard()
+    }
+    function takeKeyboard() {
+        // What is over the pages has it.
+        if (!current || !surface || surface.covered)
+            return
         if (current.asking) {
             surface.showPage()
             current.takeFocus()
@@ -149,16 +163,16 @@ FocusScope {
     function showInSource() {
         livePage?.showPlaceInSource()
     }
-    function askToClose() {
-        closingStarted()
-        closer.ask()
-    }
     function askPages(round: string) {
         closingStarted()
         closer.askPages(round)
     }
     function askDownloads(round: string) {
         closer.askDownloads(round)
+    }
+    // Leads back to the question that waits; closingAsked() follows.
+    function showQuestion() {
+        closer.showQuestion()
     }
     // Repeater-owned QObjects may be deleted later. Dispose their live data
     // synchronously, before the backend is allowed to request a native lock.
@@ -182,7 +196,6 @@ FocusScope {
     }
     function resetClose() {
         closer.reset()
-        preparingQuit = false
     }
     function sourceTouched() {
         goingToSource = false
@@ -211,7 +224,6 @@ FocusScope {
         id: tabList
 
         onActiveTabChanged: owner.showActiveTab()
-        onWindowCloseWanted: owner.closeWanted()
         onRetiring: owner.retirePages()
     }
     WindowClosing {
@@ -219,17 +231,11 @@ FocusScope {
 
         tabs: tabList
         downloads: owner.downloads
-        preparing: owner.preparingQuit
         actionFill: owner.surface?.deep ?? Theme.onDeep
-        onCloseWanted: owner.closeWanted()
-        onReady: (round) => owner.closeReady(round)
         onPagesReady: (round) => owner.pagesReady(round)
-        onAsking: owner.closingAsked()
-        onStayed: (round) => {
-            if (tabList.activeTab === 0)
-                tabList.add()
-            owner.stayed(round)
-        }
+        onDownloadsReady: (round) => owner.downloadsReady(round)
+        onAsking: (inPage) => owner.closingAsked(inPage)
+        onStayed: (round) => owner.stayed(round)
     }
     Repeater {
         id: pages

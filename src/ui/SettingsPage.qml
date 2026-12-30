@@ -20,7 +20,8 @@ LeafPane {
         Global
     }
 
-    // The profile. Without one there are only the global settings.
+    // The profile. Without one these are the settings of No profile and Guest, or the global
+    // ones if there are any.
     property string handle
     property int scope: SettingsPage.Scope.Profile
     property bool timesOpen: false
@@ -37,6 +38,7 @@ LeafPane {
     property bool showComputerLock: true
     property string lockProblem
     property string popupProblem
+    property string sourceProblem
     // Only about pages a site tries to open. Other blocks are always shown.
     property bool showPopupNotice: true
 
@@ -52,7 +54,8 @@ LeafPane {
     signal globalSettingRequested(string key, bool on)
 
     readonly property bool hasProfile: handle !== ""
-    readonly property bool global: (scope === SettingsPage.Scope.Global && groups.length > 0) || !hasProfile
+    readonly property bool global: groups.length > 0
+                                   && (scope === SettingsPage.Scope.Global || !hasProfile)
     readonly property var group: groups[chosenGroup] ?? null
 
     LeafColumn {
@@ -100,11 +103,13 @@ LeafPane {
                 spacing: 0
 
                 LeafHeading {
-                    text: qsTr("Profile settings")
+                    text: page.hasProfile ? qsTr("Profile settings")
+                                          : qsTr("Settings for Guest and No profile")
                 }
                 LeafText {
-                    words: qsTr("These choices only affect %1.")
-                    values: [page.handle]
+                    words: page.hasProfile ? qsTr("These choices only affect %1.")
+                                           : qsTr("Everyone on this computer shares these choices.")
+                    values: page.hasProfile ? [page.handle] : []
                 }
                 LeafButton {
                     text: qsTr("Pick an icon")
@@ -122,13 +127,23 @@ LeafPane {
                     on: page.showSource
                     onChangeRequested: (on) => page.sourceRequested(on)
                 }
+                LeafNote {
+                    words: qsTr("Wakaba starts this way. The menu changes it for the open window.")
+                }
+                ProblemText {
+                    text: page.sourceProblem
+                    Layout.fillWidth: true
+                    onTextChanged: if (text !== "") announce()
+                }
                 LeafHeading {
+                    visible: page.hasProfile
                     section: true
                     text: qsTr("Locking")
                     Layout.topMargin: 30
                     Layout.bottomMargin: 10
                 }
                 Item {
+                    visible: page.hasProfile
                     Layout.fillWidth: true
                     implicitHeight: times.implicitHeight
 
@@ -169,7 +184,7 @@ LeafPane {
                     }
                 }
                 LeafNote {
-                    visible: page.timesOpen && page.lockChoices.includes(0)
+                    visible: page.hasProfile && page.timesOpen && page.lockChoices.includes(0)
                     words: qsTr("\"Never\" turns off the timer. Other locks still work.")
                 }
                 ProblemText {
@@ -178,21 +193,24 @@ LeafPane {
                     onTextChanged: if (text !== "") announce()
                 }
                 SettingSwitch {
-                    visible: page.showComputerLock
+                    visible: page.hasProfile && page.showComputerLock
                     words: qsTr("Lock when the computer sleeps, the screen locks or someone switches users.")
                     on: page.lockWithComputer
                     onChangeRequested: (on) => page.lockWithComputerRequested(on)
                 }
                 LeafNote {
+                    visible: page.hasProfile
                     words: qsTr("Closing Wakaba always locks this profile.")
                 }
                 LeafHeading {
+                    visible: page.hasProfile
                     section: true
                     text: qsTr("Pop-ups")
                     Layout.topMargin: 30
                     Layout.bottomMargin: 10
                 }
                 SettingSwitch {
+                    visible: page.hasProfile
                     words: qsTr("Show a notice when a site tries to open another page.")
                     on: page.showPopupNotice
                     onChangeRequested: (on) => page.popupNoticeRequested(on)

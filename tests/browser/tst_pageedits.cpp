@@ -3,17 +3,14 @@
 
 // What a real page takes from DevTools when somebody edits its source, in each kind of context.
 
-#include "browserfortests.h"
+#include "programfortests.h"
 
-#include "alloyprofilebackend.h"
-#include "idtext.h"
 #include "pageview.h"
 #include "protocoltransport.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QTemporaryDir>
 #include <QUuid>
 
 #include <algorithm>
@@ -112,70 +109,33 @@ public:
     explicit TestPageEdits(Engine &engine) : m_engine(engine) { }
 
 private:
-    enum class Mode { NoProfile, Guest, Password };
-
-    BrowsingContext *contextFor(Mode mode)
-    {
-        switch (mode) {
-        case Mode::NoProfile:
-            return m_engine.createNoProfileContext();
-        case Mode::Guest:
-            return m_engine.createGuestContext();
-        case Mode::Password:
-            break;
-        }
-        const QUuid id = QUuid::createUuid();
-        m_folder = m_directory.filePath(idToText(id));
-        QString text = u"only a test password"_s;
-        std::optional<bool> created;
-        m_engine.profiles()->create(m_folder, Password::take(text),
-                                    [&created](bool ok) { created = ok; });
-        const bool ok = waitFor([&] { return created.has_value(); }, 60'000) && *created;
-        return ok ? m_engine.profiles()->context(id) : nullptr;
-    }
-
     Engine &m_engine;
     PageServer m_server;
-    QTemporaryDir m_directory;
-    // Of the profile that is open, if there is one.
-    QString m_folder;
 
 private slots:
     void init() { m_server.clear(); }
-    void cleanup()
-    {
-        if (m_folder.isEmpty())
-            return;
-        std::optional<bool> locked;
-        m_engine.profiles()->lock(std::exchange(m_folder, {}), [&locked](bool ok) { locked = ok; });
-        QVERIFY(waitFor([&] { return locked.has_value(); }, 60'000));
-        QVERIFY(*locked);
-    }
 
     void pageTakesEdits_data()
     {
         QTest::addColumn<int>("mode");
-        QTest::newRow("no profile") << int(Mode::NoProfile);
-        QTest::newRow("guest") << int(Mode::Guest);
-        QTest::newRow("password profile") << int(Mode::Password);
+        QTest::newRow("no profile") << int(EntryKind::NoProfile);
+        QTest::newRow("guest") << int(EntryKind::Guest);
+        QTest::newRow("password profile") << int(EntryKind::Profile);
     }
     void pageTakesEdits()
     {
         QFETCH(int, mode);
-        const QPointer<BrowsingContext> context = contextFor(Mode(mode));
-        QVERIFY(context);
-        QQmlApplicationEngine qml;
-        qml.setInitialProperties({
-                {u"context"_s, QVariant::fromValue(context.data())},
-                {u"address"_s, m_server.address(u"editing.html"_s)},
-        });
-        qml.loadFromModule("Wakaba", "BrowserWindow");
-        QVERIFY(!qml.rootObjects().isEmpty());
-        QObject *window = qml.rootObjects().front();
-        if (Mode(mode) != Mode::Password)
-            context->endWith(window);
-        const auto *view = window->property("view").value<PageView *>();
+        Program program(m_engine);
+        const auto kind = EntryKind(mode);
+        const QUuid id = kind == EntryKind::Profile ? program.addProfile(u"edits"_s) : QUuid();
+        QCOMPARE(id.isNull(), kind != EntryKind::Profile);
+        const BrowserWindow *window = program.windows->open(kind, id);
+        QVERIFY(Program::isShown(window));
+        if (kind == EntryKind::Profile)
+            QVERIFY(Program::unlock(window));
+        auto *view = Program::pageOf(window);
         QVERIFY(view);
+        view->open(m_server.address(u"editing.html"_s));
         // The first page of a fresh password profile waits for many writes to the disk.
         QVERIFY(waitFor([&] { return view->title() == u"Editing" && !view->isLoading(); },
                         patience + 60'000));

@@ -51,6 +51,9 @@ public:
 
     bool isAsking() const { return m_isAsking; }
 
+    // The kid is in this window now, so it is asked first.
+    void noteUsed(WindowId window) { m_used = window; }
+
 signals:
     void pagesRequested(qint64 entry, const QString &round);
     void downloadsRequested(qint64 entry, const QString &round);
@@ -84,6 +87,8 @@ private:
     // Everything that would end now. It can be more than when the round began.
     QList<Entry> concerned() const;
     QList<WindowId> windowsToClose() const;
+    // The one that is used, and then the newest first.
+    QList<WindowId> windowsInOrder() const;
     void nextLater();
     void next();
     void agree(EntryId entry, const QString &round, QSet<EntryId> &agreed);
@@ -101,6 +106,7 @@ private:
     ProfileHolders &m_holders;
     ProfileSessions &m_sessions;
 
+    WindowId m_used = 0;
     bool m_isAsking = false;
     Wish m_wish;
     QList<Wish> m_waiting;

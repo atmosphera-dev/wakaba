@@ -8,7 +8,7 @@
 #include "engine.h"
 #include "fakealloyprofile.h"
 #include "idtext.h"
-#include "profilewindows.h"
+#include "browserwindows.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 #include "windowfortests.h"
@@ -21,7 +21,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QQmlEngine>
 #include <QTemporaryDir>
 
 using namespace wakaba;
@@ -51,42 +50,70 @@ public:
 
     explicit Setup(ProfileTimes times = {})
         : engine(std::make_unique<AlloyProfileBackend>(calls(), times)),
-          services(engine, qml, directory.path())
+          windows(&engine, directory.path())
     {
         engine.profiles()->start();
+        opened = windows.open();
     }
 
     ~Setup()
     {
-        services.sessions()->lockAll(ProfileSession::LockReason::Sleep);
+        windows.sessions()->lockAll(ProfileSession::LockReason::Sleep);
         for (const auto &profile : native)
             profile->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QCoreApplication::processEvents();
     }
 
+    // One that is open in the window, and selected there.
     bool add(const QString &handle)
     {
-        auto &registry = services.sessions()->registry();
+        auto &registry = sessions()->registry();
         const auto id = registry.prepareNew();
         if (!id || !QDir().mkpath(registry.folderOf(*id)))
             return false;
         native[*id] = new FakeAlloyProfile;
         if (registry.add(*id, handle) != RegistryResult::Done)
             return false;
-        QString text = u"test password"_s;
-        if (!services.sessions()->session(*id)->unlock(Password::take(text)))
-            return false;
-        return QTest::qWaitFor([&] {
-            return services.sessions()->session(*id)->state() == ProfileSession::State::Unlocked;
-        });
+        entries()->select(EntryKind::Profile, *id);
+        return unlock(*id);
     }
+    bool unlock(const QUuid &id)
+    {
+        QString text = u"test password"_s;
+        if (!sessions()->session(id)->unlock(Password::take(text)))
+            return false;
+        windows.holders()->expect(entries()->window(), id);
+        return QTest::qWaitFor([&] { return entries()->selectedEntry() != 0; });
+    }
+    void finishLock(const QUuid &id)
+    {
+        flushes.back()();
+        native.value(id)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+    }
+
+    ProfileSessions *sessions() { return windows.sessions(); }
+    ProfileSession::State state(const QUuid &id) { return sessions()->session(id)->state(); }
+    EntryClosing *closing() { return windows.closing(); }
+    WindowEntries *entries() const { return opened->entries(); }
+    ProfilesController *controller() const { return opened->controller(); }
+    QQuickWindow *window() const { return opened->window(); }
+    // How many profiles are open in the window.
+    int openCount() const { return entries()->rowCount() - 1; }
+    SiteRecordsModel *records() { return windows.holders()->recordsOf(entries()->selectedEntry()); }
+    ProfileSettingsEditor *settings()
+    {
+        return windows.holders()->settingsOf(entries()->profileId());
+    }
+    // As the button in the row does it.
+    void closeSelected() { closing()->closeEntry(entries()->selectedEntry()); }
+    void select(const QUuid &id) { entries()->select(EntryKind::Profile, id); }
 
     QTemporaryDir directory;
     QHash<QUuid, CefRefPtr<FakeAlloyProfile>> native;
     std::vector<std::function<void()>> flushes;
     Engine engine;
-    QQmlEngine qml;
-    ProfileWindows services;
+    BrowserWindows windows;
+    QPointer<BrowserWindow> opened;
 };
 
 } // namespace
@@ -96,6 +123,12 @@ class TestProfileLocking : public QObject
     Q_OBJECT
 
 private slots:
+    void init()
+    {
+        QTest::failOnWarning(QRegularExpression(u".*TypeError.*"_s));
+        QTest::failOnWarning(QRegularExpression(u".*No such.*"_s));
+    }
+
     void lockCancelsHeldPublicationWithoutLateSavedResult()
     {
         QSemaphore entered, release;
@@ -108,10 +141,8 @@ private slots:
         forcePublicationCopy = true;
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        QTRY_VERIFY(window->property("currentOwner").value<QObject *>());
-        auto *owner = window->property("currentOwner").value<QObject *>();
+        QQuickWindow *window = setup.window();
+        QObject *owner = shownOwner(window);
         QVERIFY(owner);
         QTemporaryDir directory;
         auto *list = new DownloadList(QStringList{directory.path()}, owner, [&](qint64) {
@@ -132,87 +163,78 @@ private slots:
         list->save(id, u"copy.bin"_s, 0);
         list->publish(id, std::move(target));
         QTRY_VERIFY(entered.available() > 0);
-        auto *controller = setup.services.controller();
-        const auto profile = controller->selected();
-        controller->lock();
-        QTRY_VERIFY(Window(window).itemWith("text", u"Close this window?"_s));
+        const QUuid profile = setup.entries()->profile();
+        setup.closeSelected();
+        QTRY_VERIFY(Window(window).itemWith("text", u"Close now?"_s));
         QCOMPARE(setup.native.value(profile)->lockTries, 0);
         QCOMPARE(list->saving(), 1);
         QVERIFY(Window(window).press(u"Close"_s));
-        QTRY_COMPARE(setup.services.browsing()->rowCount(), 0);
+        QTRY_COMPARE(setup.openCount(), 0);
         release.release();
         QTRY_VERIFY(!QFileInfo::exists(staging));
         QVERIFY(!QFileInfo::exists(final));
         QTRY_COMPARE(setup.flushes.size(), size_t(1));
         setup.flushes.front()();
         setup.native.value(profile)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-        QTRY_VERIFY(setup.services.sessions()->allLocked());
+        QTRY_VERIFY(setup.sessions()->allLocked());
         QVERIFY(window->isVisible());
-        delete window;
-    }
-    void init()
-    {
-        QTest::failOnWarning(QRegularExpression(u".*TypeError.*"_s));
-        QTest::failOnWarning(QRegularExpression(u".*No such.*"_s));
     }
 
-    void selectedOwnerAloneGetsControlActivity()
+    // Use of any window counts, but only for what is selected there.
+    void selectedProfileAloneGetsActivity()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid firstId = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *controller = setup.services.controller();
-        controller->select(u"first"_s);
-        const auto first = setup.native.value(controller->selected());
-        QVERIFY(first);
-        controller->select(u"second"_s);
-        const auto second = setup.native.value(controller->selected());
-        QVERIFY(second);
-        setup.services.browsing()->noteActivity();
-        QCOMPARE(first->activities, 0);
-        QCOMPARE(second->activities, 1);
-        controller->select(u"first"_s);
-        setup.services.browsing()->noteActivity();
-        QCOMPARE(first->activities, 1);
-        QCOMPARE(second->activities, 1);
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        QTest::keyClick(window, Qt::Key_Shift);
-        QVERIFY(first->activities > 1);
-        QCOMPARE(second->activities, 1);
+        const QUuid secondId = setup.entries()->profile();
+        const auto first = setup.native.value(firstId);
+        const auto second = setup.native.value(secondId);
+        QVERIFY(first && second);
+        const auto press = [](const BrowserWindow *window) {
+            QTest::keyClick(window->window(), Qt::Key_Shift);
+        };
+        int before = second->activities;
+        const int never = first->activities;
+        press(setup.opened);
+        QVERIFY(second->activities > before);
+        QCOMPARE(first->activities, never);
+        BrowserWindow *other = setup.windows.open(EntryKind::Profile, firstId);
+        QVERIFY(other && other->entries()->selectedEntry());
+        before = second->activities;
+        press(other);
+        QVERIFY(first->activities > never);
+        QCOMPARE(second->activities, before);
+        const int once = first->activities;
+        other->entries()->selectGuest();
+        press(other);
+        QCOMPARE(first->activities, once);
+        QCOMPARE(second->activities, before);
     }
 
     void placesStayWithTheirUnlockAndRetireWhileHidden()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *controller = setup.services.controller();
-        auto *browsing = setup.services.browsing();
-        controller->select(u"first"_s);
-        const QUuid first = controller->selected();
+        const QUuid second = setup.entries()->profile();
+        setup.select(first);
         const auto native = setup.native.value(first);
         QVERIFY(native);
-        const auto row = browsing->index(browsing->selectedRow());
-        const auto generation = row.data(ProfileBrowsers::GenerationRole).toString();
-        QPointer<SiteRecordsModel> records =
-                row.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>();
-        QPointer<ProfileSettingsEditor> settings =
-                row.data(ProfileBrowsers::SettingsRole).value<ProfileSettingsEditor *>();
+        const EntryId entry = setup.entries()->selectedEntry();
+        QPointer<SiteRecordsModel> records = setup.records();
+        QPointer<ProfileSettingsEditor> settings = setup.settings();
         QVERIFY(records && settings);
         native->records = {new FakeSiteRecord("wikipedia.org", 0)};
         records->setActive(true);
         QTRY_COMPARE(records->rowCount(), 1);
-        controller->select(u"second"_s);
-        const auto secondRecords =
-                browsing->index(browsing->selectedRow()).data(ProfileBrowsers::RecordsRole);
-        controller->select(u"first"_s);
-        QCOMPARE(browsing->index(browsing->selectedRow())
-                         .data(ProfileBrowsers::RecordsRole)
-                         .value<SiteRecordsModel *>(),
-                 records.data());
-        controller->select(u"second"_s);
-        auto *session = setup.services.sessions()->session(first);
+        setup.select(second);
+        const auto *secondRecords = setup.records();
+        setup.select(first);
+        QCOMPARE(setup.records(), records.data());
+        setup.select(second);
+        auto *session = setup.sessions()->session(first);
         QVERIFY(session->lock(ProfileSession::LockReason::Sleep));
         // Synchronous retirement, before deferred object destruction, even hidden.
         QVERIFY(records);
@@ -221,42 +243,34 @@ private slots:
         QVERIFY(!settings->available());
         records->setActive(true);
         QVERIFY(!records->active());
-        QCOMPARE(browsing->index(browsing->selectedRow()).data(ProfileBrowsers::RecordsRole),
-                 secondRecords);
+        QCOMPARE(setup.records(), secondRecords);
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
         QTRY_VERIFY(!records && !settings);
-        QString password = u"test password"_s;
-        QVERIFY(session->unlock(Password::take(password)));
-        QTRY_COMPARE(session->state(), ProfileSession::State::Unlocked);
-        controller->select(u"first"_s);
-        const auto fresh = browsing->index(browsing->selectedRow());
-        QVERIFY(fresh.data(ProfileBrowsers::GenerationRole).toString() != generation);
-        QVERIFY(fresh.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>());
-        QVERIFY(fresh.data(ProfileBrowsers::SettingsRole).value<ProfileSettingsEditor *>());
+        setup.select(first);
+        QVERIFY(setup.unlock(first));
+        QVERIFY(setup.entries()->selectedEntry() != entry);
+        QVERIFY(setup.records() && setup.settings());
     }
 
     void gracefulPlaceRetirementKeepsAcceptedDeletion()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *browsing = setup.services.browsing();
-        const auto id = setup.services.controller()->selected();
+        const QUuid id = setup.entries()->profile();
         const auto native = setup.native.value(id);
         QVERIFY(native);
         native->records = {new FakeSiteRecord("wikipedia.org", 0)};
         native->holdDeletions = true;
-        const auto row = browsing->index(browsing->selectedRow());
-        auto *records = row.data(ProfileBrowsers::RecordsRole).value<SiteRecordsModel *>();
+        const QPointer<SiteRecordsModel> records = setup.records();
         QVERIFY(records);
         records->refresh();
         QTRY_COMPARE(records->rowCount(), 1);
         records->forget(u"wikipedia.org"_s);
         QTRY_COMPARE(native->waitingDeletions.size(), 1u);
-        browsing->retire(idToText(id), row.data(ProfileBrowsers::GenerationRole).toString());
-        QCOMPARE(records->rowCount(), 0);
-        QVERIFY(!records->active());
-        QVERIFY(setup.services.sessions()->session(id)->lock(ProfileSession::LockReason::Kid));
+        setup.closeSelected();
+        QTRY_COMPARE(setup.state(id), ProfileSession::State::Locking);
+        QVERIFY(!records || (records->rowCount() == 0 && !records->active()));
         QVERIFY(setup.flushes.empty());
         QCOMPARE(native->lockTries, 0);
         native->waitingDeletions.front()->OnComplete(ALLOY_SETTINGS_OK, false);
@@ -264,7 +278,7 @@ private slots:
         setup.flushes.front()();
         QCOMPARE(native->lockTries, 1);
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-        QTRY_VERIFY(setup.services.sessions()->allLocked());
+        QTRY_VERIFY(setup.sessions()->allLocked());
     }
 
     void deletionAnswerOrdersKeepTheOriginalOwner_data()
@@ -281,24 +295,17 @@ private slots:
         QFETCH(int, order);
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *controller = setup.services.controller();
-        auto *browsing = setup.services.browsing();
-        controller->select(u"second"_s);
-        const QUuid second = controller->selected();
+        const QUuid second = setup.entries()->profile();
         const auto secondNative = setup.native.value(second);
         QVERIFY(secondNative);
-        auto *secondRecords = browsing->index(browsing->selectedRow())
-                                      .data(ProfileBrowsers::RecordsRole)
-                                      .value<SiteRecordsModel *>();
+        auto *secondRecords = setup.records();
         secondNative->records = {new FakeSiteRecord("other.test", 0)};
         secondRecords->refresh();
         QTRY_COMPARE(secondRecords->rowCount(), 1);
-        controller->select(u"first"_s);
-        const QUuid first = controller->selected();
-        QPointer<SiteRecordsModel> records = browsing->index(browsing->selectedRow())
-                                                     .data(ProfileBrowsers::RecordsRole)
-                                                     .value<SiteRecordsModel *>();
+        setup.select(first);
+        QPointer<SiteRecordsModel> records = setup.records();
         auto native = setup.native.value(first);
         QVERIFY(native);
         native->records = {new FakeSiteRecord("wikipedia.org", 0)};
@@ -306,14 +313,12 @@ private slots:
         native->holdListingsAfterDeletion = order == 0;
         records->refresh();
         QTRY_COMPARE(records->rowCount(), 1);
-        QQuickWindow *window = setup.services.open();
-        QVERIFY(window);
-        QTRY_VERIFY(window->property("view").value<PageView *>());
+        QQuickWindow *window = setup.window();
         QPointer<WindowTabs> tabs = window->property("tabs").value<WindowTabs *>();
         QVERIFY(tabs);
         const auto oldTab = tabs->activeTab();
         QPointer<PageView> view = window->property("view").value<PageView *>();
-        QSignalSpy closeWanted(tabs, &WindowTabs::windowCloseWanted);
+        QVERIFY(view);
         records->forget(u"wikipedia.org"_s);
         if (order == 0) {
             QTRY_COMPARE(records->progress(), 0);
@@ -327,17 +332,14 @@ private slots:
         }
         emit view->closed(false);
         if (order >= 2)
-            controller->select(u"second"_s);
+            setup.select(second);
         if (order == 3) {
-            QVERIFY(setup.services.sessions()->session(first)->lock(
-                    ProfileSession::LockReason::Sleep));
+            QVERIFY(setup.sessions()->session(first)->lock(ProfileSession::LockReason::Sleep));
             native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-            QTRY_COMPARE(setup.services.sessions()->session(first)->state(),
-                         ProfileSession::State::Locked);
+            QTRY_COMPARE(setup.state(first), ProfileSession::State::Locked);
         } else {
             QTRY_VERIFY(tabs && tabs->activeTab() != oldTab);
             QCOMPARE(tabs->rowCount(), 1);
-            QCOMPARE(closeWanted.size(), 0);
         }
         if (order != 0) {
             if (order != 3)
@@ -352,110 +354,87 @@ private slots:
         }
         QVERIFY(window->isVisible());
         QCOMPARE(secondRecords->rowCount(), 1);
-        if (order >= 2)
-            QCOMPARE(controller->selected(), second);
-        else
-            QCOMPARE(controller->selected(), first);
-        delete window;
+        QCOMPARE(setup.entries()->profile(), order >= 2 ? second : first);
     }
 
     void lossStaysWithItsProfileUntilFreshUnlock()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *controller = setup.services.controller();
-        controller->select(u"first"_s);
-        const auto first = controller->selected();
+        const QUuid second = setup.entries()->profile();
+        auto *controller = setup.controller();
+        setup.select(first);
         const auto native = setup.native.value(first);
         QVERIFY(native);
         emit setup.engine.profiles()->changesLost(first);
         QVERIFY(controller->changesLost());
-        controller->select(u"second"_s);
+        setup.select(second);
         QVERIFY(!controller->changesLost());
-        controller->select(u"first"_s);
+        setup.select(first);
         QVERIFY(controller->changesLost());
-        auto *session = setup.services.sessions()->session(first);
+        auto *session = setup.sessions()->session(first);
         QVERIFY(session->lock(ProfileSession::LockReason::Trouble));
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
         QVERIFY(controller->changesLost());
-        QString password = u"test password"_s;
-        QVERIFY(session->unlock(Password::take(password)));
-        QTRY_COMPARE(session->state(), ProfileSession::State::Unlocked);
+        QVERIFY(setup.unlock(first));
         QVERIFY(!controller->changesLost());
     }
 
-    void retiredWindowInputDoesNotCreditItsReplacement()
+    void savingAnExistingOfferTakesTheAgreementBack()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *retired = setup.services.open();
-        QVERIFY(retired);
-        retired->hide();
-        auto *current = setup.services.open();
-        QVERIFY(current && current != retired);
-        const auto profile = setup.native.value(setup.services.controller()->selected());
-        QVERIFY(profile);
-        const int before = profile->activities;
-        QTest::keyClick(retired, Qt::Key_Shift);
-        QCOMPARE(profile->activities, before);
-        QTest::keyClick(current, Qt::Key_Shift);
-        QVERIFY(profile->activities > before);
-        delete retired;
-    }
-
-    void savingAnExistingOfferRevokesPreparedProfileClosing()
-    {
-        Setup setup;
-        QVERIFY(setup.add(u"first"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        QVERIFY(window->setProperty("managedClosing", true));
+        QQuickWindow *window = setup.window();
         auto *downloads = window->property("downloads").value<DownloadList *>();
         QVERIFY(downloads);
         const auto cancelled = std::make_shared<int>(0);
-        const auto offer = downloads->add({
-                .fileName = u"existing.bin"_s,
-                .save = [](const QString &folder,
-                           const QString &name) -> std::variant<QString, SaveProblem> {
-                    return QDir(folder).filePath(name);
-                },
-                .cancel = [cancelled] { ++*cancelled; },
-        });
-        auto *closing = setup.services.browsing()->closing();
-        auto *owner = window->property("currentOwner").value<QObject *>();
-        QVERIFY(owner);
+        const auto add = [&](DownloadList *list, const QString &name) {
+            return list->add({
+                    .fileName = name,
+                    .save = [](const QString &folder,
+                               const QString &file) -> std::variant<QString, SaveProblem> {
+                        return QDir(folder).filePath(file);
+                    },
+                    .cancel = [cancelled] { ++*cancelled; },
+            });
+        };
+        const auto offer = add(downloads, u"existing.bin"_s);
+        // Another window is asked later, so this one has agreed and waits.
+        BrowserWindow *other = setup.windows.open();
+        QVERIFY(other);
+        auto *others = other->window()->property("downloads").value<DownloadList *>();
+        QVERIFY(others);
+        others->save(add(others, u"other.bin"_s), u"other.bin"_s, 0);
+        QObject *owner = shownOwner(window);
+        QSignalSpy agreed(owner, SIGNAL(downloadsReady(QString)));
         QSignalSpy withdrawn(owner, SIGNAL(stayed(QString)));
-        QVERIFY(withdrawn.isValid());
-        QSignalSpy stayed(closing, &ProfileClosing::stayed);
-        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Prepared);
-        const QString round = closing->round();
-        QVERIFY(!round.isEmpty());
+        QSignalSpy stayed(setup.closing(), &EntryClosing::stayed);
+        // As if the kid was in the first one, whatever the desktop says.
+        QObject::disconnect(qGuiApp, &QGuiApplication::focusWindowChanged, &setup.windows, nullptr);
+        setup.closing()->noteUsed(setup.entries()->window());
+        setup.closing()->quit();
+        QTRY_COMPARE(agreed.size(), 1);
+        QTRY_VERIFY(Window(other->window()).itemWith("text", u"Close now?"_s));
+        const QString round = agreed.front().front().toString();
         QCOMPARE(withdrawn.size(), 0);
-        QCOMPARE(stayed.size(), 0);
         downloads->save(offer, u"existing.bin"_s, 0);
-        QCOMPARE(closing->phase(), ProfileClosing::Idle);
+        QVERIFY(!setup.closing()->isAsking());
+        QCoreApplication::processEvents();
         QCOMPARE(withdrawn.size(), 1);
         QCOMPARE(withdrawn.front().front().toString(), round);
-        QCOMPARE(stayed.size(), 1);
-        QCoreApplication::processEvents();
-        QCOMPARE(closing->phase(), ProfileClosing::Idle);
-        QCOMPARE(withdrawn.size(), 1);
         QCOMPARE(stayed.size(), 1);
         QCOMPARE(downloads->saving(), 1);
         QCOMPARE(*cancelled, 0);
         QVERIFY(setup.flushes.empty());
         QVERIFY(window->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
-        QTRY_VERIFY(Window(window).itemWith("text", u"Close this window?"_s));
-        QCOMPARE(closing->phase(), ProfileClosing::Downloads);
+        window->close();
+        QTRY_VERIFY(Window(window).itemWith("text", u"Close now?"_s));
         QVERIFY(Window(window).press(u"Stay here"_s));
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
-        downloads->cancel(offer);
-        QCOMPARE(*cancelled, 1);
-        delete window;
+        QTRY_VERIFY(!setup.closing()->isAsking());
+        QCOMPARE(*cancelled, 0);
     }
 
     void unfinishedWindowLockCanBeClosedWithoutAFalseAcknowledgement()
@@ -464,74 +443,75 @@ private slots:
         times.lockPatience = 0ms;
         Setup setup(times);
         QVERIFY(setup.add(u"first"_s));
-        QQuickWindow *window = setup.services.open();
-        QVERIFY(window);
+        const QPointer<QQuickWindow> window = setup.window();
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        const auto id = setup.services.controller()->selected();
+        const QUuid id = setup.entries()->profile();
         const auto native = setup.native.value(id);
         QVERIFY(native);
+        QSignalSpy unfinished(setup.closing(), &EntryClosing::unfinished);
         QVERIFY(!window->close());
-        auto *closing = setup.services.browsing()->closing();
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Unfinished);
+        QTRY_COMPARE(unfinished.size(), 1);
         QVERIFY(window->isVisible());
         QCOMPARE(native->lockTries, 0);
-        auto *card = window->findChild<QObject *>(u"unfinishedProfileLock"_s);
-        QVERIFY(card);
-        QVERIFY(card->property("message").toString().contains(u"Locking is not finished"_s));
-        QCOMPARE(setup.services.sessions()->session(id)->state(), ProfileSession::State::Locking);
-        QSignalSpy finished(closing, &ProfileClosing::finished);
+        const auto card = [&] {
+            return Window(window).itemWith("objectName", u"unfinishedProfileLock"_s);
+        };
+        QTRY_VERIFY(card());
+        QVERIFY(card()->property("message").toString().contains(u"Locking is not finished"_s));
+        QCOMPARE(setup.state(id), ProfileSession::State::Locking);
         QVERIFY(Window(window).press(u"Stay here"_s));
+        QTRY_VERIFY(!card());
         QVERIFY(window->isVisible());
+        // It says so on the page as well, and that is where locking is tried again.
+        QVERIFY(Window(window).button(u"Lock it again"_s));
         QVERIFY(!window->close());
+        QTRY_VERIFY(card());
         QVERIFY(Window(window).press(u"Close"_s));
-        QTRY_VERIFY(!window->isVisible());
-        QCOMPARE(finished.size(), 0);
-        QCOMPARE(setup.services.sessions()->session(id)->state(), ProfileSession::State::Locking);
-        delete window;
+        QTRY_VERIFY(!window);
+        QCOMPARE(setup.state(id), ProfileSession::State::Locking);
     }
 
     void nativeSafetyLockRetiresOnlyItsOwnerWithoutConsent()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        QVERIFY(setup.services.open());
-        auto *controller = setup.services.controller();
-        controller->select(u"first"_s);
-        const auto first = controller->selected();
-        auto *browsing = setup.services.browsing();
-        QSignalSpy pages(browsing->closing(), &ProfileClosing::pagesRequested);
+        const QUuid second = setup.entries()->profile();
+        setup.select(first);
+        BrowserWindow *other = setup.windows.open(EntryKind::Profile, first);
+        QVERIFY(other && other->entries()->selectedEntry());
+        QSignalSpy pages(setup.closing(), &EntryClosing::pagesRequested);
         const auto native = setup.native.value(first);
         QVERIFY(native);
         native->state = ALLOY_PROFILE_LOCKED;
         native->handler->OnLocked(ALLOY_LOCK_IDLE, ALLOY_SETTINGS_OK);
-        QTRY_COMPARE(setup.services.sessions()->session(first)->state(),
-                     ProfileSession::State::Locked);
-        QCOMPARE(browsing->rowCount(), 1);
+        QTRY_COMPARE(setup.state(first), ProfileSession::State::Locked);
+        QCOMPARE(setup.openCount(), 1);
+        // In all windows.
+        QCOMPARE(other->entries()->selectedEntry(), 0);
         QCOMPARE(pages.size(), 0);
         QCOMPARE(setup.flushes.size(), size_t(0));
-        QCOMPARE(controller->lockReason(), int(ProfileSession::LockReason::Idle));
-        controller->select(u"second"_s);
-        QVERIFY(!controller->isLocked());
+        QCOMPARE(setup.controller()->lockReason(), int(ProfileSession::LockReason::Idle));
+        setup.select(second);
+        QVERIFY(!setup.controller()->isLocked());
     }
 
     void failedSleepReportsLossWithoutInventingCompletion()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        auto *controller = setup.services.controller();
-        const auto id = controller->selected();
+        QQuickWindow *window = setup.window();
+        auto *controller = setup.controller();
+        const QUuid id = setup.entries()->profile();
         const auto native = setup.native.value(id);
         native->state = ALLOY_PROFILE_TRANSITION;
         native->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_IO);
-        auto *session = setup.services.sessions()->session(id);
-        QTRY_COMPARE(session->state(), ProfileSession::State::Locking);
+        QTRY_COMPARE(setup.state(id), ProfileSession::State::Locking);
         QVERIFY(controller->changesLost());
-        QVERIFY(!setup.services.sessions()->allLocked());
+        QVERIFY(!setup.sessions()->allLocked());
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-        QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
+        QTRY_COMPARE(setup.state(id), ProfileSession::State::Locked);
         QCOMPARE(controller->lockReason(), int(ProfileSession::LockReason::Sleep));
         QTRY_VERIFY(Window(window).itemWith("text", u"Locked when the computer went to sleep"_s));
         QTRY_VERIFY(Window(window).itemWith("text", u"The last changes could not be saved"_s));
@@ -541,50 +521,40 @@ private slots:
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        auto *controller = setup.services.controller();
-        const auto id = controller->selected();
+        const QUuid id = setup.entries()->profile();
         const auto native = setup.native.value(id);
         QVERIFY(native);
-        controller->lock();
+        setup.closeSelected();
         QTRY_COMPARE(setup.flushes.size(), size_t(1));
-        QCOMPARE(setup.services.browsing()->rowCount(), 0);
-        auto *session = setup.services.sessions()->session(id);
+        QCOMPARE(setup.openCount(), 0);
+        auto *session = setup.sessions()->session(id);
         QVERIFY(session->lock(ProfileSession::LockReason::Sleep));
         QCOMPARE(native->lockTries, 1);
         setup.flushes.front()();
         QCOMPARE(native->lockTries, 1);
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
         QTRY_COMPARE(session->state(), ProfileSession::State::Locked);
-        QTRY_COMPARE(setup.services.browsing()->closing()->phase(), ProfileClosing::Idle);
+        QVERIFY(!setup.closing()->isAsking());
         QCOMPARE(session->lockReason(), ProfileSession::LockReason::Sleep);
-        QVERIFY(window->isVisible());
+        QVERIFY(setup.window()->isVisible());
     }
 
-    void joinedKidLockStillWaitsForGlobalCloseCommit()
+    // A kid closed the profile, and closes the window before that is finished.
+    void windowWaitsForALockThatHasBegun()
     {
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        QVERIFY(window->setProperty("managedClosing", true));
-        auto *controller = setup.services.controller();
-        const auto id = controller->selected();
-        const auto native = setup.native.value(id);
-        QVERIFY(native);
-        controller->lock();
+        const QUuid id = setup.entries()->profile();
+        const QPointer<QQuickWindow> window = setup.window();
+        setup.closeSelected();
         QTRY_COMPARE(setup.flushes.size(), size_t(1));
-        QSignalSpy prepared(window, SIGNAL(closeReady()));
-        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
-        QCOMPARE(prepared.size(), 1);
-        setup.flushes.front()();
-        native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-        QTRY_COMPARE(setup.services.browsing()->closing()->phase(), ProfileClosing::Idle);
-        QVERIFY(window->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(window, "finishClose"));
-        QVERIFY(!window->isVisible());
-        delete window;
+        QVERIFY(!window->close());
+        QTest::qWait(100);
+        QVERIFY(window && window->isVisible());
+        setup.finishLock(id);
+        QTRY_VERIFY(!window);
+        QVERIFY(setup.sessions()->allLocked());
+        QCOMPARE(setup.flushes.size(), size_t(1));
     }
 
     void turningAwaySavesCookiesOfOpenProfiles()
@@ -597,105 +567,112 @@ private slots:
         emit qGuiApp->applicationStateChanged(Qt::ApplicationInactive);
         QCOMPARE(setup.flushes.size(), before + 1);
         // Neither shown nor asked: that is all that happens.
-        QVERIFY(!setup.services.controller()->isLocked());
+        QVERIFY(!setup.controller()->isLocked());
     }
 
     // Nothing may stay unlocked behind a closed window.
     void windowWaitsForProfilesOutsideOfItsLock_data()
     {
         QTest::addColumn<bool>("unlockedMeanwhile");
-        QTest::addColumn<bool>("managed");
-        for (const bool managed : {false, true}) {
-            const char *who = managed ? "with other windows" : "alone";
-            QTest::addRow("unlocked meanwhile, %s", who) << true << managed;
-            QTest::addRow("open all the time, %s", who) << false << managed;
+        QTest::addColumn<bool>("quits");
+        for (const bool quits : {false, true}) {
+            const char *how = quits ? "quitting" : "closing";
+            QTest::addRow("unlocked meanwhile, %s", how) << true << quits;
+            QTest::addRow("open all the time, %s", how) << false << quits;
         }
     }
 
     void windowWaitsForProfilesOutsideOfItsLock()
     {
         QFETCH(bool, unlockedMeanwhile);
-        QFETCH(bool, managed);
+        QFETCH(bool, quits);
         Setup setup;
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        QVERIFY(window->setProperty("managedClosing", managed));
-        auto *controller = setup.services.controller();
-        auto *closing = setup.services.browsing()->closing();
-        const auto lockSelected = [&](size_t flushes) {
-            controller->lock();
-            return QTest::qWaitFor([&] { return setup.flushes.size() == flushes; });
-        };
-        const auto finishLock = [&](const QUuid &id) {
-            setup.flushes.back()();
-            setup.native.value(id)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-            return QTest::qWaitFor([&] {
-                return setup.services.sessions()->session(id)->state()
-                        == ProfileSession::State::Locked;
-            });
-        };
-        controller->select(u"second"_s);
-        const QUuid second = controller->selected();
+        const QUuid second = setup.entries()->profile();
+        const QPointer<QQuickWindow> window = setup.window();
+        QSignalSpy closed(setup.closing(), &EntryClosing::windowClosed);
         size_t flushes = 0;
         if (unlockedMeanwhile) {
-            QVERIFY(lockSelected(++flushes));
-            QVERIFY(finishLock(second));
-            QTRY_COMPARE(closing->phase(), ProfileClosing::Idle);
+            setup.closeSelected();
+            ++flushes;
+            QTRY_COMPARE(setup.flushes.size(), flushes);
+            setup.finishLock(second);
+            QTRY_COMPARE(setup.state(second), ProfileSession::State::Locked);
         }
-        controller->select(u"first"_s);
-        const QUuid first = controller->selected();
-        QVERIFY(lockSelected(++flushes));
-        QSignalSpy ready(window, SIGNAL(closeReady()));
-        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
-        if (managed) {
-            QCOMPARE(ready.size(), 1);
-            QVERIFY(QMetaObject::invokeMethod(window, "finishClose"));
-        }
-        if (unlockedMeanwhile) {
-            QString text = u"test password"_s;
-            auto *session = setup.services.sessions()->session(second);
-            QVERIFY(session->unlock(Password::take(text)));
-            QTRY_COMPARE(session->state(), ProfileSession::State::Unlocked);
-        }
-        QVERIFY(finishLock(first));
-        // The window's own round for the other one.
+        setup.select(first);
+        setup.closeSelected();
         ++flushes;
         QTRY_COMPARE(setup.flushes.size(), flushes);
-        QVERIFY(window->isVisible());
-        QVERIFY(finishLock(second));
-        QTRY_VERIFY(!window->isVisible());
-        QVERIFY(setup.services.sessions()->allLocked());
-        // Whoever closes several windows has been told once.
-        QCOMPARE(ready.size(), managed ? 1 : 0);
-        delete window;
+        if (unlockedMeanwhile) {
+            setup.select(second);
+            QVERIFY(setup.unlock(second));
+        }
+        if (quits)
+            setup.windows.quit();
+        else
+            window->close();
+        // It is asked for the other one, too, and that is locked as well.
+        ++flushes;
+        QTRY_COMPARE(setup.flushes.size(), flushes);
+        QTRY_COMPARE(setup.state(second), ProfileSession::State::Locking);
+        setup.flushes.at(flushes - 2)();
+        setup.native.value(first)->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.state(first), ProfileSession::State::Locked);
+        QTest::qWait(50);
+        QVERIFY(window && window->isVisible());
+        QCOMPARE(closed.size(), 0);
+        setup.finishLock(second);
+        QTRY_VERIFY(!window);
+        QVERIFY(setup.sessions()->allLocked());
+        QCOMPARE(closed.size(), 1);
     }
 
-    void closingAnywayLocksWhatWasUnlockedMeanwhile()
+    void closingAnywayLeavesNothingUnlocked()
     {
         ProfileTimes times;
         times.lockPatience = 0ms;
         Setup setup(times);
         QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
         QVERIFY(setup.add(u"second"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
-        auto *controller = setup.services.controller();
-        controller->select(u"second"_s);
-        const QUuid second = controller->selected();
-        controller->select(u"first"_s);
-        controller->lock();
-        auto *closing = setup.services.browsing()->closing();
-        QTRY_COMPARE(closing->phase(), ProfileClosing::Unfinished);
-        QVERIFY(QMetaObject::invokeMethod(window, "prepareClose"));
-        QCOMPARE(setup.services.sessions()->session(second)->state(),
-                 ProfileSession::State::Unlocked);
-        closing->abandon();
-        QTRY_VERIFY(!window->isVisible());
-        QVERIFY(setup.services.sessions()->session(second)->state()
-                != ProfileSession::State::Unlocked);
-        delete window;
+        const QUuid second = setup.entries()->profile();
+        const QPointer<QQuickWindow> window = setup.window();
+        setup.select(first);
+        setup.closeSelected();
+        QTRY_COMPARE(setup.state(first), ProfileSession::State::Locking);
+        QCOMPARE(setup.state(second), ProfileSession::State::Unlocked);
+        QSignalSpy unfinished(setup.closing(), &EntryClosing::unfinished);
+        window->close();
+        QTRY_VERIFY(!unfinished.isEmpty());
+        setup.closing()->closeAnyway();
+        QTRY_VERIFY(!window);
+        QVERIFY(setup.state(second) != ProfileSession::State::Unlocked);
+    }
+
+    // The place in the bar doesn't look locked, and leads to the page to try again.
+    void failedLockShowsInTheBar()
+    {
+        ProfileTimes times;
+        times.lockPatience = 0ms;
+        Setup setup(times);
+        QVERIFY(setup.add(u"first"_s));
+        const QUuid first = setup.entries()->profile();
+        const Window shown(setup.window());
+        setup.closeSelected();
+        QTRY_COMPARE(setup.entries()->kind(), WindowEntries::NoProfile);
+        const auto place = [&] { return shown.button(u"first"_s); };
+        QTRY_COMPARE(place()->property("tip").toString(), u"first, not locked yet"_s);
+        QVERIFY(!place()->property("secured").toBool());
+        QTest::qWait(100);
+        // Nothing comes to the front by itself.
+        QCOMPARE(setup.entries()->kind(), WindowEntries::NoProfile);
+        shown.click(place());
+        QTRY_COMPARE(setup.entries()->profile(), first);
+        QQuickItem *again = nullptr;
+        QTRY_VERIFY((again = shown.button(u"Lock it again"_s)));
+        QCOMPARE(setup.state(first), ProfileSession::State::Locking);
     }
 
     void closingWindowDrainsAcceptedDeletionBeforeFlushAndLock()
@@ -703,18 +680,17 @@ private slots:
         QList<bool> forgotten;
         Setup setup;
         QVERIFY(setup.add(u"Volcano"_s));
-        auto *window = setup.services.open();
-        QVERIFY(window);
+        const QPointer<QQuickWindow> window = setup.window();
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        const auto id = setup.services.controller()->selected();
+        const QUuid id = setup.entries()->profile();
         const auto native = setup.native.value(id);
         QVERIFY(native);
         native->holdDeletions = true;
         setup.engine.profiles()->forgetAll(id, [&](bool ok) { forgotten << ok; });
         QTRY_COMPARE(native->waitingDeletions.size(), 1u);
         QVERIFY(!window->close());
-        QTRY_COMPARE(setup.services.browsing()->closing()->phase(), ProfileClosing::Locking);
-        QCOMPARE(setup.services.browsing()->rowCount(), 0);
+        QTRY_COMPARE(setup.state(id), ProfileSession::State::Locking);
+        QCOMPARE(setup.openCount(), 0);
         QVERIFY(window->isVisible());
         QVERIFY(forgotten.isEmpty());
         QVERIFY(setup.flushes.empty());
@@ -727,9 +703,8 @@ private slots:
         QCOMPARE(native->lockTries, 1);
         QVERIFY(window->isVisible());
         native->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
-        QTRY_VERIFY(!window->isVisible());
-        QVERIFY(setup.services.sessions()->allLocked());
-        delete window;
+        QTRY_VERIFY(!window);
+        QVERIFY(setup.sessions()->allLocked());
     }
 };
 

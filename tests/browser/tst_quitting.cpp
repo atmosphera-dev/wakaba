@@ -52,13 +52,8 @@ QString initialSourceLayoutReason(const QSize &clientSize)
 }
 
 const QString hideSource = u"Hide the source"_s;
-const QStringList entries{u"New tab"_s,
-                          u"New guest window"_s,
-                          u"New no-profile window"_s,
-                          u"Password profiles"_s,
-                          hideSource,
-                          u"About Wakaba"_s,
-                          u"Quit"_s};
+const QStringList entries{u"New tab"_s,  u"New window"_s,   hideSource,
+                          u"Settings"_s, u"About Wakaba"_s, u"Quit"_s};
 
 QAccessibleInterface *accessible(QObject *item)
 {
@@ -113,7 +108,8 @@ private:
     QString state() const
     {
         QStringList parts;
-        for (QWindow *window : m_windows->windows()->windows()) {
+        for (const BrowserWindow *opened : m_windows->windows()) {
+            const QQuickWindow *window = opened->window();
             const auto *view = window->property("view").value<PageView *>();
             parts << u"window '%1'%2%3%4%5 question %6"_s.arg(
                     view->title(), window->isVisible() ? u""_s : u" hidden"_s,
@@ -131,10 +127,21 @@ private:
         parts << u"files asked for %1, stopped halfway %2"_s.arg(m_files.filesAskedFor)
                          .arg(m_files.stopped());
         parts << u"page requests %1"_s.arg(m_server.requests().size());
-        parts << (m_windows->windows()->isQuitting() ? u"quitting"_s : u"not quitting"_s);
+        parts << (m_windows->closing()->isAsking() ? u"quitting"_s : u"not quitting"_s);
         return parts.join(u"; "_s);
     }
 
+    Open openPlace(bool guest = false, const QUrl &address = {}, const QUrl &otherAddress = {})
+    {
+        const BrowserWindow *opened = m_windows->open(
+                guest ? EntryKind::Guest : EntryKind::NoProfile, {}, address, otherAddress);
+        return opened ? opened->window() : nullptr;
+    }
+    static bool isGuest(const Open &open)
+    {
+        return Window(open).itemWith("title", u"Guest"_s)
+                || Window(open).itemWith("text", u"Guest: kept until you close this window"_s);
+    }
     bool isReady(const Open &open, const QString &title)
     {
         const PageView *view = Window(open).view;
@@ -145,8 +152,7 @@ private:
     Open openWindow(const QString &page = u"dialogs.html"_s, const QString &title = u"Dialogs"_s,
                     bool guest = false)
     {
-        const Open open = guest ? m_windows->openGuest(m_server.address(page))
-                                : m_windows->open(m_server.address(page));
+        const Open open = openPlace(guest, m_server.address(page));
         return open && isReady(open, title) && use(open) ? open : nullptr;
     }
     // One whose page wants to be asked before it is closed.
@@ -163,7 +169,7 @@ private:
     {
         if (!use(open))
             return false;
-        auto *tabs = open->findChild<WindowTabs *>();
+        auto *tabs = open->property("tabs").value<WindowTabs *>();
         tabs->add();
         Window(open).view->open(m_server.address(u"dialogs.html"_s));
         if (!isReady(open, u"Dialogs"_s))
@@ -187,11 +193,10 @@ private:
     // One that is saving a file, which goes no further by itself.
     Open openSaving(bool guest = false)
     {
-        const Open open = guest ? m_windows->openGuest() : m_windows->open();
-        if (!open)
+        const Open open = openPlace(guest);
+        if (!open || !useDownloads(open, m_downloads.get())
+            || !openAddress(open, m_files.address(u"/page?kind=link&target=/slow"_s)))
             return nullptr;
-        open->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
-        open->setProperty("address", m_files.address(u"/page?kind=link&target=/slow"_s));
         const Window window(open);
         const QPoint button = window.place(50, 50);
         const auto phase = [&] {
@@ -233,7 +238,7 @@ private:
     {
         return open ? Window(open).itemWith("text", text) : nullptr;
     }
-    qsizetype count() const { return m_windows->windows()->windows().size(); }
+    qsizetype count() const { return m_windows->windows().size(); }
 
     static QStringList menuTexts(const Open &open)
     {
@@ -272,14 +277,13 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         BrowserWindows windows(&m_engine, directory.path());
-        const Open browser = windows.open();
-        const Open profiles = windows.openProfiles();
-        QVERIFY(browser && profiles);
+        const Open browser = windows.open()->window();
+        const Open welcome = windows.openInitial()->window();
         QCOMPARE(browser->minimumSize(), QSize(480, 320));
-        QCOMPARE(profiles->minimumSize(), QSize(480, 320));
+        QCOMPARE(welcome->minimumSize(), QSize(480, 320));
         browser->close();
-        profiles->close();
-        QTRY_VERIFY(!browser && !profiles);
+        welcome->close();
+        QTRY_VERIFY(!browser && !welcome);
     }
 
     void init()
@@ -290,7 +294,7 @@ private slots:
         m_folder = std::make_unique<QTemporaryDir>();
         m_downloads = std::make_unique<DownloadList>(QStringList{m_folder->path()});
         m_windows = std::make_unique<BrowserWindows>(&m_engine);
-        m_allClosed = std::make_unique<QSignalSpy>(m_windows->windows(), &OpenWindows::allClosed);
+        m_allClosed = std::make_unique<QSignalSpy>(m_windows.get(), &BrowserWindows::allClosed);
     }
     // Alloy keeps one empty process ready for the next page.
     void cleanup()
@@ -347,15 +351,14 @@ private slots:
     void popupAndTabsShareTheWindowsContext()
     {
         QFETCH(bool, guest);
-        const Open open = guest ? m_windows->openGuest(m_server.address(u"popups.html"_s))
-                                : m_windows->open(m_server.address(u"popups.html"_s));
+        const Open open = openPlace(guest, m_server.address(u"popups.html"_s));
         QVERIFY(open);
         QVERIFY(isReady(open, u"Popups"_s));
         QVERIFY(use(open));
         const Window opener(open);
         const QPointer<BrowsingContext> context = opener.view->context();
         QVERIFY(context);
-        auto *tabs = open->findChild<WindowTabs *>();
+        auto *tabs = open->property("tabs").value<WindowTabs *>();
         QVERIFY(tabs);
         const TabId openerId = tabs->activeTab();
         tabs->add();
@@ -386,10 +389,8 @@ private slots:
     {
         const QUrl first = m_server.address(u"dialogs.html"_s);
         const QUrl fallback = m_server.address(u"colors.html"_s);
-        const Open open = m_windows->open(first, fallback);
+        const Open open = openPlace(false, first, fallback);
         QVERIFY(open);
-        QCOMPARE(open->property("address").toUrl(), first);
-        QCOMPARE(open->property("otherAddress").toUrl(), fallback);
         QVERIFY(isReady(open, u"Dialogs"_s));
     }
 
@@ -397,7 +398,7 @@ private slots:
     {
         const Open open = openWindow();
         QVERIFY(open);
-        auto *tabs = open->findChild<WindowTabs *>();
+        auto *tabs = open->property("tabs").value<WindowTabs *>();
         QVERIFY(tabs);
         QVERIFY(choose(open, u"New tab"_s));
         QTRY_COMPARE(tabs->rowCount(), 2);
@@ -410,13 +411,14 @@ private slots:
     {
         const Open first = openWindow();
         QVERIFY2(first, qPrintable(m_missing));
-        QVERIFY(choose(first, u"New no-profile window"_s));
+        QVERIFY(choose(first, u"New window"_s));
         QTRY_COMPARE(count(), 2);
-        const Open second = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        const Open second = m_windows->windows().last()->window();
         QVERIFY(QTest::qWaitForWindowExposed(second));
         // It is empty, and it is a whole window with a menu of its own.
-        QVERIFY(second->property("address").toUrl().isEmpty());
-        QVERIFY(second->property("context") != first->property("context"));
+        QVERIFY(Window(second).view->isEmpty());
+        QTRY_VERIFY(Window(second).view->context());
+        QVERIFY(Window(second).view->context() != Window(first).view->context());
         QVERIFY2(use(second), qPrintable(m_missing));
         const QString reason = initialSourceLayoutReason(second->size());
         if (!reason.isEmpty())
@@ -425,10 +427,10 @@ private slots:
         QCOMPARE(menuTexts(second), entries);
         press(second, Qt::Key_Escape);
 
-        second->setProperty("address", m_server.address(u"colors.html"_s));
+        QVERIFY(openAddress(second, m_server.address(u"colors.html"_s)));
         QTRY_VERIFY_WITH_TIMEOUT(m_server.requests().contains(u"/colors.html "_s), patience);
         QTRY_VERIFY_WITH_TIMEOUT(!Window(second).view->isLoading(), patience);
-        const QPointer<QObject> context = second->property("context").value<BrowsingContext *>();
+        const QPointer<QObject> context = Window(second).view->context();
         second->close();
         QTRY_VERIFY_WITH_TIMEOUT(!second, patience);
         QTRY_VERIFY(!context);
@@ -441,35 +443,35 @@ private slots:
         QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
     }
 
-    void newGuestWindowFromTheMenu()
+    // The window of a guest leads to another guest, with a session of its own.
+    void newWindowOfAGuest()
     {
         const Open first = openWindow();
         QVERIFY(first);
-        QVERIFY(choose(first, u"New guest window"_s));
-        QTRY_COMPARE(count(), 2);
-        const Open guest = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        const Open guest = openPlace(true);
         QVERIFY(guest);
         QVERIFY(QTest::qWaitForWindowExposed(guest));
-        QVERIFY(guest->property("guest").toBool());
+        QVERIFY(isGuest(guest));
         QVERIFY(Window(guest).view->isEmpty());
-        QVERIFY(question(guest, u"Guest window"_s));
-        QVERIFY(question(guest, u"Each guest window starts fresh."_s));
-        QVERIFY(question(guest, u"Kept in memory until you close this window, then gone"_s));
+        QVERIFY(question(guest, u"Guest starts fresh in every window."_s));
+        QVERIFY(question(guest, u"Kept in memory until you close this window"_s));
+        // It is there a little later than the window.
+        QTRY_VERIFY(Window(guest).view->context());
         const QPointer<BrowsingContext> context = Window(guest).view->context();
-        QVERIFY(context);
         QVERIFY(context != Window(first).view->context());
         QVERIFY(use(guest));
-        auto *mode = question(guest, u"Guest"_s);
+        auto *mode = question(guest, u"Guest: kept until you close this window"_s);
         QVERIFY(mode);
         QVERIFY(pressAccessible(mode));
         QTRY_VERIFY(Window(guest).itemWith("explained", true));
-        QVERIFY(choose(guest, u"New guest window"_s));
+        QVERIFY(choose(guest, u"New window"_s));
         QTRY_COMPARE(count(), 3);
-        const Open another = qobject_cast<QQuickWindow *>(m_windows->windows()->windows().last());
+        const Open another = m_windows->windows().last()->window();
         QVERIFY(another);
-        QVERIFY(another->property("guest").toBool());
-        QVERIFY(context != Window(another).view->context());
         QVERIFY(QTest::qWaitForWindowExposed(another));
+        QVERIFY(isGuest(another));
+        QTRY_VERIFY(Window(another).view->context());
+        QVERIFY(context != Window(another).view->context());
         QVERIFY(use(another));
         const QString reason = initialSourceLayoutReason(another->size());
         if (!reason.isEmpty())
@@ -490,8 +492,8 @@ private slots:
     // Nothing is in it that could be asked, so it goes the first time.
     void emptyWindow()
     {
-        const Open first = m_windows->open();
-        const Open second = m_windows->open();
+        const Open first = openPlace();
+        const Open second = openPlace();
         QVERIFY(first && second);
         QVERIFY(QTest::qWaitForWindowExposed(first) && QTest::qWaitForWindowExposed(second));
         // Let the second window take the keyboard before closing it. Otherwise use(first)
@@ -614,7 +616,7 @@ private slots:
                     .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
         };
         m_windows = std::make_unique<BrowserWindows>(&m_engine, folder.path());
-        m_allClosed = std::make_unique<QSignalSpy>(m_windows->windows(), &OpenWindows::allClosed);
+        m_allClosed = std::make_unique<QSignalSpy>(m_windows.get(), &BrowserWindows::allClosed);
         const Open plain = openWindow();
         const Open guest = openWindow(u"dialogs.html"_s, u"Dialogs"_s, true);
         QVERIFY2(plain && guest, qPrintable(m_missing));
@@ -622,10 +624,10 @@ private slots:
         QVERIFY2(use(guest), qPrintable(m_missing));
         QVERIFY(choose(guest, hideSource));
         QVERIFY(m_windows->computer()->showSource());
-        m_windows->windows()->quit();
+        m_windows->quit();
         QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
         QCOMPARE(files(), QStringList());
-        m_windows->computer()->pickGuestIcon(u"rabbit"_s);
+        m_windows->computer()->pickGuestIcon(u"bunny"_s);
         QCOMPARE(files(), QStringList{u"settings.json"_s});
     }
 
@@ -644,7 +646,7 @@ private slots:
         const Open second = openAsking();
         QVERIFY(first && second);
         QVERIFY(use(first));
-        m_windows->windows()->quit();
+        m_windows->quit();
         if (asks) {
             QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
             QVERIFY(Window(first).press(u"Close"_s));
@@ -652,11 +654,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(Window(second).view->dialogs()->kind(), Kind::Close, patience);
         QVERIFY(first->isVisible());
         QVERIFY(Window(second).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         QCOMPARE(count(), 2);
         QCOMPARE(m_allClosed->size(), 0);
         QVERIFY(use(first));
-        m_windows->windows()->quit();
+        m_windows->quit();
         if (asks) {
             QTRY_COMPARE_WITH_TIMEOUT(Window(first).view->dialogs()->kind(), Kind::Close, patience);
             QVERIFY(Window(first).press(u"Close"_s));
@@ -671,15 +673,15 @@ private slots:
     {
         const Open open = openAsking();
         QVERIFY(open);
-        m_windows->windows()->quit();
+        m_windows->quit();
         QTRY_COMPARE_WITH_TIMEOUT(Window(open).view->dialogs()->kind(), Kind::Close, patience);
         QVERIFY(Window(open).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         run(Window(open).view,
             u"onbeforeunload = () => { say('second attempt hung'); for (;;) {} };"
             "document.title = 'second attempt armed'"_s);
         QTRY_COMPARE(Window(open).view->title(), u"second attempt armed"_s);
-        m_windows->windows()->quit();
+        m_windows->quit();
         QTRY_VERIFY_WITH_TIMEOUT(m_server.said().contains(u"second attempt hung"_s), patience);
         QTRY_COMPARE_WITH_TIMEOUT(m_allClosed->size(), 1, patience);
         QCOMPARE(count(), 0);
@@ -712,7 +714,7 @@ private slots:
         press(asking, Qt::Key_Return);
         QVERIFY2(comes("the question", [&] { return isAsked(saving); }), qPrintable(m_missing));
         QVERIFY(asking && asking->isVisible());
-        QVERIFY(question(saving, u"Close this window?"_s));
+        QVERIFY(question(saving, u"Close now?"_s));
         QCOMPARE(m_allClosed->size(), 0);
         QVERIFY(Window(saving).press(u"Close"_s));
         QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
@@ -728,8 +730,8 @@ private slots:
         QVERIFY(first && second);
         QVERIFY(addAskingTab(first));
         QVERIFY(addAskingTab(second));
-        auto *firstTabs = first->findChild<WindowTabs *>();
-        auto *secondTabs = second->findChild<WindowTabs *>();
+        auto *firstTabs = first->property("tabs").value<WindowTabs *>();
+        auto *secondTabs = second->property("tabs").value<WindowTabs *>();
 
         for (int round = 0; round < 2; ++round) {
             QVERIFY(use(second));
@@ -748,7 +750,7 @@ private slots:
             QCOMPARE(firstTabs->rowCount(), 2);
             QCOMPARE(secondTabs->rowCount(), 2);
             QVERIFY(Window(first).press(u"Stay here"_s));
-            QTRY_VERIFY(!m_windows->windows()->isQuitting());
+            QTRY_VERIFY(!m_windows->closing()->isAsking());
             QCOMPARE(count(), 2);
             QVERIFY(first->isVisible() && second->isVisible());
         }
@@ -787,52 +789,50 @@ private slots:
             }
             return true;
         };
+        // All pages in both windows come before the download in the first one.
         QVERIFY(use(first));
         quit(first);
         QVERIFY(agreeToPages(first));
-        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
-        QVERIFY(!isAsked(second));
+        QTRY_VERIFY_WITH_TIMEOUT(question(second, u"Close this page?"_s), patience);
+        QVERIFY(!question(first, u"Close now?"_s));
+        QVERIFY(agreeToPages(second));
+        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close now?"_s), patience);
+        QVERIFY(first->isVisible() && second->isVisible());
         QCOMPARE(m_downloads->saving(), 1);
-        QVERIFY(Window(first).press(u"Close"_s));
-        QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
-        QVERIFY(first->isVisible());
-        QCOMPARE(m_downloads->saving(), 1);
-        QVERIFY(Window(second).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QVERIFY(Window(first).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         QCOMPARE(count(), 2);
         QCOMPARE(m_downloads->saving(), 1);
 
-        // The earlier page and download agreements must all be asked afresh.
+        // The earlier agreements must all be asked afresh.
         QVERIFY(use(first));
         quit(first);
         QVERIFY(agreeToPages(first));
-        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
-        QVERIFY(Window(first).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY_WITH_TIMEOUT(question(second, u"Close this page?"_s), patience);
+        QVERIFY(Window(second).press(u"Stay here"_s));
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         QVERIFY(first->isVisible() && second->isVisible());
         QCOMPARE(m_downloads->saving(), 1);
     }
 
+    // One window has agreed to everything, and another one is still asked about its download.
     void newDownloadTakesBackQuitApproval_data()
     {
-        QTest::addColumn<bool>("downloadFirst");
         QTest::addColumn<bool>("alreadyAsking");
-        QTest::newRow("new offer, download window active") << true << false;
-        QTest::newRow("new offer, page window active") << false << false;
-        QTest::newRow("existing offer, download window active") << true << true;
-        QTest::newRow("existing offer, page window active") << false << true;
+        QTest::newRow("new offer") << false;
+        QTest::newRow("existing offer") << true;
     }
     void newDownloadTakesBackQuitApproval()
     {
-        QFETCH(bool, downloadFirst);
         QFETCH(bool, alreadyAsking);
-        const Open second = openAsking();
+        const Open second = openSaving();
         const Open first = openWindow();
-        QVERIFY(first && second);
-        first->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        QVERIFY2(first && second, qPrintable(m_missing));
+        DownloadList downloads(QStringList{m_folder->path()});
+        QVERIFY(useDownloads(first, &downloads));
         const auto cancelled = std::make_shared<int>(0);
         const auto offer = [&] {
-            return m_downloads->add({
+            return downloads.add({
                     .fileName = u"new.bin"_s,
                     .save = [](const QString &folder,
                                const QString &name) -> std::variant<QString, SaveProblem> {
@@ -844,55 +844,47 @@ private slots:
         DownloadList::Id id = 0;
         if (alreadyAsking)
             id = offer();
-        auto *owner = first->findChild<QQuickItem *>(u"browsingOwner"_s);
+        QObject *owner = shownOwner(first);
         QVERIFY(owner);
-        QSignalSpy ready(owner, SIGNAL(closeReady(QString)));
+        QSignalSpy ready(owner, SIGNAL(downloadsReady(QString)));
         QSignalSpy withdrawn(owner, SIGNAL(stayed(QString)));
-        QSignalSpy stayed(first, SIGNAL(stayed()));
-        QVERIFY(ready.isValid() && withdrawn.isValid() && stayed.isValid());
+        QSignalSpy stayed(m_windows->closing(), &EntryClosing::stayed);
+        QVERIFY(ready.isValid() && withdrawn.isValid());
         QVERIFY(use(first));
         quit(first);
-        QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
-        QVERIFY(m_windows->windows()->isQuitting());
+        QTRY_VERIFY_WITH_TIMEOUT(question(second, u"Close now?"_s), patience);
+        QVERIFY(m_windows->closing()->isAsking());
         QCOMPARE(ready.size(), 1);
         const QString round = ready.front().front().toString();
         QVERIFY(!round.isEmpty());
         QCOMPARE(withdrawn.size(), 0);
         QCOMPARE(stayed.size(), 0);
-        if (!alreadyAsking) {
+        if (!alreadyAsking)
             id = offer();
-            QCOMPARE(withdrawn.size(), 1);
-            QCOMPARE(withdrawn.front().front().toString(), round);
-            QCOMPARE(stayed.size(), 1);
-            QVERIFY(!m_windows->windows()->isQuitting());
-        }
-        m_downloads->save(id, u"new.bin"_s, 0);
+        downloads.save(id, u"new.bin"_s, 0);
+        QCoreApplication::processEvents();
         QCOMPARE(withdrawn.size(), 1);
         QCOMPARE(withdrawn.front().front().toString(), round);
         QCOMPARE(stayed.size(), 1);
-        QVERIFY(!m_windows->windows()->isQuitting());
-        QCoreApplication::processEvents();
-        QCOMPARE(withdrawn.size(), 1);
-        QCOMPARE(stayed.size(), 1);
-        QVERIFY(!m_windows->windows()->isQuitting());
+        QVERIFY(!m_windows->closing()->isAsking());
+        QTRY_VERIFY(!isAsked(second));
+        QCOMPARE(downloads.saving(), 1);
         QCOMPARE(m_downloads->saving(), 1);
         QCOMPARE(*cancelled, 0);
         QCOMPARE(count(), 2);
         QVERIFY(first->isVisible() && second->isVisible());
 
         // A fresh attempt asks about the new download rather than using the old approval.
-        // Quit starts with the focused window, which the earlier question brought forward.
-        QVERIFY(use(downloadFirst ? first : second));
-        m_windows->windows()->quit();
-        if (!downloadFirst) {
-            QTRY_VERIFY_WITH_TIMEOUT(question(second, u"Close this page?"_s), patience);
-            QVERIFY(!question(first, u"Close this window?"_s));
-            QVERIFY(Window(second).press(u"Close"_s));
-        }
-        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close this window?"_s), patience);
+        QVERIFY(use(first));
+        m_windows->quit();
+        QTRY_VERIFY_WITH_TIMEOUT(question(first, u"Close now?"_s), patience);
+        QVERIFY(!question(second, u"Close now?"_s));
         QVERIFY(Window(first).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
-        QCOMPARE(m_downloads->saving(), 1);
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
+        QCOMPARE(downloads.saving(), 1);
+        QCOMPARE(*cancelled, 0);
+        // The windows go before the list.
+        m_windows.reset();
     }
 
     void quitCountsAndCancelsHeldPublication()
@@ -915,7 +907,7 @@ private slots:
                 });
         const Open window = openWindow();
         QVERIFY(window);
-        window->setProperty("downloads", QVariant::fromValue(m_downloads.get()));
+        QVERIFY(useDownloads(window, m_downloads.get()));
         auto target = std::get<SaveTarget>(SaveTarget::create(directory.path(), u"copy.bin"_s));
         const QString final = target.path();
         const QString staging = QFileInfo(target.workingPath()).absolutePath();
@@ -930,11 +922,12 @@ private slots:
         QTRY_VERIFY(entered.available() > 0);
         QVERIFY(use(window));
         quit(window);
-        QTRY_VERIFY(question(window, u"Close this window?"_s));
+        QTRY_VERIFY(question(window, u"Close now?"_s));
         QCOMPARE(m_downloads->saving(), 1);
         QVERIFY(Window(window).press(u"Close"_s));
-        release.release();
+        // It ends without waiting for the file, which must not appear afterwards.
         QTRY_COMPARE(m_allClosed->size(), 1);
+        release.release();
         QTRY_VERIFY(!QFileInfo::exists(staging));
         QVERIFY(!QFileInfo::exists(final));
     }
@@ -954,7 +947,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isAsked(second), patience);
         QVERIFY(first && first->isVisible());
         QVERIFY(Window(second).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         QVERIFY(first->isVisible() && second->isVisible());
     }
 
@@ -978,9 +971,9 @@ private slots:
         for (int round = 0; round < 2; ++round) {
             quit(asking);
             QVERIFY2(comes("the question", [&] { return isAsked(asking); }), qPrintable(m_missing));
-            QVERIFY(m_windows->windows()->isQuitting());
+            QVERIFY(m_windows->closing()->isAsking());
             QVERIFY(Window(asking).press(u"Stay here"_s));
-            QTRY_VERIFY(!m_windows->windows()->isQuitting());
+            QTRY_VERIFY(!m_windows->closing()->isAsking());
             QTest::qWait(500);
             QCOMPARE(count(), 2);
             QVERIFY(other->isVisible() && asking->isVisible());
@@ -1006,7 +999,7 @@ private slots:
         quit(saving);
         QVERIFY2(comes("the question", [&] { return isAsked(saving); }), qPrintable(m_missing));
         QVERIFY(Window(saving).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         m_files.sendRest();
         const auto isSaved = [&] {
             return m_downloads->data(m_downloads->index(0), DownloadList::PhaseRole)
@@ -1041,9 +1034,10 @@ private slots:
             QVERIFY(entry->state().focused);
             QCOMPARE(entry->parent()->role(), QAccessible::PopupMenu);
             QCOMPARE(entry->text(QAccessible::Description),
-                     text == u"Quit"              ? u"Ctrl+Q"_s
-                             : text == u"New tab" ? u"Ctrl+T"_s
-                                                  : QString());
+                     text == u"Quit"                 ? u"Ctrl+Q"_s
+                             : text == u"New tab"    ? u"Ctrl+T"_s
+                             : text == u"New window" ? u"Ctrl+N"_s
+                                                     : QString());
             press(open, Qt::Key_Down);
         }
         press(open, Qt::Key_Escape);

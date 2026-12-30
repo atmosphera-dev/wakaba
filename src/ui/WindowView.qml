@@ -11,19 +11,22 @@ import "Geometry.js" as Geometry
 FocusScope {
     id: view
 
-    // One of Theme.WindowKind.
+    // What is selected in the bar, one of Theme.WindowKind.
     required property int kind
 
-    // Password profiles, only used in a profiles window; see ProfileColumn.
+    // The password profiles, and which of them is selected if one is; see ProfileColumn.
     property alias profiles: choices.profiles
     property alias selectedProfile: choices.selectedProfile
-    property bool canLockAll: true
+    property alias guestIcon: choices.guestIcon
+    property alias noProfileIcon: choices.noProfileIcon
+    // Whether there is a profile that isn't locked.
+    property bool canLockAll: withProfiles
     property var profileEntries: choices.list
 
     ProfileEntries {
         id: choices
 
-        kind: view.kind
+        kind: view.covered ? -1 : view.kind
     }
 
     // Whether the selected profile is locked. Then its page to unlock it is shown
@@ -65,8 +68,7 @@ FocusScope {
     readonly property alias held: book.held
     // The first heading as code, shown while the source is folded; see FoldedSource.
     property string glimpse
-    // Whether the kid closed the source. It belongs to the window, whatever page or
-    // profile is shown.
+    // Whether the kid closed the source. Whoever has the pages keeps it for each profile.
     property bool sourceClosed: false
 
     // The site records or the settings, shown in place of the address and the book: which
@@ -82,10 +84,8 @@ FocusScope {
 
     // What the menu offers, besides what is always possible. Tabs and settings are in it
     // where they are in the window, too.
-    property bool canOpenGuestWindow: true
-    property bool canOpenNoProfileWindow: true
     property bool hasRecords: kind !== Theme.WindowKind.NoProfile
-    property bool hasSettings: kind !== Theme.WindowKind.NoProfile
+    property bool hasSettings: true
 
     // Whether the line that explains the kind of window is shown.
     property bool explained: false
@@ -101,10 +101,9 @@ FocusScope {
     signal unlockRequested(PasswordHandover password)
     signal addProfileRequested()
     signal lockAllRequested()
+    signal guestChosen()
+    signal noProfileChosen()
     signal newWindowRequested()
-    signal guestWindowRequested()
-    signal noProfileWindowRequested()
-    signal profilesWindowRequested()
     signal tabChosen(int tabId)
     signal tabCloseRequested(int tabId)
     // The tab was dragged to this place among the others.
@@ -208,11 +207,15 @@ FocusScope {
     property bool turned: false
     readonly property var sides: Geometry.bookSides(oneSide, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
+    // No profile stays as long as the window.
+    readonly property bool canClose: kind !== Theme.WindowKind.NoProfile
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
                                        || place === PlaceButtons.Place.Records && !locked
-    readonly property var chrome: ProfileIcons.chrome(Theme.defaultIcon(covered ? Theme.WindowKind.NoProfile : kind),
+    readonly property var chrome: ProfileIcons.chrome(modeIcon,
                                                       withProfiles && !covered ? profilePicture : "")
+    readonly property string modeIcon: covered || kind === Theme.WindowKind.NoProfile ? noProfileIcon
+                                     : kind === Theme.WindowKind.Guest ? guestIcon : Theme.defaultIcon(kind)
     readonly property color deep: chrome.deep
     readonly property color base: chrome.base
     readonly property string modeName: {
@@ -247,17 +250,11 @@ FocusScope {
 
         deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
-        canOpenGuestWindow: view.canOpenGuestWindow
-        canOpenNoProfileWindow: view.canOpenNoProfileWindow
-        canOpenProfilesWindow: !view.withProfiles
         hasSource: !view.locked && !view.placeShown && !view.covered
         sourceShown: view.sides.source
         hasSettings: view.hasSettings && !view.covered
         onNewTabRequested: view.newTabRequested()
         onNewWindowRequested: view.newWindowRequested()
-        onGuestWindowRequested: view.guestWindowRequested()
-        onNoProfileWindowRequested: view.noProfileWindowRequested()
-        onProfilesWindowRequested: view.profilesWindowRequested()
         onSourceToggled: {
             const reason = byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason
             if (sourceShown)
@@ -297,19 +294,19 @@ FocusScope {
             entries: view.profileEntries
             color: view.base
             selectedFill: view.deep
-            canLockAll: view.withProfiles && view.canLockAll
+            canLockAll: view.canLockAll
             Layout.rowSpan: 2
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
             onChosen: (kind, name) => {
                 if (kind === Theme.WindowKind.NoProfile)
-                    view.noProfileWindowRequested()
+                    view.noProfileChosen()
                 else if (kind === Theme.WindowKind.Guest)
-                    view.guestWindowRequested()
+                    view.guestChosen()
                 else
                     view.profileChosen(name)
             }
-            onAddRequested: view.withProfiles ? view.addProfileRequested() : view.profilesWindowRequested()
+            onAddRequested: view.addProfileRequested()
             onLockAllRequested: view.lockAllRequested()
         }
 
@@ -387,7 +384,7 @@ FocusScope {
 
                         visible: !view.placeShown
                         compact: view.narrow
-                        showClose: view.withProfiles
+                        showClose: view.canClose
                         showRecords: view.hasRecords
                         showSettings: view.hasSettings
                         Layout.fillWidth: true
@@ -409,7 +406,7 @@ FocusScope {
                         backLabel: qsTr("Back")
                         place: view.place
                         compact: view.narrow
-                        showClose: view.withProfiles && !view.locked
+                        showClose: view.canClose && !view.locked
                         showRecords: view.hasRecords && !view.locked
                         showSettings: view.hasSettings
                         Layout.fillWidth: true
@@ -478,16 +475,16 @@ FocusScope {
                             anchors.fill: parent
                             visible: !view.hasPage
                             color: Theme.emptyPage
-                            title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest window")
+                            title: view.kind === Theme.WindowKind.Guest ? qsTr("Guest")
                                  : view.withProfiles ? qsTr("%1 is unlocked").arg(view.selectedProfile)
-                                                     : qsTr("No-profile window")
+                                                     : qsTr("No profile")
                             picture: view.withProfiles ? view.profilePicture : ""
                             text: view.withProfiles
                                   ? qsTr("Wakaba remembers sites in this profile because you unlocked it.")
                                   : view.explanation
                             moreText: view.withProfiles ? qsTr("%1.").arg(view.explanation) : ""
                             hint: view.kind === Theme.WindowKind.Guest
-                                  ? qsTr("Each guest window starts fresh.")
+                                  ? qsTr("Guest starts fresh in every window.")
                                   : view.withProfiles && view.hasRecords
                                     ? qsTr("To forget a site sooner, open Site records.") : ""
                         }

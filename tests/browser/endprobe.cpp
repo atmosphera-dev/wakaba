@@ -12,7 +12,6 @@
 #include "pageview.h"
 #include "platform.h"
 #include "profilesessions.h"
-#include "profilewindows.h"
 #include "untiltheend.h"
 
 #include <QGuiApplication>
@@ -56,19 +55,27 @@ int main(int argc, char **argv)
         return 1;
 
     auto windows = std::make_unique<BrowserWindows>(&engine, app.arguments().at(1));
-    ProfileSessions &sessions = *windows->profiles()->sessions();
-    const QPointer<QQuickWindow> window = windows->openProfiles();
+    ProfileSessions &sessions = *windows->sessions();
     QString text = QStringLiteral("the end of the session");
     const auto known = sessions.registry().profiles();
-    if (known.isEmpty())
+    BrowserWindow *opened = known.isEmpty() ? windows->open() : windows->openInitial();
+    if (known.isEmpty()) {
+        QObject::connect(&sessions, &ProfileSessions::createFinished, opened,
+                         [opened](ProfileSessions::CreateResult, const QUuid &id) {
+                             opened->entries()->select(EntryKind::Profile, id);
+                         });
+        windows->holders()->expectNew(opened->entries()->window());
         sessions.create(QStringLiteral("Lava"), {}, Password::take(text));
-    else
+    } else {
         sessions.session(known.first().id)->unlock(Password::take(text));
+        windows->holders()->expect(opened->entries()->window(), known.first().id);
+    }
+    const QPointer<BrowserWindow> window = opened;
     QTimer untilOpen;
     QObject::connect(&untilOpen, &QTimer::timeout, [&] {
-        auto *view = window ? window->property("view").value<PageView *>() : nullptr;
-        if (!view)
+        if (!window || !window->entries()->usedContext())
             return;
+        auto *view = window->window()->property("view").value<PageView *>();
         untilOpen.stop();
         view->open(QUrl(app.arguments().at(2)));
     });

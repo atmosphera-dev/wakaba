@@ -3,8 +3,12 @@
 
 #pragma once
 
+#include "browserwindow.h"
 #include "computersettings.h"
-#include "openwindows.h"
+#include "entryclosing.h"
+#include "openentries.h"
+#include "profileholders.h"
+#include "profilesessions.h"
 
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -13,16 +17,14 @@
 
 #include <memory>
 
-class QQuickWindow;
+class QWindow;
 
 namespace wakaba {
 
 class Engine;
-class BrowsingContext;
-class ProfileWindows;
 
-// Makes the browser windows of the program and does what their menus want of it. The
-// engine has to run longer.
+// The windows of the program and what they share: the profiles, what is open where, and how
+// that is closed. The engine has to run longer.
 class BrowserWindows : public QObject
 {
     Q_OBJECT
@@ -32,39 +34,49 @@ public:
     BrowserWindows(Engine *engine, const QString &profileDirectory, QObject *parent = nullptr);
     ~BrowserWindows() override;
 
-    // Opens a window without a profile, with this page unless the address is empty. Its
-    // pages share nothing with those of other windows. Null when it can't be made.
-    QQuickWindow *open(const QUrl &address = {}, const QUrl &otherAddress = {});
+    // The first window: without a profile if there is an address, else the page to unlock the
+    // first profile, or the welcome page while there is none. All of them return null when the
+    // window can't be made.
+    BrowserWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+    // A window with one of its places selected, and with this address there unless it is empty.
+    BrowserWindow *open(EntryKind kind = EntryKind::NoProfile, const QUuid &profile = {},
+                        const QUrl &address = {}, const QUrl &otherAddress = {});
+    // One with the same place as in another window.
+    BrowserWindow *openAs(const BrowserWindow &other);
 
-    // Startup without an address returns to the profiles, if any already exist.
-    QQuickWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+    // In the order in which they were opened.
+    const QList<BrowserWindow *> &windows() const { return m_windows; }
 
-    // A new guest session, never shared with another window.
-    QQuickWindow *openGuest(const QUrl &address = {});
-
-    QQuickWindow *openProfiles();
-    ProfileWindows *profiles() { return m_profiles.get(); }
+    ProfileSessions *sessions() { return &m_sessions; }
+    OpenEntries *entries() { return &m_entries; }
+    ProfileHolders *holders() { return &m_holders; }
+    EntryClosing *closing() { return &m_closing; }
     // Kept beside the list of the profiles.
     ComputerSettings *computer() { return &m_computer; }
 
-    OpenWindows *windows() { return &m_windows; }
+public slots:
+    void quit() { m_closing.quit(); }
 
-private slots:
-    void openEmpty();
-    void openEmptyGuest();
-    void openEmptyProfiles();
+signals:
+    void allClosed();
 
 private:
-    QQuickWindow *openWindow(BrowsingContext *context, bool guest, const QUrl &address,
-                             const QUrl &otherAddress = {});
+    BrowserWindow *add(std::unique_ptr<BrowserWindow> window, bool welcoming);
+    std::unique_ptr<BrowserWindow> make();
+    void close(WindowId window);
+    void remove(BrowserWindow *window);
+    void noteUsed(const QWindow *window);
 
-    Engine *m_engine;
+    ProfileRegistry m_registry;
+    ProfileSessions m_sessions;
+    OpenEntries m_entries;
+    ProfileHolders m_holders;
+    EntryClosing m_closing;
+    ComputerSettings m_computer;
     QQmlEngine m_qml;
     QQmlComponent m_component;
-    ComputerSettings m_computer;
-    std::unique_ptr<ProfileWindows> m_profiles;
-    // After the rest, which the windows need until they are gone.
-    OpenWindows m_windows;
+    ProfileSettingsStore &m_settings;
+    QList<BrowserWindow *> m_windows;
     // Of the whole program: that of a window doesn't work while a menu is open.
     QShortcut m_quit;
 };

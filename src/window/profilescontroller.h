@@ -71,16 +71,9 @@ public:
     enum CreateAttempt { CreateIdle, CreateWorking, CreateFailed };
     Q_ENUM(CreateAttempt)
 
-    enum class Start {
-        // As long as there is a profile, one is selected.
-        FirstProfile,
-        // None is selected until show() is called.
-        NoProfile,
-    };
-
     // Both must outlive this object.
     ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
-                       QObject *parent = nullptr, Start start = Start::FirstProfile);
+                       QObject *parent = nullptr);
     ~ProfilesController() override;
 
     using CreateDispatch = std::function<void(std::function<void()>)>;
@@ -88,8 +81,6 @@ public:
     // default queued dispatch. The controller never knows its window.
     void setCreateDispatch(CreateDispatch dispatch);
     void cancelPendingCreate();
-    using LockDispatch = std::function<void(const QUuid &id)>;
-    void setLockDispatch(LockDispatch dispatch) { m_lockDispatch = std::move(dispatch); }
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
@@ -97,7 +88,9 @@ public:
 
     QUuid selected() const { return m_selected; }
     // Null for none: the window shows something else than a password profile.
-    void show(const QUuid &id) { selectId(id); }
+    Q_INVOKABLE void show(const QUuid &id) { selectId(id); }
+    // Null if there is no profile with this handle.
+    Q_INVOKABLE QUuid idOf(const QString &handle) const;
     QString handle() const;
     QUrl picture() const;
     QString iconId() const;
@@ -107,8 +100,6 @@ public:
     int idleMinutes() const;
     int unlockAttempt() const;
     bool changesLost() const { return m_sessions.changesLost(m_selected); }
-    // An exact-unlock editor accepted new settings outside this adapter.
-    void refreshSettings(const QUuid &id);
 
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }
@@ -120,11 +111,9 @@ public:
     int newPictureProblem() const { return int(m_newPictureProblem); }
     int createAttempt() const { return m_createAttempt; }
 
-    Q_INVOKABLE void select(const QString &handle);
-    Q_INVOKABLE void selectIdForClosing(const QString &id);
     Q_INVOKABLE void unlock(wakaba::PasswordHandover *password);
+    // At once and without a question. Whoever shows its pages has to ask first.
     Q_INVOKABLE void lock();
-    Q_INVOKABLE void lockAll();
 
     Q_INVOKABLE void setLockMinutes(int minutes);
     Q_INVOKABLE void setLockWithComputer(bool on);
@@ -150,8 +139,8 @@ signals:
     // From here, not from another window.
     void unlockStarted(const QUuid &id);
     void createStarted();
-    // There is a new profile. It is selected and unlocked.
-    void created();
+    // There is a new profile, and it is unlocked.
+    void created(const QUuid &id);
 
 private:
     struct PendingCreate
@@ -176,7 +165,6 @@ private:
     ProfileSessions &m_sessions;
     ProfileSettingsStore &m_settings;
     ProfileListModel m_model;
-    const Start m_start;
     QUuid m_selected;
     // Profiles that are being unlocked from here, and those that stayed locked at the last
     // try, until the next one. Another window doesn't show that.
@@ -189,7 +177,6 @@ private:
     // The profile that is being created is that of this window.
     bool m_createsHere = false;
     CreateDispatch m_createDispatch;
-    LockDispatch m_lockDispatch;
     std::shared_ptr<PendingCreate> m_pendingCreate;
     quint64 m_createGeneration = 0;
 };

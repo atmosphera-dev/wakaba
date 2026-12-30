@@ -66,8 +66,8 @@ Item {
         }
 
         function test_firstStart_data() {
-            return [{ tag: "Use Guest", name: "guestWindowRequested" },
-                    { tag: "Use no profile", name: "noProfileWindowRequested" }]
+            return [{ tag: "Use Guest", name: "guestChosen" },
+                    { tag: "Use no profile", name: "noProfileChosen" }]
         }
         function test_firstStart(data) {
             open(false)

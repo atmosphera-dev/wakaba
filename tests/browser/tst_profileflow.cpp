@@ -6,7 +6,6 @@
 #include "alloyprofilebackend.h"
 #include "browserwindows.h"
 #include "downloadlist.h"
-#include "profilewindows.h"
 #include "windowtabs.h"
 
 #include <QFile>
@@ -31,11 +30,16 @@ public:
     explicit TestProfileFlow(Engine &engine) : m_engine(engine) { }
 
 private:
-    ProfilesController *controller() const { return m_windows->profiles()->controller(); }
-    ProfileSessions *sessions() const { return m_windows->profiles()->sessions(); }
+    ProfilesController *controller() const { return m_opened->controller(); }
+    ProfileSessions *sessions() const { return m_windows->sessions(); }
     WindowTabs *tabs() const { return m_window->property("tabs").value<WindowTabs *>(); }
     PageView *view() const { return m_window->property("view").value<PageView *>(); }
 
+    void openFirst()
+    {
+        m_opened = m_windows->openInitial();
+        m_window = m_opened ? m_opened->window() : nullptr;
+    }
     bool create(const QString &password)
     {
         if (!beginProfile(m_window, u"Volcano"_s, password))
@@ -44,7 +48,8 @@ private:
             || !Window(m_window).button(u"Creating..."_s))
             return false;
         return waitFor([&] {
-            return controller()->hasProfiles() && !controller()->isLocked() && view() && tabs();
+            return m_opened->entries()->kind() == WindowEntries::Profile
+                    && !controller()->isLocked() && view() && tabs();
         });
     }
 
@@ -56,7 +61,7 @@ private slots:
         m_directory = std::make_unique<QTemporaryDir>();
         QVERIFY(m_directory->isValid());
         m_windows = std::make_unique<BrowserWindows>(&m_engine, m_directory->path());
-        m_window = m_windows->openProfiles();
+        openFirst();
         QVERIFY(m_window);
         Browser(m_window).resize({1440, 900});
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
@@ -71,13 +76,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(pageProcesses().size() <= 1, patience);
     }
 
-    void firstStartAndOneWindow()
+    void firstStart()
     {
         QVERIFY(!controller()->hasProfiles());
-        QVERIFY(!m_windows->profiles()->hasProfiles());
         QVERIFY(Window(m_window).button(u"Create a profile"_s));
-        QCOMPARE(m_windows->openProfiles(), m_window.data());
-        QCOMPARE(m_windows->windows()->windows().size(), 1);
+        QCOMPARE(m_windows->windows().size(), 1);
         QVERIFY(!QFile::exists(m_directory->filePath(u"profiles.json"_s)));
     }
 
@@ -85,8 +88,7 @@ private slots:
     {
         QVERIFY(create(u"profile-quit-test"_s));
         const QUuid profile = controller()->selected();
-        const QPointer<QQuickWindow> other = m_windows->open();
-        QVERIFY(other);
+        const QPointer<QQuickWindow> other = m_windows->open()->window();
         QVERIFY(QTest::qWaitForWindowExposed(other));
         auto *downloads = other->property("downloads").value<DownloadList *>();
         QVERIFY(downloads);
@@ -100,20 +102,21 @@ private slots:
         downloads->save(id, u"unfinished.bin"_s, 0);
         m_window->requestActivate();
         QTRY_VERIFY(m_window->isActive());
-        QSignalSpy profilesReady(m_window, SIGNAL(closeReady()));
-        m_windows->windows()->quit();
-        QTRY_COMPARE(profilesReady.size(), 1);
+        QSignalSpy asked(m_windows->closing(), &EntryClosing::downloadsRequested);
+        m_windows->quit();
+        // The profile has agreed when the other window is asked.
+        QTRY_VERIFY(!asked.isEmpty());
         QTRY_VERIFY(Window(other).button(u"Stay here"_s));
         QCOMPARE(sessions()->session(profile)->state(), ProfileSession::State::Unlocked);
         QVERIFY(view());
         QVERIFY(!*cancelled);
         QVERIFY(Window(other).press(u"Stay here"_s));
-        QTRY_VERIFY(!m_windows->windows()->isQuitting());
+        QTRY_VERIFY(!m_windows->closing()->isAsking());
         QCOMPARE(sessions()->session(profile)->state(), ProfileSession::State::Unlocked);
         QVERIFY(view());
         QVERIFY(!*cancelled);
-        QSignalSpy allClosed(m_windows->windows(), &OpenWindows::allClosed);
-        m_windows->windows()->quit();
+        QSignalSpy allClosed(m_windows.get(), &BrowserWindows::allClosed);
+        m_windows->quit();
         QVERIFY(Window(other).press(u"Close"_s));
         QTRY_COMPARE_WITH_TIMEOUT(allClosed.size(), 1, patience);
         QVERIFY(*cancelled);
@@ -123,16 +126,12 @@ private slots:
     void realCreateAndFreshUnlock()
     {
         QVERIFY(create(u"caf\u00e9-profile-test"_s));
-        QVERIFY(m_windows->profiles()->hasProfiles());
         QCOMPARE(controller()->handle(), u"Volcano"_s);
         QCOMPARE(tabs()->rowCount(), 1);
         QVERIFY(view()->isEmpty());
         QCOMPARE(view()->context(), m_engine.profiles()->context(controller()->selected()));
         const QUuid id = controller()->selected();
-        const QString generation = m_window->property("currentOwner")
-                                           .value<QObject *>()
-                                           ->property("generation")
-                                           .toString();
+        const EntryId entry = m_opened->entries()->selectedEntry();
         sessions()->lockAll(ProfileSession::LockReason::Kid);
         QVERIFY(waitFor([&] { return sessions()->allLocked() && !view(); }, profilePatience));
         QVERIFY(submitUnlock(m_window, u"wrong-profile-test"_s));
@@ -146,27 +145,20 @@ private slots:
         QCOMPARE(controller()->selected(), id);
         QCOMPARE(tabs()->rowCount(), 1);
         QVERIFY(view()->isEmpty());
-        QVERIFY(m_window->property("currentOwner")
-                        .value<QObject *>()
-                        ->property("generation")
-                        .toString()
-                != generation);
+        QVERIFY(m_opened->entries()->selectedEntry() != entry);
     }
 
-    void reopenedWindowKeepsApplicationServices()
+    void anotherWindowAfterTheLast()
     {
         QVERIFY(create(u"profile-reopen-test"_s));
-        ProfilesController *sameController = controller();
         const QUuid id = controller()->selected();
-        sessions()->lockAll(ProfileSession::LockReason::Kid);
-        QVERIFY(waitFor([&] { return sessions()->allLocked(); }, profilePatience));
         const QPointer<QQuickWindow> old = m_window;
         QVERIFY(!m_window->close());
-        QTRY_VERIFY(old.isNull());
-        m_window = m_windows->openProfiles();
+        QTRY_VERIFY_WITH_TIMEOUT(old.isNull(), profilePatience);
+        QVERIFY(sessions()->allLocked());
+        openFirst();
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
-        QCOMPARE(controller(), sameController);
         QCOMPARE(controller()->selected(), id);
         QVERIFY(controller()->isLocked());
         QVERIFY(submitUnlock(m_window, u"profile-reopen-test"_s));
@@ -234,57 +226,85 @@ private slots:
         const QPointer<QQuickWindow> old = m_window;
         QVERIFY(!m_window->close());
         QTRY_VERIFY(old.isNull());
-        QCOMPARE(controller()->createAttempt(), int(ProfilesController::CreateIdle));
         QVERIFY(work);
         work();
-        QVERIFY(!controller()->hasProfiles());
-        m_window = m_windows->openProfiles();
+        QTest::qWait(100);
+        QVERIFY(sessions()->registry().profiles().isEmpty());
+        openFirst();
         QVERIFY(m_window);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         QVERIFY(Window(m_window).button(u"Create a profile"_s));
     }
 
-    void retiredWindowCannotCancelNewWindowCreation()
+    // A window that goes takes nothing from the one where a profile is being made.
+    void anotherWindowCannotCancelCreation()
     {
-        const QPointer<QQuickWindow> retired = m_window;
-        m_window->hide();
-        m_window = m_windows->openProfiles();
-        QVERIFY(m_window && m_window != retired);
+        BrowserWindow *other = m_windows->openInitial();
+        QVERIFY(other && QTest::qWaitForWindowExposed(other->window()));
         std::function<void()> work;
         controller()->setCreateDispatch([&](std::function<void()> next) {
             QVERIFY(!work);
             work = std::move(next);
         });
-        PasswordInput input;
-        typeInto(&input, u"new-window-profile-test"_s);
-        connect(&input, &PasswordInput::submitted, controller(),
-                [this](PasswordHandover *password) {
-                    controller()->create(u"Volcano"_s, password);
-                });
-        input.submit();
+        QVERIFY(beginProfile(m_window, u"Volcano"_s, u"new-window-profile-test"_s));
         QVERIFY(work);
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QVERIFY(retired.isNull());
+        const QPointer<QQuickWindow> closing = other->window();
+        closing->close();
+        QTRY_VERIFY(closing.isNull());
         QCOMPARE(controller()->createAttempt(), int(ProfilesController::CreateWorking));
         work();
         QVERIFY(waitFor([&] { return controller()->hasProfiles() && !controller()->isLocked(); }));
     }
 
-    void firstStartGuestAndNoProfileRemainIndependent()
+    // The kid looks at something else while the profile is made: it opens, but not in front.
+    void createdProfileDoesNotJumpToTheFront()
     {
+        QVERIFY(beginProfile(m_window, u"Volcano"_s, u"created-behind-test"_s));
+        Window(m_window).click(Window(m_window).button(u"Guest"_s));
+        QCOMPARE(m_opened->entries()->kind(), WindowEntries::Guest);
+        QVERIFY(waitFor([&] { return controller()->hasProfiles(); }, profilePatience));
+        QTRY_COMPARE(m_opened->entries()->rowCount(), 3);
+        QTest::qWait(300);
+        QCOMPARE(m_opened->entries()->kind(), WindowEntries::Guest);
+        const QUuid id = sessions()->registry().profiles().first().id;
+        QCOMPARE(sessions()->session(id)->state(), ProfileSession::State::Unlocked);
+    }
+
+    // From the welcome page into the same window.
+    void firstStartLeadsToGuestAndNoProfile_data()
+    {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<int>("kind");
+        QTest::newRow("Guest") << u"Use Guest"_s << int(WindowEntries::Guest);
+        QTest::newRow("No profile") << u"Use no profile"_s << int(WindowEntries::NoProfile);
+    }
+    void firstStartLeadsToGuestAndNoProfile()
+    {
+        QFETCH(QString, button);
+        QFETCH(int, kind);
         const Window shown(m_window);
-        shown.click(shown.button(u"New guest window"_s));
-        QTRY_COMPARE(m_windows->windows()->windows().size(), 2);
-        shown.click(shown.button(u"New no-profile window"_s));
-        QTRY_COMPARE(m_windows->windows()->windows().size(), 3);
+        shown.click(shown.button(button));
+        QTRY_VERIFY(!shown.button(u"Create a profile"_s));
+        QCOMPARE(int(m_opened->entries()->kind()), kind);
+        QCOMPARE(m_windows->windows().size(), 1);
+        QVERIFY(view() && view()->isEmpty());
+        QTRY_VERIFY(m_window->activeFocusItem()
+                    && m_window->activeFocusItem()->inherits("QQuickTextField"));
         QVERIFY(!controller()->hasProfiles());
-        QVERIFY(controller()->isLocked());
+        // The form is only one click away, and its cancel leads back here.
+        shown.click(shown.itemWith("label", u"Add profile"_s));
+        QTRY_COMPARE(passwordInputs(m_window).size(), 2);
+        shown.click(shown.button(u"Cancel"_s));
+        QTRY_VERIFY(passwordInputs(m_window).isEmpty());
+        QVERIFY(!shown.button(u"Create a profile"_s));
+        QCOMPARE(int(m_opened->entries()->kind()), kind);
     }
 
 private:
     Engine &m_engine;
     std::unique_ptr<QTemporaryDir> m_directory;
     std::unique_ptr<BrowserWindows> m_windows;
+    QPointer<BrowserWindow> m_opened;
     QPointer<QQuickWindow> m_window;
 };
 

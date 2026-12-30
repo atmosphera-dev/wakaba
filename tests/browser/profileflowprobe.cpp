@@ -7,7 +7,6 @@
 
 #include "browserwindows.h"
 #include "platform.h"
-#include "profilewindows.h"
 
 #include <QSocketNotifier>
 
@@ -45,20 +44,24 @@ class Probe : public QObject
 public:
     Probe(Engine &engine, const QString &directory) : m_windows(&engine, directory)
     {
-        m_window = m_windows.openProfiles();
+        m_shown = m_windows.openInitial();
+        m_window = m_shown ? m_shown->window() : nullptr;
         if (!m_window || !QTest::qWaitForWindowExposed(m_window))
             qFatal("The profile flow probe window could not open");
-        connect(controller(), &ProfilesController::created, this,
-                [] { tell({{u"event"_s, u"created"_s}}); });
-        connect(m_windows.profiles()->sessions(), &ProfileSessions::sessionChanged, this,
+        connect(m_shown->controller(), &ProfilesController::created, this, [this](const QUuid &id) {
+            m_profile = id;
+            tell({{u"event"_s, u"created"_s}});
+        });
+        connect(m_windows.sessions(), &ProfileSessions::sessionChanged, this,
                 [this](const QUuid &) { tellState(); });
-        connect(m_windows.profiles()->sessions(), &ProfileSessions::unlockRefused, this,
+        connect(m_windows.sessions(), &ProfileSessions::unlockRefused, this,
                 [](const QUuid &) { tell({{u"event"_s, u"refused"_s}}); });
-        connect(m_windows.windows(), &OpenWindows::allClosed, this,
-                [] { QCoreApplication::exit(); });
+        connect(m_windows.closing(), &EntryClosing::windowClosed, this,
+                [] { tell({{u"event"_s, u"window closed"_s}}); });
+        connect(&m_windows, &BrowserWindows::allClosed, this, [] { QCoreApplication::exit(); });
     }
 
-    void stop() { m_windows.windows()->quit(); }
+    void stop() { m_windows.quit(); }
 
     bool run(const QJsonObject &command)
     {
@@ -75,7 +78,24 @@ public:
             secret.wipe();
             QTest::keyClick(m_window, Qt::Key_Return);
         } else if (action == u"lock") {
-            controller()->lock();
+            m_windows.closing()->lockAll();
+        } else if (action == u"another window") {
+            m_windows.openAs(*m_shown);
+            tell({{u"event"_s, u"windows"_s}, {u"open"_s, openIn()}});
+        } else if (action == u"close profile") {
+            m_shown->entries()->select(EntryKind::Profile, m_profile);
+            m_windows.closing()->closeEntry(m_shown->entries()->selectedEntry());
+        } else if (action == u"choose") {
+            m_shown->entries()->select(EntryKind::Profile, m_profile);
+            tell({{u"event"_s, u"windows"_s}, {u"open"_s, openIn()}});
+        } else if (action == u"close window") {
+            // The commands are for the other one from here on.
+            BrowserWindow *closing = m_shown;
+            m_shown = m_windows.windows().last();
+            m_window = m_shown->window();
+            closing->window()->close();
+        } else if (action == u"windows") {
+            tell({{u"event"_s, u"windows"_s}, {u"open"_s, openIn()}});
         } else if (action == u"unlock") {
             Password secret = passwordOf(command);
             const auto inputs = passwordInputs(m_window);
@@ -94,11 +114,12 @@ public:
     }
 
 private:
-    ProfilesController *controller() { return m_windows.profiles()->controller(); }
+    // In how many windows the profile is open.
+    int openIn() { return int(m_windows.entries()->ofProfile(m_profile).size()); }
 
     void tellState()
     {
-        const auto *session = m_windows.profiles()->sessions()->session(controller()->selected());
+        const auto *session = m_windows.sessions()->session(m_profile);
         if (!session)
             return;
         if (session->state() == ProfileSession::State::Locked)
@@ -108,7 +129,9 @@ private:
     }
 
     BrowserWindows m_windows;
+    BrowserWindow *m_shown = nullptr;
     QQuickWindow *m_window = nullptr;
+    QUuid m_profile;
     Password m_kept;
 };
 
