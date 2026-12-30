@@ -49,8 +49,10 @@ public:
     void remove(int row, int count) override;
     void update(const QAbstractItemModel &model, int row, int count) override;
     double height(int row, double width) const override;
-    // How high the note with this text is in a row of this width, or 0 without a text.
-    Q_INVOKABLE double remarkHeight(const QString &text, int indent, double width) const;
+    // How high the note with this text is in a row of this width, or 0 without a text. A button
+    // has a line of its own.
+    Q_INVOKABLE double remarkHeight(const QString &text, bool hasButton, int indent,
+                                    double width) const;
 
 private:
     struct Line
@@ -59,6 +61,7 @@ private:
         bool foldOnly = false;
         CodeWrap::Measured code;
         QString remark;
+        bool replaced = false;
     };
 
     Line lineOf(const QAbstractItemModel &model, int row) const;
@@ -81,6 +84,7 @@ private:
     int m_spansRole = -1;
     int m_indentRole = -1;
     int m_remarkRole = -1;
+    int m_replacedRole = -1;
     mutable std::optional<CodeWrap> m_wrap;
     QList<Line> m_lines;
 };

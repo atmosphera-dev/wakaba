@@ -19,6 +19,8 @@ Item {
     required property bool changed
     // Something to say about a piece of this line, or nothing.
     required property string remark
+    // Whether it says that the page has replaced what was typed.
+    required property bool replaced
 
     // Its sizes. The lines are laid out before there are rows, so both have to agree.
     required property SourceMeasure sizes
@@ -40,6 +42,8 @@ Item {
     // Clicked, and not on a fold.
     signal chosen(int nodeId)
     signal foldToggled(int foldId)
+    // The words that the page has replaced should come back.
+    signal putBackWanted()
 
     // A row that is being removed has no index.
     readonly property bool exists: inUse && index >= 0
@@ -284,7 +288,7 @@ Item {
             topMargin: row.sizes.padding + code.lineCount * row.sizes.lineHeight
                        + row.sizes.remarkAbove
         }
-        height: row.sizes.remarkHeight(row.remark, row.indent, row.width)
+        height: row.sizes.remarkHeight(row.remark, row.replaced, row.indent, row.width)
         visible: row.remark !== ""
         radius: 6
         color: Theme.notice
@@ -295,8 +299,12 @@ Item {
         Accessible.name: row.remark
 
         UiText {
+            id: words
+
             anchors {
-                fill: parent
+                left: parent.left
+                right: parent.right
+                top: parent.top
                 margins: row.sizes.remarkPadding
             }
             text: row.remark
@@ -306,6 +314,14 @@ Item {
             lineHeight: row.sizes.remarkLine
             lineHeightMode: Text.FixedHeight
             Accessible.ignored: true
+        }
+        LinkButton {
+            anchors { left: words.left; top: words.bottom }
+            height: row.sizes.remarkLine
+            verticalPadding: 0
+            visible: row.replaced
+            text: qsTr("Put my words back")
+            onClicked: row.putBackWanted()
         }
     }
     // While somebody types here, the mouse moves the cursor and selects.

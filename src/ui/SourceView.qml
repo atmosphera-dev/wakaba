@@ -427,6 +427,7 @@ FocusScope {
                         row.selectWord()
                 }
                 onFoldToggled: (foldId) => view.model.toggleFold(foldId)
+                onPutBackWanted: view.model.putBack(index)
                 onStartsMatchChanged: {
                     if (startsMatch)
                         view.firstRow = row

@@ -149,7 +149,7 @@ private slots:
                 {SourceModel::NodeIdRole, "nodeId"}, {SourceModel::IndentRole, "indent"},
                 {SourceModel::SpansRole, "spans"},   {SourceModel::FoldIdRole, "foldId"},
                 {SourceModel::FoldedRole, "folded"}, {SourceModel::ChangedRole, "changed"},
-                {SourceModel::RemarkRole, "remark"},
+                {SourceModel::RemarkRole, "remark"}, {SourceModel::ReplacedRole, "replaced"},
         };
         QCOMPARE(model.roleNames(), expected);
         QCOMPARE(model.rowCount(), 0);
@@ -816,6 +816,64 @@ private slots:
         f.send(f.page.remove(picture.node));
         QVERIFY(f.isCurrent());
         f.tree.setDocument(f.page.document());
+        QVERIFY(f.isCurrent());
+    }
+
+    // The page put something else where somebody had typed.
+    void replacedByThePage_data()
+    {
+        QTest::addColumn<QString>("html");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("attribute");
+        QTest::newRow("text in its tags") << u"<p>Page</p>"_s << u"p"_s << QString();
+        QTest::newRow("text in a line") << u"<p>Page<b>x</b></p>"_s << u"p"_s << QString();
+        QTest::newRow("lines") << u"<pre>Page\nb\nc</pre>"_s << u"pre"_s << QString();
+        QTest::newRow("attribute") << u"<a href='Page'>x</a>"_s << u"a"_s << u"href"_s;
+        QTest::newRow("empty") << u"<p>Page</p>"_s << u"p"_s << u"empty"_s;
+    }
+    void replacedByThePage()
+    {
+        QFETCH(QString, html);
+        QFETCH(QString, name);
+        QFETCH(QString, attribute);
+        const bool isEmpty = attribute == u"empty";
+        Followed f(Followed::bodyOf(html));
+        const SourcePlace place = attribute.isEmpty() || isEmpty
+                ? SourcePlace{f.page.findText(u"Page"_s), {}}
+                : SourcePlace{f.id(name), attribute};
+        const auto notes = [&] {
+            QList<int> rows;
+            for (int row = 0; row < f.model.rowCount(); ++row) {
+                const QModelIndex index = f.model.index(row);
+                if (index.data(SourceModel::ReplacedRole).toBool())
+                    rows.append(row);
+                if (index.data(SourceModel::ReplacedRole).toBool()
+                    != !index.data(SourceModel::RemarkRole).toString().isEmpty())
+                    return QList{-1};
+            }
+            return rows;
+        };
+        QSignalSpy wanted(&f.model, &SourceModel::putBackWanted);
+        QVERIFY(f.model.startEdit(place.node, place.attribute, 0).isValid());
+        f.model.edit(u"mine"_s);
+        if (isEmpty)
+            f.send(f.page.setText(place.node, {}));
+        f.model.setRemark(place, SourceRemark{place, SourceRemark::Replaced, u"mine"_s});
+        // Not while somebody types there.
+        QCOMPARE(notes(), QList<int>());
+        QVERIFY(f.text().contains(u"mine"));
+        f.model.endEdit();
+        f.model.forgetDraft();
+        QVERIFY(!f.text().contains(u"mine"));
+        QCOMPARE(notes().size(), 1);
+        QVERIFY(notes().first() >= 0);
+        QVERIFY(f.isCurrent());
+        f.model.putBack(0);
+        QCOMPARE(wanted.size(), 0);
+        f.model.putBack(notes().first());
+        QCOMPARE(wanted.first().first().value<SourcePlace>(), place);
+        f.model.setRemark(place, std::nullopt);
+        QCOMPARE(notes(), QList<int>());
         QVERIFY(f.isCurrent());
     }
 

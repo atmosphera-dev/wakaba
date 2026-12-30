@@ -401,6 +401,31 @@ Item {
             compare(lines.rowHeight(2), before)
         }
 
+        function test_puttingBack_data() {
+            return [{ tag: "mouse" }, { tag: "keyboard" }]
+        }
+        function test_puttingBack(data) {
+            const lines = Finder.all(view, (item) => item instanceof RowView)[0]
+            const before = lines.rowHeight(2)
+            const button = () => Finder.all(view, (item) => item instanceof LinkButton)[0]
+            verify(!button())
+            source.setReplaced(2, true)
+            waitForPolish(root.Window.window)
+            compare(lines.rowHeight(2), before + 60 + 16)
+            compare(row(2).implicitHeight, lines.rowHeight(2))
+            const note = Finder.all(view, (item) => item.objectName === "remark")[0]
+            const place = Finder.placeIn(button(), note)
+            compare(place.y + place.height, note.height - 10)
+            if (data.tag === "mouse") {
+                mouseClick(button())
+            } else {
+                button().forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Return)
+            }
+            verify(!button())
+            compare(lines.rowHeight(2), before)
+        }
+
         function test_escapeBringsBack() {
             clickHeading(0)
             type("Oh ")

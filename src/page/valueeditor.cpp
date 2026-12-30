@@ -92,6 +92,17 @@ void ValueEditor::undo(const SourcePlace &wished)
     }
 }
 
+void ValueEditor::putBack(const SourcePlace &wished)
+{
+    const auto place = placeOf(wished);
+    const auto known = place ? m_values.constFind(*place) : m_values.cend();
+    if (known == m_values.cend() || known->remark != SourceRemark::Replaced)
+        return;
+    m_steps->endStep();
+    change(wished, QString(known->replaced));
+    m_steps->endStep();
+}
+
 void ValueEditor::restore(const Place &place, const QString &before)
 {
     const auto known = m_values.constFind(place);
@@ -187,12 +198,17 @@ void ValueEditor::look(const Place &place)
     known.present = *present;
     if (*present == known.written)
         return;
+    const bool wasTyped = known.wanted != known.original;
     // The page has changed its own part, so that is what it had there.
     known.original = *present;
     known.kept = *present;
     if (!known.wished) {
-        setRemark(place, std::nullopt);
+        // Its last word counts, or the two would go on changing it for ever.
+        if (wasTyped)
+            known.replaced = known.wanted;
         known.wanted = *present;
+        if (wasTyped)
+            setRemark(place, SourceRemark::Replaced);
     }
     emit elementChanged(elementOf(place));
     forgetIfUnchanged(place);
@@ -201,7 +217,8 @@ void ValueEditor::look(const Place &place)
 void ValueEditor::forgetIfUnchanged(const Place &place)
 {
     const auto known = m_values.constFind(place);
-    const bool settled = known != m_values.cend() && !known->wished && m_underWay != place;
+    const bool settled =
+            known != m_values.cend() && !known->wished && m_underWay != place && !known->remark;
     if (settled && known->wanted == known->original && known->present == known->original)
         m_values.erase(known);
 }
@@ -284,9 +301,12 @@ void ValueEditor::tellRemark(const Place &place)
 {
     const Value known = m_values.value(place);
     const SourcePlace now{m_tree->nodeOf(place.node), place.attribute};
+    const bool isReplaced = known.remark == SourceRemark::Replaced;
     emit remarked(now,
-                  known.remark ? std::optional(SourceRemark{now, *known.remark, known.wanted})
-                               : std::nullopt);
+                  known.remark
+                          ? std::optional(SourceRemark{now, *known.remark,
+                                                       isReplaced ? known.replaced : known.wanted})
+                          : std::nullopt);
 }
 
 void ValueEditor::onAnswer(bool ok)

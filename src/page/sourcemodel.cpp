@@ -65,6 +65,8 @@ QList<int> changedRoles(const SourceRow &before, const SourceRow &after)
         roles.append(SourceModel::ChangedRole);
     if (before.remark != after.remark)
         roles.append(SourceModel::RemarkRole);
+    if (before.replaced != after.replaced)
+        roles.append(SourceModel::ReplacedRole);
     return roles;
 }
 
@@ -142,6 +144,8 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
         return row.changed;
     case RemarkRole:
         return row.remark;
+    case ReplacedRole:
+        return row.replaced.has_value();
     }
     return {};
 }
@@ -149,9 +153,9 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> SourceModel::roleNames() const
 {
     return {
-            {NodeIdRole, "nodeId"}, {IndentRole, "indent"}, {SpansRole, "spans"},
-            {FoldIdRole, "foldId"}, {FoldedRole, "folded"}, {ChangedRole, "changed"},
-            {RemarkRole, "remark"},
+            {NodeIdRole, "nodeId"}, {IndentRole, "indent"},     {SpansRole, "spans"},
+            {FoldIdRole, "foldId"}, {FoldedRole, "folded"},     {ChangedRole, "changed"},
+            {RemarkRole, "remark"}, {ReplacedRole, "replaced"},
     };
 }
 
@@ -257,7 +261,7 @@ QVariant SourceModel::startEdit(int nodeId, const QString &attribute, int start)
     }
     // Somebody goes on with what the page didn't take.
     const auto remark = std::ranges::find(m_state.remarks, place, &SourceRemark::place);
-    if (remark != m_state.remarks.cend())
+    if (remark != m_state.remarks.cend() && remark->kind != SourceRemark::Replaced)
         value = remark->text;
     const int parent = attribute.isEmpty() ? node->parent : nodeId;
     for (int row = firstRow(parent); row >= 0 && row <= lastRow(parent); ++row) {
@@ -345,6 +349,15 @@ void SourceModel::undo()
 {
     endEdit();
     emit undoWanted();
+}
+
+void SourceModel::putBack(int row)
+{
+    if (row < 0 || row >= m_rows.size() || !m_rows.at(row).replaced)
+        return;
+    const SourcePlace place = *m_rows.at(row).replaced;
+    endEdit();
+    emit putBackWanted(place);
 }
 
 void SourceModel::setCanUndo(bool can)

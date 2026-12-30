@@ -6,6 +6,7 @@
 #include "sourcetidy.h"
 
 #include <algorithm>
+#include <utility>
 #include <functional>
 
 namespace wakaba {
@@ -192,8 +193,7 @@ SourceRow SourceWriter::openingRow(int nodeId, int indent) const
                   .element = elementOf(nodeId),
                   .indent = indent,
                   .spans = {},
-                  .changed = m_state.changed.contains(nodeId),
-                  .remark = remarkOf(opened)};
+                  .changed = m_state.changed.contains(nodeId)};
     if (addOpeningTag(row.spans, opened, nodeId) > 0)
         addAttributeFold(row, nodeId);
     if (isOneLine(opened)) {
@@ -202,6 +202,7 @@ SourceRow SourceWriter::openingRow(int nodeId, int indent) const
         if (!isVoid(opened) || !opened.children.isEmpty())
             addSpan(row.spans, SourceSpan::Tag, closingTag(opened));
     }
+    addRemark(row);
     return row;
 }
 
@@ -376,6 +377,8 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
     for (const DomAttribute &attribute : node.attributes) {
         const SourceDraft *draft = draftOf(node.id, attribute.name);
         const SourceRemark *remark = remarkOn(node.id, attribute.name);
+        // Then what the page has is shown.
+        const bool isReplaced = remark && remark->kind == SourceRemark::Replaced;
         const bool shown = isShownAttribute(node, attribute.name);
         if (!shown)
             ++foldable;
@@ -385,14 +388,14 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
         const qsizetype rest = attribute.value.size() - length;
         const QString value = open ? attribute.value : attribute.value.first(length);
         const QString before = u' ' + attribute.name + "=\""_L1;
-        if (draft || remark) {
+        if (draft || (remark && !isReplaced)) {
             addSpan(spans, SourceSpan::Attribute, before);
             spans.append(draft ? draftSpan(SourceSpan::Attribute, *draft)
                                : SourceSpan{.kind = SourceSpan::Attribute,
                                             .text = escapedAttribute(remark->text),
                                             .place = remark->place,
                                             .length = remark->text.size()});
-            spans.last().wrong = remark != nullptr;
+            spans.last().wrong = remark && !isReplaced;
             addSpan(spans, SourceSpan::Attribute, u"\""_s);
             continue;
         }
@@ -455,26 +458,39 @@ const SourceRemark *SourceWriter::remarkOn(int nodeId, const QString &attribute)
     return found == m_state.remarks.cend() ? nullptr : &*found;
 }
 
-// The first thing to say about an attribute of an element.
-QString SourceWriter::remarkOf(const DomNode &node) const
+// The first thing to say about a piece of a row.
+void SourceWriter::addRemark(SourceRow &row) const
 {
-    const auto found = std::ranges::find_if(m_state.remarks, [&](const SourceRemark &remark) {
-        return remark.place.node == node.id;
-    });
-    if (found == m_state.remarks.cend())
-        return {};
-    const QString kept = keptThing(node, found->place.attribute);
-    if (found->kind == SourceRemark::NoAddress)
-        return "This address doesn't work. "_L1 + kept;
-    const QString scheme = found->text.trimmed().section(u':', 0, 0).toLower();
-    return "Add a site after "_L1 + scheme + "://. "_L1 + kept;
+    for (const SourceSpan &span : std::as_const(row.spans)) {
+        const auto &[nodeId, attribute] = span.place;
+        const SourceRemark *remark = nodeId ? remarkOn(nodeId, attribute) : nullptr;
+        if (!remark)
+            continue;
+        if (remark->kind == SourceRemark::Replaced) {
+            // Whoever types there doesn't see what the page has, so it can wait.
+            if (draftOf(nodeId, attribute))
+                continue;
+            row.remark = u"The page changed this."_s;
+            row.replaced = span.place;
+            return;
+        }
+        const QString kept = keptThing(node(nodeId), attribute);
+        if (remark->kind == SourceRemark::NoAddress) {
+            row.remark = "This address doesn't work. "_L1 + kept;
+        } else {
+            const QString scheme = remark->text.trimmed().section(u':', 0, 0).toLower();
+            row.remark = "Add a site after "_L1 + scheme + "://. "_L1 + kept;
+        }
+        return;
+    }
 }
 
 // Whether somebody deleted all of a text. Its place stays, so that something can be written there
 // again. Pages have empty texts of their own, which nobody needs to see.
 bool SourceWriter::isEmptied(const DomNode &text) const
 {
-    return text.value.isEmpty() && m_state.changed.contains(text.parent) && isEditable(text);
+    return text.value.isEmpty() && isEditable(text)
+            && (m_state.changed.contains(text.parent) || remarkOn(text.id));
 }
 
 // A text where white space doesn't count. What is around the words stays out of what can be
@@ -618,6 +634,7 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
     const Verbatim written = writeVerbatim(node.id, 0);
     QList<SourceRow> rows;
     rows.reserve(written.lines.size());
+    std::optional<SourcePlace> told;
     for (int line = 0; line < written.lines.size(); ++line) {
         SourceRow row{.node = node.id,
                       .part = line == 0 ? SourceRow::Opening : SourceRow::Line,
@@ -626,8 +643,13 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
                       .indent = indent,
                       .spans = written.lines.at(line),
                       .changed = written.changed.contains(line)
-                              || (line == 0 && m_state.changed.contains(node.id)),
-                      .remark = line == 0 ? remarkOf(node) : QString()};
+                              || (line == 0 && m_state.changed.contains(node.id))};
+        addRemark(row);
+        // Once is enough, also for a text with many lines.
+        if (row.replaced && std::exchange(told, row.replaced) == row.replaced) {
+            row.remark.clear();
+            row.replaced.reset();
+        }
         if (written.folds.contains(line))
             addAttributeFold(row, node.id);
         rows.append(row);
@@ -652,6 +674,8 @@ QList<SourceRow> SourceWriter::textRows(const DomNode &node, int indent, bool ke
                      .element = elementOf(node.id),
                      .indent = indent,
                      .spans = lines.lines.at(line)});
+        if (line == 0)
+            addRemark(rows.last());
     }
     return rows;
 }

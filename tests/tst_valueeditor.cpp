@@ -233,7 +233,7 @@ private slots:
 
         // The page changes it itself, which takes back the wrong one.
         s.tell(s.html.setAttribute(s.link().node, u"href"_s, u"/z"_s));
-        QCOMPARE(last(), std::nullopt);
+        QCOMPARE(last()->kind, SourceRemark::Replaced);
         s.steps.endStep();
         s.editor.change(s.link(), u"http:"_s);
         s.browser.answerAll();
@@ -253,6 +253,61 @@ private slots:
         s.browser.answerAll();
         QCOMPARE(s.shown(s.link()), u"https://a"_s);
         QCOMPARE(remarked.size(), 0);
+    }
+
+    // What the page puts there afterwards counts, and what was typed can come back.
+    void replacedByThePage()
+    {
+        Setup s;
+        QSignalSpy remarked(&s.editor, &ValueEditor::remarked);
+        const auto last = [&] {
+            return remarked.last().last().value<std::optional<SourceRemark>>();
+        };
+        s.editor.change(s.heading(), u"Lava"_s);
+        s.browser.answerAll();
+        s.steps.endStep();
+        QCOMPARE(remarked.size(), 0);
+        s.tell(s.html.setText(s.text(), u"Two"_s));
+        QCOMPARE(last(), (SourceRemark{s.heading(), SourceRemark::Replaced, u"Lava"_s}));
+        // It goes on, but the words stay the same.
+        s.tell(s.html.setText(s.text(), u"Three"_s));
+        QCOMPARE(remarked.size(), 1);
+        QCOMPARE(s.browser.waiting.size(), 0);
+
+        // The page does it again, at once. That is told, and nothing else happens.
+        s.browser.sent.clear();
+        s.answerOfThePage = u"Four"_s;
+        s.editor.putBack(s.heading());
+        s.browser.answerAll();
+        QCOMPARE(s.sent(), QStringList{u"Lava"_s});
+        QCOMPARE(s.shown(s.heading()), u"Four"_s);
+        QCOMPARE(last()->text, u"Lava"_s);
+
+        s.answerOfThePage.reset();
+        s.editor.putBack(s.heading());
+        s.browser.answerAll();
+        QCOMPARE(last(), std::nullopt);
+        QCOMPARE(s.shown(s.heading()), u"Lava"_s);
+        // Only once.
+        s.editor.putBack(s.heading());
+        QCOMPARE(s.browser.waiting.size(), 0);
+        s.steps.undo();
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.heading()), u"Four"_s);
+    }
+
+    // Undo is an answer to it, too.
+    void undoAfterReplacing()
+    {
+        Setup s;
+        QSignalSpy remarked(&s.editor, &ValueEditor::remarked);
+        s.editor.change(s.heading(), u"Lava"_s);
+        s.browser.answerAll();
+        s.tell(s.html.setText(s.text(), u"Two"_s));
+        s.steps.undo();
+        s.browser.answerAll();
+        QCOMPARE(s.shown(s.heading()), u"Two"_s);
+        QCOMPARE(remarked.last().last().value<std::optional<SourceRemark>>(), std::nullopt);
     }
 
     void refusedChange()

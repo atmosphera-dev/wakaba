@@ -30,6 +30,7 @@ public:
         FoldedRole,
         ChangedRole,
         RemarkRole,
+        ReplacedRole,
     };
 
     using QAbstractListModel::QAbstractListModel;
@@ -55,6 +56,9 @@ public:
 
     // Says something about a span of a row, which is wrong then; without a text it is fine.
     Q_INVOKABLE void setRemark(int row, int span, const QString &remark);
+    // Says that the page has replaced something in a row, or not any more.
+    Q_INVOKABLE void setReplaced(int row, bool replaced);
+    Q_INVOKABLE void putBack(int row) { setReplaced(row, false); }
     // Shows an inline style on an element; an empty one takes it away.
     Q_INVOKABLE void setInlineStyle(int nodeId, const QString &style);
     // Adds lines of text under the header, for tests that need a long page.
@@ -78,6 +82,7 @@ private:
         bool folded = false;
         bool changed = false;
         QString remark = {};
+        bool replaced = false;
     };
 
     int rowOfFold(int foldId) const;

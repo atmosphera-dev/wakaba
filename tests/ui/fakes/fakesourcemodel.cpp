@@ -75,6 +75,8 @@ QVariant FakeSourceModel::data(const QModelIndex &index, int role) const
         return line.changed;
     case RemarkRole:
         return line.remark;
+    case ReplacedRole:
+        return line.replaced;
     }
     return {};
 }
@@ -82,9 +84,9 @@ QVariant FakeSourceModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> FakeSourceModel::roleNames() const
 {
     return {
-            {NodeIdRole, "nodeId"}, {IndentRole, "indent"}, {SpansRole, "spans"},
-            {FoldIdRole, "foldId"}, {FoldedRole, "folded"}, {ChangedRole, "changed"},
-            {RemarkRole, "remark"},
+            {NodeIdRole, "nodeId"}, {IndentRole, "indent"},     {SpansRole, "spans"},
+            {FoldIdRole, "foldId"}, {FoldedRole, "folded"},     {ChangedRole, "changed"},
+            {RemarkRole, "remark"}, {ReplacedRole, "replaced"},
     };
 }
 
@@ -119,6 +121,13 @@ void FakeSourceModel::setRemark(int row, int span, const QString &remark)
     piece.insert(u"wrong"_s, !remark.isEmpty());
     line.spans[span] = piece;
     emit dataChanged(index(row), index(row), {SpansRole, RemarkRole});
+}
+
+void FakeSourceModel::setReplaced(int row, bool replaced)
+{
+    m_lines[row].remark = replaced ? u"The page changed this."_s : QString();
+    m_lines[row].replaced = replaced;
+    emit dataChanged(index(row), index(row), {RemarkRole, ReplacedRole});
 }
 
 int FakeSourceModel::rowOfFold(int foldId) const

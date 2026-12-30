@@ -54,6 +54,7 @@ void SourceMeasure::reset(const QAbstractItemModel *model)
     m_spansRole = model->roleNames().key("spans", -1);
     m_indentRole = model->roleNames().key("indent", -1);
     m_remarkRole = model->roleNames().key("remark", -1);
+    m_replacedRole = model->roleNames().key("replaced", -1);
     insert(*model, 0, model->rowCount());
 }
 
@@ -81,6 +82,7 @@ SourceMeasure::Line SourceMeasure::lineOf(const QAbstractItemModel &model, int r
     Line line;
     line.indent = index.data(m_indentRole).toInt();
     line.remark = index.data(m_remarkRole).toString();
+    line.replaced = index.data(m_replacedRole).toBool();
     // The same as SourceMarkup.isFoldOnly().
     line.foldOnly =
             spans.size() == 1 && spans.first().toMap().value(u"kind"_s).toString() == "fold"_L1;
@@ -98,16 +100,18 @@ double SourceMeasure::height(int row, double width) const
     const double code = wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
     if (line.remark.isEmpty())
         return code;
-    return code + m_remarkAbove + remarkHeight(line.remark, line.indent, width) + m_remarkBelow;
+    return code + m_remarkAbove + remarkHeight(line.remark, line.replaced, line.indent, width)
+            + m_remarkBelow;
 }
 
-double SourceMeasure::remarkHeight(const QString &text, int indent, double width) const
+double SourceMeasure::remarkHeight(const QString &text, bool hasButton, int indent,
+                                   double width) const
 {
     if (text.isEmpty())
         return 0;
     const double room = width - m_start - indent * m_indent - m_remarkEnd - 2 * m_remarkPadding;
-    return wrappedLines(text, m_remarkFont, std::max(1.0, room)) * m_remarkLine
-            + 2 * m_remarkPadding;
+    const int lines = wrappedLines(text, m_remarkFont, std::max(1.0, room)) + (hasButton ? 1 : 0);
+    return lines * m_remarkLine + 2 * m_remarkPadding;
 }
 
 } // namespace wakaba

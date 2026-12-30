@@ -37,6 +37,8 @@ public:
         ChangedRole,
         // Something to say below the line, or an empty text.
         RemarkRole,
+        // Whether the remark is about words that the page has replaced; see putBack().
+        ReplacedRole,
     };
     Q_ENUM(Role)
 
@@ -74,6 +76,8 @@ public:
 
     // Takes the last change back.
     Q_INVOKABLE void undo();
+    // Puts back what was typed, where the page has replaced it.
+    Q_INVOKABLE void putBack(int row);
     bool canUndo() const { return m_canUndo; }
     void setCanUndo(bool can);
 
@@ -90,6 +94,7 @@ signals:
     // forgetDraft() has to follow.
     void editEnded();
     void undoWanted();
+    void putBackWanted(const wakaba::SourcePlace &place);
     // The kid opened or closed the code of this element, for example of a picture.
     void contentsShown(int elementId, bool shown);
 

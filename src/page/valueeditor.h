@@ -37,6 +37,9 @@ public:
     void change(const SourcePlace &place, const QString &value);
     // Gives a place back what the page had there. This is a step as well.
     void undo(const SourcePlace &place);
+    // Puts back what somebody typed and the page has replaced since. It happens once: when the
+    // page replaces it again, it is only told again.
+    void putBack(const SourcePlace &place);
 
     // What the place has, or will have once the page has answered.
     std::optional<QString> value(const SourcePlace &place) const;
@@ -87,6 +90,8 @@ private:
         bool wished = false;
         // What there is to say about it.
         std::optional<SourceRemark::Kind> remark = {};
+        // What was typed there before the page replaced it.
+        QString replaced = {};
     };
 
     std::optional<Place> placeOf(const SourcePlace &place) const;

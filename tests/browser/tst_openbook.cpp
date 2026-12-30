@@ -1349,6 +1349,40 @@ private slots:
         QVERIFY(!book->source()->canUndo());
     }
 
+    // The page changes what somebody typed. While they type they don't notice; afterwards the
+    // line says so, and the words can come back.
+    void pageChangesWhatWasTyped()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto heading = [&] { return textInPage(*book, u"h1.textContent"_s); };
+        const auto write = [&](const QString &text) {
+            run(book->page, u"document.querySelector('h1').firstChild.data = '%1'"_s.arg(text));
+        };
+        const auto button = [&] { return book->itemWith("text", u"Put my words back"_s); };
+        clickInRow(*book, u"Volcanoes"_s, 4);
+        type(*book, u"Hot "_s);
+        QTRY_COMPARE(heading(), u"Hot Volcanoes"_s);
+        write(u"Mine"_s);
+        QTRY_COMPARE(heading(), u"Mine"_s);
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Hot Volcanoes</h1>"));
+        type(*book, u"red "_s);
+        QTRY_COMPARE(heading(), u"Hot red Volcanoes"_s);
+        QVERIFY(!button());
+        QTest::keyClick(book->window, Qt::Key_Return);
+
+        write(u"Mine"_s);
+        QTRY_VERIFY(button());
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Mine</h1>"));
+        // It gets its place when it is drawn.
+        book->window->grabWindow();
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(button()));
+        QTRY_COMPARE(heading(), u"Hot red Volcanoes"_s);
+        QTRY_VERIFY(!button());
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Hot red Volcanoes</h1>"));
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+    }
+
     // Types a size, a color and a new line under the source.
     void typingStyles()
     {

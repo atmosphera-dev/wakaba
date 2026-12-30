@@ -71,6 +71,8 @@ struct SourceRow
     bool changed = false;
     // Something to say about a piece of this line, or nothing.
     QString remark = {};
+    // The piece where the words that the page has replaced can be put back.
+    std::optional<SourcePlace> replaced = {};
 
     bool isSameRowAs(const SourceRow &other) const
     {
@@ -115,6 +117,8 @@ struct SourceRemark
         NoSite,
         // An address that makes no sense.
         NoAddress,
+        // The page has put something else there since.
+        Replaced,
     };
 
     SourcePlace place;
@@ -189,7 +193,7 @@ private:
     bool isEditable(const DomNode &text) const;
     const SourceDraft *draftOf(int nodeId, const QString &attribute = {}) const;
     const SourceRemark *remarkOn(int nodeId, const QString &attribute = {}) const;
-    QString remarkOf(const DomNode &node) const;
+    void addRemark(SourceRow &row) const;
     bool isEmptied(const DomNode &text) const;
     Verbatim writeVerbatim(int rootId, int wantedId) const;
     void writeLines(Verbatim &lines, const DomNode &text) const;
