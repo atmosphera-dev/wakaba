@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "contexts.h"
+#include "openentries.h"
+
+#include <QAbstractListModel>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+namespace wakaba {
+
+// What is open in one window, and which place of the bar is selected there. A locked profile
+// can be selected without being open: its lock page is shown then. A selected profile that is
+// not locked is always open, also when it was unlocked in another window.
+class WindowEntries : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Each window of the program has one.")
+    Q_PROPERTY(Kind kind READ kind NOTIFY selectionChanged)
+    // Empty unless a profile is selected.
+    Q_PROPERTY(QString profileId READ profileId NOTIFY selectionChanged)
+    // The entry that is shown. Zero for a locked profile.
+    Q_PROPERTY(qint64 selectedEntry READ selectedEntry NOTIFY selectionChanged)
+    Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
+
+public:
+    // In the order of EntryKind.
+    enum Kind { NoProfile, Guest, Profile };
+    Q_ENUM(Kind)
+    enum Role { EntryIdRole = Qt::UserRole + 1, KindRole, ProfileIdRole, ContextRole };
+    Q_ENUM(Role)
+
+    // Adds a window to the entries, which must outlive it, and removes it at the end.
+    explicit WindowEntries(OpenEntries &entries, QObject *parent = nullptr);
+    ~WindowEntries() override;
+
+    WindowId window() const { return m_window; }
+
+    Kind kind() const { return Kind(m_kind); }
+    QString profileId() const;
+    QUuid profile() const { return m_profile; }
+    EntryId selectedEntry() const;
+    int selectedRow() const { return rowOf(selectedEntry()); }
+
+    Q_INVOKABLE void selectNoProfile() { select(EntryKind::NoProfile); }
+    // Begins a new session if none is open in this window.
+    Q_INVOKABLE void selectGuest() { select(EntryKind::Guest); }
+    Q_INVOKABLE void selectProfile(const QString &id);
+    void select(EntryKind kind, const QUuid &profile = {});
+    // The same place as in another window, with tabs of its own.
+    void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
+    // Shows an entry of this window, because it has a question.
+    void show(EntryId entry);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+signals:
+    void selectionChanged();
+
+private:
+    int rowOf(EntryId id) const;
+    bool isSelected(const Entry &entry) const;
+    void add(const Entry &entry);
+    void remove(const Entry &entry, OpenEntries::End how);
+    void openSelected();
+
+    OpenEntries &m_entries;
+    QList<Entry> m_rows;
+    EntryKind m_kind = EntryKind::NoProfile;
+    QUuid m_profile;
+    WindowId m_window = 0;
+};
+
+} // namespace wakaba

@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QUuid>
 
 #include <optional>
@@ -72,11 +73,20 @@ public:
     // Includes a profile that is being created.
     bool allLocked() const;
 
+    // What the lock page of a profile says, in whatever window. Kept until it is unlocked
+    // again: its last changes could not be written.
+    void noteChangesLost(const QUuid &id);
+    bool changesLost(const QUuid &id) const { return m_changesLost.contains(id); }
+    // Kept from the time when it was unlocked: after how many minutes without use it locks.
+    void noteLockMinutes(const QUuid &id, int minutes) { m_lockMinutes[id] = minutes; }
+    int lockMinutes(const QUuid &id) const { return m_lockMinutes.value(id); }
+
 signals:
     // The profiles in the list, or what is known about them, changed.
     void profilesChanged();
     void sessionChanged(const QUuid &id);
     void unlockRefused(const QUuid &id);
+    void changesLostChanged(const QUuid &id);
     // id is null when there is no new profile in the list.
     void createFinished(wakaba::ProfileSessions::CreateResult result, const QUuid &id);
 
@@ -101,6 +111,8 @@ private:
     ProfileBackend &m_backend;
     QHash<QUuid, ProfileSession *> m_sessions;
     std::optional<NewProfile> m_new;
+    QSet<QUuid> m_changesLost;
+    QHash<QUuid, int> m_lockMinutes;
 };
 
 } // namespace wakaba

@@ -1,0 +1,321 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "windowentries.h"
+
+#include "contexts.h"
+#include "idtext.h"
+
+#include <QSignalSpy>
+#include <QTest>
+
+#include <map>
+#include <memory>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+// Contexts that are only told apart. Unlocked profiles have one.
+class Contexts : public QObject
+{
+public:
+    EntryContexts source()
+    {
+        const auto make = [this] {
+            ++made;
+            return new BrowsingContext(nullptr, this);
+        };
+        return {make, make, [this](const QUuid &id) {
+                    const auto found = m_profiles.find(id);
+                    return found == m_profiles.end() ? nullptr : found->second.get();
+                }};
+    }
+    void unlock(OpenEntries &entries, const QUuid &id)
+    {
+        m_profiles[id] = std::make_unique<BrowsingContext>(nullptr, this);
+        entries.profileChanged(id);
+    }
+    // As the backend does it: the context is gone before anybody is told.
+    void lock(OpenEntries &entries, const QUuid &id)
+    {
+        m_profiles.erase(id);
+        entries.profileChanged(id);
+    }
+    BrowsingContext *of(const QUuid &id) const { return m_profiles.at(id).get(); }
+
+    int made = 0;
+
+private:
+    std::map<QUuid, std::unique_ptr<BrowsingContext>> m_profiles;
+};
+
+struct Program
+{
+    Contexts contexts;
+    OpenEntries entries{contexts.source()};
+    const QUuid home = QUuid::createUuid();
+    const QUuid school = QUuid::createUuid();
+};
+
+BrowsingContext *contextOf(const WindowEntries &window)
+{
+    return window.index(window.selectedRow())
+            .data(WindowEntries::ContextRole)
+            .value<BrowsingContext *>();
+}
+
+} // namespace
+
+class TestWindowEntries : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void beginsWithNoProfile()
+    {
+        Program p;
+        WindowEntries window(p.entries);
+        QCOMPARE(window.kind(), WindowEntries::NoProfile);
+        QCOMPARE(window.profileId(), QString());
+        QCOMPARE(window.rowCount(), 1);
+        QCOMPARE(window.selectedRow(), 0);
+        QVERIFY(contextOf(window));
+        // It can't be closed.
+        p.entries.end({window.selectedEntry()}, OpenEntries::End::Closed);
+        QCOMPARE(window.rowCount(), 1);
+    }
+
+    // Line 1: both stay open, each with the entry that keeps its tabs.
+    void switchingKeepsBothOpen()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        p.contexts.unlock(p.entries, p.school);
+        WindowEntries window(p.entries);
+        QSignalSpy selected(&window, &WindowEntries::selectionChanged);
+        window.selectProfile(idToText(p.home));
+        const EntryId home = window.selectedEntry();
+        QVERIFY(home);
+        QCOMPARE(selected.size(), 1);
+        window.selectProfile(idToText(p.school));
+        const EntryId school = window.selectedEntry();
+        QVERIFY(school && school != home);
+        window.selectProfile(idToText(p.home));
+        QCOMPARE(window.selectedEntry(), home);
+        QCOMPARE(window.rowCount(), 3);
+        QCOMPARE(selected.size(), 3);
+        QCOMPARE(contextOf(window), p.contexts.of(p.home));
+        // The same one again changes nothing.
+        window.selectProfile(idToText(p.home));
+        QCOMPARE(selected.size(), 3);
+    }
+
+    // Line 2: another window has an entry of its own in the same context.
+    void openProfileOpensInAnotherWindow()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        first.select(EntryKind::Profile, p.home);
+        QCOMPARE(second.kind(), WindowEntries::NoProfile);
+        QCOMPARE(second.rowCount(), 1);
+        second.select(EntryKind::Profile, p.home);
+        QVERIFY(first.selectedEntry() != second.selectedEntry());
+        QCOMPARE(contextOf(first), contextOf(second));
+        QCOMPARE(p.entries.ofProfile(p.home).size(), 2);
+    }
+
+    void lockedProfileIsSelectedButNotOpen()
+    {
+        Program p;
+        WindowEntries window(p.entries);
+        QSignalSpy selected(&window, &WindowEntries::selectionChanged);
+        window.select(EntryKind::Profile, p.home);
+        QCOMPARE(window.kind(), WindowEntries::Profile);
+        QCOMPARE(window.profileId(), idToText(p.home));
+        QCOMPARE(window.selectedEntry(), 0);
+        QCOMPARE(window.selectedRow(), -1);
+        QCOMPARE(selected.size(), 1);
+        QVERIFY(!p.entries.isHeld(p.home));
+        // Unlocking another one opens nothing here.
+        p.contexts.unlock(p.entries, p.school);
+        QCOMPARE(window.selectedEntry(), 0);
+        p.contexts.unlock(p.entries, p.home);
+        QVERIFY(window.selectedEntry());
+        QCOMPARE(selected.size(), 2);
+    }
+
+    void unlockingOpensWhereverItIsShown()
+    {
+        Program p;
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        WindowEntries other(p.entries);
+        first.select(EntryKind::Profile, p.home);
+        second.select(EntryKind::Profile, p.home);
+        p.contexts.unlock(p.entries, p.home);
+        QVERIFY(first.selectedEntry() && second.selectedEntry());
+        QCOMPARE(other.rowCount(), 1);
+    }
+
+    // Lines 3 and 4, as far as they are about the window.
+    void closingGoesOnWithNoProfile_data()
+    {
+        QTest::addColumn<bool>("guest");
+        QTest::addColumn<bool>("selected");
+        for (const bool guest : {false, true}) {
+            for (const bool selected : {false, true}) {
+                QTest::addRow("%s, %s", guest ? "guest" : "profile",
+                              selected ? "selected" : "in the background")
+                        << guest << selected;
+            }
+        }
+    }
+
+    void closingGoesOnWithNoProfile()
+    {
+        QFETCH(bool, guest);
+        QFETCH(bool, selected);
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        p.contexts.unlock(p.entries, p.school);
+        WindowEntries window(p.entries);
+        WindowEntries other(p.entries);
+        const auto selectIt = [&](WindowEntries &in) {
+            in.select(guest ? EntryKind::Guest : EntryKind::Profile, guest ? QUuid() : p.home);
+        };
+        selectIt(window);
+        selectIt(other);
+        const EntryId closed = window.selectedEntry();
+        if (!selected)
+            window.select(EntryKind::Profile, p.school);
+        const EntryId before = window.selectedEntry();
+        p.entries.end({closed}, OpenEntries::End::Closed);
+        QVERIFY(!p.entries.entry(closed));
+        if (selected)
+            QCOMPARE(window.kind(), WindowEntries::NoProfile);
+        else
+            QCOMPARE(window.selectedEntry(), before);
+        // The other window still has it.
+        QVERIFY(other.selectedEntry());
+        QCOMPARE(p.entries.isHeld(p.home), !guest);
+    }
+
+    void eachGuestIsASessionOfItsOwn()
+    {
+        Program p;
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        first.selectGuest();
+        second.selectGuest();
+        QVERIFY(contextOf(first) != contextOf(second));
+        const EntryId before = first.selectedEntry();
+        first.selectNoProfile();
+        first.selectGuest();
+        QCOMPARE(first.selectedEntry(), before);
+        const int made = p.contexts.made;
+        p.entries.end({before}, OpenEntries::End::Closed);
+        first.selectGuest();
+        QVERIFY(first.selectedEntry() != before);
+        QCOMPARE(p.contexts.made, made + 1);
+    }
+
+    // Lines 7 and 8: it ends in all windows, and those that showed it show why.
+    void lockingEndsItInAllWindows()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        p.contexts.unlock(p.entries, p.school);
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        first.select(EntryKind::Profile, p.home);
+        second.select(EntryKind::Profile, p.home);
+        second.select(EntryKind::Profile, p.school);
+        // Its pages have to go while the entry is still known, and all entries go together.
+        QList<int> heldWhenGone;
+        connect(&p.entries, &OpenEntries::ending, &p.entries,
+                [&](const Entry &entry) { QVERIFY(p.entries.entry(entry.id)); });
+        connect(&p.entries, &OpenEntries::ended, &p.entries,
+                [&](const Entry &) { heldWhenGone << int(p.entries.ofProfile(p.home).size()); });
+        p.contexts.lock(p.entries, p.home);
+        QCOMPARE(heldWhenGone, QList<int>({0, 0}));
+        QCOMPARE(first.kind(), WindowEntries::Profile);
+        QCOMPARE(first.profileId(), idToText(p.home));
+        QCOMPARE(first.selectedEntry(), 0);
+        QCOMPARE(contextOf(second), p.contexts.of(p.school));
+        QCOMPARE(second.rowCount(), 2);
+    }
+
+    // What was open belongs to the unlock before.
+    void newUnlockDoesNotContinueAnOldEntry()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        WindowEntries window(p.entries);
+        window.select(EntryKind::Profile, p.home);
+        const EntryId before = window.selectedEntry();
+        p.contexts.unlock(p.entries, p.home);
+        QVERIFY(window.selectedEntry() && window.selectedEntry() != before);
+        QCOMPARE(contextOf(window), p.contexts.of(p.home));
+        QVERIFY(!p.entries.entry(before));
+    }
+
+    void closingAWindowLeavesTheOthersAlone()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        p.contexts.unlock(p.entries, p.school);
+        auto first = std::make_unique<WindowEntries>(p.entries);
+        WindowEntries second(p.entries);
+        first->select(EntryKind::Profile, p.home);
+        first->select(EntryKind::Profile, p.school);
+        second.select(EntryKind::Profile, p.home);
+        const WindowId gone = first->window();
+        first.reset();
+        QVERIFY(p.entries.inWindow(gone).isEmpty());
+        QVERIFY(!p.entries.isHeld(p.school));
+        QVERIFY(p.entries.isHeld(p.home));
+        QCOMPARE(second.rowCount(), 2);
+        QCOMPARE(p.entries.open(gone, EntryKind::Guest), 0);
+    }
+
+    // Line 10.
+    void newWindowSelectsTheSame()
+    {
+        Program p;
+        WindowEntries first(p.entries);
+        first.select(EntryKind::Profile, p.home);
+        WindowEntries locked(p.entries);
+        locked.selectAs(first);
+        QCOMPARE(locked.profileId(), first.profileId());
+        QCOMPARE(locked.selectedEntry(), 0);
+        first.selectGuest();
+        WindowEntries guest(p.entries);
+        guest.selectAs(first);
+        QCOMPARE(guest.kind(), WindowEntries::Guest);
+        QVERIFY(contextOf(guest) != contextOf(first));
+    }
+
+    void showsAnEntryThatHasAQuestion()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        WindowEntries window(p.entries);
+        WindowEntries other(p.entries);
+        window.select(EntryKind::Profile, p.home);
+        other.selectGuest();
+        const EntryId asking = window.selectedEntry();
+        window.selectNoProfile();
+        window.show(asking);
+        QCOMPARE(window.selectedEntry(), asking);
+        // Not one of another window.
+        window.show(other.selectedEntry());
+        QCOMPARE(window.selectedEntry(), asking);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestWindowEntries)
+#include "tst_windowentries.moc"

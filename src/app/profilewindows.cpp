@@ -26,8 +26,8 @@ ProfileWindows::ProfileWindows(Engine &engine, QQmlEngine &qml, QString director
 {
     connect(engine.profiles(), &AlloyProfileBackend::lockedByItself, &m_sessions,
             &ProfileSessions::backendLocked);
-    connect(engine.profiles(), &AlloyProfileBackend::changesLost, &m_controller,
-            &ProfilesController::noteChangesLost);
+    connect(engine.profiles(), &AlloyProfileBackend::changesLost, &m_sessions,
+            &ProfileSessions::noteChangesLost);
     // The kid turns away from Wakaba, perhaps to end the session.
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, engine.profiles(),
             [backend = engine.profiles()](Qt::ApplicationState state) {

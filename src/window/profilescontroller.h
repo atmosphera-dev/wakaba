@@ -10,7 +10,6 @@
 #include "profilesettings.h"
 
 #include <QAbstractItemModel>
-#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -70,9 +69,16 @@ public:
     enum CreateAttempt { CreateIdle, CreateWorking, CreateFailed };
     Q_ENUM(CreateAttempt)
 
+    enum class Start {
+        // As long as there is a profile, one is selected.
+        FirstProfile,
+        // None is selected until show() is called.
+        NoProfile,
+    };
+
     // Both must outlive this object.
     ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
-                       QObject *parent = nullptr);
+                       QObject *parent = nullptr, Start start = Start::FirstProfile);
     ~ProfilesController() override;
 
     using CreateDispatch = std::function<void(std::function<void()>)>;
@@ -88,6 +94,8 @@ public:
     bool canLockAll() const { return !m_sessions.allLocked(); }
 
     QUuid selected() const { return m_selected; }
+    // Null for none: the window shows something else than a password profile.
+    void show(const QUuid &id) { selectId(id); }
     QString handle() const;
     QUrl picture() const;
     bool isLocked() const;
@@ -95,8 +103,7 @@ public:
     int lockReason() const;
     int idleMinutes() const;
     int unlockAttempt() const;
-    bool changesLost() const { return m_losses.contains(m_selected); }
-    void noteChangesLost(const QUuid &id);
+    bool changesLost() const { return m_sessions.changesLost(m_selected); }
     // An exact-unlock editor accepted new settings outside this adapter.
     void refreshSettings(const QUuid &id);
 
@@ -159,16 +166,18 @@ private:
     ProfileSessions &m_sessions;
     ProfileSettingsStore &m_settings;
     ProfileListModel m_model;
+    const Start m_start;
     QUuid m_selected;
-    // Profiles that stayed locked at the last try, until the next one.
+    // Profiles that are being unlocked from here, and those that stayed locked at the last
+    // try, until the next one. Another window doesn't show that.
+    QSet<QUuid> m_unlocking;
     QSet<QUuid> m_refused;
-    QSet<QUuid> m_losses;
-    // The lock times, as they were while the profiles were unlocked.
-    QHash<QUuid, int> m_knownMinutes;
 
     std::optional<ProfilePicture> m_newPicture;
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;
+    // The profile that is being created is that of this window.
+    bool m_createsHere = false;
     CreateDispatch m_createDispatch;
     LockDispatch m_lockDispatch;
     std::shared_ptr<PendingCreate> m_pendingCreate;

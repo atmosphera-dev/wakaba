@@ -47,6 +47,7 @@ wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(scriptwatch)
 wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
+wakaba_add_browser_test(windowentries)
 wakaba_add_browser_test(windowtabs)
 
 # Real pages in real windows. These need a desktop session.

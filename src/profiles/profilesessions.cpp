@@ -169,8 +169,16 @@ void ProfileSessions::finishCreating(const QUuid &id, bool ok)
     emit createFinished(result, result == CreateResult::Created ? created.id : QUuid());
 }
 
+void ProfileSessions::noteChangesLost(const QUuid &id)
+{
+    m_changesLost.insert(id);
+    emit changesLostChanged(id);
+}
+
 void ProfileSessions::onSessionChanged(const QUuid &id)
 {
+    if (const auto *changed = m_sessions.value(id); changed && changed->state() == State::Unlocked)
+        m_changesLost.remove(id);
     emit sessionChanged(id);
     dropUnlisted();
 }

@@ -13,6 +13,7 @@ qt_add_qml_module(wakaba_app
         browserwindows.cpp browserwindows.h
         dialogkeeper.cpp dialogkeeper.h
         frameaction.cpp frameaction.h
+        openentries.cpp openentries.h
         openwindows.cpp openwindows.h
         pagereader.cpp pagereader.h
         profilebrowsers.cpp profilebrowsers.h
@@ -20,6 +21,7 @@ qt_add_qml_module(wakaba_app
         profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
         untiltheend.cpp untiltheend.h
+        windowentries.cpp windowentries.h
         windowtabs.cpp windowtabs.h
     QML_FILES
         BrowserWindow.qml
