@@ -333,3 +333,14 @@ foreach(name IN ITEMS contexts lists)
     )
     set_tests_properties(${name} PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endforeach()
+
+# What is open in the windows, and when it closes, with everything but the encryption.
+foreach(name IN ITEMS profileholders)
+    add_executable(tst_${name} tst_${name}.cpp fakeprogram.h)
+    target_link_libraries(tst_${name}
+        PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::Test wakaba_fakes wakaba_fakesplugin
+    )
+    wakaba_use_alloy_runtime(tst_${name})
+    add_test(NAME ${name} COMMAND tst_${name})
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endforeach()

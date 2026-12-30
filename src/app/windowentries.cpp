@@ -112,6 +112,18 @@ void WindowEntries::remove(const Entry &entry, OpenEntries::End how)
         emit selectionChanged();
 }
 
+BrowsingContext *WindowEntries::usedContext() const
+{
+    const int row = m_kind == EntryKind::Profile ? selectedRow() : -1;
+    return row < 0 ? nullptr : m_rows.at(row).context.data();
+}
+
+void WindowEntries::noteActivity()
+{
+    if (BrowsingContext *context = usedContext())
+        context->noteActivity();
+}
+
 int WindowEntries::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : int(m_rows.size());

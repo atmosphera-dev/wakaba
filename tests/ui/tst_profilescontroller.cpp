@@ -100,7 +100,12 @@ private slots:
         const auto unlock = [](ProfilesController &controller, const QString &text) {
             type(text, [&](PasswordHandover *password) { controller.unlock(password); });
         };
+        QSignalSpy started(&first, &ProfilesController::unlockStarted);
+        QSignalSpy startedElsewhere(&second, &ProfilesController::unlockStarted);
         unlock(first, u"wuff"_s);
+        QCOMPARE(started.size(), 1);
+        QCOMPARE(started.first().first().toUuid(), first.selected());
+        QCOMPARE(startedElsewhere.size(), 0);
         QTRY_COMPARE(first.unlockAttempt(), int(ProfilesController::UnlockRefused));
         // Only who has tried hears it, also when the other one tries later.
         QCOMPARE(second.unlockAttempt(), int(ProfilesController::UnlockIdle));
@@ -133,9 +138,11 @@ private slots:
         ProfilesController first(fake.sessions(), store, nullptr, Start::NoProfile);
         ProfilesController second(fake.sessions(), store, nullptr, Start::NoProfile);
         QSignalSpy created(&first, &ProfilesController::created);
+        QSignalSpy started(&first, &ProfilesController::createStarted);
         QSignalSpy createdElsewhere(&second, &ProfilesController::created);
         type(u"meow"_s, [&](PasswordHandover *password) { first.create(u"school"_s, password); });
         QTRY_COMPARE(created.size(), 1);
+        QCOMPARE(started.size(), 1);
         QCOMPARE(first.handle(), u"school"_s);
         QVERIFY(second.hasProfiles());
         QVERIFY(second.selected().isNull());

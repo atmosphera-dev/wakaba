@@ -118,8 +118,10 @@ void ProfilesController::unlock(PasswordHandover *password)
     if (!found || !password)
         return;
     m_refused.remove(m_selected);
-    if (found->unlock(password->take()))
+    if (found->unlock(password->take())) {
         m_unlocking.insert(m_selected);
+        emit unlockStarted(m_selected);
+    }
 }
 
 void ProfilesController::selectIdForClosing(const QString &id)
@@ -231,6 +233,7 @@ void ProfilesController::startCreating(const std::shared_ptr<PendingCreate> &req
     }
     m_pendingCreate.reset();
     m_createsHere = true;
+    emit createStarted();
     const auto started =
             m_sessions.create(request->handle, request->picture, std::move(request->password));
     if (started != ProfileSessions::CreateResult::Created) {

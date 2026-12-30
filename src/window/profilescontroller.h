@@ -140,6 +140,9 @@ signals:
     void selectedChanged();
     void settingsChanged();
     void newProfileChanged();
+    // From here, not from another window.
+    void unlockStarted(const QUuid &id);
+    void createStarted();
     // There is a new profile. It is selected and unlocked.
     void created();
 

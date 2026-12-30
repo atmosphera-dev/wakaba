@@ -55,6 +55,11 @@ public:
     // Shows an entry of this window, because it has a question.
     void show(EntryId entry);
 
+    // The profile that is used when the kid uses this window, as its context. Null for No
+    // profile and Guest: browsing there keeps no profile from locking.
+    BrowsingContext *usedContext() const;
+    void noteActivity();
+
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;

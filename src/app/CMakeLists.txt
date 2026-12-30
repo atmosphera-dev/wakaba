@@ -18,6 +18,7 @@ qt_add_qml_module(wakaba_app
         pagereader.cpp pagereader.h
         profilebrowsers.cpp profilebrowsers.h
         profileclosing.cpp profileclosing.h
+        profileholders.cpp profileholders.h
         profilewindows.cpp profilewindows.h
         startaddress.cpp startaddress.h
         untiltheend.cpp untiltheend.h
