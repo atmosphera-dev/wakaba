@@ -33,10 +33,6 @@ FocusScope {
         anchors.fill: parent
         spacing: 0
 
-        SetupBar {
-            empty: !view.hasProfiles
-            Layout.fillWidth: true
-        }
         FirstStartPage {
             visible: !view.creating
             Layout.fillWidth: true

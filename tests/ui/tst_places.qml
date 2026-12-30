@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Wakaba.Fakes
 import Wakaba.Ui
@@ -74,10 +75,16 @@ Item {
             compare(count(SiteRecordsPage), 0)
             compare(count(LockPage), 1)
             window.place = PlaceButtons.Place.None
-            click("Settings")
+            click("Menu")
+            const settings = () => Finder.all(window.T.Overlay.overlay, item => item instanceof MenuEntry
+                                              && item.text === "Settings")[0]
+            tryVerify(settings)
+            waitForPolish(root.Window.window)
+            mouseClick(settings())
+            tryCompare(window, "place", PlaceButtons.Place.Settings)
             compare(count(SettingsPage), 1)
             compare(count(LockPage) + count(TabStrip) + count(AddressField) + count(Book), 0)
-            compare(Finder.all(window, (item) => ["Lock", "Site records"].includes(item.text)).length, 0)
+            compare(Finder.all(window, (item) => ["Close", "Site records"].includes(item.text)).length, 0)
             click("Back to personal")
             compare(count(LockPage), 1)
         }
@@ -85,7 +92,7 @@ Item {
         function test_levels() {
             open({ screen: "records" })
             const line = Finder.centerY(named("Back to Volcanoes"), window)
-            for (const name of ["Lock", "Site records", "Settings"])
+            for (const name of ["Close", "Site records", "Settings"])
                 fuzzyCompare(Finder.centerY(named(name), window), line, 0.51, name)
         }
 

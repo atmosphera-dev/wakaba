@@ -17,7 +17,7 @@ Window {
     // new-profiles starts without any.
     property string screen
 
-    readonly property bool connected: ["profiles", "new-profiles"].includes(screen)
+    readonly property bool connected: setup || ["profiles", "new-profiles"].includes(screen)
     readonly property bool setup: ["first-start", "create"].includes(screen)
 
     width: 1440
@@ -32,16 +32,13 @@ Window {
 
         anchors.fill: parent
         focus: true
-        sourceComponent: preview.setup ? setupComponent
-                       : preview.connected ? profilesComponent : windowComponent
+        sourceComponent: preview.connected ? profilesComponent : windowComponent
     }
     // Only what is on the screen can be opened.
     Timer {
         interval: 100
         running: true
         onTriggered: {
-            const setup = view.item as FakeSetup
-            setup?.settle()
             const window = view.item as FakeWindow
             window?.settle()
         }
@@ -57,20 +54,13 @@ Window {
         }
     }
     Component {
-        id: setupComponent
-
-        FakeSetup {
-            creating: preview.screen === "create"
-            focus: true
-        }
-    }
-    Component {
         id: profilesComponent
 
         FakeProfilesWindow {
             id: profilesWindow
 
             focus: true
+            creating: preview.screen === "create"
             onPictureRequested: dialog.open()
             Component.onCompleted: {
                 fake.delay = 600

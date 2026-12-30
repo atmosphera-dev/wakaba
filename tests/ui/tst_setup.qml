@@ -102,13 +102,6 @@ Item {
             compare(problems(), [])
         }
 
-        function test_barSaysThatThereAreNoProfiles() {
-            open(false)
-            verify(texts().includes("No profiles yet"))
-            setup.hasProfiles = true
-            verify(!texts().includes("No profiles yet"))
-        }
-
         function test_create() {
             open(true)
             const spy = spyOn("createRequested")
@@ -263,7 +256,7 @@ Item {
                 const control = named(name)
                 control.forceActiveFocus(Qt.TabFocusReason)
                 const place = Finder.placeIn(control, setup)
-                verify(place.y >= 96 && place.y + place.height <= setup.height, name)
+                verify(place.y >= 45 && place.y + place.height <= setup.height, name)
             }
             for (const text of all((item) => item instanceof UiText)) {
                 const place = Finder.placeIn(text, setup)

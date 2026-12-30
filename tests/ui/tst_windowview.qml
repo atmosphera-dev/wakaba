@@ -85,16 +85,16 @@ Item {
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
                     "school: encrypted on disk", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"
+                    "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
                     "No profile", "Guest", "Add profile",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
-                    "No profile", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
+                    "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
                     "No profile", "Guest", "Add profile",
-                    "New tab", "Close New tab", "Add tab", "Guest", "Menu",
+                    "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
                     "Back", "Forward", "Reload", "Address", "Site records", "Settings",
                     "Fold between page and source"
                 ] }
@@ -177,7 +177,9 @@ Item {
             window.canLockAll = true
             verify(names().includes("Lock all"))
             window.hasSettings = true
-            verify(names().includes("Settings"))
+            keyClick(Qt.Key_F10)
+            tryVerify(() => menuTexts().includes("Settings"))
+            keyClick(Qt.Key_Escape)
         }
 
         function test_signals_data() {
@@ -193,7 +195,7 @@ Item {
                 { tag: "school: encrypted on disk", name: "explanationToggled" },
                 { tag: "Back", name: "backRequested" },
                 { tag: "Reload", name: "reloadRequested" },
-                { tag: "Lock", name: "lockRequested" },
+                { tag: "Close", name: "profileCloseRequested" },
                 { tag: "Site records", name: "recordsRequested" },
                 { tag: "Settings", name: "settingsRequested" }
             ]
@@ -218,14 +220,14 @@ Item {
             open(4)
             compare(names().sort(), [
                 "Add profile", "school", "personal", "general", "Lock all", "Guest",
-                "No profile", "Settings", "Menu", "Password for personal", "Show password",
+                "No profile", "Menu", "Password for personal", "Show password",
                 "Unlock personal"].sort())
             verify(named("Password for personal").activeFocus)
             compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
                                                  || item instanceof AddressRow).length, 0)
             const texts = Finder.all(window, (item) => item instanceof UiText)
                                 .map((item) => item.text)
-            verify(texts.includes("personal: locked"))
+            verify(texts.includes("personal: locked, encrypted on disk"))
             compare(texts.filter((text) => text.includes("olcano")), [])
         }
 
@@ -262,7 +264,7 @@ Item {
             open(4)
             const spy = createTemporaryObject(spyComponent, root, { target: window,
                                                                    signalName: "settingsRequested" })
-            mouseClick(named("Settings"))
+            chooseInMenu("Settings")
             compare(spy.count, 1)
         }
 
@@ -379,11 +381,10 @@ Item {
             const wide = names()
             resize(900)
             const gone = ["Fold between page and source", "Undo", "Source",
-                          "Drag font size", "Mix color", "Change color", "+ Add a line",
-                          "school: encrypted on disk"]
+                          "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
-                                        .concat("Open source", "school: encrypted").sort())
-            for (const name of ["Lock", "Site records", "Lock all", "Guest",
+                                        .concat("Open source").sort())
+            for (const name of ["Close", "Site records", "Lock all", "Guest",
                                 "No profile", "Add profile"])
                 compare(named(name).tip, name)
             compare(named("personal").Accessible.description, "Locked")
@@ -508,10 +509,10 @@ Item {
             open(5)
             const bar = () => Finder.all(window, (item) => item instanceof InfoBar)[0]
             verify(bar())
-            mouseClick(Finder.all(window, item => item instanceof FlatButton && item.text === "No profile")[0])
+            mouseClick(named("No profile: nothing kept"))
             verify(!bar())
             keyClick(Qt.Key_Tab)
-            mouseClick(Finder.all(window, item => item instanceof FlatButton && item.text === "No profile")[0])
+            mouseClick(named("No profile: nothing kept"))
             compare(bar().text, "Nothing about the sites you visit is kept, not even until you close the tab")
         }
 
@@ -535,7 +536,7 @@ Item {
             }
             level(["Volcanoes", "Close Volcanoes", "Loading", "Add tab", "school: encrypted on disk",
                    "Menu"])
-            level(["Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"])
+            level(["Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"])
 
             const column = ["school", "personal", "general", "Lock all", "Guest", "No profile"]
             for (const name of column)
@@ -618,7 +619,7 @@ Item {
                                                                    screen: data.screen ?? "" })
             window.settle()
             waitForPolish(root.Window.window)
-            window.toggleMenu()
+            keyClick(Qt.Key_F10)
             tryVerify(() => menuTexts().length > 0)
             compare(menuTexts(), data.texts)
             window.toggleMenu()
@@ -660,14 +661,17 @@ Item {
             }
         }
 
-        // The brand stands above the profiles, or beside the tabs without them.
+        // The mark is above the profiles and the name is beside the tabs.
         function test_brand() {
             open(1)
             const brand = () => Finder.placeIn(Finder.all(window, (item) => item instanceof Brand)[0],
                                                window)
-            verify(brand().x + brand().width <= 146)
+            verify(brand().x + brand().width <= 68)
+            const word = () => Finder.all(part(TopRow), item => item instanceof UiText
+                                          && item.text === "Wakaba")[0]
+            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("Volcanoes"), window).x)
             open(6)
-            verify(brand().x + brand().width <= Finder.placeIn(named("New tab"), window).x)
+            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("New tab"), window).x)
         }
 
         function test_noText_isCutOff() {

@@ -75,7 +75,6 @@ qt_add_qml_module(wakaba_ui
         LeafPane.qml
         LeafRule.qml
         LeafText.qml
-        LockBar.qml
         LockPage.qml
         MenuButton.qml
         MenuEntry.qml
@@ -104,7 +103,6 @@ qt_add_qml_module(wakaba_ui
         SettingLink.qml
         SettingsPage.qml
         SettingSwitch.qml
-        SetupBar.qml
         SetupView.qml
         SiteDetails.qml
         SiteList.qml
@@ -128,6 +126,7 @@ qt_add_qml_module(wakaba_ui
         TypeableText.qml
         TabItem.qml
         TabStrip.qml
+        TopRow.qml
         TextBox.qml
         Theme.qml
         ThinScrollBar.qml

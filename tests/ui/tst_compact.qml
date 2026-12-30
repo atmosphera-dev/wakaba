@@ -85,6 +85,9 @@ Item {
         function named(name) {
             let found = all(item => item instanceof T.AbstractButton
                                    && item.Accessible.name === name)
+            if (name === "Close" && found.length > 1)
+                found = Finder.all(all(item => item instanceof QuestionCard)[0],
+                                   item => item instanceof T.AbstractButton && item.Accessible.name === name)
             if (found.length > 1)
                 found = found.filter(item => item instanceof LeafButton)
             if (found.length > 1) {
@@ -223,6 +226,15 @@ Item {
                 }
             }
         }
+        function test_statusBesideTabs() {
+            open(browserComponent, { width: 900, height: 600 }, { frame: 1 })
+            const status = named("school: encrypted on disk")
+            const add = named("Add tab")
+            visibleControl(add)
+            disjoint(add, status)
+            for (const text of Finder.all(status, item => item instanceof UiText))
+                verify(!text.truncated, text.text)
+        }
         function test_browser(data) {
             open(browserComponent, data, { frame: data.frame })
             surface.settle()
@@ -263,8 +275,9 @@ Item {
             const leaf = all(item => item instanceof LeafColumn)[0]
             const area = Finder.all(leaf, item => item instanceof ScrollArea)[0]
             compare(area.offset, 0)
-            compare(Finder.placeIn(leaf, root).y, 96)
-            compare(Finder.placeIn(headings[0], root).y, 150)
+            // The shared top row belongs to the window, outside SetupView.
+            compare(Finder.placeIn(leaf, root).y, Theme.paneLabel)
+            compare(Finder.placeIn(headings[0], root).y, Theme.paneLabel + Theme.setupMargin)
             verify(shown(headings[0]), "Initial create heading is inside its clipping ancestors")
         }
         function test_create_data() { return sizes() }
@@ -322,7 +335,7 @@ Item {
             reach(password); type("meow"); keyClick(Qt.Key_Return)
             tryVerify(() => all(item => item instanceof Book).length > 0)
             surface.fake.failsToLock = true
-            click("Lock")
+            click("Close")
             tryVerify(() => all(item => item instanceof FlatButton
                                        && item.text === "Lock it again").length > 0)
             walk()

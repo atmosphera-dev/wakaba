@@ -57,6 +57,8 @@ WindowView {
     }
     onUnlockRequested: (password) => controller.unlock(password)
     onLockRequested: controller.lock()
+    // This adapter owns the only profiles window, so closing is always the last close.
+    onProfileCloseRequested: controller.lock()
     onLockAllRequested: controller.lockAll()
     onAddProfileRequested: creating = true
     onRecordsRequested: place = PlaceButtons.Place.Records

@@ -15,7 +15,7 @@ Rectangle {
     // While the page is loading, the button to reload it stops that instead.
     property bool loading: false
     property alias addressEditable: field.editable
-    property alias showLock: buttons.showLock
+    property alias showClose: buttons.showClose
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
     // Buttons without their texts.
@@ -28,7 +28,7 @@ Rectangle {
     signal addressEntered(string text)
     // The kid is done with the address field.
     signal addressLeft()
-    signal lockRequested()
+    signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
 
@@ -96,7 +96,7 @@ Rectangle {
         PlaceButtons {
             id: buttons
 
-            onLockRequested: row.lockRequested()
+            onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()
             onSettingsRequested: row.settingsRequested()
         }

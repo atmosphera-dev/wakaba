@@ -12,13 +12,13 @@ Rectangle {
     // Says where the way back leads.
     property alias backLabel: back.text
     property alias place: buttons.place
-    property alias showLock: buttons.showLock
+    property alias showClose: buttons.showClose
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
     property alias compact: buttons.compact
 
     signal backRequested()
-    signal lockRequested()
+    signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
 
@@ -48,7 +48,7 @@ Rectangle {
         PlaceButtons {
             id: buttons
 
-            onLockRequested: row.lockRequested()
+            onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()
             onSettingsRequested: row.settingsRequested()
         }

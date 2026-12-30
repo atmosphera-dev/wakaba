@@ -272,11 +272,6 @@ Item {
         function onClosingStarted() { browser.closeTransient() }
     }
     Shortcut {
-        sequence: "F10"
-        autoRepeat: false
-        onActivated: browser.surface.toggleMenu()
-    }
-    Shortcut {
         sequence: "Ctrl+T"
         autoRepeat: false
         onActivated: browser.withPages(() => browser.displayedOwner.tabs.add())
