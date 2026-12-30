@@ -45,7 +45,7 @@ private:
         {
             failAt(address);
             request(loaded.last());
-            pages.arrived();
+            pages.arrived(loaded.last());
         }
     };
 
@@ -90,13 +90,13 @@ private slots:
         QVERIFY(!setup.pages.isEngineMessage());
 
         QVERIFY(setup.request(m_site));
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isComing());
         QVERIFY(setup.pages.isShown());
 
         // Reload asks the site again.
         QVERIFY(!setup.request(m_site));
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isShown());
     }
 
@@ -145,14 +145,14 @@ private slots:
         QVERIFY(setup.request(m_site));
         QVERIFY(setup.pages.allows(other, Source::Redirect));
         QVERIFY(!setup.pages.answers()->handlerFor(other));
-        setup.pages.arrived();
+        setup.pages.arrived(other);
         QVERIFY(!setup.pages.isComing());
         QVERIFY(!setup.pages.isShown());
 
         // A page was there, so a problem with its address is one like all others.
         setup.failAt(m_site, ERR_CONNECTION_REFUSED);
         QVERIFY(setup.request(m_site));
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(setup.pages.isShown());
     }
 
@@ -170,7 +170,7 @@ private slots:
             QCOMPARE(setup.loaded, QList<QUrl>({m_site, other}));
             QVERIFY(setup.pages.isComing());
             QVERIFY(setup.request(other));
-            setup.pages.arrived();
+            setup.pages.arrived(other);
             QVERIFY(setup.pages.isShown());
         };
         setup.request(m_site);
@@ -204,7 +204,7 @@ private slots:
         setup.pages.failed(problem, failed);
         QCOMPARE(setup.loaded, QList<QUrl>{failed});
         QVERIFY(setup.request(failed));
-        setup.pages.arrived();
+        setup.pages.arrived(failed);
         QVERIFY(setup.pages.isShown());
     }
 
@@ -217,7 +217,7 @@ private slots:
         QVERIFY(setup.pages.isEngineMessage());
         QCOMPARE(setup.changes, 1);
         setup.request(m_site);
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isEngineMessage());
         QCOMPARE(setup.changes, 2);
     }
@@ -230,7 +230,7 @@ private slots:
         QVERIFY(setup.loaded.isEmpty());
         // Nor is what goes wrong when part of the page is there.
         setup.request(m_site);
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(setup.pages.failed(ERR_CONNECTION_RESET, m_site));
         QVERIFY(setup.loaded.isEmpty());
     }
@@ -255,7 +255,7 @@ private slots:
     {
         Setup setup;
         setup.request(m_site);
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(setup.pages.allows(m_other, Source::Page));
     }
 
@@ -267,14 +267,14 @@ private slots:
         // Also a second time, for Back and Reload.
         for (int visit = 0; visit < 2; ++visit) {
             QVERIFY(setup.request(address));
-            setup.pages.arrived();
+            setup.pages.arrived(address);
             QVERIFY(setup.pages.isShown());
         }
         // No way out, not even to what the page before it was about.
         QVERIFY(!setup.pages.allows(m_other, Source::Page));
         // Sites can't show it.
         setup.request(m_site);
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.allows(address, Source::Page));
         QVERIFY(!setup.pages.allows(address, Source::Redirect));
         QVERIFY(setup.followed.isEmpty());
@@ -288,7 +288,7 @@ private slots:
         // Once more while it is coming or shown: then there is nothing left to show.
         QVERIFY(!setup.pages.showStopped(m_site));
         QVERIFY(setup.request(m_site));
-        setup.pages.arrived();
+        setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.showStopped(m_site));
         QCOMPARE(setup.loaded.size(), 1);
 
@@ -326,8 +326,70 @@ private slots:
         QVERIFY(!setup.request(m_site));
         QVERIFY(setup.pages.allows(m_other, Source::Redirect));
         QVERIFY(setup.pages.isShown());
-        setup.pages.arrived();
+        setup.pages.arrived(m_other);
         QVERIFY(!setup.pages.isShown());
+    }
+
+    // Alloy had the earlier page already when the kid asked for another one. The newer one is
+    // still on its way then, and keeps all that belongs to it.
+    void earlierPageArrivesLate_data()
+    {
+        QTest::addColumn<bool>("hasBegun");
+        QTest::newRow("before Alloy has begun with the newer") << false;
+        QTest::newRow("afterwards") << true;
+    }
+    void earlierPageArrivesLate()
+    {
+        QFETCH(bool, hasBegun);
+        const QUrl other(u"http://site.example/a"_s);
+        Setup setup;
+        setup.request(m_other);
+        setup.pages.cancel();
+        setup.pages.setAttempts(m_site, other);
+        if (hasBegun)
+            setup.request(m_site);
+        else
+            QVERIFY(setup.pages.allows(QUrl(u"https://other.example/moved"_s), Source::Redirect));
+        QVERIFY(!setup.pages.arrived(hasBegun ? m_other : QUrl(u"https://other.example/moved"_s)));
+        QVERIFY(!setup.pages.isShown());
+
+        setup.failAt(m_site, ERR_CONNECTION_REFUSED);
+        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        setup.request(m_site);
+        QVERIFY(setup.pages.allows(other, Source::Redirect));
+        QVERIFY(!setup.pages.arrived(m_other));
+        QVERIFY(setup.pages.isComing());
+        QVERIFY(setup.pages.arrived(other));
+        QVERIFY(!setup.pages.isComing());
+    }
+
+    void ownPageArrivesLate()
+    {
+        Setup setup;
+        setup.failAt(m_other);
+        QVERIFY(setup.request(m_other));
+        setup.pages.cancel();
+        setup.request(m_site);
+        QVERIFY(!setup.pages.arrived(m_other));
+        QVERIFY(setup.pages.isShown());
+        QVERIFY(setup.pages.arrived(m_site));
+        QVERIFY(!setup.pages.isShown());
+    }
+
+    // A place in the page makes no other page, and what the page goes to by itself is newer.
+    void newestPage()
+    {
+        Setup setup;
+        setup.request(m_site);
+        QVERIFY(setup.pages.arrived(m_site.adjusted(QUrl::RemoveFragment)));
+        QVERIFY(setup.pages.allows(m_other, Source::Page));
+        QVERIFY(!setup.pages.arrived(m_site));
+        QVERIFY(setup.pages.arrived(m_other));
+
+        // It was a file, and no page will arrive for it.
+        setup.request(m_site);
+        setup.pages.ended();
+        QVERIFY(setup.pages.arrived(m_other));
     }
 
     void closed()

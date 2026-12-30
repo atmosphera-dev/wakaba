@@ -186,13 +186,20 @@ bool OwnPages::showStopped(const QUrl &address)
 
 void OwnPages::cancel()
 {
+    giveUp();
+    m_newest = QUrl();
+}
+
+void OwnPages::giveUp()
+{
     m_coming = false;
     m_redirecting = false;
 }
 
 void OwnPages::reset()
 {
-    cancel();
+    giveUp();
+    m_newest.reset();
     setAttempts({}, {});
     m_underWay = false;
     setShown(false, false);
@@ -202,8 +209,12 @@ bool OwnPages::allows(const QUrl &address, Source source)
 {
     if (source != Source::Wakaba && isSameDocument(address, notAnAddress()))
         return false;
-    if (source == Source::Redirect)
+    if (source == Source::Redirect) {
+        // Until Alloy has begun with the newest, this is still about an earlier one.
+        if (!m_newest || !m_newest->isEmpty())
+            m_newest = address;
         return true;
+    }
     if (source == Source::Page) {
         if (m_coming)
             return false;
@@ -218,6 +229,8 @@ bool OwnPages::allows(const QUrl &address, Source source)
     // That page names no address.
     if (isSameDocument(address, notAnAddress()))
         m_address.clear();
+    m_newest = address;
+    m_earlierIsOwn = m_answers->wasAnswered();
     m_underWay = true;
     // Neither could be reached: trying again starts with the first.
     const bool startsAgain =
@@ -231,13 +244,25 @@ bool OwnPages::allows(const QUrl &address, Source source)
     return true;
 }
 
-void OwnPages::arrived()
+bool OwnPages::arrived(const QUrl &address)
 {
+    if (m_newest && (m_newest->isEmpty() || !isSameDocument(*m_newest, address))) {
+        const bool hasBegun = !m_newest->isEmpty();
+        setShown(hasBegun ? m_earlierIsOwn : m_answers->wasAnswered(), false);
+        return false;
+    }
+    m_newest.reset();
     m_underWay = false;
-    cancel();
+    giveUp();
     if (!m_answers->wasAnswered())
         setAttempts({}, {});
     setShown(m_answers->wasAnswered(), false);
+    return true;
+}
+
+void OwnPages::ended()
+{
+    m_newest.reset();
 }
 
 bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
@@ -257,7 +282,7 @@ bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
         m_callbacks.load(address);
         return true;
     }
-    cancel();
+    giveUp();
     const auto page = pageAbout(problem);
     if (page && !linkTarget(address).isEmpty())
         show(*page, address);

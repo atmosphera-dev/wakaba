@@ -98,13 +98,18 @@ public:
 
     // Whether the view may go there.
     bool allows(const QUrl &address, Source source);
-    void arrived();
+    // Returns whether it is the page that was asked for last. An earlier one can still arrive
+    // after that, when Alloy had it already; then the newer one is still on its way.
+    bool arrived(const QUrl &address);
+    // Nothing is on its way any more: it was stopped, or it was no page but a file.
+    void ended();
     // False when there is no own page left to try.
     bool failed(cef_errorcode_t problem, const QUrl &address);
 
     CefRefPtr<OwnPageAnswers> answers() const { return m_answers; }
 
 private:
+    void giveUp();
     void show(LocalPage page, const QUrl &address);
     bool isOtherAttempt(const QUrl &address) const;
     void setShown(bool ownPage, bool engineMessage);
@@ -125,6 +130,11 @@ private:
     bool m_coming = false;
     // Between the start of a navigation and the arrival of its page.
     bool m_underWay = false;
+    // Where the newest navigation leads by now, in Alloy's own words. Empty until Alloy has
+    // begun with it, and nothing when none is on its way.
+    std::optional<QUrl> m_newest;
+    // Whether the page asked for before that one is Wakaba's.
+    bool m_earlierIsOwn = false;
 };
 
 } // namespace wakaba

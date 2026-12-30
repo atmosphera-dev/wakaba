@@ -82,6 +82,10 @@ public:
         }
     }
     bool hold = true;
+    // Hears what is asked for, and says nothing.
+    bool silent = false;
+    // Where "moved" sends the browser.
+    QUrl movedTo;
     int requests = 0;
 
 private:
@@ -93,8 +97,17 @@ private:
     {
         if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n"))
             return;
-        socket->readAll();
+        const QByteArray path = socket->readAll().split(' ').value(1);
         ++requests;
+        if (silent)
+            return;
+        if (path == "/moved") {
+            socket->write(
+                    "HTTP/1.1 302 Found\r\nConnection: close\r\nContent-Length: 0\r\nLocation: "
+                    + movedTo.toEncoded() + "\r\n\r\n");
+            socket->disconnectFromHost();
+            return;
+        }
         const QByteArray body =
                 "<html><head><title>Waiting</title></head><body>" + QByteArray(4096, ' ');
         socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n"
@@ -185,6 +198,13 @@ private:
             QTest::keyClick(browser.window, letter.toLatin1());
         QTest::keyClick(browser.window, Qt::Key_Return);
     }
+    void coverWithLink(PageView *view, const QUrl &address)
+    {
+        run(view,
+            u"const a = document.createElement('a'); a.href = '%1';"
+            "a.style.cssText = 'position: fixed; inset: 0; background: lime';"
+            "document.body.append(a);"_s.arg(address.toString()));
+    }
     // One right after the other, as if the kid had clicked them.
     void followAddresses(PageView *view, const QList<QUrl> &addresses)
     {
@@ -272,6 +292,15 @@ private slots:
             QTRY_VERIFY(!browser.view->isLoading());
         if (moment == u"reload") {
             first.hold = true;
+            if (link) {
+                // The old page stays until the click. It has to be a real one: Alloy ignores
+                // where a script goes while a page that Wakaba asked for is on its way.
+                first.silent = true;
+                coverWithLink(browser.view, m_server.address(u"dialogs.html"_s));
+                // A page that has shown nothing yet gets no clicks.
+                const QPoint inside = browser.place(100, 100);
+                QTRY_COMPARE(pixel(browser, inside.x(), inside.y()), QColor(Qt::green));
+            }
             browser.view->reload();
             QTRY_VERIFY(first.requests >= 2 && browser.view->isLoading());
         } else if (moment == u"after Stop") {
@@ -286,7 +315,9 @@ private slots:
             asked.prepend(first.address(u"intermediate"_s));
         }
         QVERIFY(watchAddress(browser));
-        if (link) {
+        if (link && moment == u"reload") {
+            browser.click(browser.view);
+        } else if (link) {
             followAddresses(browser.view, asked);
         } else {
             for (const QUrl &address : std::as_const(asked))
@@ -301,6 +332,27 @@ private slots:
         // What was entered stays, and the old page's address doesn't come back in between.
         QCOMPARE(shownAddresses(),
                  (link ? QStringList{last.toString()} : QUrl::toStringList(asked)).join(u' '));
+    }
+
+    // The site sends the kid elsewhere, and an earlier page can still arrive before that.
+    void redirectEndsTheAddressAskedFor()
+    {
+        HeldDocument first;
+        first.hold = false;
+        const Window browser(m_engine, first.address());
+        QVERIFY(QTest::qWaitForWindowActive(browser.window));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Completed first"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        first.hold = true;
+        first.movedTo = m_server.address(u"dialogs.html"_s);
+        const QList<QUrl> asked{first.address(u"intermediate"_s), first.address(u"moved"_s)};
+        QVERIFY(watchAddress(browser));
+        for (const QUrl &address : asked)
+            enterAddress(browser, address);
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), u"Dialogs"_s, patience);
+        QTRY_VERIFY(!browser.view->isLoading());
+        QCOMPARE(browser.view->pendingAddress(), QString());
+        QCOMPARE(shownAddresses(), QUrl::toStringList(asked + QList{first.movedTo}).join(u' '));
     }
 
     void sameAddressAfterFailureTriesAgain_data()

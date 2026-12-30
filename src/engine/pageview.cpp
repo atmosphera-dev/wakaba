@@ -345,8 +345,10 @@ PageClient::Callbacks PageView::Private::callbacks()
         if (!state.loading)
             dialogs.loadingEnded();
         // Without a page it was given up, or it was no page but a file.
-        if (ended && !ownPages.isComing())
+        if (ended && !ownPages.isComing()) {
+            ownPages.ended();
             setPage(false, hasPage);
+        }
         emit q->loadingChanged();
     };
     result.mayGo = [this](const QUrl &destination, OwnPages::Source source) {
@@ -369,10 +371,11 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     result.arrived = [this](const QString &shown) {
         processGone = false;
-        ownPages.arrived();
+        const bool isNewest = ownPages.arrived(QUrl(shown));
         // Alloy tells about the address only later. Until then the last one would come back.
         setShownAddress(shown);
-        setPage(false, true);
+        // An earlier page doesn't end the wait for the one that was asked for after it.
+        setPage(expecting && !isNewest, true);
         transport->scripts()->pageStarted();
         // The new page may already be on its way when the user closes the last one.
         const bool wasClosing = closingTime.isActive();
@@ -466,6 +469,7 @@ void PageView::Private::setPage(bool isExpected, bool isThere)
 void PageView::Private::endLoading()
 {
     loading.loading = false;
+    ownPages.ended();
     setPage(false, hasPage);
     emit q->loadingChanged();
 }
