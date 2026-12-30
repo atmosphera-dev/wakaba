@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "profileicons.h"
+#include "roundedpicture.h"
+
+#include <QAbstractItemModelTester>
+#include <QQmlFile>
+#include <QTest>
+#include <cmath>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+static double whiteContrast(QColor color)
+{
+    const auto linear = [](double c) {
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    const double y = 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF())
+            + 0.0722 * linear(color.blueF());
+    return 1.05 / (y + 0.05);
+}
+
+class TestProfileIcons : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void catalogue()
+    {
+        ProfileIcons icons;
+        QAbstractItemModelTester tester(&icons,
+                                        QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QCOMPARE(icons.rowCount(), 50);
+        QCOMPARE(icons.index(0).data(ProfileIcons::Id).toString(), u"home"_s);
+        QSet<QString> ids;
+        for (int row = 0; row < icons.rowCount(); ++row) {
+            const auto index = icons.index(row);
+            const auto id = index.data(ProfileIcons::Id).toString();
+            QVERIFY(!id.isEmpty() && !ids.contains(id));
+            ids.insert(id);
+            QVERIFY(!index.data(ProfileIcons::Label).toString().isEmpty());
+            QVERIFY(!index.data(ProfileIcons::Category).toString().isEmpty());
+            QCOMPARE(index.data(ProfileIcons::Base).value<QColor>(), icons.base(id));
+            QCOMPARE(index.data(ProfileIcons::Deep).value<QColor>(), icons.deep(id));
+            QVERIFY(icons.base(id).isValid() && icons.deep(id).isValid());
+            QVERIFY2(whiteContrast(icons.deep(id)) >= 4.5, qPrintable(id));
+            for (int size : {64, 128, 256}) {
+                const auto url = icons.picture(id, size);
+                QCOMPARE(url.scheme(), u"qrc"_s);
+                QVERIFY(url.path().endsWith(u"/"_s + id + u".png"_s));
+                const QImage image(QQmlFile::urlToLocalFileOrQrc(url));
+                QCOMPARE(image.size(), QSize(size, size));
+            }
+        }
+        QVERIFY(icons.picture(u"unknown"_s, 42).isEmpty());
+    }
+};
+
+QTEST_MAIN(TestProfileIcons)
+#include "tst_profileicons.moc"

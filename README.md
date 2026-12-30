@@ -115,3 +115,7 @@ the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
 made them from DM Sans, Source Serif 4 and JetBrains Mono. The files in
 `src/thirdparty/interactive` are InterActive's, under LGPL-3.0-or-later; see the README
 there.
+
+The 50 profile icons in `assets/profile-icons` were generated for Wakaba with
+`qwen_image_2.1_turbo_bf16`. The supplied icon pack does not state a license
+or name a copyright holder.

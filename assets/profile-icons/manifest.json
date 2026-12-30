@@ -1,0 +1,1288 @@
+{
+  "name": "Wakaba Kids Book Profile Icons",
+  "version": "1.0.0",
+  "style": "High-contrast children's picture-book gouache & watercolor rounded-square tiles",
+  "corner_radius_ratio": 0.214,
+  "count": 50,
+  "categories": [
+    {
+      "id": "core",
+      "label": "Core Profiles"
+    },
+    {
+      "id": "animals",
+      "label": "Animals"
+    },
+    {
+      "id": "learning",
+      "label": "Learning & Making"
+    },
+    {
+      "id": "play",
+      "label": "Play, Music & Sports"
+    },
+    {
+      "id": "treats",
+      "label": "Treats"
+    },
+    {
+      "id": "wonder",
+      "label": "Nature, Magic & Adventure"
+    }
+  ],
+  "icons": [
+    {
+      "order": 1,
+      "id": "home",
+      "label": "Home",
+      "category": "core",
+      "tile_color": "#4eb9fc",
+      "chrome_deep": "#296286",
+      "chrome_base": "#e8f6ff",
+      "chrome_deep_white_contrast": 6.59,
+      "files": {
+        "png_256": "png/256/home.png",
+        "png_128": "png/128/home.png",
+        "png_64": "png/64/home.png",
+        "png_48": "png/48/home.png",
+        "webp_256": "webp/256/home.webp",
+        "webp_128": "webp/128/home.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "order": 2,
+      "id": "school-backpack",
+      "label": "School Backpack",
+      "category": "core",
+      "tile_color": "#f34d39",
+      "chrome_deep": "#91382a",
+      "chrome_base": "#fde8e5",
+      "chrome_deep_white_contrast": 7.49,
+      "files": {
+        "png_256": "png/256/school-backpack.png",
+        "png_128": "png/128/school-backpack.png",
+        "png_64": "png/64/school-backpack.png",
+        "png_48": "png/48/school-backpack.png",
+        "webp_256": "webp/256/school-backpack.webp",
+        "webp_128": "webp/128/school-backpack.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "order": 3,
+      "id": "open-book",
+      "label": "Open Book",
+      "category": "core",
+      "tile_color": "#007b1c",
+      "chrome_deep": "#146f19",
+      "chrome_base": "#deeee1",
+      "chrome_deep_white_contrast": 6.33,
+      "files": {
+        "png_256": "png/256/open-book.png",
+        "png_128": "png/128/open-book.png",
+        "png_64": "png/64/open-book.png",
+        "png_48": "png/48/open-book.png",
+        "webp_256": "webp/256/open-book.webp",
+        "webp_128": "webp/128/open-book.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          1,
+          4
+        ]
+      },
+      "recommended_default": "school"
+    },
+    {
+      "order": 4,
+      "id": "waving-hand",
+      "label": "Waving Hand",
+      "category": "core",
+      "tile_color": "#004d47",
+      "chrome_deep": "#144d47",
+      "chrome_base": "#dee8e7",
+      "chrome_deep_white_contrast": 9.62,
+      "files": {
+        "png_256": "png/256/waving-hand.png",
+        "png_128": "png/128/waving-hand.png",
+        "png_64": "png/64/waving-hand.png",
+        "png_48": "png/48/waving-hand.png",
+        "webp_256": "webp/256/waving-hand.webp",
+        "webp_128": "webp/128/waving-hand.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          1,
+          5
+        ]
+      },
+      "recommended_default": "guest"
+    },
+    {
+      "order": 5,
+      "id": "rainbow",
+      "label": "Rainbow",
+      "category": "core",
+      "tile_color": "#003d98",
+      "chrome_deep": "#143d91",
+      "chrome_base": "#dee6f2",
+      "chrome_deep_white_contrast": 9.97,
+      "files": {
+        "png_256": "png/256/rainbow.png",
+        "png_128": "png/128/rainbow.png",
+        "png_64": "png/64/rainbow.png",
+        "png_48": "png/48/rainbow.png",
+        "webp_256": "webp/256/rainbow.webp",
+        "webp_128": "webp/128/rainbow.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          3,
+          2
+        ]
+      },
+      "recommended_default": "no-profile"
+    },
+    {
+      "order": 6,
+      "id": "shining-star",
+      "label": "Shining Star",
+      "category": "core",
+      "tile_color": "#0039a4",
+      "chrome_deep": "#143991",
+      "chrome_base": "#dee5f3",
+      "chrome_deep_white_contrast": 10.38,
+      "files": {
+        "png_256": "png/256/shining-star.png",
+        "png_128": "png/128/shining-star.png",
+        "png_64": "png/64/shining-star.png",
+        "png_48": "png/48/shining-star.png",
+        "webp_256": "webp/256/shining-star.webp",
+        "webp_128": "webp/128/shining-star.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "order": 7,
+      "id": "brown-bear",
+      "label": "Brown Bear",
+      "category": "animals",
+      "tile_color": "#3d9875",
+      "chrome_deep": "#2c6f55",
+      "chrome_base": "#e6f2ed",
+      "chrome_deep_white_contrast": 5.98,
+      "files": {
+        "png_256": "png/256/brown-bear.png",
+        "png_128": "png/128/brown-bear.png",
+        "png_64": "png/64/brown-bear.png",
+        "png_48": "png/48/brown-bear.png",
+        "webp_256": "webp/256/brown-bear.webp",
+        "webp_128": "webp/128/brown-bear.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_BrownBear_Cand2_00001_.png",
+        "grid_rc": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "order": 8,
+      "id": "kitten",
+      "label": "Kitten",
+      "category": "animals",
+      "tile_color": "#00648c",
+      "chrome_deep": "#14648c",
+      "chrome_base": "#deebf0",
+      "chrome_deep_white_contrast": 6.5,
+      "files": {
+        "png_256": "png/256/kitten.png",
+        "png_128": "png/128/kitten.png",
+        "png_64": "png/64/kitten.png",
+        "png_48": "png/48/kitten.png",
+        "webp_256": "webp/256/kitten.webp",
+        "webp_128": "webp/128/kitten.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "order": 9,
+      "id": "puppy",
+      "label": "Puppy",
+      "category": "animals",
+      "tile_color": "#fa472d",
+      "chrome_deep": "#913421",
+      "chrome_base": "#fee7e4",
+      "chrome_deep_white_contrast": 7.73,
+      "files": {
+        "png_256": "png/256/puppy.png",
+        "png_128": "png/128/puppy.png",
+        "png_64": "png/64/puppy.png",
+        "png_48": "png/48/puppy.png",
+        "webp_256": "webp/256/puppy.webp",
+        "webp_128": "webp/128/puppy.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "order": 10,
+      "id": "fox",
+      "label": "Fox",
+      "category": "animals",
+      "tile_color": "#1c6a23",
+      "chrome_deep": "#1c6a23",
+      "chrome_base": "#e1ece2",
+      "chrome_deep_white_contrast": 6.7,
+      "files": {
+        "png_256": "png/256/fox.png",
+        "png_128": "png/128/fox.png",
+        "png_64": "png/64/fox.png",
+        "png_48": "png/48/fox.png",
+        "webp_256": "webp/256/fox.webp",
+        "webp_128": "webp/128/fox.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "order": 11,
+      "id": "bunny",
+      "label": "Bunny",
+      "category": "animals",
+      "tile_color": "#7d5dbc",
+      "chrome_deep": "#705491",
+      "chrome_base": "#eeeaf6",
+      "chrome_deep_white_contrast": 6.24,
+      "files": {
+        "png_256": "png/256/bunny.png",
+        "png_128": "png/128/bunny.png",
+        "png_64": "png/64/bunny.png",
+        "png_48": "png/48/bunny.png",
+        "webp_256": "webp/256/bunny.webp",
+        "webp_128": "webp/128/bunny.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          1,
+          4
+        ]
+      }
+    },
+    {
+      "order": 12,
+      "id": "panda",
+      "label": "Panda",
+      "category": "animals",
+      "tile_color": "#fcb315",
+      "chrome_deep": "#865f14",
+      "chrome_base": "#fff5e1",
+      "chrome_deep_white_contrast": 5.74,
+      "files": {
+        "png_256": "png/256/panda.png",
+        "png_128": "png/128/panda.png",
+        "png_64": "png/64/panda.png",
+        "png_48": "png/48/panda.png",
+        "webp_256": "webp/256/panda.webp",
+        "webp_128": "webp/128/panda.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "order": 13,
+      "id": "dinosaur",
+      "label": "Dinosaur",
+      "category": "animals",
+      "tile_color": "#533e61",
+      "chrome_deep": "#533e61",
+      "chrome_base": "#e9e6ea",
+      "chrome_deep_white_contrast": 9.42,
+      "files": {
+        "png_256": "png/256/dinosaur.png",
+        "png_128": "png/128/dinosaur.png",
+        "png_64": "png/64/dinosaur.png",
+        "png_48": "png/48/dinosaur.png",
+        "webp_256": "webp/256/dinosaur.webp",
+        "webp_128": "webp/128/dinosaur.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "order": 14,
+      "id": "whale",
+      "label": "Whale",
+      "category": "animals",
+      "tile_color": "#013f97",
+      "chrome_deep": "#143f91",
+      "chrome_base": "#dee6f1",
+      "chrome_deep_white_contrast": 9.77,
+      "files": {
+        "png_256": "png/256/whale.png",
+        "png_128": "png/128/whale.png",
+        "png_64": "png/64/whale.png",
+        "png_48": "png/48/whale.png",
+        "webp_256": "webp/256/whale.webp",
+        "webp_128": "webp/128/whale.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "order": 15,
+      "id": "owl",
+      "label": "Owl",
+      "category": "animals",
+      "tile_color": "#00664c",
+      "chrome_deep": "#14664c",
+      "chrome_base": "#deebe8",
+      "chrome_deep_white_contrast": 6.92,
+      "files": {
+        "png_256": "png/256/owl.png",
+        "png_128": "png/128/owl.png",
+        "png_64": "png/64/owl.png",
+        "png_48": "png/48/owl.png",
+        "webp_256": "webp/256/owl.webp",
+        "webp_128": "webp/128/owl.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "order": 16,
+      "id": "penguin",
+      "label": "Penguin",
+      "category": "animals",
+      "tile_color": "#0bc8f4",
+      "chrome_deep": "#146a82",
+      "chrome_base": "#dff8fe",
+      "chrome_deep_white_contrast": 6.15,
+      "files": {
+        "png_256": "png/256/penguin.png",
+        "png_128": "png/128/penguin.png",
+        "png_64": "png/64/penguin.png",
+        "png_48": "png/48/penguin.png",
+        "webp_256": "webp/256/penguin.webp",
+        "webp_128": "webp/128/penguin.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "order": 17,
+      "id": "butterfly",
+      "label": "Butterfly",
+      "category": "animals",
+      "tile_color": "#002892",
+      "chrome_deep": "#142891",
+      "chrome_base": "#dee3f1",
+      "chrome_deep_white_contrast": 12.05,
+      "files": {
+        "png_256": "png/256/butterfly.png",
+        "png_128": "png/128/butterfly.png",
+        "png_64": "png/64/butterfly.png",
+        "png_48": "png/48/butterfly.png",
+        "webp_256": "webp/256/butterfly.webp",
+        "webp_128": "webp/128/butterfly.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          2,
+          5
+        ]
+      }
+    },
+    {
+      "order": 18,
+      "id": "science-flask",
+      "label": "Science Flask",
+      "category": "learning",
+      "tile_color": "#2f0c3c",
+      "chrome_deep": "#2f143c",
+      "chrome_base": "#e4dfe6",
+      "chrome_deep_white_contrast": 16.33,
+      "files": {
+        "png_256": "png/256/science-flask.png",
+        "png_128": "png/128/science-flask.png",
+        "png_64": "png/64/science-flask.png",
+        "png_48": "png/48/science-flask.png",
+        "webp_256": "webp/256/science-flask.webp",
+        "webp_128": "webp/128/science-flask.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "order": 19,
+      "id": "paint-palette",
+      "label": "Paint Palette",
+      "category": "learning",
+      "tile_color": "#0038bd",
+      "chrome_deep": "#143891",
+      "chrome_base": "#dee5f6",
+      "chrome_deep_white_contrast": 10.48,
+      "files": {
+        "png_256": "png/256/paint-palette.png",
+        "png_128": "png/128/paint-palette.png",
+        "png_64": "png/64/paint-palette.png",
+        "png_48": "png/48/paint-palette.png",
+        "webp_256": "webp/256/paint-palette.webp",
+        "webp_128": "webp/128/paint-palette.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "order": 20,
+      "id": "pencil-notebook",
+      "label": "Pencil & Notebook",
+      "category": "learning",
+      "tile_color": "#005b4d",
+      "chrome_deep": "#145b4d",
+      "chrome_base": "#deeae8",
+      "chrome_deep_white_contrast": 7.97,
+      "files": {
+        "png_256": "png/256/pencil-notebook.png",
+        "png_128": "png/128/pencil-notebook.png",
+        "png_64": "png/64/pencil-notebook.png",
+        "png_48": "png/48/pencil-notebook.png",
+        "webp_256": "webp/256/pencil-notebook.webp",
+        "webp_128": "webp/128/pencil-notebook.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "order": 21,
+      "id": "toy-blocks",
+      "label": "Toy Blocks",
+      "category": "learning",
+      "tile_color": "#4897ff",
+      "chrome_deep": "#2f6391",
+      "chrome_base": "#e7f1ff",
+      "chrome_deep_white_contrast": 6.34,
+      "files": {
+        "png_256": "png/256/toy-blocks.png",
+        "png_128": "png/128/toy-blocks.png",
+        "png_64": "png/64/toy-blocks.png",
+        "png_48": "png/48/toy-blocks.png",
+        "webp_256": "webp/256/toy-blocks.webp",
+        "webp_128": "webp/128/toy-blocks.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "order": 22,
+      "id": "earth-globe",
+      "label": "Earth Globe",
+      "category": "learning",
+      "tile_color": "#b98a16",
+      "chrome_deep": "#795b14",
+      "chrome_base": "#f6f0e1",
+      "chrome_deep_white_contrast": 6.33,
+      "files": {
+        "png_256": "png/256/earth-globe.png",
+        "png_128": "png/128/earth-globe.png",
+        "png_64": "png/64/earth-globe.png",
+        "png_48": "png/48/earth-globe.png",
+        "webp_256": "webp/256/earth-globe.webp",
+        "webp_128": "webp/128/earth-globe.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          4,
+          3
+        ]
+      }
+    },
+    {
+      "order": 23,
+      "id": "robot",
+      "label": "Robot",
+      "category": "learning",
+      "tile_color": "#0038a0",
+      "chrome_deep": "#143891",
+      "chrome_base": "#dee5f3",
+      "chrome_deep_white_contrast": 10.48,
+      "files": {
+        "png_256": "png/256/robot.png",
+        "png_128": "png/128/robot.png",
+        "png_64": "png/64/robot.png",
+        "png_48": "png/48/robot.png",
+        "webp_256": "webp/256/robot.webp",
+        "webp_128": "webp/128/robot.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "order": 24,
+      "id": "rocket",
+      "label": "Rocket",
+      "category": "learning",
+      "tile_color": "#00175c",
+      "chrome_deep": "#14175c",
+      "chrome_base": "#dee1ea",
+      "chrome_deep_white_contrast": 16.07,
+      "files": {
+        "png_256": "png/256/rocket.png",
+        "png_128": "png/128/rocket.png",
+        "png_64": "png/64/rocket.png",
+        "png_48": "png/48/rocket.png",
+        "webp_256": "webp/256/rocket.webp",
+        "webp_128": "webp/128/rocket.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          2,
+          5
+        ]
+      }
+    },
+    {
+      "order": 25,
+      "id": "telescope",
+      "label": "Telescope",
+      "category": "learning",
+      "tile_color": "#000b28",
+      "chrome_deep": "#141428",
+      "chrome_base": "#dedfe3",
+      "chrome_deep_white_contrast": 18.1,
+      "files": {
+        "png_256": "png/256/telescope.png",
+        "png_128": "png/128/telescope.png",
+        "png_64": "png/64/telescope.png",
+        "png_48": "png/48/telescope.png",
+        "webp_256": "webp/256/telescope.webp",
+        "webp_128": "webp/128/telescope.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "order": 26,
+      "id": "camera",
+      "label": "Camera",
+      "category": "learning",
+      "tile_color": "#f05450",
+      "chrome_deep": "#913d3a",
+      "chrome_base": "#fde9e8",
+      "chrome_deep_white_contrast": 7.16,
+      "files": {
+        "png_256": "png/256/camera.png",
+        "png_128": "png/128/camera.png",
+        "png_64": "png/64/camera.png",
+        "png_48": "png/48/camera.png",
+        "webp_256": "webp/256/camera.webp",
+        "webp_128": "webp/128/camera.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "order": 27,
+      "id": "game-controller",
+      "label": "Game Controller",
+      "category": "play",
+      "tile_color": "#3b0f67",
+      "chrome_deep": "#3b1467",
+      "chrome_base": "#e6e0eb",
+      "chrome_deep_white_contrast": 14.17,
+      "files": {
+        "png_256": "png/256/game-controller.png",
+        "png_128": "png/128/game-controller.png",
+        "png_64": "png/64/game-controller.png",
+        "png_48": "png/48/game-controller.png",
+        "webp_256": "webp/256/game-controller.webp",
+        "webp_128": "webp/128/game-controller.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "order": 28,
+      "id": "headphones",
+      "label": "Headphones",
+      "category": "play",
+      "tile_color": "#770035",
+      "chrome_deep": "#771435",
+      "chrome_base": "#eddee5",
+      "chrome_deep_white_contrast": 10.85,
+      "files": {
+        "png_256": "png/256/headphones.png",
+        "png_128": "png/128/headphones.png",
+        "png_64": "png/64/headphones.png",
+        "png_48": "png/48/headphones.png",
+        "webp_256": "webp/256/headphones.webp",
+        "webp_128": "webp/128/headphones.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "order": 29,
+      "id": "guitar",
+      "label": "Guitar",
+      "category": "play",
+      "tile_color": "#6c0016",
+      "chrome_deep": "#6c1416",
+      "chrome_base": "#ecdee1",
+      "chrome_deep_white_contrast": 12.0,
+      "files": {
+        "png_256": "png/256/guitar.png",
+        "png_128": "png/128/guitar.png",
+        "png_64": "png/64/guitar.png",
+        "png_48": "png/48/guitar.png",
+        "webp_256": "webp/256/guitar.webp",
+        "webp_128": "webp/128/guitar.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          3,
+          5
+        ]
+      }
+    },
+    {
+      "order": 30,
+      "id": "soccer-ball",
+      "label": "Soccer Ball",
+      "category": "play",
+      "tile_color": "#5ea100",
+      "chrome_deep": "#3e6a14",
+      "chrome_base": "#eaf3de",
+      "chrome_deep_white_contrast": 6.41,
+      "files": {
+        "png_256": "png/256/soccer-ball.png",
+        "png_128": "png/128/soccer-ball.png",
+        "png_64": "png/64/soccer-ball.png",
+        "png_48": "png/48/soccer-ball.png",
+        "webp_256": "webp/256/soccer-ball.webp",
+        "webp_128": "webp/128/soccer-ball.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "order": 31,
+      "id": "basketball",
+      "label": "Basketball",
+      "category": "play",
+      "tile_color": "#005e97",
+      "chrome_deep": "#145e91",
+      "chrome_base": "#deeaf1",
+      "chrome_deep_white_contrast": 6.91,
+      "files": {
+        "png_256": "png/256/basketball.png",
+        "png_128": "png/128/basketball.png",
+        "png_64": "png/64/basketball.png",
+        "png_48": "png/48/basketball.png",
+        "webp_256": "webp/256/basketball.webp",
+        "webp_128": "webp/128/basketball.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "order": 32,
+      "id": "puzzle",
+      "label": "Puzzle",
+      "category": "play",
+      "tile_color": "#0043a8",
+      "chrome_deep": "#144391",
+      "chrome_base": "#dee7f4",
+      "chrome_deep_white_contrast": 9.37,
+      "files": {
+        "png_256": "png/256/puzzle.png",
+        "png_128": "png/128/puzzle.png",
+        "png_64": "png/64/puzzle.png",
+        "png_48": "png/48/puzzle.png",
+        "webp_256": "webp/256/puzzle.webp",
+        "webp_128": "webp/128/puzzle.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          5,
+          4
+        ]
+      }
+    },
+    {
+      "order": 33,
+      "id": "trophy",
+      "label": "Trophy",
+      "category": "play",
+      "tile_color": "#a80e10",
+      "chrome_deep": "#911414",
+      "chrome_base": "#f4e0e0",
+      "chrome_deep_white_contrast": 9.07,
+      "files": {
+        "png_256": "png/256/trophy.png",
+        "png_128": "png/128/trophy.png",
+        "png_64": "png/64/trophy.png",
+        "png_48": "png/48/trophy.png",
+        "webp_256": "webp/256/trophy.webp",
+        "webp_128": "webp/128/trophy.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "order": 34,
+      "id": "popcorn",
+      "label": "Popcorn",
+      "category": "treats",
+      "tile_color": "#006767",
+      "chrome_deep": "#146767",
+      "chrome_base": "#deebeb",
+      "chrome_deep_white_contrast": 6.63,
+      "files": {
+        "png_256": "png/256/popcorn.png",
+        "png_128": "png/128/popcorn.png",
+        "png_64": "png/64/popcorn.png",
+        "png_48": "png/48/popcorn.png",
+        "webp_256": "webp/256/popcorn.webp",
+        "webp_128": "webp/128/popcorn.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "order": 35,
+      "id": "cupcake",
+      "label": "Cupcake",
+      "category": "treats",
+      "tile_color": "#009064",
+      "chrome_deep": "#147551",
+      "chrome_base": "#def1eb",
+      "chrome_deep_white_contrast": 5.69,
+      "files": {
+        "png_256": "png/256/cupcake.png",
+        "png_128": "png/128/cupcake.png",
+        "png_64": "png/64/cupcake.png",
+        "png_48": "png/48/cupcake.png",
+        "webp_256": "webp/256/cupcake.webp",
+        "webp_128": "webp/128/cupcake.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "order": 36,
+      "id": "pizza",
+      "label": "Pizza",
+      "category": "treats",
+      "tile_color": "#0041b9",
+      "chrome_deep": "#144191",
+      "chrome_base": "#dee6f6",
+      "chrome_deep_white_contrast": 9.57,
+      "files": {
+        "png_256": "png/256/pizza.png",
+        "png_128": "png/128/pizza.png",
+        "png_64": "png/64/pizza.png",
+        "png_48": "png/48/pizza.png",
+        "webp_256": "webp/256/pizza.webp",
+        "webp_128": "webp/128/pizza.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "order": 37,
+      "id": "ice-cream",
+      "label": "Ice Cream",
+      "category": "treats",
+      "tile_color": "#450a33",
+      "chrome_deep": "#451433",
+      "chrome_base": "#e7dfe4",
+      "chrome_deep_white_contrast": 14.99,
+      "files": {
+        "png_256": "png/256/ice-cream.png",
+        "png_128": "png/128/ice-cream.png",
+        "png_64": "png/64/ice-cream.png",
+        "png_48": "png/48/ice-cream.png",
+        "webp_256": "webp/256/ice-cream.webp",
+        "webp_128": "webp/128/ice-cream.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetA_CorePlay_00001_.png",
+        "grid_rc": [
+          5,
+          3
+        ]
+      }
+    },
+    {
+      "order": 38,
+      "id": "camping-tent",
+      "label": "Camping Tent",
+      "category": "wonder",
+      "tile_color": "#3ea6d0",
+      "chrome_deep": "#296d88",
+      "chrome_base": "#e6f3f9",
+      "chrome_deep_white_contrast": 5.77,
+      "files": {
+        "png_256": "png/256/camping-tent.png",
+        "png_128": "png/128/camping-tent.png",
+        "png_64": "png/64/camping-tent.png",
+        "png_48": "png/48/camping-tent.png",
+        "webp_256": "webp/256/camping-tent.webp",
+        "webp_128": "webp/128/camping-tent.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "order": 39,
+      "id": "sunflower",
+      "label": "Sunflower",
+      "category": "wonder",
+      "tile_color": "#009a80",
+      "chrome_deep": "#14705d",
+      "chrome_base": "#def2ee",
+      "chrome_deep_white_contrast": 5.99,
+      "files": {
+        "png_256": "png/256/sunflower.png",
+        "png_128": "png/128/sunflower.png",
+        "png_64": "png/64/sunflower.png",
+        "png_48": "png/48/sunflower.png",
+        "webp_256": "webp/256/sunflower.webp",
+        "webp_128": "webp/128/sunflower.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "order": 40,
+      "id": "sprout",
+      "label": "Sprout",
+      "category": "wonder",
+      "tile_color": "#00503b",
+      "chrome_deep": "#14503b",
+      "chrome_base": "#dee8e6",
+      "chrome_deep_white_contrast": 9.37,
+      "files": {
+        "png_256": "png/256/sprout.png",
+        "png_128": "png/128/sprout.png",
+        "png_64": "png/64/sprout.png",
+        "png_48": "png/48/sprout.png",
+        "webp_256": "webp/256/sprout.webp",
+        "webp_128": "webp/128/sprout.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "order": 41,
+      "id": "mushroom",
+      "label": "Mushroom",
+      "category": "wonder",
+      "tile_color": "#00822a",
+      "chrome_deep": "#147526",
+      "chrome_base": "#deefe3",
+      "chrome_deep_white_contrast": 5.83,
+      "files": {
+        "png_256": "png/256/mushroom.png",
+        "png_128": "png/128/mushroom.png",
+        "png_64": "png/64/mushroom.png",
+        "png_48": "png/48/mushroom.png",
+        "webp_256": "webp/256/mushroom.webp",
+        "webp_128": "webp/128/mushroom.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          3,
+          5
+        ]
+      }
+    },
+    {
+      "order": 42,
+      "id": "castle",
+      "label": "Castle",
+      "category": "wonder",
+      "tile_color": "#0043a2",
+      "chrome_deep": "#144391",
+      "chrome_base": "#dee7f3",
+      "chrome_deep_white_contrast": 9.37,
+      "files": {
+        "png_256": "png/256/castle.png",
+        "png_128": "png/128/castle.png",
+        "png_64": "png/64/castle.png",
+        "png_48": "png/48/castle.png",
+        "webp_256": "webp/256/castle.webp",
+        "webp_128": "webp/128/castle.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "order": 43,
+      "id": "crown",
+      "label": "Crown",
+      "category": "wonder",
+      "tile_color": "#360f4b",
+      "chrome_deep": "#36144b",
+      "chrome_base": "#e5e0e8",
+      "chrome_deep_white_contrast": 15.46,
+      "files": {
+        "png_256": "png/256/crown.png",
+        "png_128": "png/128/crown.png",
+        "png_64": "png/64/crown.png",
+        "png_48": "png/48/crown.png",
+        "webp_256": "webp/256/crown.webp",
+        "webp_128": "webp/128/crown.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "order": 44,
+      "id": "magic-wand",
+      "label": "Magic Wand",
+      "category": "wonder",
+      "tile_color": "#1c0539",
+      "chrome_deep": "#1c1439",
+      "chrome_base": "#e1dee5",
+      "chrome_deep_white_contrast": 17.38,
+      "files": {
+        "png_256": "png/256/magic-wand.png",
+        "png_128": "png/128/magic-wand.png",
+        "png_64": "png/64/magic-wand.png",
+        "png_48": "png/48/magic-wand.png",
+        "webp_256": "webp/256/magic-wand.webp",
+        "webp_128": "webp/128/magic-wand.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          4,
+          3
+        ]
+      }
+    },
+    {
+      "order": 45,
+      "id": "crescent-moon",
+      "label": "Crescent Moon",
+      "category": "wonder",
+      "tile_color": "#00193f",
+      "chrome_deep": "#14193f",
+      "chrome_base": "#dee1e6",
+      "chrome_deep_white_contrast": 16.93,
+      "files": {
+        "png_256": "png/256/crescent-moon.png",
+        "png_128": "png/128/crescent-moon.png",
+        "png_64": "png/64/crescent-moon.png",
+        "png_48": "png/48/crescent-moon.png",
+        "webp_256": "webp/256/crescent-moon.webp",
+        "webp_128": "webp/128/crescent-moon.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "order": 46,
+      "id": "crystal-gem",
+      "label": "Crystal Gem",
+      "category": "wonder",
+      "tile_color": "#5f023a",
+      "chrome_deep": "#5f143a",
+      "chrome_base": "#eadee5",
+      "chrome_deep_white_contrast": 12.74,
+      "files": {
+        "png_256": "png/256/crystal-gem.png",
+        "png_128": "png/128/crystal-gem.png",
+        "png_64": "png/64/crystal-gem.png",
+        "png_48": "png/48/crystal-gem.png",
+        "webp_256": "webp/256/crystal-gem.webp",
+        "webp_128": "webp/128/crystal-gem.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "order": 47,
+      "id": "hot-air-balloon",
+      "label": "Hot Air Balloon",
+      "category": "wonder",
+      "tile_color": "#55c2f7",
+      "chrome_deep": "#2d6783",
+      "chrome_base": "#e9f7fe",
+      "chrome_deep_white_contrast": 6.21,
+      "files": {
+        "png_256": "png/256/hot-air-balloon.png",
+        "png_128": "png/128/hot-air-balloon.png",
+        "png_64": "png/64/hot-air-balloon.png",
+        "png_48": "png/48/hot-air-balloon.png",
+        "webp_256": "webp/256/hot-air-balloon.webp",
+        "webp_128": "webp/128/hot-air-balloon.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          5,
+          1
+        ]
+      }
+    },
+    {
+      "order": 48,
+      "id": "sailboat",
+      "label": "Sailboat",
+      "category": "wonder",
+      "tile_color": "#006abe",
+      "chrome_deep": "#145f91",
+      "chrome_base": "#deecf7",
+      "chrome_deep_white_contrast": 6.83,
+      "files": {
+        "png_256": "png/256/sailboat.png",
+        "png_128": "png/128/sailboat.png",
+        "png_64": "png/64/sailboat.png",
+        "png_48": "png/48/sailboat.png",
+        "webp_256": "webp/256/sailboat.webp",
+        "webp_128": "webp/128/sailboat.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "order": 49,
+      "id": "bicycle",
+      "label": "Bicycle",
+      "category": "wonder",
+      "tile_color": "#00744c",
+      "chrome_deep": "#14744c",
+      "chrome_base": "#deede8",
+      "chrome_deep_white_contrast": 5.78,
+      "files": {
+        "png_256": "png/256/bicycle.png",
+        "png_128": "png/128/bicycle.png",
+        "png_64": "png/64/bicycle.png",
+        "png_48": "png/48/bicycle.png",
+        "webp_256": "webp/256/bicycle.webp",
+        "webp_128": "webp/128/bicycle.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          5,
+          3
+        ]
+      }
+    },
+    {
+      "order": 50,
+      "id": "compass",
+      "label": "Compass",
+      "category": "wonder",
+      "tile_color": "#ae2a0e",
+      "chrome_deep": "#912a14",
+      "chrome_base": "#f4e3e0",
+      "chrome_deep_white_contrast": 8.25,
+      "files": {
+        "png_256": "png/256/compass.png",
+        "png_128": "png/128/compass.png",
+        "png_64": "png/64/compass.png",
+        "png_48": "png/48/compass.png",
+        "webp_256": "webp/256/compass.webp",
+        "webp_128": "webp/128/compass.webp"
+      },
+      "source": {
+        "file": "sources/Wakaba_KidsBook_HC_SheetB_AnimalsWonder_00001_.png",
+        "grid_rc": [
+          5,
+          4
+        ]
+      }
+    }
+  ]
+}
