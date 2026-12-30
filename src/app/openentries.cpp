@@ -59,6 +59,9 @@ EntryId OpenEntries::open(WindowId window, EntryKind kind, const QUuid &profile)
         return 0;
     const Entry entry{++m_last, window, kind, profile, context};
     m_entries.append(entry);
+    // That of a profile belongs to its unlock.
+    if (kind != EntryKind::Profile)
+        context->endWith(m_ends[entry.id] = new QObject(this));
     emit opened(entry);
     return entry.id;
 }
@@ -80,8 +83,12 @@ void OpenEntries::take(const QList<Entry> &entries, End how)
         return std::any_of(entries.begin(), entries.end(),
                            [&](const Entry &gone) { return gone.id == entry.id; });
     });
-    for (const Entry &entry : entries)
+    for (const Entry &entry : entries) {
         emit ended(entry, how);
+        // Later than its page views, which whoever shows the entries has just let go of.
+        if (QObject *end = m_ends.take(entry.id))
+            end->deleteLater();
+    }
 }
 
 void OpenEntries::profileChanged(const QUuid &profile)

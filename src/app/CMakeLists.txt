@@ -13,6 +13,7 @@ qt_add_qml_module(wakaba_app
         browserwindows.cpp browserwindows.h
         dialogkeeper.cpp dialogkeeper.h
         entryclosing.cpp entryclosing.h
+        entrycontexts.cpp entrycontexts.h
         frameaction.cpp frameaction.h
         openentries.cpp openentries.h
         openwindows.cpp openwindows.h

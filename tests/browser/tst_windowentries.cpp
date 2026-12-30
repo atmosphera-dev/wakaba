@@ -223,6 +223,49 @@ private slots:
         QCOMPARE(p.contexts.made, made + 1);
     }
 
+    // Line 4: what a guest session kept is gone with it, and with nothing else.
+    void contextEndsAfterThePagesOfItsEntry_data()
+    {
+        QTest::addColumn<bool>("windowGoes");
+        QTest::newRow("guest is closed") << false;
+        QTest::newRow("window is closed") << true;
+    }
+
+    void contextEndsAfterThePagesOfItsEntry()
+    {
+        QFETCH(bool, windowGoes);
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        auto window = std::make_unique<WindowEntries>(p.entries);
+        WindowEntries other(p.entries);
+        other.selectGuest();
+        window->select(EntryKind::Profile, p.home);
+        const QPointer<BrowsingContext> profile = contextOf(*window);
+        window->selectNoProfile();
+        const QPointer<BrowsingContext> noProfile = contextOf(*window);
+        window->selectGuest();
+        const QPointer<BrowsingContext> guest = contextOf(*window);
+        const EntryId entry = window->selectedEntry();
+        QStringList gone;
+        connect(guest, &QObject::destroyed, this, [&] { gone << u"context"_s; });
+        // As a repeater does it with the pages in a row.
+        auto *view = new QObject(this);
+        connect(view, &QObject::destroyed, this, [&] { gone << u"page"_s; });
+        connect(&p.entries, &OpenEntries::ended, view, [&](const Entry &ended) {
+            if (ended.id == entry)
+                view->deleteLater();
+        });
+        if (windowGoes)
+            window.reset();
+        else
+            p.entries.end({entry}, OpenEntries::End::Closed);
+        QVERIFY(guest);
+        QTRY_COMPARE(gone, QStringList({u"page"_s, u"context"_s}));
+        QCOMPARE(noProfile.isNull(), windowGoes);
+        QVERIFY(profile);
+        QVERIFY(contextOf(other));
+    }
+
     // Lines 7 and 8: it ends in all windows, and those that showed it show why.
     void lockingEndsItInAllWindows()
     {

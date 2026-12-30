@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -34,7 +35,7 @@ struct Entry
 // Where the entries get their contexts.
 struct EntryContexts
 {
-    // A new one each time.
+    // A new one each time. It ends with its entry, after the last of its pages.
     std::function<BrowsingContext *()> noProfile;
     std::function<BrowsingContext *()> guest;
     // The one that all entries of an unlocked profile share. Null unless it can be used.
@@ -92,6 +93,8 @@ private:
     const EntryContexts m_contexts;
     QList<WindowId> m_windows;
     QList<Entry> m_entries;
+    // What the contexts of No profile and Guest end with.
+    QHash<EntryId, QObject *> m_ends;
     qint64 m_last = 0;
 };
 
