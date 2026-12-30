@@ -201,6 +201,8 @@ QtObject {
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
+    readonly property font stylesHintFont: sans(14, 550, 0)
+    readonly property font newLineFont: mono(14, 650)
     readonly property font hintFont: sans(14, 650, 0)
     readonly property font hintSmallFont: sans(13, 650, 0)
     readonly property font undoFont: Qt.font({ family: theme.sansFile.name, pixelSize: 14,

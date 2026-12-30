@@ -114,6 +114,10 @@ public:
                  std::function<void(bool ok)> callback);
     void setAttribute(int nodeId, const QString &name, const QString &value, const QObject *context,
                       std::function<void(bool ok)> callback);
+    // Whether the browser knows a style property, and whether this can be its value. A page that
+    // can't tell takes any.
+    void checkStyle(int nodeId, const QString &property, const QString &value,
+                    const QObject *context, std::function<void(bool isKnown, bool fits)> callback);
     // Whether this makes sense as an address in the page, where a part of one can be enough.
     // A page that can't tell takes any.
     void isAddress(int nodeId, const QString &text, const QObject *context,

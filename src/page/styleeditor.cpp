@@ -59,10 +59,12 @@ void StyleEditor::change(int element, const StyleChange &change)
         return;
     it->touched = true;
     const auto same = std::ranges::find(it->wanted, change.property, &StyleChange::property);
-    if (same == it->wanted.end())
+    if (same == it->wanted.end()) {
         it->wanted.append(change);
-    else
+    } else {
         same->value = change.value;
+        same->inOtherWords = change.inOtherWords;
+    }
     wishChanged(element);
 }
 

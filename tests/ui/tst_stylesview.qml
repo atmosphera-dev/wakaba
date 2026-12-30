@@ -65,10 +65,11 @@ Item {
         }
 
         function test_rule() {
-            compare(texts(), ["CSS", "h1", " {", "font-size: ", "48", "px", ";",
-                              "color: ", "#263653", ";", "}"])
+            compare(texts(), ["CSS", "Reload to undo all changes", "h1", " {",
+                              "font-size: ", "48", "px;", "color: ", "#263653", ";",
+                              "+ Add a line", "}"])
             styles.nodeId = 4
-            compare(texts().slice(1, 6), ["p", " {", "font-size: ", "18", "px"])
+            compare(texts().slice(2, 7), ["p", " {", "font-size: ", "18", "px;"])
         }
 
         // One step goes as far as everywhere else.
@@ -139,6 +140,99 @@ Item {
             compare(size(), 48)
         }
 
+        function field() {
+            return Finder.all(view, (item) => item instanceof StyleField)[0]
+        }
+        function type(words) {
+            for (const letter of words)
+                keyClick(letter)
+        }
+
+        // A click types, a drag drags. The hand may shake a little.
+        function test_typingASize() {
+            const number = scrubber()
+            mousePress(number, 9, 10)
+            mouseMove(number, 11, 10)
+            mouseRelease(number, 11, 10)
+            compare(size(), 48)
+            verify(view.typing)
+            verify(!scrubber())
+            verify(field().activeFocus)
+            // The cursor is where the click was.
+            compare(field().cursorPosition, 1)
+            type("2")
+            compare(size(), 428)
+            verify(texts().includes("was 48px"))
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            type("64")
+            compare(size(), 64)
+            keyClick(Qt.Key_Return)
+            verify(!view.typing)
+            verify(!field())
+            compare(scrubber().value, 64)
+            verify(scrubber().activeFocus)
+            // Enter also starts it, and Escape takes it back.
+            keyClick(Qt.Key_Return)
+            verify(field().activeFocus)
+            compare(field().cursorPosition, 2)
+            type("0")
+            compare(size(), 640)
+            keyClick(Qt.Key_Escape)
+            compare(size(), 64)
+            verify(scrubber().activeFocus)
+        }
+
+        // What is wrong stays with its note, until it is typed again or taken back.
+        function test_typingWhatIsNoColor() {
+            const words = Finder.all(view, (item) => item instanceof TypeableText)[0]
+            const height = view.implicitHeight
+            mouseClick(words)
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            type("bluu")
+            verify(field().wrong)
+            verify(texts().includes("That is not a color"))
+            mouseClick(view, 5, 5)
+            verify(!view.typing)
+            compare(field().text, "bluu")
+            compare(view.implicitHeight, height)
+            mouseClick(field(), field().width - 2, 10)
+            verify(view.typing)
+            keyClick(Qt.Key_Backspace)
+            type("e")
+            compare(texts().filter((text) => text.startsWith("That")).length, 0)
+            keyClick(Qt.Key_Return)
+            verify(!field())
+            verify(texts().includes("#0000FF"))
+        }
+
+        function test_addingALine() {
+            const add = () => withName("+ Add a line")
+            waitForPolish(root.Window.window)
+            mouseClick(add())
+            verify(field().activeFocus)
+            compare(field().width, 270)
+            verify(texts().includes("letter-spacing: 3px"))
+            type("opacity")
+            verify(!texts().includes("letter-spacing: 3px"))
+            keyClick(Qt.Key_Return)
+            verify(texts().includes("Write it like letter-spacing: 3px"))
+            mouseClick(withName("Undo the new line"))
+            verify(!field())
+            verify(add())
+            add().forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            type("opacity: 0.5")
+            // The next one at once.
+            waitForPolish(root.Window.window)
+            mouseClick(add())
+            verify(field().activeFocus)
+            compare(field().text, "")
+            type("opacity: 1")
+            keyClick(Qt.Key_Return)
+            verify(!field())
+            verify(add().activeFocus)
+        }
+
         function test_undo_data() {
             return [{ tag: "mouse" }, { tag: "keyboard" }]
         }
@@ -169,7 +263,7 @@ Item {
         function test_baselines() {
             styles.setNumber(0, 76)
             const line = Finder.all(view, (item) => item instanceof UiText)
-                               .filter((item) => ["font-size: ", "76", "px", "was 48px", "Undo"]
+                               .filter((item) => ["font-size: ", "76", "px;", "was 48px", "Undo"]
                                                  .includes(item.text))
             compare(line.length, 5)
             const baselines = line.map((item) => Finder.placeIn(item, view).y + item.baselineOffset)

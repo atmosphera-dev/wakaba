@@ -73,7 +73,10 @@ void LivePage::connectEdits()
     });
     connect(&m_values, &ValueEditor::remarked, &m_source, &SourceModel::setRemark);
     connect(&m_values, &ValueEditor::settled, &m_source, &SourceModel::forgetDraft);
-    connect(&m_source, &SourceModel::undoWanted, &m_steps, &EditSteps::undo);
+    connect(&m_source, &SourceModel::undoWanted, this, [this] {
+        m_styles.endEdit();
+        m_steps.undo();
+    });
     connect(&m_steps, &EditSteps::canUndoChanged, &m_source,
             [this] { m_source.setCanUndo(m_steps.canUndo()); });
     connect(&m_inspector, &PageInspector::pageLeft, &m_steps, &EditSteps::clear);

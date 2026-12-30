@@ -290,6 +290,33 @@ void PageInspector::setAttribute(int nodeId, const QString &name, const QString 
             [callback = std::move(callback)](const ProtocolReply &reply) { callback(reply.ok()); });
 }
 
+void PageInspector::checkStyle(int nodeId, const QString &property, const QString &value,
+                               const QObject *context,
+                               std::function<void(bool isKnown, bool fits)> callback)
+{
+    privateObject(nodeId, context, [=, this](const QString &objectId, auto) {
+        if (objectId.isEmpty()) {
+            callback(true, true);
+            return;
+        }
+        m_client.request(u"Runtime.callFunctionOn"_s,
+                         {{u"objectId"_s, objectId},
+                          {u"functionDeclaration"_s,
+                           u"function(property, value) { return ['inherit', value].map("
+                           "(value) => CSS.supports(property, value)); }"_s},
+                          {u"arguments"_s,
+                           QJsonArray{QJsonObject{{u"value"_s, property}},
+                                      QJsonObject{{u"value"_s, value}}}},
+                          {u"returnByValue"_s, true},
+                          {u"silent"_s, true}},
+                         context, [callback](const ProtocolReply &reply) {
+                             const QJsonValue answer = reply.result["result"_L1]["value"_L1];
+                             callback(answer[0].toBool(true), answer[1].toBool(true));
+                         });
+        release(objectId);
+    });
+}
+
 void PageInspector::isAddress(int nodeId, const QString &text, const QObject *context,
                               std::function<void(bool)> callback)
 {

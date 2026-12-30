@@ -109,7 +109,12 @@ qt_add_qml_module(wakaba_ui
         Spine.qml
         Spread.qml
         StyleRow.qml
+        NewStyleLine.qml
+        LinkButton.qml
+        StyleField.qml
+        StyleProblems.js
         StylesView.qml
+        TypeableText.qml
         TabItem.qml
         TabStrip.qml
         TextBox.qml

@@ -61,7 +61,7 @@ Item {
 
         function test_controls_data() {
             const book = ["Fold between page and source", "Undo", "Close source", "Source",
-                          "Drag font size", "Mix color"]
+                          "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
                     "Add profile", "school", "personal", "general", "Lock all",
@@ -361,7 +361,8 @@ Item {
             const wide = names()
             resize(900)
             const gone = ["Fold between page and source", "Undo", "Close source", "Source",
-                          "Drag font size", "Mix color", "school: encrypted on disk"]
+                          "Drag font size", "Mix color", "Change color", "+ Add a line",
+                          "school: encrypted on disk"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
                                         .concat("Open source", "school: encrypted").sort())
             for (const name of ["Lock", "Site records", "Lock all", "New guest window",

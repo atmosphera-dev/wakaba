@@ -113,9 +113,89 @@ StyleValue readStyleValue(QStringView computed)
     return {.text = computed.toString()};
 }
 
+StyleValue typedStyleValue(const QString &text, const StyleValue &shown)
+{
+    if (const auto color = parseCssHex(text))
+        return colorValue(*color);
+    StyleValue value = readStyleValue(text);
+    if (value.kind == StyleValue::Kind::Text && shown.kind == StyleValue::Kind::Color) {
+        value.kind = StyleValue::Kind::Color;
+        value.color = shown.color;
+    }
+    return value;
+}
+
+bool isAsThePageTellsIt(const StyleValue &value)
+{
+    if (value.kind == StyleValue::Kind::Color)
+        return parseCssHex(value.text) || value.text == "transparent"_L1;
+    return value.kind == StyleValue::Kind::Number;
+}
+
+static bool isPlainNumber(QStringView text)
+{
+    static const QRegularExpression number(u"^[+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)$"_s);
+    return number.matchView(text).hasMatch();
+}
+
+QList<StylePiece> stylePieces(const StyleValue &value)
+{
+    static const QRegularExpression belongsTogether(u"[(),/\"']"_s);
+    if (value.kind == StyleValue::Kind::Color || value.text.contains(belongsTogether))
+        return {{value.text, {}}};
+    QList<StylePiece> pieces;
+    for (const QString &part : value.text.split(u' ', Qt::SkipEmptyParts)) {
+        const StyleValue read = readStyleValue(part);
+        if (read.kind == StyleValue::Kind::Number)
+            pieces.append({part.chopped(read.unit.size()), read.unit});
+        else
+            pieces.append({part, {}});
+    }
+    if (pieces.isEmpty())
+        pieces.append(StylePiece());
+    return pieces;
+}
+
+QString unitOf(const StylePiece &piece)
+{
+    const QString text = piece.text.trimmed();
+    return text.isEmpty() || isPlainNumber(text) ? piece.unit : QString();
+}
+
+QString joined(const QList<StylePiece> &pieces)
+{
+    QStringList parts;
+    for (const StylePiece &piece : pieces)
+        parts.append(piece.text.trimmed() + unitOf(piece));
+    return parts.join(u' ');
+}
+
+StyleLine readStyleLine(const QString &text)
+{
+    const qsizetype colon = text.indexOf(u':');
+    if (colon < 0)
+        return {text.trimmed(), {}};
+    QString property = text.first(colon).trimmed();
+    // Names that a page made up itself are the only ones where this matters.
+    if (!property.startsWith("--"_L1))
+        property = property.toLower();
+    QString value = text.sliced(colon + 1).trimmed();
+    while (value.endsWith(u';'))
+        value = value.chopped(1).trimmed();
+    return {property, value};
+}
+
+bool isShownProperty(const QString &property)
+{
+    return std::ranges::any_of(shownProperties(),
+                               [&](const ShownProperty &shown) { return shown.name == property; });
+}
+
 double smallestNumber(QStringView property)
 {
-    return property == "margin"_L1 ? std::numeric_limits<double>::lowest() : 0;
+    // Of the others it isn't known; the page takes only what makes sense.
+    const bool canBeNegative = property == "margin"_L1 || !isShownProperty(property.toString());
+    return canBeNegative ? std::numeric_limits<double>::lowest() : 0;
 }
 
 QStringList possiblyAutomaticProperties()

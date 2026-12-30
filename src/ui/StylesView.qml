@@ -6,17 +6,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 
-// The styles of the pointed element, written as a CSS rule. The model has the
-// roles property, value, kind, number, unit, color, previous and, where a page can
-// refuse, insists, the methods setNumber(row, value), setColor(row, color) and
-// undo(row), choose() for the moment when the kid starts to work with the element, and
-// the property label.
+// The styles of the pointed element, written as a CSS rule. The model has the roles, methods
+// and properties of StyleModel; insists only where a page can refuse.
 Item {
     id: view
 
     property var model: null
     // While a color is being mixed the element should stay the same.
     readonly property bool mixing: mixer.opened
+    // The same while something is typed.
+    readonly property bool typing: model?.editing ?? false
 
     // The row whose color is being mixed.
     property StyleRow mixedRow: null
@@ -69,14 +68,26 @@ Item {
             y: 12
             width: scroller.width - 2 * x
 
-            UiText {
-                text: "CSS"
-                font: Theme.paneKindFont
-                color: Theme.stylesHeading
+            Item {
+                width: parent.width
                 height: 25
-                bottomPadding: 5
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
+
+                UiText {
+                    id: heading
+
+                    text: "CSS"
+                    font: Theme.paneKindFont
+                    color: Theme.stylesHeading
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                }
+                UiText {
+                    anchors { right: parent.right; baseline: heading.baseline }
+                    visible: implicitWidth + 16 <= parent.width - heading.width
+                    text: qsTr("Reload to undo all changes")
+                    font: Theme.stylesHintFont
+                    color: Theme.stylesHeading
+                }
             }
             Row {
                 CodeText {
@@ -102,18 +113,57 @@ Item {
                     name: model.property
                     value: model.value
                     kind: model.kind
-                    // Only rows of these kinds have a number or a color.
-                    number: kind === "number" ? model.number : 0
-                    unit: model.unit
+                    pieces: model.pieces
+                    edited: model.edited
+                    problem: model.problem
+                    // Only rows of this kind have a color.
                     swatch: kind === "color" ? model.color : "transparent"
+                    changed: model.changed
                     previous: model.previous
                     insists: model.insists ?? false
                     x: 20
                     width: content.width - x
-                    onNumberMoved: (number) => view.model.setNumber(index, number)
+                    onNumberMoved: (piece, number) => view.model.setPieceNumber(index, piece,
+                                                                                number)
+                    onTypingWanted: (piece) => view.model.startEdit(index, piece)
+                    onTyped: (text) => view.model.edit(text)
+                    onTypingEnded: view.model.endEdit()
+                    onTypingCancelled: view.model.cancelEdit()
                     onUndoRequested: view.model.undo(index)
                     onMixRequested: (reason) => view.mix(style, index, reason)
                 }
+            }
+            NewStyleLine {
+                x: 20
+                width: content.width - x
+                visible: view.model?.hasLine ?? false
+                words: view.model?.lineText ?? ""
+                problem: view.model?.lineProblem ?? ""
+                typing: visible && view.typing && view.model.typesLine
+                onWanted: view.model.startLine()
+                onTyped: (text) => view.model.edit(text)
+                onEnded: (byKey) => {
+                    view.model.endEdit()
+                    if (byKey && !view.model.hasLine)
+                        add.forceActiveFocus(Qt.TabFocusReason)
+                }
+                onCancelled: {
+                    view.model.cancelEdit()
+                    add.forceActiveFocus(Qt.TabFocusReason)
+                }
+                onUndoRequested: view.model.undoLine()
+            }
+            LinkButton {
+                id: add
+
+                x: 20
+                height: 29
+                text: qsTr("+ Add a line")
+                font: Theme.newLineFont
+                // Taking the keyboard would end a line that is typed, and move this away
+                // before the click.
+                focusPolicy: Qt.TabFocus
+                onClicked: view.model.startLine()
             }
             CodeText {
                 height: Theme.codeLine
@@ -148,8 +198,18 @@ Item {
 
         PointHandler {
             acceptedButtons: Qt.AllButtons
-            onActiveChanged: if (active)
+            onActiveChanged: {
+                if (!active)
+                    return
+                const isIn = (item) => item.contains(item.mapFromItem(null, point.scenePosition))
+                const field = view.Window.activeFocusItem
+                if (view.typing && (isIn(add) || (field instanceof StyleField && isIn(field))))
+                    return
+                // The end of the typing, wherever it is.
+                if (view.typing)
+                    view.forceActiveFocus(Qt.MouseFocusReason)
                 view.model?.choose()
+            }
         }
     }
 }

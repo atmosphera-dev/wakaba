@@ -7,7 +7,8 @@
 function minimumFor(property) {
     if (property === "font-size")
         return 1
-    return property.startsWith("margin") ? -Infinity : 0
+    // Of a property that somebody added it isn't known. The page takes only what makes sense.
+    return ["padding", "border-radius", "width"].includes(property) ? 0 : -Infinity
 }
 
 // The value after dragging by a distance: whole numbers, one per pixel.

@@ -967,6 +967,8 @@ private slots:
             QTest::qWait(400);
             QCOMPARE(book->live()->pointedNode(), pressed);
             QTest::mouseRelease(book->window, Qt::LeftButton, {}, number);
+            // A click on the number starts to type it.
+            QTest::keyClick(book->window, Qt::Key_Escape);
         }
     }
 
@@ -1345,6 +1347,69 @@ private slots:
         QTRY_COMPARE(heading(), u"Volcanoes"_s);
         QTRY_COMPARE(book->rowWith(u"<h1>Volcanoes</h1>"_s) >= 0, true);
         QVERIFY(!book->source()->canUndo());
+    }
+
+    // Types a size, a color and a new line under the source.
+    void typingStyles()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto computed = [&](const QString &property) {
+            return textInPage(*book, u"h1.computedStyleMap().get('%1').toString()"_s.arg(property));
+        };
+        QVERIFY(book->pointAtRow(book->rowWith(u"Volcanoes"_s), [&] {
+            return book->pointedText().contains(u"Volcanoes") && book->hasPageAnswered();
+        }));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        QTRY_VERIFY(book->itemWith("label", u"Drag font size"_s));
+        const auto click = [&](const QQuickItem *item) {
+            const QPoint place = centerOf(item);
+            QTest::mouseMove(book->window, place);
+            QTest::mouseClick(book->window, Qt::LeftButton, {}, place);
+        };
+        const auto selectAll = [&] {
+            QTest::keyClick(book->window, Qt::Key_A, Qt::ControlModifier);
+        };
+        click(book->itemWith("label", u"Drag font size"_s));
+        selectAll();
+        type(*book, u"64"_s);
+        QTRY_COMPARE(computed(u"font-size"_s), u"64px"_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+
+        QTRY_VERIFY(book->itemWith("label", u"Change color"_s));
+        click(book->itemWith("label", u"Change color"_s));
+        selectAll();
+        type(*book, u"red"_s);
+        QTRY_COMPARE(computed(u"color"_s), u"rgb(255, 0, 0)"_s);
+        type(*book, u"d"_s);
+        QTRY_VERIFY(book->itemWith("text", u"That is not a color"_s));
+        QTest::keyClick(book->window, Qt::Key_Backspace);
+        QTRY_VERIFY(!book->itemWith("text", u"That is not a color"_s));
+        QTest::keyClick(book->window, Qt::Key_Return);
+        // The page's own words for it.
+        QTRY_VERIFY(book->itemWith("text", u"#FF0000"_s));
+
+        click(book->itemWith("text", u"+ Add a line"_s));
+        type(*book, u"font-stile: italic"_s);
+        QTRY_VERIFY(book->itemWith("text", u"CSS has no font-stile"_s));
+        selectAll();
+        type(*book, u"font-style: italic"_s);
+        QTRY_COMPARE(computed(u"font-style"_s), u"italic"_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+        QTRY_VERIFY(book->itemWith("name", u"font-style"_s));
+        // A color that has become red slowly would insist by now.
+        QTest::qWait(1500);
+        QVERIFY(!book->itemWith("text", u"This page insists on its own value"_s));
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+
+        for (const auto &[property, value] :
+             {std::pair(u"font-style"_s, u"normal"_s), std::pair(u"color"_s, u"rgb(38, 54, 83)"_s),
+              std::pair(u"font-size"_s, u"32px"_s)}) {
+            book->source()->undo();
+            QTRY_COMPARE(computed(property), value);
+        }
+        QVERIFY(!book->source()->canUndo());
+        QTRY_COMPARE(textInPage(*book, u"h1.outerHTML"_s), u"<h1>Volcanoes</h1>"_s);
     }
 
     // While an address makes no sense, the page keeps the last one that did, and the line says so.

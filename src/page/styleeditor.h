@@ -26,6 +26,8 @@ struct StyleChange
     QString value;
     // What was shown before the first change.
     StyleValue previous;
+    // The page tells this value in other words than it was written in.
+    bool inOtherWords = false;
 
     bool operator==(const StyleChange &) const = default;
 };

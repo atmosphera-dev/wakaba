@@ -73,6 +73,16 @@ private slots:
         QVERIFY(!parseComputedColor(text));
     }
 
+    void hexTexts()
+    {
+        QCOMPARE(parseCssHex(u"#1a2B3c"), (CssColor{0x1a, 0x2b, 0x3c}));
+        QCOMPARE(parseCssHex(u"#1a2b3c80"), (CssColor{0x1a, 0x2b, 0x3c, 0x80}));
+        QCOMPARE(parseCssHex(u"#f0a"), (CssColor{0xff, 0, 0xaa}));
+        QCOMPARE(parseCssHex(u"#f0a8"), (CssColor{0xff, 0, 0xaa, 0x88}));
+        for (const auto *text : {u"", u"#", u"#12", u"#12345", u"#1234567", u"123456", u"#ggg"})
+            QCOMPARE(parseCssHex(text), std::nullopt);
+    }
+
     void qtTexts()
     {
         QCOMPARE(parseQtHex(u"#ff8000"), (CssColor{255, 128, 0, 255}));

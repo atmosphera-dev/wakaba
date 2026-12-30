@@ -17,7 +17,7 @@ Rectangle {
     // Whether it is one of Wakaba's own pages.
     property bool ownPage: false
     // Somebody is changing something of the element. It should stay the same meanwhile.
-    readonly property bool changing: styles.mixing || lines.editing
+    readonly property bool changing: styles.mixing || styles.typing || lines.editing
     property alias held: lines.held
     // The element of the line under the mouse, or 0.
     readonly property alias hoveredNode: lines.hoveredNode
