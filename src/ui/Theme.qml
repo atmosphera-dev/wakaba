@@ -139,6 +139,13 @@ QtObject {
     readonly property int sourceSmall: 560
     readonly property int sourceNarrow: 475
     readonly property int sourceNarrower: 305
+    // Beside a page, the source gets at least this share, and below this width only its tags.
+    readonly property real sourceShare: 0.1
+    readonly property int sourceTagsBelow: 260
+    // The part of a line's width that indents can take.
+    readonly property real indentShare: 0.4
+    // The page's share at the start, and when somebody goes back to it.
+    readonly property real pageShare: 0.6
     readonly property int spine: 10
     readonly property int outlineGap: 7
     readonly property int outlineWidth: 2
@@ -201,6 +208,8 @@ QtObject {
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
+    readonly property font sourceTagsFont: sans(16, 700, 0)
+    readonly property font sourceTagFont: mono(16, 700)
     readonly property font stylesHintFont: sans(14, 550, 0)
     readonly property font newLineFont: mono(14, 650)
     readonly property font hintFont: sans(14, 650, 0)

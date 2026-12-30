@@ -153,6 +153,11 @@ FocusScope {
     // When a click started that. A second one right after it means the word.
     property real startedAt: 0
 
+    // The keyboard comes to the lines, and they show it unless it was the mouse.
+    function goOnWithKeyboard(reason: int) {
+        list.forceActiveFocus(reason)
+        list.quiet = reason !== Qt.TabFocusReason
+    }
     // The keyboard comes to the lines without a sign of that, because the mouse did it.
     function takeKeyboard() {
         list.forceActiveFocus(Qt.MouseFocusReason)
@@ -403,6 +408,7 @@ FocusScope {
                 // pointing at a line never breaks it differently.
                 end: Theme.panePadding + 4
                 indent: Theme.sourceIndent
+                indentShare: Theme.indentShare
                 foldHeight: Theme.control + 14
                 remarkFont: Theme.problemFont
                 remarkLine: 20

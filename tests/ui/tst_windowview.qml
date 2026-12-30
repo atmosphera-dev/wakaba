@@ -7,6 +7,7 @@ import QtTest
 import Wakaba.Fakes
 import Wakaba.Ui
 
+import "qrc:/qt/qml/Wakaba/Ui/Geometry.js" as Geometry
 import "Finder.js" as Finder
 
 Item {
@@ -60,7 +61,7 @@ Item {
         }
 
         function test_controls_data() {
-            const book = ["Fold between page and source", "Undo", "Close source", "Source",
+            const book = ["Fold between page and source", "Undo", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
@@ -78,7 +79,7 @@ Item {
                 { tag: "guest", frame: 6, controls: [
                     "New tab", "Close New tab", "Add tab", "Guest", "Menu",
                     "Back", "Forward", "Reload", "Address", "Site records", "Settings",
-                    "Fold between page and source", "Close source"
+                    "Fold between page and source"
                 ] }
             ]
         }
@@ -120,9 +121,8 @@ Item {
             open(5)
             window.canAddTabs = false
             window.canCloseTabs = false
-            window.canCloseSource = false
             window.canReload = false
-            for (const name of ["Add tab", "Close Night sky", "Close source", "Reload"])
+            for (const name of ["Add tab", "Close Night sky", "Reload"])
                 verify(!named(name).enabled, name)
             window.addressEditable = false
             const field = named("Address")
@@ -272,7 +272,8 @@ Item {
                 }
                 waitForPolish(root.Window.window)
             }
-            press(named("Close source"))
+            chooseInMenu("Hide the source", data.tag === "keyboard")
+            waitForPolish(root.Window.window)
             verify(window.sourceClosed)
             verify(!part(SourcePane) && !part(Spine) && !part(JoiningLine))
             const strip = part(FoldedSource)
@@ -289,7 +290,7 @@ Item {
             press(strip)
             verify(!window.sourceClosed)
             verify(part(SourcePane) && part(JoiningLine) && !part(FoldedSource))
-            verify(named("Close source").activeFocus)
+            verify(Geometry.isInside(root.Window.activeFocusItem, part(SourcePane)))
         }
 
         function test_longGlimpse() {
@@ -326,7 +327,7 @@ Item {
 
         function test_closedStaysClosed() {
             open(1)
-            mouseClick(named("Close source"))
+            chooseInMenu("Hide the source")
             resize(900)
             resize(1440)
             verify(!part(SourcePane))
@@ -360,7 +361,7 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const gone = ["Fold between page and source", "Undo", "Close source", "Source",
+            const gone = ["Fold between page and source", "Undo", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line",
                           "school: encrypted on disk"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
@@ -564,13 +565,21 @@ Item {
             const list = Finder.all(window.T.Overlay.overlay, (item) => item instanceof MenuEntry)
             return list.map((item) => item.text)
         }
-        function chooseInMenu(text) {
-            mouseClick(named("Menu"))
+        function chooseInMenu(text, byKeyboard) {
+            if (byKeyboard)
+                window.toggleMenu()
+            else
+                mouseClick(named("Menu"))
             const entry = () => Finder.all(window.T.Overlay.overlay,
                                            (item) => item instanceof MenuEntry && item.text === text)[0]
             tryVerify(entry)
             waitForPolish(root.Window.window)
-            mouseClick(entry())
+            if (byKeyboard) {
+                entry().forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Return)
+            } else {
+                mouseClick(entry())
+            }
             tryVerify(() => !entry())
         }
 
@@ -630,7 +639,8 @@ Item {
                 chooseInMenu(shown ? "Hide the source" : "Show the source")
                 compare(part(SourcePane) !== undefined, !shown)
                 // The keyboard is at the way back.
-                verify((shown ? part(FoldedSource) : named("Close source")).activeFocus)
+                verify(shown ? part(FoldedSource).activeFocus
+                             : Geometry.isInside(root.Window.activeFocusItem, part(SourcePane)))
             }
         }
 

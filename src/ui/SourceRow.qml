@@ -210,7 +210,7 @@ Item {
 
         anchors {
             left: parent.left
-            leftMargin: row.sizes.start + row.indent * row.sizes.indent
+            leftMargin: row.sizes.start + row.sizes.indentAt(row.indent, row.width)
             right: parent.right
             rightMargin: row.sizes.end
             top: parent.top

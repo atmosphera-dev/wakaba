@@ -87,6 +87,17 @@ inline void runWhenDrawn(const PageView *view, const QString &script)
     run(view, u"requestAnimationFrame(() => requestAnimationFrame(() => { %1 }))"_s.arg(script));
 }
 
+// As "Hide the source" in the menu does it.
+inline bool closeSource(QQuickWindow *window)
+{
+    QQuickItem *view = findItem(window->contentItem(), [](QQuickItem *item) {
+        return item->metaObject()->indexOfMethod("closeSource(int)") >= 0;
+    });
+    return view
+            && QMetaObject::invokeMethod(view, "closeSource",
+                                         Q_ARG(int, int(Qt::OtherFocusReason)));
+}
+
 class Window : public Browser
 {
 public:

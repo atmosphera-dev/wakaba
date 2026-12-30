@@ -96,7 +96,7 @@ double SourceMeasure::height(int row, double width) const
     const Line &line = m_lines.at(row);
     if (line.foldOnly)
         return m_foldHeight;
-    const double room = std::max(1.0, width - m_start - m_end - line.indent * m_indent);
+    const double room = std::max(1.0, width - m_start - m_end - indentAt(line.indent, width));
     const double code = wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
     if (line.remark.isEmpty())
         return code;
@@ -104,12 +104,23 @@ double SourceMeasure::height(int row, double width) const
             + m_remarkBelow;
 }
 
+double SourceMeasure::indentAt(int level, double width) const
+{
+    const double wanted = level * m_indent;
+    const double half = width * m_indentShare / 2;
+    // The first half of the room is given out as wanted, and the rest never runs out.
+    if (wanted <= half || half <= 0)
+        return half <= 0 ? 0 : wanted;
+    return std::floor(half + half * (1 - std::exp((half - wanted) / half)));
+}
+
 double SourceMeasure::remarkHeight(const QString &text, bool hasButton, int indent,
                                    double width) const
 {
     if (text.isEmpty())
         return 0;
-    const double room = width - m_start - indent * m_indent - m_remarkEnd - 2 * m_remarkPadding;
+    const double room =
+            width - m_start - indentAt(indent, width) - m_remarkEnd - 2 * m_remarkPadding;
     const int lines = wrappedLines(text, m_remarkFont, std::max(1.0, room)) + (hasButton ? 1 : 0);
     return lines * m_remarkLine + 2 * m_remarkPadding;
 }

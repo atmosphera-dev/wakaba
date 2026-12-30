@@ -55,7 +55,6 @@ FocusScope {
     property alias stylesModel: book.stylesModel
     readonly property alias changing: book.changing
     property alias bookRatio: book.ratio
-    property alias canCloseSource: book.canCloseSource
     readonly property alias held: book.held
     // The first heading as code, shown while the source is folded; see FoldedSource.
     property string glimpse
@@ -162,11 +161,11 @@ FocusScope {
             turned = false
         else
             sourceClosed = true
-        book.focusSourceButton(reason)
+        book.focusSource(reason)
     }
     function openSource(reason: int) {
         showSource()
-        book.focusSourceButton(reason)
+        book.focusSource(reason)
     }
     // These change only what is seen, and leave the keyboard where it is.
     function showSource() {
@@ -236,7 +235,7 @@ FocusScope {
         canOpenGuestWindow: view.canOpenGuestWindow
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
         canOpenProfilesWindow: !view.withProfiles
-        hasSource: view.canCloseSource && !view.locked && !view.placeShown
+        hasSource: !view.locked && !view.placeShown
         sourceShown: view.sides.source
         hasSettings: view.hasSettings
         onNewTabRequested: view.newTabRequested()

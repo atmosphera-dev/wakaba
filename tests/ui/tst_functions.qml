@@ -54,12 +54,13 @@ TestCase {
         return [
             { tag: "ratio", available: 1284, ratio: 0.51, width: 655 },
             { tag: "page at its minimum", available: 1000, ratio: 0.01, width: 220 },
-            { tag: "source at its minimum", available: 1000, ratio: 0.99, width: 780 },
-            { tag: "no room for both", available: 300, ratio: 0.9, width: 150 }
+            { tag: "source at its minimum", available: 1000, ratio: 0.99, width: 900 },
+            { tag: "source at an uneven minimum", available: 1285, ratio: 0.99, width: 1156 },
+            { tag: "no room for both", available: 230, ratio: 0.9, width: 115 }
         ]
     }
     function test_pageWidth(data) {
-        compare(Geometry.pageWidth(data.available, data.ratio, 220), data.width)
+        compare(Geometry.pageWidth(data.available, data.ratio, 220, 0.1), data.width)
     }
 
     function test_spreadWidth_data() {

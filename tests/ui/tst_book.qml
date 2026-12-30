@@ -84,6 +84,7 @@ Item {
             root.book = createTemporaryObject(bookComponent, root)
             verify(book)
             root.width = 1294
+            compare(book.ratio, 0.6)
             book.ratio = 0.51
             book.darkPage = false
             source.page = ""
@@ -365,6 +366,53 @@ Item {
             checkLine()
         }
 
+        function tags() {
+            return Finder.all(book, (item) => item.objectName === "sourceTags")[0]
+        }
+        // At the least width the tags are there, and the element's one is lit.
+        function test_onlyTags() {
+            const spine = only(Spine)
+            book.setPageWidth(5000)
+            waitForPolish(root.Window.window)
+            compare(only(SourcePane).width, 129)
+            verify(tags())
+            verify(!Finder.all(book, (item) => item instanceof StylesView)[0])
+            const rows = Finder.all(tags(), (item) => item.tag !== undefined)
+            compare(rows.map((row) => row.tag), ["<article>", "<header>", "<h1>", "<p>", "<h2>", "<p>"])
+            compare(rows.filter((row) => row.isMatch).map((row) => row.tag), ["<h1>"])
+            verify(line())
+            const place = Finder.placeIn(rows[2], book)
+            fuzzyCompare(line().end.x, place.x + 1, 0.01)
+            fuzzyCompare(line().end.y, place.y + place.height / 2, 0.51)
+            // Tags point, too.
+            mouseMove(rows[4], 20, 10)
+            tryVerify(() => pointed.count > 0)
+            compare(pointed.signalArguments[pointed.count - 1][0], rows[4].nodeId)
+
+            const widen = Finder.all(book, (item) => item.Accessible.name === "Widen")[0]
+            mouseClick(widen)
+            waitForPolish(root.Window.window)
+            compare(book.ratio, 0.6)
+            verify(!tags())
+            verify(spine.activeFocus)
+            checkLine()
+        }
+
+        function test_backToTheStart_data() {
+            return [{ tag: "double click", go: (spine) => mouseDoubleClickSequence(spine, 5, 300) },
+                    { tag: "Home", go: () => keyClick(Qt.Key_Home) },
+                    { tag: "Enter", go: () => keyClick(Qt.Key_Return) }]
+        }
+        function test_backToTheStart(data) {
+            const spine = only(Spine)
+            spine.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Left)
+            verify(book.ratio < 0.51)
+            waitForPolish(root.Window.window)
+            data.go(spine)
+            compare(book.ratio, 0.6)
+        }
+
         function test_foldFollowsThePointer() {
             const spine = only(Spine)
             const start = spine.x
@@ -378,6 +426,10 @@ Item {
             mouseMove(root, 3, 300)
             waitForPolish(root.Window.window)
             compare(spine.x, Theme.paneMinimum)
+            // The source gets less, but never nothing.
+            mouseMove(root, root.width + 50, 300)
+            waitForPolish(root.Window.window)
+            compare(only(SourcePane).width, 129)
             mouseMove(root, start + 5, 300)
             waitForPolish(root.Window.window)
             compare(spine.x, start)

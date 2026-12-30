@@ -644,7 +644,7 @@ private slots:
         };
         QTRY_COMPARE(shown().toString(), u"transparent"_s);
         QTRY_VERIFY(book->itemWith("text", u"transparent"_s));
-        const QPointF besideText = book->scenePoint({700, 160});
+        const QPointF besideText = book->scenePoint({book->live()->pointedBox().right() - 2, 160});
         QCOMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(Qt::white));
         book->styles()->setColor(background, u"#336699"_s);
         QTRY_COMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(0x33, 0x66, 0x99));
@@ -852,9 +852,9 @@ private slots:
         const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
         QTRY_VERIFY(isOutlined());
 
-        QQuickItem *close = book->itemWith("label", u"Close source"_s);
-        QVERIFY(close);
-        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(close));
+        // Beside the page, there is no button for it.
+        QVERIFY(!book->itemWith("label", u"Close source"_s));
+        QVERIFY(closeSource(book->window));
         const QQuickItem *strip = nullptr;
         QTRY_VERIFY(strip = book->foldedSource());
         QCOMPARE(strip->property("glimpse"), u"<h1>How volcanoes form</h1>"_s);
@@ -868,6 +868,39 @@ private slots:
         QVERIFY(pointAtTitle(*book));
         QTRY_VERIFY(book->joiningLine());
         QTRY_VERIFY(isOutlined());
+    }
+
+    // The fold can go far to the right. The source keeps a tenth, with the tag that belongs to
+    // the element under the mouse, and gets its room back.
+    void onlyTags()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        const double all = book->window->width() - 10;
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.6) < 2);
+        const auto fold = [&] {
+            return QPoint(int(book->scenePoint({book->page->width(), 0}).x()) + 5, 500);
+        };
+        QTest::mousePress(book->window, Qt::LeftButton, {}, fold());
+        for (const int x : {1000, 1200, 1430})
+            QTest::mouseMove(book->window, QPoint(x, 500));
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, QPoint(1430, 500));
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.9) < 2);
+        QTRY_VERIFY(book->itemWith("objectName", u"sourceTags"_s));
+        QVERIFY(!book->list->isVisible());
+        const auto lit = [&] {
+            const QQuickItem *tag = book->itemWith("isMatch", true);
+            return tag ? tag->property("tag").toString() : QString();
+        };
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return lit() == u"<h1>"_s; }));
+        QTRY_VERIFY(book->joiningLine());
+
+        // The second click of two on the fold.
+        QTest::mouseDClick(book->window, Qt::LeftButton, {}, fold());
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.6) < 2);
+        QTRY_VERIFY(book->list->isVisible());
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->joiningLine());
     }
 
     // There, the page and its source take turns.

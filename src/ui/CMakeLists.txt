@@ -16,6 +16,7 @@ qt_add_qml_module(wakaba_ui
     SOURCES
         codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
+        tagrows.cpp tagrows.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
@@ -105,6 +106,7 @@ qt_add_qml_module(wakaba_ui
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
+        SourceTags.qml
         SourceView.qml
         Spine.qml
         Spread.qml
