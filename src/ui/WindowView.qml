@@ -101,6 +101,7 @@ FocusScope {
     signal unlockRequested(PasswordHandover password)
     signal addProfileRequested()
     signal lockAllRequested()
+    signal newWindowRequested()
     signal guestWindowRequested()
     signal noProfileWindowRequested()
     signal profilesWindowRequested()
@@ -242,6 +243,7 @@ FocusScope {
     AppMenu {
         id: appMenu
 
+        deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
         canOpenGuestWindow: view.canOpenGuestWindow
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
@@ -250,6 +252,7 @@ FocusScope {
         sourceShown: view.sides.source
         hasSettings: view.hasSettings && !view.covered
         onNewTabRequested: view.newTabRequested()
+        onNewWindowRequested: view.newWindowRequested()
         onGuestWindowRequested: view.guestWindowRequested()
         onNoProfileWindowRequested: view.noProfileWindowRequested()
         onProfilesWindowRequested: view.profilesWindowRequested()
@@ -265,6 +268,15 @@ FocusScope {
         onQuitRequested: view.quitRequested()
     }
 
+    Shortcut {
+        sequence: "Ctrl+N"
+        enabled: view.visible
+        autoRepeat: false
+        onActivated: {
+            view.closeMenu()
+            view.newWindowRequested()
+        }
+    }
     Shortcut {
         sequence: "F10"
         enabled: view.visible

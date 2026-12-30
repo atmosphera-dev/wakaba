@@ -602,15 +602,15 @@ Item {
 
         function test_menuEntries_data() {
             return [
-                { tag: "profiles", frame: 1, texts: ["New tab", "New guest window",
+                { tag: "profiles", frame: 1, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "no profile", frame: 5, texts: ["New tab", "New guest window",
+                { tag: "no profile", frame: 5, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Password profiles", "Hide the source", "About Wakaba", "Quit"] },
-                { tag: "guest", frame: 6, texts: ["New tab", "New guest window",
+                { tag: "guest", frame: 6, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "locked", frame: 4, texts: ["New guest window", "New no-profile window",
+                { tag: "locked", frame: 4, texts: ["New window", "New guest window", "New no-profile window",
                     "Settings", "About Wakaba", "Quit"] },
-                { tag: "settings", frame: 1, screen: "settings", texts: ["New tab",
+                { tag: "settings", frame: 1, screen: "settings", texts: ["New tab", "New window",
                     "New guest window", "New no-profile window", "Settings", "About Wakaba", "Quit"] }
             ]
         }
@@ -624,11 +624,16 @@ Item {
             compare(menuTexts(), data.texts)
             window.toggleMenu()
             tryVerify(() => menuTexts().length === 0)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "newWindowRequested" })
+            keyClick(Qt.Key_N, Qt.ControlModifier)
+            compare(spy.count, 1)
         }
 
         function test_menuSignals_data() {
             return [
                 { tag: "New tab", name: "newTabRequested" },
+                { tag: "New window", name: "newWindowRequested" },
                 { tag: "New guest window", name: "guestWindowRequested" },
                 { tag: "New no-profile window", name: "noProfileWindowRequested" },
                 { tag: "Password profiles", name: "profilesWindowRequested", frame: 5 },

@@ -20,6 +20,7 @@ T.Menu {
         id: list
 
         implicitHeight: contentHeight
+        readonly property bool scrolling: scroll.moving
         model: menu.contentModel
         currentIndex: menu.currentIndex
         // The native menu owns keyboard navigation and skips separators.
@@ -30,6 +31,7 @@ T.Menu {
         Accessible.name: menu.title
 
         Scrolling {
+            id: scroll
             target: list
         }
     }

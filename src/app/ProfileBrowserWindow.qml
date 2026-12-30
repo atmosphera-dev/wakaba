@@ -232,6 +232,7 @@ Window {
         // Not a page behind the settings.
         Keys.onEscapePressed: if (!profileSurface.placeShown)
             window.currentOwner?.stop()
+        onNewWindowRequested: window.noProfileWindowRequested()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onQuitRequested: window.quitRequested()
