@@ -71,6 +71,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/deep.html
     pages/dialogs.html
     pages/downloads.html
+    pages/editing.html
     pages/form.html
     pages/input.html
     pages/insisting.html
@@ -139,8 +140,8 @@ set_tests_properties(nativecompatibility PROPERTIES RUN_SERIAL ON SKIP_RETURN_CO
 
 target_link_libraries(tst_browserwindow PRIVATE wakaba_local Alloy::wrapper)
 
-# Downloads and the order of questions are the same at every scale.
-foreach(name IN ITEMS downloads stopmessages tabquestions windowdownloads)
+# Downloads, edits and the order of questions are the same at every scale.
+foreach(name IN ITEMS downloads pageedits stopmessages tabquestions windowdownloads)
     qt_add_executable(tst_${name} tst_${name}.cpp fileserver.h)
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(tst_${name} PRIVATE wakaba_browserfortests Alloy::wrapper)
