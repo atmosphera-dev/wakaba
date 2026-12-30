@@ -96,7 +96,7 @@ T.Button {
 
     Tip {
         x: button.width + 10
-        y: -height
+        y: (button.height - height) / 2
         text: button.tip
         shown: button.hovered || button.visualFocus
     }

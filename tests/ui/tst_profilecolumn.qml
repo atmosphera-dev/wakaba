@@ -10,7 +10,7 @@ import "Finder.js" as Finder
 Item {
     id: root
 
-    width: 146
+    width: 300
     height: 560
 
     ListModel {
@@ -249,12 +249,15 @@ Item {
                                           item => item instanceof UiText && item.text === two.tip)
             two.forceActiveFocus(Qt.TabFocusReason)
             tryVerify(() => tip().length === 1)
+            verify(Finder.placeIn(tip()[0], two).x > two.width)
+            fuzzyCompare(Finder.centerY(tip()[0], two), two.height / 2, 0.51)
             profiles.setProperty(1, "locked", true)
             verify(two.activeFocus)
             compare(two.tip, "two, locked")
             root.forceActiveFocus()
             mouseMove(two)
             tryVerify(() => tip().length === 1)
+            fuzzyCompare(Finder.centerY(tip()[0], two), two.height / 2, 0.51)
         }
 
         // Nothing under the profiles is pushed out.
