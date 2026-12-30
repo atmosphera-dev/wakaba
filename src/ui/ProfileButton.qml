@@ -66,13 +66,17 @@ T.Button {
         radius: Theme.profilePictureRadius
         opacity: button.secured ? Theme.lockedPictureOpacity : 1
     }
+    ProfileLock {
+        anchors { right: parent.right; bottom: parent.bottom; margins: 2 }
+        z: 1
+        visible: button.secured
+    }
     Icon {
         anchors.centerIn: parent
         z: 1
-        visible: button.secured || button.lockProgress === ProfileButton.LockProgress.Working
-        name: button.secured ? "lock" : "unlock"
-        size: button.secured ? 26 : 34
-        opacity: button.secured ? Theme.lockOpacity : 1
+        visible: button.lockProgress === ProfileButton.LockProgress.Working
+        name: "unlock"
+        size: 34
         color: button.ink
     }
     Rectangle {

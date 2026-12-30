@@ -95,6 +95,7 @@ qt_add_qml_module(wakaba_ui
         Dots.qml
         ProblemText.qml
         ProfileButton.qml
+        ProfileLock.qml
         ProfileColumn.qml
         ProfileEntries.qml
         QuestionCard.qml

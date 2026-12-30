@@ -64,7 +64,7 @@ target_link_libraries(tst_ui PRIVATE
     Qt6::QuickTest wakaba_uiplugin wakaba_fakes wakaba_fakesplugin
 )
 foreach(name controls functions matchedrows sourceview stylesview book lockpage tabstrip
-        profilecolumn colormixer downloadstrip windowview words setup records
+        profilecolumn lockmark colormixer downloadstrip windowview words setup records
         settings places shell questioncard busycard pagemenu appmenu aboutcard compact)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
