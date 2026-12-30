@@ -4,9 +4,11 @@
 #pragma once
 
 #include "domtree.h"
+#include "editsteps.h"
 #include "pageinspector.h"
 #include "sourcemodel.h"
 #include "stylemodel.h"
+#include "valueeditor.h"
 
 #include <QAbstractItemModel>
 #include <QObject>
@@ -62,6 +64,10 @@ public:
     // How far the page is scrolled, in CSS pixels.
     QPointF pageScroll() const { return m_inspector.scroll(); }
 
+    // Every change of the page's texts, attributes and styles, one after the other.
+    EditSteps *steps() { return &m_steps; }
+    ValueEditor *values() { return &m_values; }
+
     // The user moved the mouse, clicked, scrolled or typed on one side.
     Q_INVOKABLE void touchPage();
     Q_INVOKABLE void touchSource();
@@ -101,6 +107,8 @@ private:
 
     void connectTree();
     void connectPointing();
+    void connectEdits();
+    void updateChanged(int elementId);
     void readDocument(const QJsonObject &document);
     void leavePage();
     void onNodeIdentified();
@@ -116,7 +124,10 @@ private:
 
     PageInspector m_inspector;
     DomTree m_tree;
+    // Before what marks its lines.
     SourceModel m_source;
+    EditSteps m_steps;
+    ValueEditor m_values;
     StyleModel m_styles;
 
     Side m_lead = Side::Page;

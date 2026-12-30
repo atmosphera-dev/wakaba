@@ -21,6 +21,9 @@ T.Popup {
     // About to close on purpose, so the keyboard goes back to where it came from.
     signal finished()
 
+    // Whether the mouse is on it. What is below it then isn't meant when it closes.
+    readonly property alias hovered: mouse.hovered
+
     function finish() {
         finished()
         close()
@@ -63,6 +66,13 @@ T.Popup {
         Accessible.role: Accessible.Dialog
         Accessible.name: title.text
         Keys.onEscapePressed: mixer.finish()
+
+        // On all of it, and not only on what is in it.
+        HoverHandler {
+            id: mouse
+
+            parent: mixer.contentItem.parent
+        }
 
         RowLayout {
             spacing: 10

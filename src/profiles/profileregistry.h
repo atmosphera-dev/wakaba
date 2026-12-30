@@ -27,6 +27,7 @@ struct Profile
     // The path of the picture, or empty for a profile without one.
     QString picture;
     QString folder;
+    QString iconId;
 
     bool operator==(const Profile &) const = default;
 };

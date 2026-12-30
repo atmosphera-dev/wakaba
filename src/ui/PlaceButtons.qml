@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The buttons at the end of the row above the book: lock the profile, and go to its
+// The buttons at the end of the row above the book: close the profile, and go to its
 // site records and the settings.
 RowLayout {
     id: buttons
@@ -17,20 +17,20 @@ RowLayout {
     }
 
     property int place: PlaceButtons.Place.None
-    property bool showLock: false
+    property bool showClose: false
     property bool showRecords: false
     property bool showSettings: false
     // Without their texts.
     property bool compact: false
 
-    signal lockRequested()
+    signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
 
     component PlaceButton: FlatButton {
         property bool current: false
 
-        ink: current ? Theme.deepColor(Theme.WindowKind.Profiles) : Theme.ink
+        ink: current ? Theme.blue : Theme.ink
         fill: current ? Theme.current : "transparent"
         Accessible.selected: current
     }
@@ -38,12 +38,12 @@ RowLayout {
     spacing: 5
 
     FlatButton {
-        visible: buttons.showLock
-        glyph: "lock"
+        visible: buttons.showClose
+        glyph: "exit"
         text: buttons.compact ? "" : label
-        label: qsTr("Lock")
+        label: qsTr("Close")
         tip: buttons.compact ? label : ""
-        onClicked: buttons.lockRequested()
+        onClicked: buttons.profileCloseRequested()
     }
     PlaceButton {
         visible: buttons.showRecords

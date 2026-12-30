@@ -160,20 +160,52 @@ static PointerWay wayAcross(const QList<PointerStep> &steps, const PointerPlaces
     return isHeading(goal) || isHeading(start) ? PointerWay::Heading : PointerWay::None;
 }
 
+static double distance(const QRectF &box, QPointF place)
+{
+    const double x = std::max({box.left() - place.x(), 0.0, place.x() - box.right()});
+    const double y = std::max({box.top() - place.y(), 0.0, place.y() - box.bottom()});
+    return std::hypot(x, y);
+}
+
+double partOfWayToStyles(QPointF place, const PointerPlaces &places, PointerSide from)
+{
+    const QRectF &start = from == PointerSide::Page ? places.element : places.source;
+    if (start.isEmpty() || places.styles.isEmpty())
+        return 0;
+    const double behind = distance(start, place);
+    const double ahead = distance(places.styles, place);
+    return behind + ahead > 0 ? behind / (behind + ahead) : 0;
+}
+
 PointerWay pointerWay(const QList<PointerStep> &steps, const PointerPlaces &places,
                       PointerSide from, std::chrono::milliseconds now)
 {
     if (steps.isEmpty())
         return PointerWay::None;
+    const auto isToStyles = [&](std::chrono::milliseconds when) {
+        return isHeadingFor(steps, places.styles, when, pointing::widening);
+    };
+    const PointerStep &last = steps.last();
+    if (now - last.time < pointing::stylesRest && isToStyles(last.time)
+        && partOfWayToStyles(last.place, places, from) >= pointing::partToStyles) {
+        return PointerWay::ToStyles;
+    }
     const PointerWay across = wayAcross(steps, places, from, now);
-    if (across == PointerWay::None && isHeadingFor(steps, places.styles, now, pointing::widening))
-        return PointerWay::Heading;
-    return across;
+    return across == PointerWay::None && isToStyles(now) ? PointerWay::Heading : across;
 }
 
 std::chrono::milliseconds restOn(PointerWay way)
 {
-    return way == PointerWay::Corridor ? pointing::corridorRest : pointing::restAfter;
+    switch (way) {
+    case PointerWay::Corridor:
+        return pointing::corridorRest;
+    case PointerWay::ToStyles:
+        return pointing::stylesRest;
+    case PointerWay::None:
+    case PointerWay::Heading:
+        break;
+    }
+    return pointing::restAfter;
 }
 
 PointerAim::PointerAim(QObject *parent) : QObject(parent)
@@ -190,11 +222,28 @@ std::chrono::milliseconds remainingRest(PointerWay way, std::chrono::millisecond
                     lastMovement + restOn(way) - pointing::catchUp - now);
 }
 
+// The way of the last movement. A hand that rests on the way to the CSS part shakes a little,
+// which has no direction, and is no reason to end the rest.
+PointerWay PointerAim::wayNow(std::chrono::milliseconds now)
+{
+    const PointerWay way = pointerWay(m_steps, m_places, m_from, now);
+    if (way == PointerWay::ToStyles) {
+        m_toStyles = m_steps.last();
+        return way;
+    }
+    const bool isShaking = m_toStyles && now - m_toStyles->time < pointing::stylesRest
+            && QLineF(m_toStyles->place, m_steps.last().place).length() < pointing::restingHand;
+    if (isShaking)
+        return PointerWay::ToStyles;
+    m_toStyles.reset();
+    return way;
+}
+
 void PointerAim::reconsider()
 {
     if (m_steps.isEmpty())
         return;
-    const PointerWay way = pointerWay(m_steps, m_places, m_from, currentTime());
+    const PointerWay way = wayNow(currentTime());
     if (way == PointerWay::None)
         m_rest.stop();
     else if (!m_rest.isActive())
@@ -245,6 +294,7 @@ void PointerAim::reset()
     m_steps.clear();
     m_side = PointerSide::Page;
     m_from = PointerSide::Page;
+    m_toStyles.reset();
     m_catchingUp = false;
     m_justRested = false;
     setWay(PointerWay::None);
@@ -261,11 +311,12 @@ void PointerAim::moveTo(QPointF place, PointerSide side)
     m_steps.append({place, now});
     m_side = side;
     m_catchingUp = false;
-    const PointerWay way = pointerWay(m_steps, m_places, m_from, now);
+    const PointerWay way = wayNow(now);
+    const auto lastMovement = way == PointerWay::ToStyles ? m_toStyles->time : m_steps.last().time;
     if (way == PointerWay::None)
         m_rest.stop();
     else
-        waitForRest(remainingRest(way, m_steps.last().time, now));
+        waitForRest(remainingRest(way, lastMovement, now));
     setWay(way);
 }
 
@@ -285,6 +336,7 @@ void PointerAim::rest()
         waitForRest(pointing::catchUp);
         return;
     }
+    m_toStyles.reset();
     m_justRested = true;
     setWay(PointerWay::None);
     m_justRested = false;

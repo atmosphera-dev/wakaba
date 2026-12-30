@@ -56,6 +56,32 @@ private slots:
         QCOMPARE(foldsAtFirst(node), true);
     }
 
+    void words_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("only words") << u"a b"_s << u"a b"_s;
+        QTest::newRow("spaces around") << u" \n a  b\t"_s << u"a  b"_s;
+        QTest::newRow("only spaces") << u" \n "_s << QString();
+        QTest::newRow("nothing") << QString() << QString();
+        QTest::newRow("no-break space") << u"\u00a0"_s << u"\u00a0"_s;
+    }
+    void words()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, words);
+        const auto [start, length] = wordsIn(text);
+        QCOMPARE(text.sliced(start, length), words);
+    }
+
+    void editableAttributes()
+    {
+        for (const QString &name : {u"href"_s, u"class"_s, u"title"_s, u"data-style"_s})
+            QVERIFY2(isEditableAttribute(name), qPrintable(name));
+        for (const QString &name : {u"style"_s, u"onclick"_s, u"onLoad"_s})
+            QVERIFY2(!isEditableAttribute(name), qPrintable(name));
+    }
+
     void wrappers_data()
     {
         QTest::addColumn<QString>("html");
@@ -146,6 +172,49 @@ private slots:
         QVERIFY(isWhiteSpace(u" \n\t"_s));
         QVERIFY(isWhiteSpace({}));
         QVERIFY(!isWhiteSpace(u"\u00a0"_s));
+    }
+
+    void typed_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("result");
+        QTest::newRow("plain") << u"Hot lava"_s << u"Hot, lava"_s << u"Hot, lava"_s;
+        // Line breaks elsewhere stay.
+        QTest::newRow("end") << u"one\n  two"_s << u"one twos"_s << u"one\n  twos"_s;
+        QTest::newRow("start") << u"one\n  two"_s << u"One two"_s << u"One\n  two"_s;
+        QTest::newRow("the space itself") << u"one\n  two"_s << u"onetwo"_s << u"onetwo"_s;
+        QTest::newRow("both sides of it") << u"a\n b"_s << u"c d"_s << u"c d"_s;
+        QTest::newRow("same letters") << u"aa"_s << u"aaa"_s << u"aaa"_s;
+        QTest::newRow("nothing") << u"a  b"_s << QString() << QString();
+        QTest::newRow("into nothing") << QString() << u"a"_s << u"a"_s;
+        QTest::newRow("unchanged") << u"a \n b"_s << u"a b"_s << u"a \n b"_s;
+    }
+    void typed()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, typed);
+        QTEST(withTyped(text, typed), "result");
+    }
+
+    void addresses()
+    {
+        QVERIFY(isAddressAttribute(u"href"_s));
+        QVERIFY(isAddressAttribute(u"src"_s));
+        QVERIFY(!isAddressAttribute(u"alt"_s));
+        for (const QString &text : {u"https://"_s, u"http:"_s, u" HTTPS:/ "_s, u"https:///"_s})
+            QVERIFY2(isBareScheme(text), qPrintable(text));
+        for (const QString &text : {u""_s, u"https"_s, u"https://a"_s, u"ftp://"_s, u"/"_s})
+            QVERIFY2(!isBareScheme(text), qPrintable(text));
+    }
+
+    // One letter stays one letter.
+    void lettersAsTyped()
+    {
+        QCOMPARE(asTyped(u" a\tb "_s), u"\u00a0a b\u00a0"_s);
+        QCOMPARE(asTyped(u" "_s), u"\u00a0"_s);
+        QCOMPARE(asTyped({}), QString());
+        QCOMPARE(asTyped(u"a & b"_s), u"a & b"_s);
     }
 
     void escapes()

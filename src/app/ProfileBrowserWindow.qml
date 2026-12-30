@@ -225,17 +225,26 @@ Window {
                 settings: window.currentOwner?.settings ?? null
                 place: profileSurface.place
                 handle: window.controller.locked ? "" : window.controller.handle
-                closeLabel: profileSurface.backLabel
-                onCloseRequested: profileSurface.place = PlaceButtons.Place.None
+                showSource: !profileSurface.sourceClosed
+                onPickerRequested: profileSurface.pickIcon()
+                onSourceRequested: (shown) => profileSurface.sourceClosed = !shown
             }
         }
         // Not a page behind the settings.
         Keys.onEscapePressed: if (!profileSurface.placeShown)
             window.currentOwner?.stop()
+        onNewWindowRequested: window.noProfileWindowRequested()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onQuitRequested: window.quitRequested()
         onPictureRequested: window.pictureRequested()
+        onReplacementRequested: pictureChooser.replace()
+        Connections {
+            target: pictureChooser
+            function onReplacementChosen(file: url) {
+                profileSurface.replacePicture(file)
+            }
+        }
 
         BrowsingView {
             id: presentation

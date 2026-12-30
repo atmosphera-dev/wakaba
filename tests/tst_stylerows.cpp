@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "csscolor.h"
 #include "stylerows.h"
 
 #include <QTest>
@@ -178,6 +179,72 @@ private slots:
             styles[u"border-%1-radius"_s.arg(corner)] = u"calc(10% + 2px) calc(20% + 3px)"_s;
         QCOMPARE(styleValueOf(u"border-radius"_s, styles, {}).text,
                  u"calc(10% + 2px) / calc(20% + 3px)"_s);
+    }
+
+    void pieces_data()
+    {
+        QTest::addColumn<QString>("value");
+        QTest::addColumn<QStringList>("texts");
+        QTest::newRow("number") << u"48px"_s << QStringList{u"48"_s};
+        QTest::newRow("color") << u"rgb(1, 2, 3)"_s << QStringList{u"#010203"_s};
+        QTest::newRow("sides") << u"10px 0px 5%"_s << QStringList{u"10"_s, u"0"_s, u"5"_s};
+        QTest::newRow("words") << u"10px auto"_s << QStringList{u"10"_s, u"auto"_s};
+        QTest::newRow("one thing") << u"calc(50% + 2px)"_s << QStringList{u"calc(50% + 2px)"_s};
+        QTest::newRow("corners") << u"5px / 9px"_s << QStringList{u"5px / 9px"_s};
+        QTest::newRow("nothing") << QString() << QStringList{QString()};
+    }
+    void pieces()
+    {
+        QFETCH(QString, value);
+        const StyleValue read = readStyleValue(value);
+        const QList<StylePiece> pieces = stylePieces(read);
+        QStringList texts;
+        for (const StylePiece &piece : pieces)
+            texts.append(piece.text);
+        QTEST(texts, "texts");
+        QCOMPARE(joined(pieces), read.text);
+    }
+
+    // The unit stays as long as a number is typed.
+    void typedPieces()
+    {
+        QList<StylePiece> pieces = stylePieces(readStyleValue(u"10px 20px"));
+        pieces[1].text = u"-2.5"_s;
+        QCOMPARE(joined(pieces), u"10px -2.5px"_s);
+        pieces[1].text = u" 2em "_s;
+        QCOMPARE(joined(pieces), u"10px 2em"_s);
+        QCOMPARE(unitOf(pieces[1]), QString());
+        pieces[1].text.clear();
+        QCOMPARE(unitOf(pieces[1]), u"px"_s);
+    }
+
+    void typedValues()
+    {
+        const StyleValue blue = colorValue({0, 0, 255});
+        QCOMPARE(typedStyleValue(u"#f00"_s, blue), colorValue({255, 0, 0}));
+        const StyleValue red = typedStyleValue(u"red"_s, blue);
+        QCOMPARE(red.text, u"red"_s);
+        QCOMPARE(red.kind, StyleValue::Kind::Color);
+        QCOMPARE(red.color, blue.color);
+        QCOMPARE(typedStyleValue(u"64px"_s, numberValue(48, u"px"_s)), numberValue(64, u"px"_s));
+        QCOMPARE(typedStyleValue(u"2em"_s, numberValue(48, u"px"_s)).kind, StyleValue::Kind::Text);
+        QVERIFY(isAsThePageTellsIt(blue));
+        QVERIFY(isAsThePageTellsIt(colorValue({0, 0, 0, 0})));
+        QVERIFY(isAsThePageTellsIt(numberValue(1, u"px"_s)));
+        QVERIFY(!isAsThePageTellsIt(red));
+        QVERIFY(!isAsThePageTellsIt({.text = u"2em"_s}));
+    }
+
+    void lines()
+    {
+        const auto line = [](const char16_t *text) { return readStyleLine(QString(text)); };
+        QCOMPARE(line(u" Letter-Spacing : 3px ; "), (StyleLine{u"letter-spacing"_s, u"3px"_s}));
+        QCOMPARE(line(u"--Mine:a:b"), (StyleLine{u"--Mine"_s, u"a:b"_s}));
+        QCOMPARE(line(u"color"), (StyleLine{u"color"_s, {}}));
+        QCOMPARE(line(u"color:;"), (StyleLine{u"color"_s, {}}));
+        QCOMPARE(line(u": 3px"), (StyleLine{{}, u"3px"_s}));
+        QVERIFY(isShownProperty(u"margin"_s));
+        QVERIFY(!isShownProperty(u"margin-top"_s));
     }
 
     void smallest()

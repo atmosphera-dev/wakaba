@@ -3,7 +3,8 @@
 
 // The page and its source side by side, in the real window with real pages.
 
-#include "browserfortests.h"
+#include "pointing.h"
+#include "windowfortests.h"
 #include "sourcetext.h"
 #include "untrustedserver.h"
 
@@ -109,6 +110,16 @@ public:
     {
         const QQuickItem *row = itemWith("name", property);
         return row ? row->property("swatch").value<QColor>() : QColor();
+    }
+    // The button that takes back the change of a style, if there is one.
+    QQuickItem *undoOf(const QString &property) const
+    {
+        QQuickItem *row = itemWith("name", property);
+        return row ? find(row,
+                          [](QQuickItem *item) {
+                              return item->isVisible() && item->property("text") == u"Undo"_s;
+                          })
+                   : nullptr;
     }
     // The line between the element and its source, if it is shown.
     QQuickItem *joiningLine() const { return itemWith("objectName", u"joiningLine"_s); }
@@ -284,7 +295,9 @@ private:
                 book
                 && QTest::qWaitFor(
                         [&] { return !book->boxOfColor(QColor(0xff, 0xd0, 0xd0)).isEmpty(); },
-                        15000);
+                        15000)
+                // Rows move down while the page is still arriving.
+                && QTest::qWaitFor([&] { return !book->page->isLoading(); }, 15000);
         return shown ? std::move(book) : nullptr;
     }
     std::unique_ptr<Book> openPointing() { return openPink(u"pointing.html"_s, u"Heading"_s); }
@@ -332,6 +345,42 @@ private:
                                            .count()));
         QCoreApplication::sendEvent(book.window, &event);
     }
+    // Clicks before this letter of a row with this text. All letters are ten pixels wide.
+    static void clickInRow(const Book &book, const QString &text, int letter)
+    {
+        // The last rows may still be arriving.
+        QTRY_VERIFY2(book.rowWith(text) >= 0, qPrintable(book.sourceTextNow()));
+        const int row = book.rowWith(text);
+        book.showRow(row);
+        QQuickItem *item = book.rowItem(row);
+        QVERIFY(item);
+        const int indent = book.source()->rows().at(row).indent;
+        const QPoint place =
+                item->mapToScene(QPointF(18 + 18 * indent + 10 * letter + 2, 14)).toPoint();
+        QTest::mouseMove(book.window, place);
+        QTest::mouseClick(book.window, Qt::LeftButton, {}, place);
+        QTRY_VERIFY(book.source()->isEditing());
+    }
+    static void type(const Book &book, const QString &text)
+    {
+        for (const QChar letter : text)
+            QTest::keyClick(book.window, letter.toLatin1());
+    }
+    // What the page itself says about its first element of a kind, like "h1.textContent".
+    QString textInPage(const Book &book, const QString &expression)
+    {
+        static int number = 0;
+        const QString mark = u"answer %1:"_s.arg(++number);
+        run(book.page,
+            u"fetch('/say?' + encodeURIComponent('%1' + document.querySelector('%2').%3))"_s.arg(
+                    mark, expression.section(u'.', 0, 0), expression.section(u'.', 1)));
+        QStringList answers;
+        (void)QTest::qWaitFor([&] {
+            answers = m_server.said().filter(mark);
+            return !answers.isEmpty();
+        });
+        return answers.isEmpty() ? u"no answer"_s : answers.first().sliced(mark.size());
+    }
     static bool pointAtHeading(const Book &book)
     {
         return book.pointAtPage({100, 40}, [&] { return book.styles()->label() == u"h1"_s; });
@@ -374,7 +423,8 @@ private:
 
     // What is pointed at one after the other, from pointing at the title until the mouse
     // has been still for a while after its way.
-    static QStringList pointedOnTheWay(const Book &book, const QList<QPointF> &places)
+    // It can stop at each place for some time.
+    static QStringList pointedOnTheWay(const Book &book, const QList<QPointF> &places, int rest = 0)
     {
         for (int attempt = 0; attempt < 20; ++attempt) {
             if (!pointAtTitle(book))
@@ -383,9 +433,12 @@ private:
             const auto noted = connect(book.live(), &LivePage::pointedNodeChanged, book.window,
                                        [&] { pointed << book.pointedText(); });
             bool smooth = true;
-            for (int i = 1; i < places.size(); ++i)
+            for (int i = 1; i < places.size(); ++i) {
                 smooth = moveTo(book, places.at(i - 1), places.at(i)) && smooth;
-            QTest::qWait(1000);
+                QTest::qWait(rest);
+            }
+            // On the way to the CSS part, it takes this long until a stop means something.
+            QTest::qWait(pointing::stylesRest + 200ms);
             disconnect(noted);
             if (smooth)
                 return pointed;
@@ -591,7 +644,7 @@ private slots:
         };
         QTRY_COMPARE(shown().toString(), u"transparent"_s);
         QTRY_VERIFY(book->itemWith("text", u"transparent"_s));
-        const QPointF besideText = book->scenePoint({700, 160});
+        const QPointF besideText = book->scenePoint({book->live()->pointedBox().right() - 2, 160});
         QCOMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(Qt::white));
         book->styles()->setColor(background, u"#336699"_s);
         QTRY_COMPARE(pixel(*book, besideText.x(), besideText.y()), QColor(0x33, 0x66, 0x99));
@@ -666,7 +719,7 @@ private slots:
             QTRY_VERIFY(book->live()->pointedBox().height() > height + 20);
         QTRY_VERIFY(book->window->grabWindow() != picture);
 
-        QQuickItem *undo = book->itemWith("text", u"Undo"_s);
+        QQuickItem *undo = book->undoOf(u"font-size"_s);
         QVERIFY(undo);
         QTest::mouseClick(book->window, Qt::LeftButton, {},
                           undo->mapToScene(undo->boundingRect().center()).toPoint());
@@ -697,6 +750,11 @@ private slots:
         QCOMPARE(pointedOnTheWay(*book, {start, end}), QStringList());
         QCOMPARE(book->live()->pointedNode(), heading);
         QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Also with a stop halfway, as long as a kid needs to look where the number is.
+        const QPointF half = (start + end) / 2;
+        for (const int rest : {500, 1200})
+            QCOMPARE(pointedOnTheWay(*book, {start, half, end}, rest), QStringList());
 
         // Stopping on the picture means the picture, and nothing before it.
         const QRectF titleBox = book->live()->pointedBox();
@@ -794,9 +852,9 @@ private slots:
         const auto isOutlined = [&] { return !book->boxOfColor(outlineGreen).isEmpty(); };
         QTRY_VERIFY(isOutlined());
 
-        QQuickItem *close = book->itemWith("label", u"Close source"_s);
-        QVERIFY(close);
-        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(close));
+        // Beside the page, there is no button for it.
+        QVERIFY(!book->itemWith("label", u"Close source"_s));
+        QVERIFY(closeSource(book->window));
         const QQuickItem *strip = nullptr;
         QTRY_VERIFY(strip = book->foldedSource());
         QCOMPARE(strip->property("glimpse"), u"<h1>How volcanoes form</h1>"_s);
@@ -810,6 +868,39 @@ private slots:
         QVERIFY(pointAtTitle(*book));
         QTRY_VERIFY(book->joiningLine());
         QTRY_VERIFY(isOutlined());
+    }
+
+    // The fold can go far to the right. The source keeps a tenth, with the tag that belongs to
+    // the element under the mouse, and gets its room back.
+    void onlyTags()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        const double all = book->window->width() - 10;
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.6) < 2);
+        const auto fold = [&] {
+            return QPoint(int(book->scenePoint({book->page->width(), 0}).x()) + 5, 500);
+        };
+        QTest::mousePress(book->window, Qt::LeftButton, {}, fold());
+        for (const int x : {1000, 1200, 1430})
+            QTest::mouseMove(book->window, QPoint(x, 500));
+        QTest::mouseRelease(book->window, Qt::LeftButton, {}, QPoint(1430, 500));
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.9) < 2);
+        QTRY_VERIFY(book->itemWith("objectName", u"sourceTags"_s));
+        QVERIFY(!book->list->isVisible());
+        const auto lit = [&] {
+            const QQuickItem *tag = book->itemWith("isMatch", true);
+            return tag ? tag->property("tag").toString() : QString();
+        };
+        QVERIFY(book->pointAtPage({100, 110}, [&] { return lit() == u"<h1>"_s; }));
+        QTRY_VERIFY(book->joiningLine());
+
+        // The second click of two on the fold.
+        QTest::mouseDClick(book->window, Qt::LeftButton, {}, fold());
+        QTRY_VERIFY(std::abs(book->page->width() - all * 0.6) < 2);
+        QTRY_VERIFY(book->list->isVisible());
+        QVERIFY(pointAtTitle(*book));
+        QTRY_VERIFY(book->joiningLine());
     }
 
     // There, the page and its source take turns.
@@ -919,6 +1010,8 @@ private slots:
             QTest::qWait(400);
             QCOMPARE(book->live()->pointedNode(), pressed);
             QTest::mouseRelease(book->window, Qt::LeftButton, {}, number);
+            // A click on the number starts to type it.
+            QTest::keyClick(book->window, Qt::Key_Escape);
         }
     }
 
@@ -971,7 +1064,7 @@ private slots:
         QVERIFY(onPage().red() < 180);
         QVERIFY(pointAtHeading(*book));
         QQuickItem *undo = nullptr;
-        QTRY_VERIFY(undo = book->itemWith("text", u"Undo"_s));
+        QTRY_VERIFY(undo = book->undoOf(u"background-color"_s));
         QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(undo));
         QTRY_COMPARE(onPage(), QColor(0xff, 0xd0, 0xd0));
     }
@@ -1013,13 +1106,13 @@ private slots:
                     && book->colorShown(u"background-color"_s).red() < 150);
         QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), book->colorShown(u"background-color"_s));
         QQuickItem *undo = nullptr;
-        QTRY_VERIFY(undo = book->itemWith("text", u"Undo"_s));
+        QTRY_VERIFY(undo = book->undoOf(u"background-color"_s));
         // The kid can see the button before releasing the slider. No synthetic
         // click at its pre-layout position, and no post-release settling delay.
         QSignalSpy frames(book->window, &QQuickWindow::frameSwapped);
         book->window->update();
         QTRY_VERIFY(!frames.isEmpty());
-        undo = book->itemWith("text", u"Undo"_s);
+        undo = book->undoOf(u"background-color"_s);
         QVERIFY(undo);
         QVERIFY(undo->width() > 0 && undo->height() > 0);
         const QPoint undoPlace = centerOf(undo);
@@ -1027,7 +1120,40 @@ private slots:
         QTest::mouseClick(book->window, Qt::LeftButton, {}, undoPlace);
         QTRY_COMPARE(book->colorShown(u"background-color"_s), original);
         QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), original);
-        QTRY_VERIFY(!book->itemWith("text", u"Undo"_s));
+        QTRY_VERIFY(!book->undoOf(u"background-color"_s));
+    }
+
+    // The mixer covers lines of the source, and when it goes, the mouse is on them.
+    void elementStaysAfterMixing()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        const int heading = book->live()->pointedNode();
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = book->itemWith("name", u"background-color"_s));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(row->property("swatchButton").value<QQuickItem *>()));
+        QQuickItem *red = nullptr;
+        QTRY_VERIFY(red = book->itemWith("name", u"Red"_s));
+        const QPoint place = centerOf(red);
+        QTest::mouseMove(book->window, place);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, place);
+        // There are lines below it.
+        const int lastRow = int(book->source()->rowCount()) - 1;
+        QVERIFY(book->rowItem(lastRow));
+        QVERIFY(book->rowItem(lastRow)->mapToScene({}).y() > place.y());
+        QTRY_VERIFY(book->undoOf(u"background-color"_s));
+        QTest::keyClick(book->window, Qt::Key_Escape);
+        QTRY_VERIFY(!book->itemWith("name", u"Red"_s));
+        for (int step = 0; step < 10; ++step) {
+            QTest::mouseMove(book->window, place - QPoint(0, step * 3));
+            QTest::qWait(50);
+        }
+        QTest::qWait(300);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QVERIFY(book->undoOf(u"background-color"_s));
     }
 
     void pageThatInsists()
@@ -1258,6 +1384,204 @@ private slots:
         QVERIFY(!now.isEmpty());
         for (const pid_t process : left)
             QVERIFY(!now.contains(process));
+    }
+
+    // Types into the words on the right, and the page on the left has them with each key.
+    void typingInTheSource()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto heading = [&] { return textInPage(*book, u"h1.textContent"_s); };
+        QVERIFY(book->pointAtRow(book->rowWith(u"Volcanoes"_s), [&] {
+            return book->pointedText().contains(u"Volcanoes") && book->hasPageAnswered();
+        }));
+        // On the first letter, after "<h1>".
+        clickInRow(*book, u"Volcanoes"_s, 4);
+        QVERIFY(book->source()->isEditing());
+        type(*book, u"Hot "_s);
+        QCOMPARE(book->pointedText(), u"<h1>Hot Volcanoes</h1>"_s);
+        QTRY_COMPARE(heading(), u"Hot Volcanoes"_s);
+        QTest::keyClick(book->window, Qt::Key_End);
+        type(*book, u"!"_s);
+        QTRY_COMPARE(heading(), u"Hot Volcanoes!"_s);
+
+        // The element stays, wherever the mouse goes meanwhile.
+        QTest::mouseMove(book->window, book->scenePoint({60, 80}).toPoint());
+        QTest::qWait(Book::rest);
+        QVERIFY2(book->pointedText().contains(u"Hot Volcanoes!"), qPrintable(book->pointedText()));
+
+        QTest::keyClick(book->window, Qt::Key_Return);
+        QVERIFY(!book->source()->isEditing());
+        type(*book, u"x"_s);
+        QTest::qWait(300);
+        QCOMPARE(heading(), u"Hot Volcanoes!"_s);
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+
+        QVERIFY(book->source()->canUndo());
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(book->itemWith("text", u"Undo"_s)));
+        QTRY_COMPARE(heading(), u"Volcanoes"_s);
+        QTRY_COMPARE(book->rowWith(u"<h1>Volcanoes</h1>"_s) >= 0, true);
+        QVERIFY(!book->source()->canUndo());
+    }
+
+    // The page changes what somebody typed. While they type they don't notice; afterwards the
+    // line says so, and the words can come back.
+    void pageChangesWhatWasTyped()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto heading = [&] { return textInPage(*book, u"h1.textContent"_s); };
+        const auto write = [&](const QString &text) {
+            run(book->page, u"document.querySelector('h1').firstChild.data = '%1'"_s.arg(text));
+        };
+        const auto button = [&] { return book->itemWith("text", u"Put my words back"_s); };
+        clickInRow(*book, u"Volcanoes"_s, 4);
+        type(*book, u"Hot "_s);
+        QTRY_COMPARE(heading(), u"Hot Volcanoes"_s);
+        write(u"Mine"_s);
+        QTRY_COMPARE(heading(), u"Mine"_s);
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Hot Volcanoes</h1>"));
+        type(*book, u"red "_s);
+        QTRY_COMPARE(heading(), u"Hot red Volcanoes"_s);
+        QVERIFY(!button());
+        QTest::keyClick(book->window, Qt::Key_Return);
+
+        write(u"Mine"_s);
+        QTRY_VERIFY(button());
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Mine</h1>"));
+        // It gets its place when it is drawn.
+        book->window->grabWindow();
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(button()));
+        QTRY_COMPARE(heading(), u"Hot red Volcanoes"_s);
+        QTRY_VERIFY(!button());
+        QVERIFY(book->sourceTextNow().contains(u"<h1>Hot red Volcanoes</h1>"));
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+    }
+
+    // Types a size, a color and a new line under the source.
+    void typingStyles()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto computed = [&](const QString &property) {
+            return textInPage(*book, u"h1.computedStyleMap().get('%1').toString()"_s.arg(property));
+        };
+        QVERIFY(book->pointAtRow(book->rowWith(u"Volcanoes"_s), [&] {
+            return book->pointedText().contains(u"Volcanoes") && book->hasPageAnswered();
+        }));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        QTRY_VERIFY(book->itemWith("label", u"Drag font size"_s));
+        const auto click = [&](const QQuickItem *item) {
+            const QPoint place = centerOf(item);
+            QTest::mouseMove(book->window, place);
+            QTest::mouseClick(book->window, Qt::LeftButton, {}, place);
+        };
+        const auto selectAll = [&] {
+            QTest::keyClick(book->window, Qt::Key_A, Qt::ControlModifier);
+        };
+        click(book->itemWith("label", u"Drag font size"_s));
+        selectAll();
+        type(*book, u"64"_s);
+        QTRY_COMPARE(computed(u"font-size"_s), u"64px"_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+
+        QTRY_VERIFY(book->itemWith("label", u"Change color"_s));
+        click(book->itemWith("label", u"Change color"_s));
+        selectAll();
+        type(*book, u"red"_s);
+        QTRY_COMPARE(computed(u"color"_s), u"rgb(255, 0, 0)"_s);
+        type(*book, u"d"_s);
+        QTRY_VERIFY(book->itemWith("text", u"That is not a color"_s));
+        QTest::keyClick(book->window, Qt::Key_Backspace);
+        QTRY_VERIFY(!book->itemWith("text", u"That is not a color"_s));
+        QTest::keyClick(book->window, Qt::Key_Return);
+        // The page's own words for it.
+        QTRY_VERIFY(book->itemWith("text", u"#FF0000"_s));
+
+        click(book->itemWith("text", u"+ Add a line"_s));
+        type(*book, u"font-stile: italic"_s);
+        QTRY_VERIFY(book->itemWith("text", u"CSS has no font-stile"_s));
+        selectAll();
+        type(*book, u"font-style: italic"_s);
+        QTRY_COMPARE(computed(u"font-style"_s), u"italic"_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+        QTRY_VERIFY(book->itemWith("name", u"font-style"_s));
+        // A color that has become red slowly would insist by now.
+        QTest::qWait(1500);
+        QVERIFY(!book->itemWith("text", u"This page insists on its own value"_s));
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+
+        for (const auto &[property, value] :
+             {std::pair(u"font-style"_s, u"normal"_s), std::pair(u"color"_s, u"rgb(38, 54, 83)"_s),
+              std::pair(u"font-size"_s, u"32px"_s)}) {
+            book->source()->undo();
+            QTRY_COMPARE(computed(property), value);
+        }
+        QVERIFY(!book->source()->canUndo());
+        QTRY_COMPARE(textInPage(*book, u"h1.outerHTML"_s), u"<h1>Volcanoes</h1>"_s);
+    }
+
+    // While an address makes no sense, the page keeps the last one that did, and the line says so.
+    void typingAWrongAddress()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        const auto address = [&] { return textInPage(*book, u"a.getAttribute('href')"_s); };
+        const auto remark = [&] {
+            const QQuickItem *note = book->itemWith("objectName", u"remark"_s);
+            return note ? note->parentItem()->property("remark").toString() : QString();
+        };
+        clickInRow(*book, u"<a href"_s, 9);
+        QTest::keyClick(book->window, Qt::Key_A, Qt::ControlModifier);
+        type(*book, u"https:"_s);
+        QTRY_COMPARE(remark(), u"Add a site after https://. Your old link still works."_s);
+        type(*book, u"//"_s);
+        QTRY_COMPARE(remark(), u"Add a site after https://. Your old link still works."_s);
+        // "https" on its own was an address, too.
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        type(*book, u"lava.example"_s);
+        QTRY_COMPARE(address(), u"https://lava.example"_s);
+        QCOMPARE(remark(), QString());
+        type(*book, u":x"_s);
+        QTRY_COMPARE(remark(), u"This address doesn't work. Your old link still works."_s);
+        QTest::keyClick(book->window, Qt::Key_Return);
+        QVERIFY(book->rowWith(u"https://lava.example:x"_s) >= 0);
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(book->itemWith("text", u"Undo"_s)));
+        QTRY_COMPARE(address(), u"/volcano.html"_s);
+        QTRY_COMPARE(remark(), QString());
+    }
+
+    // A text beside others, an attribute, and all of a text deleted and written anew.
+    void typingInOtherPlaces()
+    {
+        const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
+        QVERIFY(book);
+        clickInRow(*book, u"Lava is"_s, 0);
+        type(*book, u"Hot "_s);
+        QTRY_COMPARE(textInPage(*book, u"p.innerHTML"_s), u"Hot Lava is <b>very</b> hot."_s);
+        // A click on something else is the end of it, and starts there.
+        clickInRow(*book, u"<a href"_s, 9);
+        QTest::keyClick(book->window, Qt::Key_End);
+        type(*book, u"#top"_s);
+        QTRY_COMPARE(textInPage(*book, u"a.getAttribute('href')"_s), u"/volcano.html#top"_s);
+        QTest::keyClick(book->window, Qt::Key_Escape);
+        QTRY_COMPARE(textInPage(*book, u"a.getAttribute('href')"_s), u"/volcano.html"_s);
+
+        clickInRow(*book, u"Volcanoes"_s, 4);
+        QTest::keyClick(book->window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(book->window, Qt::Key_Delete);
+        QTRY_COMPARE(textInPage(*book, u"h1.innerHTML"_s), QString());
+        type(*book, u"Etna"_s);
+        QTRY_COMPARE(textInPage(*book, u"h1.innerHTML"_s), u"Etna"_s);
+        QCOMPARE(m_server.said().filter(u"key "_s), QStringList());
+
+        // Reloading brings back the page.
+        QTest::keyClick(book->window, Qt::Key_F5);
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"<h1>Volcanoes</h1>"_s) >= 0, 15000);
+        QVERIFY(!book->source()->canUndo());
     }
 
     void typingAnAddress()

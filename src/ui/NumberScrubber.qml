@@ -7,10 +7,10 @@ import QtQuick
 
 import "Numbers.js" as Numbers
 
-// A number that changes by dragging it sideways, one per pixel. It shows the
-// value it is given and reports the one that is wanted.
+// A number that changes by dragging it sideways, one per pixel, and by typing after a click. It
+// shows the value it is given and reports the one that is wanted.
 //
-// With the keyboard: arrows change it by one, Page Up and Page Down by ten.
+// With the keyboard: arrows change it by one, Page Up and Page Down by ten. Enter starts typing.
 Item {
     id: scrubber
 
@@ -20,6 +20,8 @@ Item {
     property string label
 
     signal moved(real value)
+    // Where in the number the cursor should be, or -1 for its end.
+    signal typingWanted(real at)
 
     readonly property real stepSize: 1
     readonly property int reach: 6
@@ -43,6 +45,8 @@ Item {
     Keys.onRightPressed: change(1)
     Keys.onDownPressed: change(-1)
     Keys.onLeftPressed: change(-1)
+    Keys.onReturnPressed: typingWanted(-1)
+    Keys.onEnterPressed: typingWanted(-1)
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_PageUp)
             change(10)
@@ -62,23 +66,9 @@ Item {
     }
 
     // The dotted line that says it can be dragged.
-    Row {
-        id: dots
-
+    Dots {
         anchors { left: parent.left; right: parent.right; top: number.baseline; topMargin: 2 }
-        height: 2
-        clip: true
-        spacing: 2
-
-        Repeater {
-            model: Math.ceil(dots.width / 4)
-
-            Rectangle {
-                width: 2
-                height: 2
-                color: number.color
-            }
-        }
+        color: number.color
     }
 
     FocusRing {
@@ -91,6 +81,8 @@ Item {
     MouseArea {
         property real grabbedAt: 0
         property real grabbedValue: 0
+        // A hand isn't still while it clicks.
+        property bool dragging: false
 
         function sceneX(mouse): real {
             return mapToItem(null, mouse.x, mouse.y).x
@@ -102,8 +94,14 @@ Item {
         onPressed: (mouse) => {
             grabbedAt = sceneX(mouse)
             grabbedValue = scrubber.value
+            dragging = false
         }
+        onReleased: if (!dragging)
+            scrubber.typingWanted(mouseX - scrubber.reach)
         onPositionChanged: (mouse) => {
+            dragging = dragging || Math.abs(sceneX(mouse) - grabbedAt) > 2
+            if (!dragging)
+                return
             const value = Numbers.dragged(grabbedValue, sceneX(mouse) - grabbedAt,
                                           scrubber.minimumValue)
             if (value !== scrubber.value)

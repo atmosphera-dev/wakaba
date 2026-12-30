@@ -6,6 +6,7 @@ import QtQml
 // Everything that is kept about one site, with the roles of the model. All but the
 // site can be undefined, for what is not known.
 QtObject {
+    required property int index
     // The registrable domain.
     required property string site
     // When it was last visited, and when it will be forgotten.

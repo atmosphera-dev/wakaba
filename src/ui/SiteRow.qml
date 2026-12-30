@@ -16,11 +16,16 @@ FocusScope {
     id: row
 
     required property string site
+    required property int index
     required property var lastVisit
     required property var forgetDate
     property string glyph: "globe"
-    // Whether its record is shown beside the list.
+    // Whether its record is expanded below the name.
     property bool chosen: false
+    property Component details
+    property real detailLimit: 0
+    readonly property real headerHeight: Math.max(76, content.implicitHeight + 24)
+    readonly property bool inDetails: detail.activeFocus
     // Whether the Tab key stops here.
     property bool current: false
     // Whether it is forgotten after a while.
@@ -44,7 +49,7 @@ FocusScope {
         nameButton.forceActiveFocus(reason)
     }
 
-    implicitHeight: Math.max(76, content.implicitHeight + 24)
+    implicitHeight: headerHeight + detail.height
     z: focused ? 1 : 0
     Accessible.role: Accessible.ListItem
     Accessible.name: site
@@ -79,26 +84,38 @@ FocusScope {
         anchors {
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            top: parent.top
+            topMargin: row.headerHeight - 1
             leftMargin: row.sideMargin
             rightMargin: row.sideMargin
         }
         height: 1
         color: row.chosen ? "transparent" : Theme.line
     }
-    Rectangle {
-        anchors { left: line.left; right: line.right; top: parent.top; bottom: line.top }
+    ExpandedBox {
+        anchors { left: line.left; right: line.right; top: parent.top; bottom: parent.bottom }
         visible: row.chosen
-        radius: Theme.matchRadius
-        color: Theme.match
-        border.width: 2
-        border.color: Theme.outline
+        headerHeight: row.headerHeight
     }
 
     // The whole row can be clicked; the button in it is for the keyboard.
-    TapHandler {
-        onTapped: row.picked()
+    Item {
+        width: parent.width
+        height: row.headerHeight
+        TapHandler {
+            onTapped: row.picked()
+        }
     }
+    Loader {
+        id: detail
+
+        anchors { top: line.bottom; left: line.left; right: line.right }
+        active: row.chosen
+        sourceComponent: row.details
+        height: active ? Math.min((item as Item)?.implicitHeight ?? 0, row.detailLimit) : 0
+        onLoaded: row.detailsReady()
+    }
+    signal detailsReady()
 
     GridLayout {
         id: content

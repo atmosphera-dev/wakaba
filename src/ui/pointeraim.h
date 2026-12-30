@@ -11,6 +11,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <chrono>
+#include <optional>
 
 namespace wakaba {
 
@@ -46,6 +47,8 @@ enum class PointerWay {
     Heading,
     // It is between the element and its source, or has arrived there.
     Corridor,
+    // It has come a good part of the way to the CSS part.
+    ToStyles,
 };
 
 // Whether a pointer moves into the angle in which it sees the sides of the target that face
@@ -53,6 +56,10 @@ enum class PointerWay {
 // many degrees beside that angle still count.
 bool isHeadingFor(const QList<PointerStep> &steps, const QRectF &target,
                   std::chrono::milliseconds now, double widening);
+
+// How much of the way to the CSS part a pointer has behind it, from 0 to 1. It came from the
+// element, or from its lines in the source.
+double partOfWayToStyles(QPointF place, const PointerPlaces &places, PointerSide from);
 
 // The place on the line, from 0 at its start to 1 at its end. As JoiningLine draws it.
 QPointF pointOnLine(QPointF start, QPointF end, double part);
@@ -117,6 +124,7 @@ private:
     template <typename Value>
     void setPlace(Value &place, const Value &value);
     void moveTo(QPointF place, PointerSide side);
+    PointerWay wayNow(std::chrono::milliseconds now);
     void waitForRest(std::chrono::milliseconds time);
     void rest();
     void reconsider();
@@ -128,6 +136,8 @@ private:
     PointerSide m_side = PointerSide::Page;
     PointerSide m_from = PointerSide::Page;
     QTimer m_rest;
+    // Where the pointer was last on its way to the CSS part, and moving.
+    std::optional<PointerStep> m_toStyles;
     bool m_catchingUp = false;
     // When m_rest should end.
     std::chrono::milliseconds m_restEnd{0};

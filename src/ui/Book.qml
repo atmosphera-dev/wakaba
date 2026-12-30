@@ -21,12 +21,11 @@ Item {
     property alias stylesModel: sourcePane.stylesModel
     property alias pointedNode: sourcePane.pointedNode
     property alias hasPage: sourcePane.hasPage
-    property alias canCloseSource: sourcePane.canClose
     property alias ownPage: sourcePane.ownPage
-    // While a color is being mixed, keep pointing at the same element.
-    readonly property alias mixing: sourcePane.mixing
+    // While something of it is being changed, keep pointing at the same element.
+    readonly property alias changing: sourcePane.changing
     // The page's share of the width. Changes when the fold is moved.
-    property real ratio: 0.51
+    property real ratio: Theme.pageShare
     // Which sides are shown. Without the source a strip shows where it is.
     property bool showPage: true
     property bool showSource: true
@@ -94,11 +93,10 @@ Item {
             settling.choose(nodeId)
     }
 
-    // Puts the keyboard on the button that closes the source, or the one that opens
-    // it, whichever is there.
-    function focusSourceButton(reason: int) {
+    // Puts the keyboard into the source, or on the button that opens it, whichever is there.
+    function focusSource(reason: int) {
         if (showSource)
-            sourcePane.focusClose(reason)
+            sourcePane.takeKeyboard(reason)
         else
             folded.forceActiveFocus(reason)
     }
@@ -127,10 +125,15 @@ Item {
     }
 
     readonly property real available: width - spine.implicitWidth
-    readonly property real pageWidth: Geometry.pageWidth(available, ratio, Theme.paneMinimum)
+    readonly property real pageWidth: Geometry.pageWidth(available, ratio, Theme.paneMinimum,
+                                                         Theme.sourceShare)
 
     function setPageWidth(wanted: real) {
-        ratio = Geometry.pageWidth(available, wanted / available, Theme.paneMinimum) / available
+        ratio = Geometry.pageWidth(available, wanted / available, Theme.paneMinimum,
+                                   Theme.sourceShare) / available
+    }
+    function resetPageWidth() {
+        ratio = Theme.pageShare
     }
 
     RowLayout {
@@ -155,11 +158,15 @@ Item {
             Layout.fillHeight: true
             onDragged: (x) => book.setPageWidth(x)
             onNudged: (distance) => book.setPageWidth(book.pageWidth + distance)
+            onResetWanted: book.resetPageWidth()
         }
         SourcePane {
             id: sourcePane
 
             visible: book.showSource
+            onlyTags: book.showPage && width > 0 && width < Theme.sourceTagsBelow
+            // Beside the page, the fold and the menu are enough.
+            closable: !book.showPage
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId, byMouse) => book.pointInSource(nodeId, byMouse)
@@ -175,6 +182,10 @@ Item {
             onMoving: (scenePosition) => aim.moveOnSource(book.mapFromItem(null, scenePosition))
             held: book.held
             onCloseRequested: (reason) => book.closeSourceRequested(reason)
+            onWidenWanted: {
+                book.resetPageWidth()
+                spine.forceActiveFocus(Qt.MouseFocusReason)
+            }
         }
     }
 
@@ -216,6 +227,6 @@ Item {
 
         x: place.x
         y: place.y
-        visible: sourcePane.visible && book.pointedHidden && lines.width > 0
+        visible: sourcePane.visible && !sourcePane.onlyTags && book.pointedHidden && lines.width > 0
     }
 }

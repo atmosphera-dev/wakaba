@@ -37,10 +37,21 @@ public:
     // The picture as a PNG file.
     QByteArray png() const { return m_png; }
 
+    // A supplied icon travels with the same creation request as an imported
+    // picture, but needs no copy in the pictures folder.
+    static ProfilePicture icon(QString id)
+    {
+        ProfilePicture picture(QByteArray{});
+        picture.m_icon = std::move(id);
+        return picture;
+    }
+    QString iconId() const { return m_icon; }
+
 private:
     explicit ProfilePicture(QByteArray png) : m_png(std::move(png)) { }
 
     QByteArray m_png;
+    QString m_icon;
 };
 
 } // namespace wakaba

@@ -49,6 +49,8 @@ struct DomNode
     };
 
     int id = 0;
+    // Another id, which stays the same when all others are given anew. 0 when nobody said it.
+    int backendId = 0;
     // 0 for the document.
     int parent = 0;
     int type = 0;
@@ -95,6 +97,8 @@ public:
     const DomNode *node(int nodeId) const;
     // The parent's id, or 0.
     int parentOf(int nodeId) const;
+    // The present id of the node with this backend id, or 0.
+    int nodeOf(int backendId) const { return m_backendIds.value(backendId); }
 
     bool operator==(const DomTree &other) const;
 
@@ -133,6 +137,8 @@ private:
     void invalidateStyles(const QJsonArray &nodeIds);
 
     QHash<int, DomNode> m_nodes;
+    // The nodes by their backend ids.
+    QHash<int, int> m_backendIds;
     int m_document = 0;
 };
 

@@ -84,7 +84,7 @@ ColumnLayout {
                         implicitWidth: 40
                         implicitHeight: 24
                         radius: 12
-                        color: setting.on ? Theme.deepColor(Theme.WindowKind.Profiles)
+                        color: setting.on ? Theme.blue
                                           : Theme.choiceBorder
 
                         RowLayout {

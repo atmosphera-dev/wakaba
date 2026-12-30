@@ -97,6 +97,23 @@ QString qtHex(const CssColor &color)
     return u'#' + alpha + hexByte(color.red) + hexByte(color.green) + hexByte(color.blue);
 }
 
+std::optional<CssColor> parseCssHex(QStringView text)
+{
+    static const QRegularExpression hex(u"^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"_s);
+    if (!hex.matchView(text).hasMatch())
+        return std::nullopt;
+    const QStringView digits = text.sliced(1);
+    const bool isShort = digits.size() < 6;
+    const auto channel = [&](qsizetype place) {
+        // In the short form each digit counts twice.
+        const QString two =
+                isShort ? QString(2, digits[place]) : digits.sliced(2 * place, 2).toString();
+        return two.toInt(nullptr, 16);
+    };
+    const bool hasAlpha = digits.size() == 4 || digits.size() == 8;
+    return CssColor{channel(0), channel(1), channel(2), hasAlpha ? channel(3) : 255};
+}
+
 std::optional<CssColor> parseQtHex(QStringView text)
 {
     static const QRegularExpression hex(u"^#([0-9a-fA-F]{2})?([0-9a-fA-F]{6})$"_s);

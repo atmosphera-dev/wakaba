@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Templates as T
 
 import "Numbers.js" as Numbers
+import "StyleProblems.js" as Problems
 
 // One style property of the pointed element, written as in CSS.
 Item {
@@ -16,10 +17,15 @@ Item {
     required property string value
     // number, color or text.
     required property string kind
-    required property real number
-    required property string unit
+    // The parts of the value; see StyleModel.PiecesRole.
+    required property var pieces
+    // The piece that somebody types into, or -1.
+    property int edited: -1
+    // What is wrong with what is typed, or nothing.
+    property string problem
     required property color swatch
-    // The value before the change, empty when there was none.
+    required property bool changed
+    // The value before the change, empty when there is none to show.
     required property string previous
     // The page took the change but keeps its own value.
     property bool insists: false
@@ -27,13 +33,28 @@ Item {
     // The swatch, which a mixer can belong to.
     readonly property alias swatchButton: swatchButton
 
-    signal numberMoved(real number)
+    signal numberMoved(int piece, real number)
+    // Somebody wants to type a piece.
+    signal typingWanted(int piece)
+    signal typed(string text)
+    signal typingEnded()
+    signal typingCancelled()
     // The swatch was pressed; the reason is Qt.TabFocusReason with the keyboard.
     signal mixRequested(int reason)
     signal undoRequested()
 
-    readonly property bool changed: previous !== ""
     readonly property string spokenName: name.replace("-", " ")
+
+    // The keyboard goes back to the piece that was typed.
+    onEditedChanged: {
+        if (edited < 0 && lastEdited >= 0 && fieldHadKeyboard)
+            values.itemAt(lastEdited)?.takeKeyboard()
+        lastEdited = edited
+        fieldHadKeyboard = false
+    }
+    property int lastEdited: -1
+    // Whether it was ended with a key, and not by going elsewhere.
+    property bool fieldHadKeyboard: false
 
     implicitHeight: flow.implicitHeight
 
@@ -51,14 +72,6 @@ Item {
 
             CodeText {
                 text: row.name + ": "
-            }
-            NumberScrubber {
-                visible: row.kind === "number"
-                value: row.number
-                minimumValue: Numbers.minimumFor(row.name)
-                changed: row.changed
-                label: qsTr("Drag %1").arg(row.spokenName)
-                onMoved: (value) => row.numberMoved(value)
             }
             Item {
                 visible: row.kind === "color"
@@ -124,22 +137,87 @@ Item {
                     }
                 }
             }
-            CodeText {
-                width: Math.min(implicitWidth, Math.max(0, row.width - x - end.width))
-                text: row.kind === "number" ? row.unit : row.value
-                color: row.kind === "color" && row.changed ? Theme.changed : Theme.sourceInk
-                elide: Text.ElideRight
-            }
-            CodeText {
-                id: end
+        }
+        // By number, so that they stay while their value changes under the mouse.
+        Repeater {
+            id: values
 
-                text: ";"
+            model: row.pieces.length
+
+            Row {
+                id: piece
+
+                required property int index
+                readonly property var part: row.pieces[index]
+                        ?? { text: "", unit: "", number: 0, isNumber: false, wrong: false }
+                readonly property bool typing: row.edited === index
+                readonly property bool isField: typing || part.wrong
+                property real startAt: -1
+
+                function takeKeyboard() {
+                    const next = part.wrong ? field : part.isNumber ? number : words
+                    next.forceActiveFocus(Qt.TabFocusReason)
+                }
+                function startTyping(at: real) {
+                    startAt = at
+                    row.typingWanted(index)
+                }
+
+                height: Theme.codeLine
+
+                NumberScrubber {
+                    id: number
+
+                    visible: piece.part.isNumber && !piece.isField
+                    value: piece.part.number
+                    minimumValue: Numbers.minimumFor(row.name)
+                    changed: row.changed
+                    label: qsTr("Drag %1").arg(row.spokenName)
+                    onMoved: (value) => row.numberMoved(piece.index, value)
+                    onTypingWanted: (at) => piece.startTyping(at)
+                }
+                TypeableText {
+                    id: words
+
+                    visible: !piece.part.isNumber && !piece.isField
+                    width: Math.min(implicitWidth, Math.max(0, row.width - rest.width))
+                    text: piece.part.text
+                    changed: row.changed
+                    label: qsTr("Change %1").arg(row.spokenName)
+                    onTypingWanted: (at) => piece.startTyping(at)
+                }
+                StyleField {
+                    id: field
+
+                    visible: piece.isField
+                    maximumWidth: row.width - rest.width
+                    words: piece.part.text
+                    typing: piece.typing
+                    wrong: piece.part.wrong
+                    startAt: piece.startAt
+                    Accessible.name: row.spokenName
+                    onTyped: (text) => row.typed(text)
+                    onWanted: (at) => piece.startTyping(at)
+                    onEnded: (byKey) => {
+                        row.fieldHadKeyboard = byKey
+                        row.typingEnded()
+                    }
+                    onCancelled: {
+                        row.fieldHadKeyboard = true
+                        row.typingCancelled()
+                    }
+                }
+                CodeText {
+                    id: rest
+
+                    text: piece.part.unit + (piece.index < row.pieces.length - 1 ? " " : ";")
+                }
             }
         }
 
         // Goes under the line when there is no room beside it.
         Row {
-            visible: row.changed
+            visible: row.changed || row.problem !== ""
             height: Theme.codeLine
 
             // Takes no room; the others stand on its baseline, which is the code's.
@@ -148,54 +226,26 @@ Item {
             }
             UiText {
                 anchors.baseline: base.baseline
+                visible: text !== ""
                 leftPadding: 16
                 width: Math.min(implicitWidth, Math.max(0, row.width - undo.implicitWidth))
                 elide: Text.ElideRight
-                text: row.insists ? qsTr("This page insists on its own value")
-                                  : qsTr("was %1").arg(row.previous)
+                text: row.problem !== "" ? Problems.words(row.problem, row.name)
+                    : row.insists ? qsTr("This page insists on its own value")
+                    : row.previous !== "" ? qsTr("was %1").arg(row.previous) : ""
                 font: Theme.changeFont
-                color: Theme.changed
+                color: row.problem !== "" ? Theme.danger : Theme.changed
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
-            T.Button {
+            LinkButton {
                 id: undo
 
                 anchors.baseline: base.baseline
-                // The room around the text is there for pointing, not to be seen.
                 leftPadding: 16
-                rightPadding: 6
-                verticalPadding: 3
-                implicitWidth: implicitContentWidth + leftPadding + rightPadding
-                implicitHeight: implicitContentHeight + topPadding + bottomPadding
                 text: qsTr("Undo")
-                focusPolicy: Qt.StrongFocus
-                activeFocusOnTab: true
                 Accessible.name: qsTr("Undo %1").arg(row.spokenName)
-                Keys.onReturnPressed: click()
-                Keys.onEnterPressed: click()
                 onClicked: row.undoRequested()
-
-                contentItem: UiText {
-                    id: undoText
-
-                    text: undo.text
-                    font: Theme.changeFont
-                    color: Theme.undo
-
-                    Rectangle {
-                        anchors {
-                            left: parent.left
-                            right: parent.right
-                            top: parent.baseline
-                            topMargin: 1
-                        }
-                        height: 1
-                        color: undoText.color
-                    }
-                    FocusRing {
-                        around: 0
-                        visible: undo.visualFocus
-                    }
-                }
             }
         }
     }

@@ -26,6 +26,8 @@ std::optional<CssColor> parseComputedColor(QStringView text);
 
 // #RRGGBB, or #RRGGBBAA when not opaque: the order CSS uses.
 QString cssHex(const CssColor &color);
+// Such a text in any of the ways CSS allows, also #RGB and #RGBA.
+std::optional<CssColor> parseCssHex(QStringView text);
 
 // Qt puts alpha first: #RRGGBB, or #AARRGGBB when not opaque. A QML color becomes such
 // a text, and such a text a QML color.

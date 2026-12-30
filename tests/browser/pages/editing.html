@@ -1,0 +1,15 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Editing</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #ffd0d0 }
+h1 { margin: 10px; font: 32px sans-serif; color: #263653 }
+p { margin: 10px; font: 18px sans-serif }
+</style>
+</head><body><h1>Volcanoes</h1><p>Lava is <b>very</b> hot.</p><p><a href="/volcano.html" title="More">Read on</a></p><script>
+addEventListener("keydown", event => fetch("/say?key " + event.key), true)
+</script></body></html>

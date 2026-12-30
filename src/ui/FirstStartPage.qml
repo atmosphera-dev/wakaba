@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
-// What there is to choose from while there are no profiles: how much Wakaba
-// remembers, and for how long.
-Spread {
+LeafPane {
     id: page
-    minimumLeftWidth: leftPane.minimumWidth
-    minimumRightWidth: rightPane.minimumWidth
 
     signal createRequested()
     signal guestWindowRequested()
@@ -20,105 +18,89 @@ Spread {
             create.forceActiveFocus(Qt.TabFocusReason)
     }
 
+    glyph: "book"
+    title: qsTr("Welcome")
     onVisibleChanged: startOver()
     Component.onCompleted: startOver()
 
-    leftLeaf: LeafPane {
-        id: leftPane
-        contentMinimumWidth: leftColumn.minimumWidth
-        anchors.fill: parent
-        pageSide: true
-        glyph: "disk"
-        title: qsTr("With a password")
+    component Option: GridLayout {
+        id: option
 
-        LeafColumn {
-            id: leftColumn
-            anchors.fill: parent
-            widest: Theme.setupColumn
-            margin: Theme.setupMargin
+        property alias heading: heading.text
+        property alias description: description.words
+        property alias picture: picture.source
+        property alias action: slot.data
 
+        columns: width < 600 ? 2 : 3
+        columnSpacing: 16
+        rowSpacing: 12
+        Layout.fillWidth: true
+        Layout.topMargin: 20
+        RoundedPicture {
+            id: picture
+
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
+        }
+        ColumnLayout {
+            spacing: 0
+            Layout.fillWidth: true
             LeafHeading {
-                text: qsTr("Want Wakaba to remember?")
-                font: Theme.setupTitleFont
-                line: Theme.setupTitleLine
-            }
-            LeafText {
-                words: qsTr("Make a profile to keep things between visits.")
-            }
-            LeafRule {}
-            LeafHeading {
+                id: heading
                 section: true
-                glyph: "lock"
-                text: qsTr("Password profile")
             }
             LeafText {
-                words: qsTr("Unlock it to save site records on this computer. Your password keeps them encrypted.")
+                id: description
             }
-            LeafText {
-                words: qsTr("Wakaba forgets each site after a week without a visit. You can forget it sooner.")
-            }
-            LeafButton {
-                id: create
+        }
+        RowLayout {
+            id: slot
+            Layout.column: option.columns - 1
+            Layout.row: option.columns === 3 ? 0 : 1
+            Layout.alignment: option.columns === 3 ? Qt.AlignRight : Qt.AlignLeft
+        }
+    }
 
+    LeafColumn {
+        anchors.fill: parent
+        widest: Theme.sheetWidth
+
+        LeafHeading {
+            text: qsTr("Want Wakaba to remember?")
+        }
+        LeafText {
+            words: qsTr("Pick what Wakaba keeps between visits.")
+        }
+        LeafRule {}
+        Option {
+            heading: qsTr("Password profile")
+            picture: ProfileIcons.picture(Theme.defaultIcon(Theme.WindowKind.Profiles), 44)
+            description: qsTr("Unlock it to save site records on this computer. Your password keeps them encrypted. Wakaba forgets each site after a week without a visit. You can forget it sooner.")
+            action: LeafButton {
+                id: create
                 look: LeafButton.Look.Main
                 glyph: "add"
                 text: qsTr("Create a profile")
-                Layout.topMargin: 24
                 onClicked: page.createRequested()
             }
         }
-    }
-    rightLeaf: LeafPane {
-        id: rightPane
-        contentMinimumWidth: rightColumn.minimumWidth
-        anchors.fill: parent
-        glyph: "unlock"
-        title: qsTr("Without a password")
-
-        LeafColumn {
-            id: rightColumn
-            anchors.fill: parent
-            widest: Theme.setupColumn
-            margin: Theme.setupMargin
-
-            LeafHeading {
-                text: qsTr("Just browsing?")
-                font: Theme.setupTitleFont
-                line: Theme.setupTitleLine
-            }
-            LeafText {
-                words: qsTr("Open a separate window. Pick what it remembers.")
-            }
-            LeafRule {}
-            LeafHeading {
-                section: true
-                glyph: "guest"
-                text: qsTr("Guest")
-            }
-            LeafText {
-                words: qsTr("Kept in memory until you close this window, then gone.")
-            }
-            LeafButton {
-                glyph: "guest"
-                text: qsTr("New guest window")
-                ink: Theme.deepColor(Theme.WindowKind.Guest)
-                Layout.topMargin: 24
+        LeafRule {}
+        Option {
+            heading: qsTr("Guest")
+            picture: ProfileIcons.picture(Theme.defaultIcon(Theme.WindowKind.Guest), 44)
+            description: qsTr("Kept in memory until you close this window, then gone.")
+            action: LeafButton {
+                text: qsTr("Use Guest")
                 onClicked: page.guestWindowRequested()
             }
-            LeafRule {}
-            LeafHeading {
-                section: true
-                glyph: "noProfile"
-                text: qsTr("No profile")
-            }
-            LeafText {
-                words: qsTr("Nothing about the sites you visit is kept, not even until you close the tab.")
-            }
-            LeafButton {
-                glyph: "noProfile"
-                text: qsTr("New no-profile window")
-                ink: Theme.deepColor(Theme.WindowKind.NoProfile)
-                Layout.topMargin: 24
+        }
+        LeafRule {}
+        Option {
+            heading: qsTr("No profile")
+            picture: ProfileIcons.picture(Theme.defaultIcon(Theme.WindowKind.NoProfile), 44)
+            description: qsTr("Nothing about the sites you visit is kept, not even until you close the tab.")
+            action: LeafButton {
+                text: qsTr("Use no profile")
                 onClicked: page.noProfileWindowRequested()
             }
         }

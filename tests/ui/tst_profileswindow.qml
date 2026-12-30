@@ -55,7 +55,10 @@ Item {
         }
         function click(name) {
             waitForPolish(root.Window.window)
-            mouseClick(button(name))
+            const target = button(name)
+            target.forceActiveFocus(Qt.TabFocusReason)
+            waitForPolish(root.Window.window)
+            mouseClick(target)
         }
         function shows(type) {
             return all((item) => item instanceof type).length > 0
@@ -75,7 +78,7 @@ Item {
         }
         // What the column says about each profile.
         function states() {
-            return all((item) => item instanceof ProfileButton)
+            return all((item) => item instanceof ProfileButton && item.passwordProfile)
                     .map((item) => item.handle + ": " + item.Accessible.description)
         }
         // Whether nothing of a profile can be seen.
@@ -125,13 +128,29 @@ Item {
             compare(new Set(others).size, 5)
         }
 
+        function checkSetupMenu() {
+            verify(shows(ProfileColumn) && shows(TopRow) && nothingOpen())
+            verify(!shows(TabItem))
+            verify(texts().includes("No profile: nothing kept"))
+            const entries = () => Finder.all(window.T.Overlay.overlay, item => item instanceof MenuEntry)
+                                        .map(item => item.text)
+            const before = root.Window.activeFocusItem
+            keyClick(Qt.Key_F10)
+            tryVerify(() => entries().includes("About Wakaba"))
+            verify(!entries().includes("New tab") && !entries().includes("Show the source"))
+            keyClick(Qt.Key_Escape)
+            tryCompare(root.Window, "activeFocusItem", before)
+        }
+
         function test_firstStart() {
             open([])
             verify(shows(FirstStartPage))
-            verify(texts().includes("No profiles yet"))
-            verify(!shows(ProfileColumn))
+            verify(!texts().includes("No profiles yet"))
+            checkSetupMenu()
             keyClick(Qt.Key_Return)
             verify(shows(CreateProfilePage))
+            verify(texts().includes("Create a profile") && !texts().includes("No profiles yet"))
+            checkSetupMenu()
             window.fake.delay = 500
             fillForm("school", "abc d", "abc d")
             verify(button("Creating..."))
@@ -141,7 +160,7 @@ Item {
             verify(button("school: encrypted on disk"))
 
             // What was chosen is what unlocks it.
-            click("Lock")
+            click("Close")
             tryVerify(() => shows(LockPage) && states()[0] === "school: Locked")
             verify(nothingOpen())
             verify(texts().includes("You locked it"))
@@ -157,7 +176,8 @@ Item {
             unlock("meow")
             tryVerify(() => shows(Book))
             click("Add profile")
-            verify(shows(CreateProfilePage) && !shows(ProfileColumn) && !shows(Book))
+            verify(shows(CreateProfilePage))
+            checkSetupMenu()
             verify(!texts().includes("No profiles yet"))
             fillForm("School", "abc", "abc")
             verify(texts().includes("Another profile has this handle."))
@@ -197,6 +217,84 @@ Item {
             return Qt.colorEqual(grabImage(root).pixel(Finder.centerX(item, root),
                                                        Finder.centerY(item, root)), "red")
         }
+        function test_icon() {
+            open([])
+            keyClick(Qt.Key_Return)
+            const controller = window.controller
+            compare(controller.newIconId, "open-book")
+            type("school")
+            click("Pick an icon")
+            tryVerify(() => button("Open Book").activeFocus)
+            const picker = all(item => item instanceof IconPicker)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            compare(tiles.length, 50)
+            for (const tile of tiles) {
+                const caption = Finder.all(tile, item => item instanceof UiText)[0]
+                verify(!caption.truncated && tile.width >= caption.contentWidth + 12, tile.label)
+            }
+            tiles[0].forceActiveFocus(Qt.TabFocusReason)
+            for (const tile of tiles) {
+                verify(tile.activeFocus && tile.visualFocus, tile.Accessible.name)
+                keyClick(Qt.Key_Tab)
+            }
+            verify(button("Or use your own picture").activeFocus)
+            keyClick(Qt.Key_Escape)
+            verify(button("Pick an icon").activeFocus)
+            compare(controller.newIconId, "open-book")
+            click("Pick an icon")
+            click("Bunny")
+            compare(controller.newIconId, "bunny")
+            compare(all(item => item instanceof TextBox)[0].text, "school")
+            const fields = all(item => item instanceof PasswordInput)
+            for (const field of fields) {
+                field.forceActiveFocus()
+                type("abc")
+            }
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(Book))
+            compare(controller.iconId, "bunny")
+            compare(window.deep, ProfileIcons.deep("bunny"))
+            compare(button("school").picture, ProfileIcons.picture("bunny", 42))
+            click("Settings")
+            click("Pick an icon")
+            const settingsPicker = all(item => item instanceof IconPicker)[0]
+            const targets = Finder.all(settingsPicker, item => item instanceof FlatButton
+                                       && ["school", "Guest", "No profile"].includes(item.text))
+            compare(targets.length, 3)
+            for (const [i, id] of ["bunny", "waving-hand", "rainbow"].entries()) {
+                const image = Finder.all(targets[i], item => item instanceof RoundedPicture)[0]
+                compare(image.source, ProfileIcons.picture(id, 30))
+            }
+            compare(Finder.all(settingsPicker, item => item.glyph === "close").length, 0)
+            click("Home")
+            compare(controller.iconId, "home")
+            compare(window.base, ProfileIcons.base("home"))
+            const mode = createTemporaryObject(spyComponent, root, {
+                target: window, signalName: "modeIconChosen"
+            })
+            for (const name of ["Guest", "No profile"]) {
+                click("Pick an icon")
+                waitForPolish(root.Window.window)
+                const panel = all(item => item instanceof IconPicker)[0]
+                const target = Finder.all(panel, item => item instanceof FlatButton && item.text === name)[0]
+                mouseClick(target)
+                compare(panel.targetName, name)
+                verify(!Finder.all(panel, item => item.text === "Or use your own picture").length)
+                click("Bunny")
+                compare(Array.from(mode.signalArguments.pop()),
+                        [name === "Guest" ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile, "bunny"])
+                compare(controller.iconId, "home")
+            }
+            click("Pick an icon")
+            window.replacePicture(window.fake.pictureFile(false))
+            verify(shows(IconPicker))
+            compare(controller.iconId, "home")
+            window.replacePicture(window.fake.pictureFile())
+            verify(!shows(IconPicker))
+            compare(controller.iconId, "")
+            compare(button("school").picture, controller.picture)
+        }
+
         function test_picture() {
             open([])
             const spy = createTemporaryObject(spyComponent, root, { target: window,
@@ -212,14 +310,18 @@ Item {
             controller.choosePicture(window.fake.pictureFile())
             verify(!texts().includes("Wakaba can't open this picture. Choose another one."))
             // It is drawn, though it is in no file.
-            const picture = all((item) => item instanceof RoundedPicture)[0]
+            const form = all(item => item instanceof CreateProfilePage)[0]
+            const picture = Finder.all(form, item => item instanceof RoundedPicture)[0]
+            compare(picture.source, controller.newPicture)
             tryVerify(() => isRed(picture))
 
             all((item) => item instanceof TextBox)[0].forceActiveFocus()
             fillForm("school", "abc", "abc")
             tryVerify(() => shows(Book))
             verify(String(controller.picture).startsWith("file:"))
-            const listed = all((item) => item instanceof RoundedPicture)[0]
+            const listed = all(item => item instanceof ProfileButton && item.passwordProfile
+                                       && item.handle === "school")[0].contentItem
+            compare(listed.source, controller.picture)
             tryVerify(() => isRed(listed))
         }
 
@@ -263,12 +365,28 @@ Item {
             tryVerify(() => shows(Book))
         }
 
+        function test_returnToFailedLock() {
+            open(["school", "personal"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            window.fake.failsToLock = true
+            click("Close")
+            tryCompare(button("school"), "tip", "school, not locked yet")
+            click("personal")
+            verify(shows(PasswordInput))
+            click("school")
+            verify(shows(LockPage) && !shows(PasswordInput))
+            window.fake.failsToLock = false
+            click("Lock it again")
+            tryCompare(button("school"), "tip", "school, locked")
+        }
+
         function test_lockThatFails() {
             open(["school"])
             unlock("meow")
             tryVerify(() => shows(Book))
             window.fake.failsToLock = true
-            click("Lock")
+            click("Close")
             // Nothing can be seen at once, but nobody says that it is locked.
             verify(nothingOpen())
             compare(states(), ["school: Locking..."])
@@ -309,6 +427,9 @@ Item {
             verify(shows(SettingsPage))
             const notice = "Show a notice when a site tries to open another page."
             verify(texts().includes("Pop-ups"))
+            click("Show the source beside the page")
+            verify(window.sourceClosed)
+            click("Lock after no use")
             click("2 hours")
             click(notice)
             click("Lock when the computer sleeps, the screen locks or someone switches users.")
@@ -320,7 +441,13 @@ Item {
             click("personal")
             verify(!shows(SettingsPage))
             // While it is locked only the global ones can be seen.
-            click("Settings")
+            click("Menu")
+            const settings = () => Finder.all(window.T.Overlay.overlay, item => item instanceof MenuEntry
+                                              && item.text === "Settings")[0]
+            tryVerify(settings)
+            waitForPolish(root.Window.window)
+            mouseClick(settings())
+            tryVerify(() => shows(SettingsPage))
             verify(texts().includes("Global settings") && !texts().includes("Profile settings"))
             window.placeLeft()
             unlock("meow")
@@ -333,6 +460,8 @@ Item {
             // What could not be stored is not shown as if it was.
             window.fake.failsToStore = true
             click("Settings")
+            if (!all(item => item instanceof ChoiceList).length)
+                click("Lock after no use")
             click("1 minute")
             compare(controller.lockMinutes, 120)
             verify(button("2 hours").Accessible.checked)

@@ -8,11 +8,13 @@ FlatButton {
     id: button
 
     required property AppMenu menu
+    readonly property bool expanded: menu.visible && menu.parent === button
 
-    glyph: "menu"
+    glyph: expanded ? "" : "menu"
     label: qsTr("Menu")
     tip: menu.visible ? "" : label
-    fill: menu.visible && menu.parent === button ? Theme.menuCurrent : "transparent"
+    ink: Theme.onDeep
+    fill: expanded ? "transparent" : menu.deep
     Accessible.role: Accessible.ButtonMenu
     Accessible.description: ""
     // Qt offers this only for plain buttons.

@@ -23,7 +23,9 @@ WindowView {
         SettingsPage {
             visible: window.place === PlaceButtons.Place.Settings
             handle: window.profileLocked ? "" : window.selectedProfile
-            closeLabel: window.backLabel
+            showSource: !window.sourceClosed
+            onPickerRequested: window.pickIcon()
+            onSourceRequested: (shown) => window.sourceClosed = !shown
             lockChoices: window.controller.lockChoices
             lockMinutes: window.controller.lockMinutes
             lockWithComputer: window.controller.lockWithComputer
@@ -31,18 +33,45 @@ WindowView {
             onLockMinutesRequested: (minutes) => window.controller.setLockMinutes(minutes)
             onLockWithComputerRequested: (on) => window.controller.setLockWithComputer(on)
             onPopupNoticeRequested: (on) => window.controller.setPopupNotice(on)
-            onCloseRequested: window.place = PlaceButtons.Place.None
         }
     }
 
     // The kid wants to choose a picture; controller.choosePicture() takes it.
     signal pictureRequested()
+    signal replacementRequested()
+    signal modeIconChosen(int kind, string iconId)
+    property bool picking: false
+    property string pictureProblem
+    readonly property FocusKeeper previous: FocusKeeper {}
+
+    function pickIcon() {
+        if (profileLocked || place !== PlaceButtons.Place.Settings)
+            return
+        previous.note(window)
+        pictureProblem = ""
+        picking = true
+    }
+    function finishPick(saved: bool) {
+        if (saved) {
+            picking = false
+            previous.giveBack()
+        } else {
+            pictureProblem = qsTr("Wakaba couldn't save this picture.")
+        }
+    }
+    function replacePicture(file: url) {
+        if (picking)
+            finishPick(controller.replacePicture(file))
+    }
+    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
+    onSelectedProfileChanged: picking = false
+    onCoveredChanged: picking = false
 
     kind: Theme.WindowKind.Profiles
     profiles: controller.profiles
     canLockAll: controller.canLockAll
     selectedProfile: controller.handle
-    profilePicture: controller.picture
+    profilePicture: Theme.profileImage(controller.iconId, controller.picture, 128)
     profileLocked: controller.locked
     lockProgress: controller.lockProgress
     changesLost: controller.changesLost
@@ -57,6 +86,8 @@ WindowView {
     }
     onUnlockRequested: (password) => controller.unlock(password)
     onLockRequested: controller.lock()
+    // This adapter owns the only profiles window, so closing is always the last close.
+    onProfileCloseRequested: controller.lock()
     onLockAllRequested: controller.lockAll()
     onAddProfileRequested: creating = true
     onRecordsRequested: place = PlaceButtons.Place.Records
@@ -81,7 +112,9 @@ WindowView {
         hasProfiles: window.controller.hasProfiles
         creating: window.creating
         handleProblem: window.controller.handleProblem(handle)
-        picture: window.controller.newPicture
+        iconId: window.controller.newIconId
+        picture: Theme.profileImage(iconId, window.controller.newPicture, 48)
+        onIconChosen: (id) => window.controller.chooseIcon(id)
         pictureProblem: window.controller.newPictureProblem
         attempt: window.controller.createAttempt
         onStarted: window.creating = true
@@ -94,8 +127,33 @@ WindowView {
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
     }
-    placeItem: Loader {
+    placeItem: Item {
         anchors.fill: parent
-        sourceComponent: window.places
+        Loader {
+            anchors.fill: parent
+            visible: !window.picking
+            sourceComponent: window.places
+        }
+        Loader {
+            anchors.fill: parent
+            active: window.picking
+            focus: active
+            sourceComponent: IconPicker {
+                handle: window.selectedProfile
+                profileIcon: window.controller.iconId
+                profilePicture: window.controller.picture
+                problem: window.pictureProblem
+                onCloseRequested: window.finishPick(true)
+                onPictureRequested: window.replacementRequested()
+                onPicked: (kind, id) => {
+                    if (kind === Theme.WindowKind.Profiles) {
+                        window.finishPick(window.controller.setIcon(id))
+                    } else {
+                        window.modeIconChosen(kind, id)
+                        window.finishPick(true)
+                    }
+                }
+            }
+        }
     }
 }

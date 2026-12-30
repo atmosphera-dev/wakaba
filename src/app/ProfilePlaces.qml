@@ -13,24 +13,23 @@ Item {
     required property ProfileSettingsEditor settings
     required property int place
     required property string handle
-    required property string closeLabel
-
-    signal closeRequested()
+    property bool showSource: true
+    signal sourceRequested(bool shown)
+    signal pickerRequested()
 
     ProfileRecordsPage {
         anchors.fill: parent
         visible: places.place === PlaceButtons.Place.Records
         controller: places.records
         handle: places.handle
-        closeLabel: places.closeLabel
-        onCloseRequested: places.closeRequested()
     }
     ProfileSettingsPage {
         anchors.fill: parent
         visible: places.place === PlaceButtons.Place.Settings
         controller: places.settings
+        showSource: places.showSource
+        onPickerRequested: places.pickerRequested()
+        onSourceRequested: (shown) => places.sourceRequested(shown)
         handle: places.handle
-        closeLabel: places.closeLabel
-        onCloseRequested: places.closeRequested()
     }
 }

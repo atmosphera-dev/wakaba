@@ -66,6 +66,8 @@ public:
         return ids;
     }
     const Node *node(int id) const { return m_nodes.value(id); }
+    // The id that stays the same when the browser gives new ones.
+    static int backendIdOf(int id) { return id + 100000; }
 
     // The id of the first element with this tag, or 0.
     int find(const QString &name) const
@@ -261,6 +263,7 @@ private:
                 && node.parent->attachedAs == QLatin1StringView("shadowRoots");
         QJsonObject json{
                 {QStringLiteral("nodeId"), node.id},
+                {QStringLiteral("backendNodeId"), backendIdOf(node.id)},
                 {QStringLiteral("nodeType"), node.type},
                 {QStringLiteral("nodeName"),
                  isElement && !node.svg ? node.name.toUpper() : node.name},

@@ -52,20 +52,24 @@ WindowView {
     readonly property FakeRecords recordsPage: FakeRecords {
         anchors.fill: parent
         visible: window.place === PlaceButtons.Place.Records
-        closeLabel: window.backLabel
-        onCloseRequested: window.placeLeft()
     }
     readonly property FakeSettings settingsPage: FakeSettings {
         anchors.fill: parent
-        visible: window.place === PlaceButtons.Place.Settings
+        visible: window.place === PlaceButtons.Place.Settings && !window.picking
+        onPickerRequested: window.picking = true
         handle: window.profileLocked ? "" : "school"
-        closeLabel: window.backLabel
-        onCloseRequested: window.placeLeft()
+        showSource: !window.sourceClosed
+        onSourceRequested: (shown) => window.sourceClosed = !shown
     }
 
     // Puts the keyboard focus and the values where the frame has them.
     function settle() {
-        if (["records", "forget", "forget-all"].includes(screen)) {
+        if (screen === "menu") {
+            toggleMenu()
+        } else if (screen === "picker") {
+            place = PlaceButtons.Place.Settings
+            picking = true
+        } else if (["records", "forget", "forget-all"].includes(screen)) {
             place = PlaceButtons.Place.Records
             recordsPage.choose("wikipedia.org")
             if (screen === "forget")
@@ -74,6 +78,7 @@ WindowView {
                 recordsPage.askAll()
         } else if (screen !== "") {
             place = PlaceButtons.Place.Settings
+            settingsPage.timesOpen = screen === "settings"
             if (screen !== "settings")
                 settingsPage.scope = SettingsPage.Scope.Global
             if (screen === "global-example")
@@ -96,6 +101,11 @@ WindowView {
 
     onPersonalLockedChanged: profileList.setProperty(1, "locked", personalLocked)
 
+    function examplePicture(handle: string): url {
+        const icons = { school: "open-book", personal: "game-controller", general: "brown-bear" }
+        return ProfileIcons.picture(icons[handle], 128)
+    }
+
     kind: !withoutProfile ? Theme.WindowKind.Profiles
         : frame === 5 ? Theme.WindowKind.NoProfile : Theme.WindowKind.Guest
     profiles: ListModel {
@@ -104,7 +114,7 @@ WindowView {
         function add(handle: string, locked: bool) {
             append({ handle: handle, locked: locked,
                      lockProgress: ProfileButton.LockProgress.Done,
-                     picture: String(Qt.resolvedUrl("pictures/" + handle + ".svg")) })
+                     picture: String(window.examplePicture(handle)) })
         }
         Component.onCompleted: {
             add("school", false)
@@ -114,7 +124,7 @@ WindowView {
     }
     selectedProfile: frame === 4 ? "personal" : "school"
     profileLocked: selectedProfile === "personal" && personalLocked
-    profilePicture: Qt.resolvedUrl("pictures/" + selectedProfile + ".svg")
+    profilePicture: examplePicture(selectedProfile)
     lockReason: "Locked after 15 minutes without use"
     tabs: !withoutProfile ? volcanoTabs : frame === 5 ? moonTabs : newTab
     activeTab: 1
@@ -136,7 +146,20 @@ WindowView {
     sourceModel: source
     stylesModel: styles
 
-    placeItem: [recordsPage, settingsPage]
+    property bool picking: false
+    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
+    readonly property Loader picker: Loader {
+        anchors.fill: parent
+        active: window.picking
+        focus: active
+        sourceComponent: IconPicker {
+            handle: "school"
+            profileIcon: "open-book"
+            onCloseRequested: window.picking = false
+            onPicked: window.picking = false
+        }
+    }
+    placeItem: [recordsPage, settingsPage, picker]
     backLabel: profileLocked ? "Back to " + selectedProfile : "Back to Volcanoes"
     onRecordsRequested: place = PlaceButtons.Place.Records
     onSettingsRequested: place = PlaceButtons.Place.Settings

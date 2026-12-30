@@ -51,8 +51,8 @@ LeafColumn {
 
         RowLayout {
             spacing: 14
-            Layout.topMargin: 12
-            Layout.bottomMargin: 13
+            Layout.topMargin: 8
+            Layout.bottomMargin: 8
 
             EntryText {
                 text: entry.title
@@ -75,11 +75,9 @@ LeafColumn {
         }
     }
 
-    LeafHeading {
-        text: details.site
-    }
     LeafText {
         visible: details.hosts.length > 0
+        Layout.topMargin: 0
         words: details.hosts.length === 1 ? qsTr("One record for %1.")
              : details.hosts.length === 2 ? qsTr("One record for %1 and %2.")
              : qsTr("One record for %1.")
@@ -87,7 +85,8 @@ LeafColumn {
     }
     Rectangle {
         color: Theme.line
-        Layout.topMargin: 22
+        visible: details.hosts.length > 0
+        Layout.topMargin: 8
         Layout.fillWidth: true
         Layout.preferredHeight: 1
     }
@@ -112,7 +111,7 @@ LeafColumn {
     RowLayout {
         visible: !details.asking && expiry.words !== ""
         spacing: 14
-        Layout.topMargin: 26
+        Layout.topMargin: 14
 
         Icon {
             name: "guest"
@@ -138,7 +137,7 @@ LeafColumn {
         glyph: "forget"
         text: qsTr("Forget %1").arg(details.site)
         ink: Theme.danger
-        Layout.topMargin: 24
+        Layout.topMargin: 14
         Layout.maximumWidth: parent.width
         onClicked: details.forgetRequested()
     }

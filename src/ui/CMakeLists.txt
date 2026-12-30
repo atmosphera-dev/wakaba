@@ -8,6 +8,13 @@ qt_policy(SET QTP0004 NEW)
 set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(wakaba_ui STATIC)
+set(icon_dir "${PROJECT_SOURCE_DIR}/assets/profile-icons")
+file(GLOB icons CONFIGURE_DEPENDS
+    "${icon_dir}/png/64/*.png" "${icon_dir}/png/128/*.png" "${icon_dir}/png/256/*.png")
+qt_add_resources(wakaba_ui profile_icons
+    PREFIX "/profile-icons" BASE "${icon_dir}"
+    FILES "${icon_dir}/manifest.json" ${icons}
+)
 qt_add_qml_module(wakaba_ui
     URI Wakaba.Ui
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wakaba/Ui"
@@ -16,15 +23,18 @@ qt_add_qml_module(wakaba_ui
     SOURCES
         codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
+        tagrows.cpp tagrows.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
+        profileicons.cpp profileicons.h
         roundedpicture.cpp roundedpicture.h
         rowheights.cpp rowheights.h
         rowmeasure.h
         rowview.cpp rowview.h
         secrettext.cpp secrettext.h
         sourcemeasure.cpp sourcemeasure.h
+        sourceplaces.cpp sourceplaces.h
         wheelsteps.cpp wheelsteps.h
     QML_FILES
         AboutCard.qml
@@ -45,6 +55,7 @@ qt_add_qml_module(wakaba_ui
         DownloadStrip.qml
         Durations.js
         EmptyPane.qml
+        ExpandedBox.qml
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml
@@ -56,6 +67,7 @@ qt_add_qml_module(wakaba_ui
         Geometry.js
         HiddenNote.qml
         Icon.qml
+        IconPicker.qml
         InfoBar.qml
         JoiningLine.qml
         LeafButton.qml
@@ -65,7 +77,6 @@ qt_add_qml_module(wakaba_ui
         LeafPane.qml
         LeafRule.qml
         LeafText.qml
-        LockBar.qml
         LockPage.qml
         MenuButton.qml
         MenuEntry.qml
@@ -81,9 +92,11 @@ qt_add_qml_module(wakaba_ui
         PlainMenu.qml
         PopupNotice.qml
         PressWatch.qml
+        Dots.qml
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
+        ProfileEntries.qml
         QuestionCard.qml
         Records.js
         RecordSource.qml
@@ -92,23 +105,30 @@ qt_add_qml_module(wakaba_ui
         SettingLink.qml
         SettingsPage.qml
         SettingSwitch.qml
-        SetupBar.qml
         SetupView.qml
         SiteDetails.qml
         SiteList.qml
         SiteRecord.qml
         SiteRecordsPage.qml
         SiteRow.qml
+        SourceEditor.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml
+        SourceTags.qml
         SourceView.qml
         Spine.qml
         Spread.qml
         StyleRow.qml
+        NewStyleLine.qml
+        LinkButton.qml
+        StyleField.qml
+        StyleProblems.js
         StylesView.qml
+        TypeableText.qml
         TabItem.qml
         TabStrip.qml
+        TopRow.qml
         TextBox.qml
         Theme.qml
         ThinScrollBar.qml

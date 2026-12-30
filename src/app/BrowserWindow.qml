@@ -74,6 +74,7 @@ Window {
         focus: true
         kind: window.guest ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile
         Keys.onEscapePressed: browsing.stop()
+        onNewWindowRequested: window.guest ? window.guestWindowRequested() : window.noProfileWindowRequested()
         onGuestWindowRequested: window.guestWindowRequested()
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onProfilesWindowRequested: window.profilesWindowRequested()

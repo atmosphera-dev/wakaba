@@ -3,6 +3,7 @@
 
 #include "profilescontroller.h"
 
+#include "profileicons.h"
 #include "roundedpicture.h"
 
 #include <QPointer>
@@ -64,6 +65,12 @@ bool ProfilesController::isLocked() const
     return !found || found->state() != State::Unlocked;
 }
 
+QString ProfilesController::iconId() const
+{
+    const auto selected = profile();
+    return selected ? selected->iconId : QString();
+}
+
 int ProfilesController::lockProgress() const
 {
     const ProfileSession *found = session();
@@ -99,7 +106,38 @@ QList<int> ProfilesController::lockChoices() const
 
 QUrl ProfilesController::newPicture() const
 {
-    return m_newPicture ? pictureAddress(m_newPicture->png()) : ProfileListModel::defaultPicture();
+    return m_newPicture && m_newPicture->iconId().isEmpty() ? pictureAddress(m_newPicture->png())
+                                                            : ProfileListModel::defaultPicture();
+}
+
+QString ProfilesController::newIconId() const
+{
+    return m_newPicture ? m_newPicture->iconId() : QStringLiteral("open-book");
+}
+
+void ProfilesController::chooseIcon(const QString &id)
+{
+    if (m_createAttempt == CreateWorking || ProfileIcons().picture(id, 64).isEmpty())
+        return;
+    m_newPicture = ProfilePicture::icon(id);
+    m_newPictureProblem = PictureProblem::None;
+    emit newProfileChanged();
+}
+
+bool ProfilesController::setIcon(const QString &id)
+{
+    if (isLocked() || ProfileIcons().picture(id, 64).isEmpty())
+        return false;
+    return m_sessions.registry().setPicture(m_selected, ProfilePicture::icon(id))
+            == RegistryResult::Done;
+}
+
+bool ProfilesController::replacePicture(const QUrl &file)
+{
+    if (isLocked() || !file.isLocalFile())
+        return false;
+    const auto picture = ProfilePicture::fromFile(file.toLocalFile());
+    return picture && m_sessions.registry().setPicture(m_selected, picture) == RegistryResult::Done;
 }
 
 void ProfilesController::select(const QString &handle)
@@ -195,6 +233,8 @@ void ProfilesController::create(const QString &handle, PasswordHandover *passwor
 {
     if (m_createAttempt == CreateWorking || !password)
         return;
+    if (!m_newPicture)
+        m_newPicture = ProfilePicture::icon(newIconId());
     auto request = std::make_shared<PendingCreate>(
             PendingCreate{handle, m_newPicture, password->take(), ++m_createGeneration});
     m_pendingCreate = request;

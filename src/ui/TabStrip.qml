@@ -73,7 +73,9 @@ Item {
         }
     }
 
-    implicitWidth: area.contentLength + gap + add.implicitWidth
+    // Natural size must not depend on the allocated width or its shared gaps.
+    implicitWidth: (compact ? natural : repeater.count * Theme.tab)
+                   + repeater.count * 4 + add.implicitWidth
     implicitHeight: Theme.control
     Accessible.role: Accessible.PageTabList
     Accessible.name: qsTr("Tabs")

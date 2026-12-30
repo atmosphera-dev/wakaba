@@ -6,6 +6,7 @@ add_library(wakaba_page STATIC
     csscolor.cpp csscolor.h
     domnodes.cpp domnodes.h
     domtree.cpp domtree.h
+    editsteps.cpp editsteps.h
     firstheading.cpp firstheading.h
     inlinestyle.cpp inlinestyle.h
     livepage.cpp livepage.h
@@ -19,6 +20,7 @@ add_library(wakaba_page STATIC
     styleeditor.cpp styleeditor.h
     stylemodel.cpp stylemodel.h
     stylerows.cpp stylerows.h
+    valueeditor.cpp valueeditor.h
 )
 
 qt_add_resources(wakaba_page pagewatcher PREFIX /wakaba/page FILES pagewatcher.js)

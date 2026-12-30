@@ -39,6 +39,7 @@ class ProfilesController : public QObject
     // The selected profile.
     Q_PROPERTY(QString handle READ handle NOTIFY selectedChanged)
     Q_PROPERTY(QUrl picture READ picture NOTIFY selectedChanged)
+    Q_PROPERTY(QString iconId READ iconId NOTIFY selectedChanged)
     // Whether nothing of it can be shown. True for every state but Unlocked.
     Q_PROPERTY(bool locked READ isLocked NOTIFY selectedChanged)
     Q_PROPERTY(int lockProgress READ lockProgress NOTIFY selectedChanged)
@@ -58,6 +59,7 @@ class ProfilesController : public QObject
 
     // The profile that is being made; see CreateProfilePage.
     Q_PROPERTY(QUrl newPicture READ newPicture NOTIFY newProfileChanged)
+    Q_PROPERTY(QString newIconId READ newIconId NOTIFY newProfileChanged)
     Q_PROPERTY(int newPictureProblem READ newPictureProblem NOTIFY newProfileChanged)
     Q_PROPERTY(int createAttempt READ createAttempt NOTIFY newProfileChanged)
 
@@ -98,6 +100,7 @@ public:
     void show(const QUuid &id) { selectId(id); }
     QString handle() const;
     QUrl picture() const;
+    QString iconId() const;
     bool isLocked() const;
     int lockProgress() const;
     int lockReason() const;
@@ -113,6 +116,7 @@ public:
     bool popupNotice() const { return settings().popupNotice; }
 
     QUrl newPicture() const;
+    QString newIconId() const;
     int newPictureProblem() const { return int(m_newPictureProblem); }
     int createAttempt() const { return m_createAttempt; }
 
@@ -130,6 +134,9 @@ public:
     Q_INVOKABLE int handleProblem(const QString &handle) const;
     // Takes the picture in a file. If it can't be used, the one there is stays.
     Q_INVOKABLE void choosePicture(const QUrl &file);
+    Q_INVOKABLE void chooseIcon(const QString &id);
+    Q_INVOKABLE bool setIcon(const QString &id);
+    Q_INVOKABLE bool replacePicture(const QUrl &file);
     Q_INVOKABLE void create(const QString &handle, wakaba::PasswordHandover *password);
     // The kid starts over with a new profile, or doesn't want one.
     Q_INVOKABLE void forgetNewProfile();

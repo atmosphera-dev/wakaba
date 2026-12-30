@@ -7,6 +7,7 @@ import QtTest
 import Wakaba.Fakes
 import Wakaba.Ui
 
+import "qrc:/qt/qml/Wakaba/Ui/Geometry.js" as Geometry
 import "Finder.js" as Finder
 
 Item {
@@ -59,26 +60,43 @@ Item {
                          .map(nameOf)
         }
 
+        function test_chrome() {
+            open(1)
+            for (const id of ["bunny", "open-book"]) {
+                window.profilePicture = ProfileIcons.picture(id, 42)
+                compare(part(ProfileColumn).color, ProfileIcons.base(id))
+                compare(part(ProfileColumn).selectedFill, ProfileIcons.deep(id))
+            }
+            window.kind = Theme.WindowKind.NoProfile
+            compare(window.base, ProfileIcons.base("rainbow"))
+            compare(window.deep, ProfileIcons.deep("rainbow"))
+            window.kind = Theme.WindowKind.Guest
+            compare(window.base, ProfileIcons.base("waving-hand"))
+            compare(window.deep, ProfileIcons.deep("waving-hand"))
+        }
+
         function test_controls_data() {
-            const book = ["Fold between page and source", "Close source", "Source",
-                          "Drag font size", "Mix color"]
+            const book = ["Fold between page and source", "Undo", "Source",
+                          "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
                     "Add profile", "school", "personal", "general", "Lock all",
-                    "New guest window", "New no-profile window",
+                    "Guest", "No profile",
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
                     "school: encrypted on disk", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"
+                    "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
+                    "No profile", "Guest", "Add profile",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
-                    "No profile", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
+                    "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
-                    "New tab", "Close New tab", "Add tab", "Guest", "Menu",
+                    "No profile", "Guest", "Add profile",
+                    "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
                     "Back", "Forward", "Reload", "Address", "Site records", "Settings",
-                    "Fold between page and source", "Close source"
+                    "Fold between page and source"
                 ] }
             ]
         }
@@ -101,7 +119,8 @@ Item {
             const wanted = Finder.all(window, (item) => item.activeFocusOnTab && item.enabled)
             wanted[0].forceActiveFocus(Qt.TabFocusReason)
             const reached = []
-            for (let i = 0; i < wanted.length; ++i) {
+            // The pointed element has pieces to edit, which the source goes through itself.
+            while (reached.length < 2 * wanted.length && !(reached.length > 0 && wanted[0].activeFocus)) {
                 verify(nameOf(root.Window.activeFocusItem) !== "")
                 // In the source the focus is on a line.
                 const item = wanted.find((item) => item.activeFocus)
@@ -119,9 +138,8 @@ Item {
             open(5)
             window.canAddTabs = false
             window.canCloseTabs = false
-            window.canCloseSource = false
             window.canReload = false
-            for (const name of ["Add tab", "Close Night sky", "Close source", "Reload"])
+            for (const name of ["Add tab", "Close Night sky", "Reload"])
                 verify(!named(name).enabled, name)
             window.addressEditable = false
             const field = named("Address")
@@ -159,7 +177,9 @@ Item {
             window.canLockAll = true
             verify(names().includes("Lock all"))
             window.hasSettings = true
-            verify(names().includes("Settings"))
+            keyClick(Qt.Key_F10)
+            tryVerify(() => menuTexts().includes("Settings"))
+            keyClick(Qt.Key_Escape)
         }
 
         function test_signals_data() {
@@ -167,15 +187,15 @@ Item {
                 { tag: "Add profile", name: "addProfileRequested" },
                 { tag: "personal", name: "profileChosen", argument: "personal" },
                 { tag: "Lock all", name: "lockAllRequested" },
-                { tag: "New guest window", name: "guestWindowRequested" },
-                { tag: "New no-profile window", name: "noProfileWindowRequested" },
+                { tag: "Guest", name: "guestWindowRequested" },
+                { tag: "No profile", name: "noProfileWindowRequested" },
                 { tag: "Rock types", name: "tabChosen", argument: 3 },
                 { tag: "Close World atlas", name: "tabCloseRequested", argument: 2 },
                 { tag: "Add tab", name: "newTabRequested" },
                 { tag: "school: encrypted on disk", name: "explanationToggled" },
                 { tag: "Back", name: "backRequested" },
                 { tag: "Reload", name: "reloadRequested" },
-                { tag: "Lock", name: "lockRequested" },
+                { tag: "Close", name: "profileCloseRequested" },
                 { tag: "Site records", name: "recordsRequested" },
                 { tag: "Settings", name: "settingsRequested" }
             ]
@@ -199,15 +219,15 @@ Item {
         function test_lockedProfile() {
             open(4)
             compare(names().sort(), [
-                "Add profile", "school", "personal", "general", "Lock all", "New guest window",
-                "New no-profile window", "Settings", "Menu", "Password for personal", "Show password",
+                "Add profile", "school", "personal", "general", "Lock all", "Guest",
+                "No profile", "Menu", "Password for personal", "Show password",
                 "Unlock personal"].sort())
             verify(named("Password for personal").activeFocus)
             compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
                                                  || item instanceof AddressRow).length, 0)
             const texts = Finder.all(window, (item) => item instanceof UiText)
                                 .map((item) => item.text)
-            verify(texts.includes("personal: locked"))
+            verify(texts.includes("personal: locked, encrypted on disk"))
             compare(texts.filter((text) => text.includes("olcano")), [])
         }
 
@@ -244,7 +264,7 @@ Item {
             open(4)
             const spy = createTemporaryObject(spyComponent, root, { target: window,
                                                                    signalName: "settingsRequested" })
-            mouseClick(named("Settings"))
+            chooseInMenu("Settings")
             compare(spy.count, 1)
         }
 
@@ -271,7 +291,8 @@ Item {
                 }
                 waitForPolish(root.Window.window)
             }
-            press(named("Close source"))
+            chooseInMenu("Hide the source", data.tag === "keyboard")
+            waitForPolish(root.Window.window)
             verify(window.sourceClosed)
             verify(!part(SourcePane) && !part(Spine) && !part(JoiningLine))
             const strip = part(FoldedSource)
@@ -288,7 +309,7 @@ Item {
             press(strip)
             verify(!window.sourceClosed)
             verify(part(SourcePane) && part(JoiningLine) && !part(FoldedSource))
-            verify(named("Close source").activeFocus)
+            verify(Geometry.isInside(root.Window.activeFocusItem, part(SourcePane)))
         }
 
         function test_longGlimpse() {
@@ -320,12 +341,12 @@ Item {
             // With room again both are there.
             resize(1440)
             verify(part(PagePane) && part(SourcePane))
-            compare(part(ProfileColumn).width, 146)
+            compare(part(ProfileColumn).width, 68)
         }
 
         function test_closedStaysClosed() {
             open(1)
-            mouseClick(named("Close source"))
+            chooseInMenu("Hide the source")
             resize(900)
             resize(1440)
             verify(!part(SourcePane))
@@ -359,13 +380,13 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const gone = ["Fold between page and source", "Close source", "Source",
-                          "Drag font size", "Mix color", "school: encrypted on disk"]
+            const gone = ["Fold between page and source", "Undo", "Source",
+                          "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
-                                        .concat("Open source", "school: encrypted").sort())
-            for (const name of ["Lock", "Site records", "Lock all", "New guest window",
-                                "New no-profile window", "Add profile"])
-                compare((named(name) as FlatButton).tip, name)
+                                        .concat("Open source").sort())
+            for (const name of ["Close", "Site records", "Lock all", "Guest",
+                                "No profile", "Add profile"])
+                compare(named(name).tip, name)
             compare(named("personal").Accessible.description, "Locked")
         }
 
@@ -373,7 +394,7 @@ Item {
             open(1)
             resize(900)
             for (const name of ["Add profile", "personal", "general", "Lock all",
-                                "New guest window", "New no-profile window"])
+                                 "Guest", "No profile"])
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)
         }
@@ -405,7 +426,7 @@ Item {
         function test_strips() {
             open(17)
             const strip = part(DownloadStrip)
-            compare(Finder.placeIn(strip, window), Qt.rect(146, 106, 1294, 57))
+            compare(Finder.placeIn(strip, window), Qt.rect(68, 106, 1372, 57))
             compare(Finder.placeIn(part(Book), window).y, 163)
             mouseClick(named("Save"))
             tryVerify(() => strip.phase === DownloadStrip.Phase.Saved, 10000)
@@ -488,10 +509,10 @@ Item {
             open(5)
             const bar = () => Finder.all(window, (item) => item instanceof InfoBar)[0]
             verify(bar())
-            mouseClick(named("No profile"))
+            mouseClick(named("No profile: nothing kept"))
             verify(!bar())
             keyClick(Qt.Key_Tab)
-            mouseClick(named("No profile"))
+            mouseClick(named("No profile: nothing kept"))
             compare(bar().text, "Nothing about the sites you visit is kept, not even until you close the tab")
         }
 
@@ -515,10 +536,9 @@ Item {
             }
             level(["Volcanoes", "Close Volcanoes", "Loading", "Add tab", "school: encrypted on disk",
                    "Menu"])
-            level(["Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"])
+            level(["Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"])
 
-            const column = ["school", "personal", "general", "Lock all", "New guest window",
-                            "New no-profile window"]
+            const column = ["school", "personal", "general", "Lock all", "Guest", "No profile"]
             for (const name of column)
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)
@@ -549,9 +569,9 @@ Item {
             root.width = data.width
             open(data.frame)
             const place = Finder.placeIn(named("Menu"), window)
-            for (const name of names().filter((name) => name !== "Menu"))
-                verify(Finder.placeIn(named(name), window).x < place.x
-                       || Finder.placeIn(named(name), window).y > place.y, name)
+            for (const item of Finder.all(window, item => item.activeFocusOnTab && nameOf(item) !== "Menu"))
+                verify(Finder.placeIn(item, window).x < place.x
+                       || Finder.placeIn(item, window).y > place.y, nameOf(item))
             if (data.tag !== "locked")
                 fuzzyCompare(Finder.centerX(named("Menu"), window),
                              Finder.centerX(named("Settings"), window), 0.51)
@@ -562,27 +582,35 @@ Item {
             const list = Finder.all(window.T.Overlay.overlay, (item) => item instanceof MenuEntry)
             return list.map((item) => item.text)
         }
-        function chooseInMenu(text) {
-            mouseClick(named("Menu"))
+        function chooseInMenu(text, byKeyboard) {
+            if (byKeyboard)
+                window.toggleMenu()
+            else
+                mouseClick(named("Menu"))
             const entry = () => Finder.all(window.T.Overlay.overlay,
                                            (item) => item instanceof MenuEntry && item.text === text)[0]
             tryVerify(entry)
             waitForPolish(root.Window.window)
-            mouseClick(entry())
+            if (byKeyboard) {
+                entry().forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Return)
+            } else {
+                mouseClick(entry())
+            }
             tryVerify(() => !entry())
         }
 
         function test_menuEntries_data() {
             return [
-                { tag: "profiles", frame: 1, texts: ["New tab", "New guest window",
+                { tag: "profiles", frame: 1, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "no profile", frame: 5, texts: ["New tab", "New guest window",
+                { tag: "no profile", frame: 5, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Password profiles", "Hide the source", "About Wakaba", "Quit"] },
-                { tag: "guest", frame: 6, texts: ["New tab", "New guest window",
+                { tag: "guest", frame: 6, texts: ["New tab", "New window", "New guest window",
                     "New no-profile window", "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "locked", frame: 4, texts: ["New guest window", "New no-profile window",
+                { tag: "locked", frame: 4, texts: ["New window", "New guest window", "New no-profile window",
                     "Settings", "About Wakaba", "Quit"] },
-                { tag: "settings", frame: 1, screen: "settings", texts: ["New tab",
+                { tag: "settings", frame: 1, screen: "settings", texts: ["New tab", "New window",
                     "New guest window", "New no-profile window", "Settings", "About Wakaba", "Quit"] }
             ]
         }
@@ -591,16 +619,21 @@ Item {
                                                                    screen: data.screen ?? "" })
             window.settle()
             waitForPolish(root.Window.window)
-            window.toggleMenu()
+            keyClick(Qt.Key_F10)
             tryVerify(() => menuTexts().length > 0)
             compare(menuTexts(), data.texts)
             window.toggleMenu()
             tryVerify(() => menuTexts().length === 0)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "newWindowRequested" })
+            keyClick(Qt.Key_N, Qt.ControlModifier)
+            compare(spy.count, 1)
         }
 
         function test_menuSignals_data() {
             return [
                 { tag: "New tab", name: "newTabRequested" },
+                { tag: "New window", name: "newWindowRequested" },
                 { tag: "New guest window", name: "guestWindowRequested" },
                 { tag: "New no-profile window", name: "noProfileWindowRequested" },
                 { tag: "Password profiles", name: "profilesWindowRequested", frame: 5 },
@@ -628,18 +661,22 @@ Item {
                 chooseInMenu(shown ? "Hide the source" : "Show the source")
                 compare(part(SourcePane) !== undefined, !shown)
                 // The keyboard is at the way back.
-                verify((shown ? part(FoldedSource) : named("Close source")).activeFocus)
+                verify(shown ? part(FoldedSource).activeFocus
+                             : Geometry.isInside(root.Window.activeFocusItem, part(SourcePane)))
             }
         }
 
-        // The brand stands above the profiles, or beside the tabs without them.
+        // The mark is above the profiles and the name is beside the tabs.
         function test_brand() {
             open(1)
             const brand = () => Finder.placeIn(Finder.all(window, (item) => item instanceof Brand)[0],
                                                window)
-            verify(brand().x + brand().width <= 146)
+            verify(brand().x + brand().width <= 68)
+            const word = () => Finder.all(part(TopRow), item => item instanceof UiText
+                                          && item.text === "Wakaba")[0]
+            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("Volcanoes"), window).x)
             open(6)
-            verify(brand().x + brand().width <= Finder.placeIn(named("New tab"), window).x)
+            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("New tab"), window).x)
         }
 
         function test_noText_isCutOff() {

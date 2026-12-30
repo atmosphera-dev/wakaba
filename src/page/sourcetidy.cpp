@@ -3,9 +3,11 @@
 
 #include "sourcetidy.h"
 
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
+#include <iterator>
 
 namespace wakaba {
 
@@ -100,6 +102,33 @@ bool holdsRawText(const DomNode &node)
     return isHtmlElement(node) && names.contains(node.name);
 }
 
+bool isEditableText(const DomTree &tree, const DomNode &node)
+{
+    const DomNode *parent = tree.node(node.parent);
+    return node.type == DomNode::Text && parent
+            && !holdsRawText(*parent)
+            // Also those in a picture.
+            && parent->name != "script"_L1 && parent->name != "style"_L1;
+}
+
+bool isEditableAttribute(const QString &name)
+{
+    return name.compare("style"_L1, Qt::CaseInsensitive) != 0
+            && !name.startsWith("on"_L1, Qt::CaseInsensitive);
+}
+
+bool isAddressAttribute(const QString &name)
+{
+    return name == "href"_L1 || name == "src"_L1;
+}
+
+bool isBareScheme(const QString &address)
+{
+    static const QRegularExpression bare(u"^\\s*https?:/*\\s*$"_s,
+                                         QRegularExpression::CaseInsensitiveOption);
+    return bare.match(address).hasMatch();
+}
+
 bool isVoid(const DomNode &node)
 {
     static const QSet<QString> names{
@@ -115,6 +144,14 @@ bool isWhiteSpace(const QString &text)
     return std::all_of(text.cbegin(), text.cend(), isHtmlSpace);
 }
 
+std::pair<qsizetype, qsizetype> wordsIn(const QString &text)
+{
+    const auto first = std::find_if_not(text.cbegin(), text.cend(), isHtmlSpace);
+    const auto last =
+            std::find_if_not(text.crbegin(), std::make_reverse_iterator(first), isHtmlSpace);
+    return {first - text.cbegin(), last.base() - first};
+}
+
 QString withSingleSpaces(const QString &text)
 {
     QString result;
@@ -127,6 +164,46 @@ QString withSingleSpaces(const QString &text)
         else if (!inSpace)
             result += u' ';
         inSpace = space;
+    }
+    return result;
+}
+
+QString withTyped(const QString &text, const QString &typed)
+{
+    const QString shown = withSingleSpaces(text);
+    const qsizetype shorter = std::min(shown.size(), typed.size());
+    qsizetype head = 0;
+    while (head < shorter && shown.at(head) == typed.at(head))
+        ++head;
+    qsizetype tail = 0;
+    while (tail < shorter - head
+           && shown.at(shown.size() - 1 - tail) == typed.at(typed.size() - 1 - tail))
+        ++tail;
+
+    // Where the letter with this number of the shown text is in the real one.
+    const auto placeOf = [&](qsizetype number) {
+        qsizetype place = 0;
+        for (qsizetype i = 0; i < number; ++i) {
+            const bool space = isHtmlSpace(text.at(place++));
+            while (space && place < text.size() && isHtmlSpace(text.at(place)))
+                ++place;
+        }
+        return place;
+    };
+    return text.first(placeOf(head)) + typed.sliced(head, typed.size() - head - tail)
+            + text.sliced(placeOf(shown.size() - tail));
+}
+
+QString asTyped(const QString &text)
+{
+    QString result = text;
+    for (QChar &letter : result) {
+        if (isHtmlSpace(letter))
+            letter = u' ';
+    }
+    for (const qsizetype end : {qsizetype(0), result.size() - 1}) {
+        if (!result.isEmpty() && result.at(end) == u' ')
+            result[end] = QChar(QChar::Nbsp);
     }
     return result;
 }

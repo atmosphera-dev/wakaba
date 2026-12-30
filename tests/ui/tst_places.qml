@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Wakaba.Fakes
 import Wakaba.Ui
@@ -54,6 +55,8 @@ Item {
             open({})
             click("Site records")
             compare(count(SiteRecordsPage), 1)
+            compare(Finder.all(window, item => item instanceof FlatButton
+                               && item.Accessible.name === "Back to Volcanoes").length, 1)
             // No address and no page that could be mistaken for this one.
             compare(count(AddressField) + count(Book), 0)
             compare(count(TabStrip), 1)
@@ -74,18 +77,36 @@ Item {
             compare(count(SiteRecordsPage), 0)
             compare(count(LockPage), 1)
             window.place = PlaceButtons.Place.None
-            click("Settings")
+            click("Menu")
+            const settings = () => Finder.all(window.T.Overlay.overlay, item => item instanceof MenuEntry
+                                              && item.text === "Settings")[0]
+            tryVerify(settings)
+            waitForPolish(root.Window.window)
+            mouseClick(settings())
+            tryCompare(window, "place", PlaceButtons.Place.Settings)
             compare(count(SettingsPage), 1)
             compare(count(LockPage) + count(TabStrip) + count(AddressField) + count(Book), 0)
-            compare(Finder.all(window, (item) => ["Lock", "Site records"].includes(item.text)).length, 0)
+            compare(Finder.all(window, (item) => ["Close", "Site records"].includes(item.text)).length, 0)
             click("Back to personal")
             compare(count(LockPage), 1)
+        }
+
+        function test_backFromPicker() {
+            open({})
+            click("Settings")
+            click("Pick an icon")
+            compare(count(IconPicker), 1)
+            click("Back to Volcanoes")
+            compare(count(Book), 1)
+            click("Settings")
+            compare(count(IconPicker), 0)
+            compare(count(SettingsPage), 1)
         }
 
         function test_levels() {
             open({ screen: "records" })
             const line = Finder.centerY(named("Back to Volcanoes"), window)
-            for (const name of ["Lock", "Site records", "Settings"])
+            for (const name of ["Close", "Site records", "Settings"])
                 fuzzyCompare(Finder.centerY(named(name), window), line, 0.51, name)
         }
 
@@ -122,7 +143,7 @@ Item {
             window.width = data.width
             window.height = data.height
             waitForPolish(root.Window.window)
-            const own = Finder.all(window, (item) => item instanceof Spread)[0]
+            const own = Finder.all(window, (item) => item instanceof LeafPane)[0]
             for (const text of Finder.all(own, (item) => item instanceof UiText)) {
                 verify(!text.truncated, text.text)
                 verify(text.width === 0 || text.contentWidth <= text.width + 1, text.text)

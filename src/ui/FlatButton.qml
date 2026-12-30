@@ -108,6 +108,6 @@ T.Button {
 
     Tip {
         text: button.tip
-        shown: button.hovered
+        shown: button.hovered || button.visualFocus
     }
 }

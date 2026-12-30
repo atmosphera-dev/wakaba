@@ -76,6 +76,7 @@ Item {
             view.release()
             source.page = ""
             source.page = "volcanoes"
+            view.width = Qt.binding(() => root.width)
             view.height = Qt.binding(() => root.height)
             waitForPolish(root.Window.window)
             mouseMove(root, 5, root.height - 2)
@@ -314,6 +315,215 @@ Item {
             waitForPolish(root.Window.window)
             view.goToPlace({ nodeId: 400, below: 50, hidden: 0 })
             fuzzyCompare(list().contentY, lines().rowTop(source.lastRow(400)), 0.01)
+        }
+
+        // The dotted lines in a row.
+        function dots(index) {
+            return Finder.all(row(index), (item) => item instanceof Dots)
+        }
+        function cursor() {
+            return Finder.all(view, (item) => item.objectName === "sourceCursor")[0]
+        }
+        function text(index) {
+            return row(index).Accessible.name
+        }
+        // In the words of the heading, before the letter with this number: <h1> takes 40
+        // pixels, and each letter ten.
+        function clickHeading(letter) {
+            mouseClick(row(2), 18 + 18 + 40 + 10 * letter + 1, 12)
+        }
+        function type(words) {
+            for (const letter of words)
+                keyClick(letter)
+        }
+
+        function test_dotsUnderThePointedElement() {
+            compare(dots(2).length, 0)
+            view.pointedNode = row(2).nodeId
+            compare(dots(2).length, 1)
+            fuzzyCompare(dots(2)[0].width, 10 * "How volcanoes form".length, 1)
+            compare(dots(3).length, 0)
+            // Not the elements in it.
+            view.pointedNode = row(0).nodeId
+            compare(dots(2).length, 0)
+        }
+
+        function test_typing() {
+            clickHeading(4)
+            verify(view.editing)
+            compare(chosen.signalArguments[0][0], row(2).nodeId)
+            verify(cursor())
+            type("hot ")
+            compare(text(2), "<h1>How hot volcanoes form</h1>")
+            // The cursor goes along.
+            fuzzyCompare(cursor().x, 18 + 18 + 40 + 10 * 8, 2)
+            const field = Finder.all(view, (item) => item.objectName === "editField")
+            compare(field.length, 1)
+            fuzzyCompare(field[0].width, 10 * "How hot volcanoes form".length + 6, 2)
+            keyClick(Qt.Key_Backspace)
+            keyClick(Qt.Key_End)
+            type("!")
+            compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+            keyClick(Qt.Key_Return)
+            verify(!view.editing)
+            // Nothing is typed any more, and the next letters go nowhere else.
+            verify(view.activeFocus)
+            type("x")
+            compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+        }
+
+        // Below the line, and the lines after it make room. Also when it takes several lines.
+        function test_remark_data() {
+            return [{ tag: "wide", width: 600, lines: 1 }, { tag: "slim", width: 250, lines: 3 }]
+        }
+        function test_remark(data) {
+            view.width = data.width
+            clickHeading(0)
+            const lines = Finder.all(view, (item) => item instanceof RowView)[0]
+            const before = lines.rowHeight(2)
+            const note = () => Finder.all(view, (item) => item.objectName === "remark")
+            compare(note().length, 0)
+            source.setRemark(2, 2, "Add a site after https://. Your old link still works.")
+            waitForPolish(root.Window.window)
+            compare(note().length, 1)
+            compare(note()[0].height, 20 * data.lines + 20)
+            compare(lines.rowHeight(2), before + note()[0].height + 16)
+            compare(row(2).implicitHeight, lines.rowHeight(2))
+            const words = Finder.all(note()[0], (item) => item instanceof UiText)[0]
+            compare(words.lineCount, data.lines)
+            const field = Finder.all(view, (item) => item.objectName === "editField")[0]
+            compare(field.border.color, Theme.danger)
+            // It stays when the kid goes on with something else.
+            keyClick(Qt.Key_Return)
+            compare(note().length, 1)
+            source.setRemark(2, 2, "")
+            compare(note().length, 0)
+            compare(lines.rowHeight(2), before)
+        }
+
+        function test_puttingBack_data() {
+            return [{ tag: "mouse" }, { tag: "keyboard" }]
+        }
+        function test_puttingBack(data) {
+            const lines = Finder.all(view, (item) => item instanceof RowView)[0]
+            const before = lines.rowHeight(2)
+            const button = () => Finder.all(view, (item) => item instanceof LinkButton)[0]
+            verify(!button())
+            source.setReplaced(2, true)
+            waitForPolish(root.Window.window)
+            compare(lines.rowHeight(2), before + 60 + 16)
+            compare(row(2).implicitHeight, lines.rowHeight(2))
+            const note = Finder.all(view, (item) => item.objectName === "remark")[0]
+            const place = Finder.placeIn(button(), note)
+            compare(place.y + place.height, note.height - 10)
+            if (data.tag === "mouse") {
+                mouseClick(button())
+            } else {
+                button().forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Return)
+            }
+            verify(!button())
+            compare(lines.rowHeight(2), before)
+        }
+
+        function test_escapeBringsBack() {
+            clickHeading(0)
+            type("Oh ")
+            keyClick(Qt.Key_Escape)
+            verify(!view.editing)
+            compare(text(2), "<h1>How volcanoes form</h1>")
+        }
+
+        // A click somewhere else is the end of it.
+        function test_clickingAway() {
+            clickHeading(0)
+            type("Oh ")
+            mouseClick(row(0), 60, 10)
+            verify(!view.editing)
+            compare(text(2), "<h1>Oh How volcanoes form</h1>")
+            verify(view.activeFocus)
+        }
+
+        function test_selectingWithTheMouse() {
+            clickHeading(6)
+            // A second click right away means the word.
+            clickHeading(6)
+            type("glaciers")
+            compare(text(2), "<h1>How glaciers form</h1>")
+            const at = (letter) => 18 + 18 + 40 + 10 * letter + 1
+            wait(Application.styleHints.mouseDoubleClickInterval + 50)
+            mousePress(row(2), at(0), 12)
+            mouseMove(row(2), at(2), 12)
+            mouseMove(row(2), at(3), 12)
+            mouseRelease(row(2), at(3), 12)
+            type("Do")
+            compare(text(2), "<h1>Do glaciers form</h1>")
+        }
+
+        // Everything is deleted, and there is still a place to write.
+        function test_nothingLeft() {
+            clickHeading(0)
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            keyClick(Qt.Key_Delete)
+            compare(text(2), "<h1></h1>")
+            verify(view.editing)
+            keyClick(Qt.Key_Return)
+            clickHeading(0)
+            verify(view.editing)
+            type("Lava")
+            compare(text(2), "<h1>Lava</h1>")
+        }
+
+        // The element stays the pointed one, wherever the mouse goes.
+        function test_pointingStaysWhileTyping() {
+            clickHeading(0)
+            view.release()
+            pointed.clear()
+            mouseMove(row(3), 60, 10)
+            mouseMove(row(5), 60, 10)
+            compare(pointed.count, 0)
+        }
+
+        // The page takes away what is typed into.
+        function test_elementGoes() {
+            clickHeading(0)
+            source.page = "night-sky"
+            verify(!view.editing)
+            waitForPolish(root.Window.window)
+            verify(!cursor())
+        }
+
+        function test_piecesWithTheKeyboard() {
+            source.addLine(50, 0, [{ kind: "tag", text: "<a" }, { kind: "attribute", text: " href=\"" },
+                                   { kind: "attribute", text: "/x", node: 50, attribute: "href", start: 0 },
+                                   { kind: "attribute", text: "\"" }, { kind: "tag", text: ">" },
+                                   { kind: "text", text: "Go", node: 51, attribute: "", start: 0 },
+                                   { kind: "tag", text: "</a>" }])
+            waitForPolish(root.Window.window)
+            view.forceActiveFocus(Qt.TabFocusReason)
+            view.pointedNode = 50
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Return)
+            verify(view.editing)
+            type("y")
+            // Tab goes on to the next piece without typing into it yet.
+            keyClick(Qt.Key_Tab)
+            verify(!view.editing)
+            type("z")
+            compare(text(8), "<a href=\"/xy\">Go</a>")
+            keyClick(Qt.Key_Return)
+            type("!")
+            keyClick(Qt.Key_Return)
+            compare(text(8), "<a href=\"/xy\">Go!</a>")
+            keyClick(Qt.Key_Backtab)
+            keyClick(Qt.Key_Return)
+            type("z")
+            compare(text(8), "<a href=\"/xyz\">Go!</a>")
+            keyClick(Qt.Key_Escape)
+            // After the last one the keyboard goes on to whatever comes next.
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Tab)
+            verify(!row(8).current || row(8).currentSpan < 0)
         }
 
         function test_foldWithMouse() {

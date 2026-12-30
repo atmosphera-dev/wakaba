@@ -34,6 +34,8 @@ QVariant ProfileListModel::data(const QModelIndex &index, int role) const
         return row.handle;
     case PictureRole:
         return row.picture;
+    case IconIdRole:
+        return row.iconId;
     case StateRole:
         return QVariant::fromValue(row.state);
     case LockReasonRole:
@@ -53,7 +55,7 @@ QHash<int, QByteArray> ProfileListModel::roleNames() const
             {ProfileIdRole, "profileId"},       {HandleRole, "handle"},
             {PictureRole, "picture"},           {StateRole, "state"},
             {LockReasonRole, "lockReason"},     {LockedRole, "locked"},
-            {LockProgressRole, "lockProgress"},
+            {LockProgressRole, "lockProgress"}, {IconIdRole, "iconId"},
     };
 }
 
@@ -69,7 +71,8 @@ QList<ProfileListModel::Row> ProfileListModel::currentRows() const
         Row row{.id = profile.id,
                 .handle = profile.handle,
                 .picture = profile.picture.isEmpty() ? defaultPicture()
-                                                     : QUrl::fromLocalFile(profile.picture)};
+                                                     : QUrl::fromLocalFile(profile.picture),
+                .iconId = profile.iconId};
         if (const ProfileSession *session = m_sessions.session(profile.id)) {
             row.state = session->state();
             row.lockReason = session->lockReason();
@@ -124,6 +127,8 @@ void ProfileListModel::updateRow(int row, const Row &now)
         roles.append(HandleRole);
     if (before.picture != now.picture)
         roles.append(PictureRole);
+    if (before.iconId != now.iconId)
+        roles.append(IconIdRole);
     if (before.state != now.state)
         roles.append(StateRole);
     if (before.lockReason != now.lockReason)

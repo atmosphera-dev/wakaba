@@ -17,9 +17,15 @@ using namespace Qt::StringLiterals;
 constexpr std::chrono::milliseconds GlimpseInterval{200};
 
 LivePage::LivePage(ProtocolTransport *transport, QObject *parent)
-    : QObject(parent), m_inspector(transport), m_source(&m_tree), m_styles(&m_inspector)
+    : QObject(parent),
+      m_inspector(transport),
+      m_source(&m_tree),
+      m_steps([this](int element) { return m_tree.nodeOf(element) != 0; }),
+      m_values(&m_inspector, &m_tree, &m_steps),
+      m_styles(&m_inspector, &m_steps)
 {
     connectTree();
+    connectEdits();
     connectPointing();
 }
 
@@ -52,8 +58,36 @@ void LivePage::connectTree()
     connect(&m_tree, &DomTree::childChanged, this, updateSoon);
     connect(&m_tree, &DomTree::childrenReplaced, this, updateSoon);
 
-    connect(&m_styles, &StyleModel::elementChanged, &m_source, &SourceModel::setChanged);
     connect(&m_source, &SourceModel::contentsShown, &m_inspector, &PageInspector::setEntered);
+}
+
+void LivePage::connectEdits()
+{
+    connect(&m_styles, &StyleModel::elementChanged, this, &LivePage::updateChanged);
+    connect(&m_values, &ValueEditor::elementChanged, this, &LivePage::updateChanged);
+    connect(&m_source, &SourceModel::edited, &m_values, &ValueEditor::change);
+    connect(&m_source, &SourceModel::editEnded, this, [this] {
+        m_steps.endStep();
+        if (m_values.isSettled())
+            m_source.forgetDraft();
+    });
+    connect(&m_source, &SourceModel::putBackWanted, &m_values, &ValueEditor::putBack);
+    connect(&m_values, &ValueEditor::remarked, &m_source, &SourceModel::setRemark);
+    connect(&m_values, &ValueEditor::settled, &m_source, &SourceModel::forgetDraft);
+    connect(&m_source, &SourceModel::undoWanted, this, [this] {
+        m_styles.endEdit();
+        m_steps.undo();
+    });
+    connect(&m_steps, &EditSteps::canUndoChanged, &m_source,
+            [this] { m_source.setCanUndo(m_steps.canUndo()); });
+    connect(&m_inspector, &PageInspector::pageLeft, &m_steps, &EditSteps::clear);
+    connect(&m_tree, &DomTree::nodesRemoved, &m_steps, &EditSteps::lookAgain);
+    connect(&m_tree, &DomTree::documentReset, &m_steps, &EditSteps::lookAgain);
+}
+
+void LivePage::updateChanged(int elementId)
+{
+    m_source.setChanged(elementId, m_styles.isChanged(elementId) || m_values.isChanged(elementId));
 }
 
 void LivePage::connectPointing()

@@ -30,6 +30,7 @@ struct ProfileRegistry::Entry
     // The null id for none. Every picture gets an id of its own, so a new picture
     // never has the path of an old one.
     QUuid picture;
+    QString iconId;
 };
 
 namespace {
@@ -111,7 +112,7 @@ ProfileRegistry::entriesFromJson(const QJsonObject &json)
             || hasHandle(entries, handle)) {
             return std::nullopt;
         }
-        Entry entry{*id, handle, {}};
+        Entry entry{*id, handle, {}, item["icon"_L1].toString()};
         const QJsonValue picture = item["picture"_L1];
         if (!picture.isUndefined()) {
             const std::optional<QUuid> pictureId = idFromText(picture.toString());
@@ -131,6 +132,8 @@ QJsonObject ProfileRegistry::entriesToJson(const QList<Entry> &entries)
         QJsonObject item{{"id"_L1, idToText(entry.id)}, {"handle"_L1, entry.handle}};
         if (!entry.picture.isNull())
             item.insert("picture"_L1, idToText(entry.picture));
+        if (!entry.iconId.isEmpty())
+            item.insert("icon"_L1, entry.iconId);
         array.append(item);
     }
     return {{"version"_L1, formatVersion}, {"profiles"_L1, array}};
@@ -179,7 +182,7 @@ QList<Profile> ProfileRegistry::profiles() const
     for (const Entry &entry : entries()) {
         const QString picture = pathOfPicture(entry.picture);
         profiles.append({entry.id, entry.handle, QFileInfo(picture).isFile() ? picture : QString(),
-                         folderOf(entry.id)});
+                         folderOf(entry.id), entry.iconId});
     }
     return profiles;
 }
@@ -233,7 +236,7 @@ RegistryResult ProfileRegistry::add(const QUuid &id, const QString &handle,
             return RegistryResult::AlreadyListed;
         if (hasHandle(entries, *clean))
             return RegistryResult::HandleTaken;
-        entries.append({id, *clean, pictureId});
+        entries.append({id, *clean, pictureId, picture ? picture->iconId() : QString()});
         return RegistryResult::Done;
     };
     return change(edit, picture);
@@ -271,6 +274,7 @@ RegistryResult ProfileRegistry::setPicture(const QUuid &id,
         if (index < 0)
             return RegistryResult::UnknownProfile;
         before = std::exchange(entries[index].picture, pictureId);
+        entries[index].iconId = picture ? picture->iconId() : QString();
         return RegistryResult::Done;
     };
     const RegistryResult result = change(edit, picture);
@@ -331,7 +335,8 @@ RegistryResult ProfileRegistry::change(const Edit &edit,
                                        const std::optional<ProfilePicture> &picture)
 {
     refresh();
-    const QUuid pictureId = picture ? QUuid::createUuid() : QUuid();
+    const bool copy = picture && picture->iconId().isEmpty();
+    const QUuid pictureId = copy ? QUuid::createUuid() : QUuid();
     // Try it first, so that nothing is written for a change that can't be made.
     if (m_file.isUsable()) {
         QList<Entry> tried = entries();
@@ -339,11 +344,11 @@ RegistryResult ProfileRegistry::change(const Edit &edit,
             return result;
     }
 
-    if (picture && !writePicture(pathOfPicture(pictureId), *picture))
+    if (copy && !writePicture(pathOfPicture(pictureId), *picture))
         return RegistryResult::WriteFailed;
     const QList<Profile> before = profiles();
     const RegistryResult result = writeChange(edit, pictureId);
-    if (picture && result != RegistryResult::Done)
+    if (copy && result != RegistryResult::Done)
         deleteWhatIsAt(pathOfPicture(pictureId));
 
     // A folder that was left can be the one of an added profile now.

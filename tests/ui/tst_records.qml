@@ -138,12 +138,24 @@ Item {
             verify(texts().includes("Pick a site to see what is kept about it."))
             mouseClick(control("wikipedia.org"))
             compare(page.chosenSite, "wikipedia.org")
+            waitForPolish(root.Window.window)
+            const expanded = all(item => item instanceof SiteRow && item.chosen)[0]
+            const details = Finder.all(expanded, item => item instanceof SiteDetails)[0]
+            verify(details && details.height > 0)
+            compare(Finder.placeIn(details, expanded).y, expanded.headerHeight)
+            compare(texts().filter(text => text === "wikipedia.org").length, 1)
+            compare(all(item => item instanceof ListView)[0].width, page.width)
+            verify(Finder.all(expanded, item => item instanceof Rectangle && item.border.width > 0
+                              && item.height >= expanded.height).length > 0)
+            verify(Finder.placeIn(control("Forget all sites"), page).y
+                   > Finder.placeIn(expanded, page).bottom)
             verify(texts().includes("One record for en.wikipedia.org and ru.wikipedia.org."))
             verify(texts().includes("Volcano and Lava (2 visited links)"))
             verify(texts().includes("3 cookies"))
             verify(texts().some((text) => text.startsWith("Wakaba will forget all of this on Dec 30 at")))
             // Next to its name counts as well.
-            const row = all((item) => item instanceof SiteRow)[3]
+            focusRow(3)
+            const row = all(item => item instanceof SiteRow && item.site === "atlas.example")[0]
             mouseClick(row, row.width / 2 + 40, 10)
             compare(page.chosenSite, "atlas.example")
         }
@@ -168,13 +180,18 @@ Item {
         function test_forgetOne(data) {
             open("fieldbook.example")
             const spy = spyOn("forgetConfirmed")
+            focusRow(1)
             const forget = all((item) => item.Accessible.name === "Forget wikipedia.org")
             if (data.inList) {
                 mouseClick(forget[0])
             } else {
                 mouseClick(control("wikipedia.org"))
-                mouseClick(all((item) => item instanceof LeafButton
-                                         && item.text === "Forget wikipedia.org")[0])
+                waitForPolish(root.Window.window)
+                const action = all((item) => item instanceof LeafButton
+                                         && item.text === "Forget wikipedia.org")[0]
+                action.forceActiveFocus(Qt.TabFocusReason)
+                waitForPolish(root.Window.window)
+                mouseClick(action)
             }
             compare(page.chosenSite, "wikipedia.org")
             verify(texts().includes("Forget wikipedia.org?"))
@@ -210,7 +227,7 @@ Item {
             page.ask("wikipedia.org")
             keyClick(Qt.Key_Escape)
             compare(page.question, SiteRecordsPage.Question.None)
-            compare(sites().length, 4)
+            compare(page.fakeRecords.rowCount(), 4)
         }
 
         function test_failure() {
@@ -261,6 +278,10 @@ Item {
         function test_forgetAll() {
             open("wikipedia.org")
             const spy = spyOn("forgetAllConfirmed")
+            const list = all(item => item instanceof ListView)[0]
+            list.positionViewAtEnd()
+            waitForPolish(root.Window.window)
+            verify(Finder.placeIn(control("Forget all sites"), page).bottom <= page.height)
             mouseClick(control("Forget all sites"))
             verify(texts().includes("Forget all sites?"))
             verify(control("Keep sites").visualFocus)
@@ -350,8 +371,9 @@ Item {
             tryVerify(() => Finder.placeIn(heading, page).y === 79)
             control("fieldbook.example").forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Down)
+            compare(focusedName(), "wikipedia.org")
             const place = Finder.placeIn(root.Window.activeFocusItem, page)
-            verify(place.y >= 45 && place.y + place.height <= page.height - 102)
+            verify(place.y >= 45 && place.y + place.height <= page.height - 102, String(place))
             // It doesn't go back there by itself.
             page.width = 800
             wait(50)
@@ -416,12 +438,13 @@ Item {
                 compare(dates.length, 2)
                 // Under their titles.
                 dates.forEach((date, i) => fuzzyCompare(Finder.placeIn(date, page).x, titles[i], 0.51))
-                const name = Finder.all(row, (item) => item.text === row.site && item instanceof UiText)[0]
+                const name = Finder.all(control(row.site), item => item instanceof UiText)[0]
                 verify(!name.truncated, name.text)
-                const forget = Finder.all(row, (item) => item instanceof FlatButton)[0]
+                const forget = Finder.all(row, item => item instanceof FlatButton && item.glyph === "forget"
+                                              && !(item instanceof LeafButton))[0]
                 fuzzyCompare(Finder.centerY(forget, row), Finder.centerY(name, row), 0.51)
                 if (data.tag === "wide")
-                    fuzzyCompare(Finder.centerY(name, row), row.height / 2, 1)
+                    fuzzyCompare(Finder.centerY(name, row), row.headerHeight / 2, 1)
             }
             for (const text of all((item) => item instanceof UiText)) {
                 revealText(text)

@@ -73,6 +73,9 @@ Item {
 
         function test_lockTimes() {
             open()
+            compare(all(item => item instanceof ChoiceList).length, 0)
+            mouseClick(control("Lock after no use"))
+            waitForPolish(root.Window.window)
             const spy = spyOn("lockMinutesRequested")
             for (const time of ["1 minute", "2 minutes", "5 minutes", "10 minutes", "15 minutes",
                                 "30 minutes", "1 hour", "2 hours", "4 hours", "8 hours", "Never"])
@@ -83,6 +86,8 @@ Item {
             compare(control("Lock after no use").value, "2 hours")
             mouseClick(control("Never"))
             compare(spy.signalArguments[1][0], 0)
+            mouseClick(control("Lock after no use"))
+            compare(all(item => item instanceof ChoiceList).length, 0)
         }
 
         function test_lockTimesByKeyboard() {
@@ -218,11 +223,15 @@ Item {
             verify(!texts().includes("Profile settings"))
         }
 
-        function test_close() {
-            open({ closeLabel: "Back to Volcanoes" })
-            const spy = spyOn("closeRequested")
-            mouseClick(control("Back to Volcanoes"))
-            compare(spy.count, 1)
+        function test_headingAndTimes() {
+            open({ timesOpen: true })
+            compare(all(item => item instanceof FlatButton && item.glyph === "close").length, 0)
+            const link = control("Lock after no use")
+            const last = control("Never")
+            verify(all(item => item instanceof Rectangle && item.border.width > 0
+                       && Finder.placeIn(link, item).y >= 0
+                       && Finder.placeIn(last, item).bottom <= item.height
+                       && item.height > link.height).length > 0)
         }
 
         function test_layout_data() {
@@ -230,13 +239,15 @@ Item {
         }
         function test_layout(data) {
             open()
+            page.timesOpen = true
             page.width = data.width
             page.height = data.height
             waitForPolish(root.Window.window)
             const switches = all((item) => item instanceof T.AbstractButton
                                            && item.parent.parent instanceof SettingSwitch)
-            compare(switches.length, 2)
+            compare(switches.length, 3)
             fuzzyCompare(Finder.centerX(switches[0], page), Finder.centerX(switches[1], page), 0.51)
+            fuzzyCompare(Finder.centerX(switches[1], page), Finder.centerX(switches[2], page), 0.51)
             for (const text of all((item) => item instanceof UiText)) {
                 const place = Finder.placeIn(text, page)
                 verify(!text.truncated, text.text)

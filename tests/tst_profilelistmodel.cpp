@@ -77,6 +77,7 @@ private slots:
                 {ProfileListModel::LockReasonRole, "lockReason"},
                 {ProfileListModel::LockedRole, "locked"},
                 {ProfileListModel::LockProgressRole, "lockProgress"},
+                {ProfileListModel::IconIdRole, "iconId"},
         };
         QCOMPARE(setup.model.roleNames(), expected);
         QCOMPARE(setup.model.rowCount(), 0);
@@ -182,6 +183,11 @@ private slots:
         QCOMPARE(setup.registry.setPicture(id, {}), RegistryResult::Done);
         QCOMPARE(picture(), ProfileListModel::defaultPicture());
         QCOMPARE(setup.dataChanged.count(), 4);
+        QCOMPARE(setup.registry.setPicture(id, ProfilePicture::icon(u"bunny"_s)),
+                 RegistryResult::Done);
+        QCOMPARE(setup.value(1, ProfileListModel::IconIdRole).toString(), u"bunny"_s);
+        QCOMPARE(setup.lastChange(), std::pair(1, QList<int>({ProfileListModel::IconIdRole})));
+        QCOMPARE(setup.dataChanged.count(), 5);
     }
 
     void defaultPictureExists()

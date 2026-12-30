@@ -21,6 +21,7 @@ Item {
     property int sideMargin: Geometry.leafMargin(width)
     readonly property real minimumWidth: Geometry.leafMinimum(column.Layout.minimumWidth)
     readonly property real naturalWidth: column.implicitWidth
+    implicitHeight: column.implicitHeight + 2 * margin
 
     ScrollArea {
         id: area

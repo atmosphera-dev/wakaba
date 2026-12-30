@@ -16,14 +16,19 @@ QtObject {
         NoProfile
     }
 
-    // Colors that say which kind of window this is.
+    function defaultIcon(kind: int): string {
+        return kind === Theme.WindowKind.Guest ? "waving-hand"
+             : kind === Theme.WindowKind.NoProfile ? "rainbow" : "open-book"
+    }
     function baseColor(kind: int): color {
-        return kind === Theme.WindowKind.Guest ? "#fff0dc"
-             : kind === Theme.WindowKind.NoProfile ? "#e4edf9" : "#f4f4ec"
+        return ProfileIcons.base(defaultIcon(kind))
+    }
+    function profileImage(id: string, fallback: url, pixels: int): url {
+        const picture = ProfileIcons.picture(id, pixels)
+        return String(picture) ? picture : fallback
     }
     function deepColor(kind: int): color {
-        return kind === Theme.WindowKind.Guest ? "#743912"
-             : kind === Theme.WindowKind.NoProfile ? "#1e4279" : "#11553f"
+        return ProfileIcons.deep(defaultIcon(kind))
     }
 
     // Window
@@ -68,11 +73,14 @@ QtObject {
     readonly property color outlineOnDark: "#ffdc49"
 
     // Leaves with something of Wakaba's own
-    readonly property color leafPage: "#fffcf5"
-    readonly property color noteInk: "#39564e"
+    readonly property color leafPage: "#f4fbff"
+    readonly property color sky: "#a5e1ff"
+    readonly property color blue: "#075883"
+    readonly property color noteInk: "#38576a"
+    readonly property int sheetWidth: 780
     readonly property color quietButton: "white"
-    readonly property color quietButtonBorder: "#9bafa5"
-    readonly property color current: "#def6ea"
+    readonly property color quietButtonBorder: "#91b5c9"
+    readonly property color current: "#d7f1ff"
     readonly property color choiceBorder: "#547468"
 
     // Source
@@ -90,6 +98,8 @@ QtObject {
     readonly property color stylesLine: "#97b2a6"
     readonly property color stylesHeading: "#436056"
     readonly property color changed: "#893500"
+    readonly property color editField: "white"
+    readonly property color editSelection: "#b9d3ff"
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
     readonly property color swatchSquare: "#a9b9b2"
@@ -107,15 +117,14 @@ QtObject {
     readonly property int controlLine: 18
     readonly property real controlLeading: 0.5
     readonly property int icon: 20
-    // Below the first width the profile column gets slim, below the second one only
-    // one side of the book is shown.
-    readonly property int slimWindow: 1100
     readonly property int narrowWindow: 960
-    readonly property int profileColumn: 146
-    readonly property int profileColumnSlim: 68
-    readonly property int profileSlim: 54
+    readonly property int profileColumn: 68
+    readonly property int profileTile: 54
+    readonly property int profileTileRadius: 12
+    readonly property real lockedPictureOpacity: 0.58
+    readonly property real lockOpacity: 0.5
     readonly property int profilePicture: 42
-    readonly property int profilePictureRadius: 12
+    readonly property int profilePictureRadius: 9
     readonly property int tab: 184
     // Leaves room for about six letters of the title.
     readonly property int tabNarrow: 150
@@ -133,6 +142,17 @@ QtObject {
     readonly property int paneLabel: 45
     readonly property int panePadding: 18
     readonly property int paneMinimum: 220
+    // Below these widths the heading of the source says less.
+    readonly property int sourceSmall: 560
+    readonly property int sourceNarrow: 475
+    readonly property int sourceNarrower: 305
+    // Beside a page, the source gets at least this share, and below this width only its tags.
+    readonly property real sourceShare: 0.1
+    readonly property int sourceTagsBelow: 260
+    // The part of a line's width that indents can take.
+    readonly property real indentShare: 0.4
+    // The page's share at the start, and when somebody goes back to it.
+    readonly property real pageShare: 0.6
     readonly property int spine: 10
     readonly property int outlineGap: 7
     readonly property int outlineWidth: 2
@@ -195,6 +215,14 @@ QtObject {
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
+    readonly property font sourceTagsFont: sans(16, 700, 0)
+    readonly property font sourceTagFont: mono(16, 700)
+    readonly property font stylesHintFont: sans(14, 550, 0)
+    readonly property font newLineFont: mono(14, 650)
+    readonly property font hintFont: sans(14, 650, 0)
+    readonly property font hintSmallFont: sans(13, 650, 0)
+    readonly property font undoFont: Qt.font({ family: theme.sansFile.name, pixelSize: 14,
+                                              weight: 650, underline: true })
     readonly property font emptyTitleFont: serif(36, 730, -1)
     readonly property font setupTitleFont: serif(35, 730, -1)
     readonly property font sectionFont: serif(26, 730, -0.6)

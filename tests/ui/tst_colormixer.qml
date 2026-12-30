@@ -59,7 +59,7 @@ Item {
         }
         function openMixer() {
             mouseClick(swatch())
-            tryVerify(() => pane.mixing && sliders().length === 3)
+            tryVerify(() => pane.changing && sliders().length === 3)
             waitForPolish(root.Window.window)
         }
 
@@ -75,7 +75,7 @@ Item {
         }
         function cleanup() {
             styles.nodeId = 0
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
         }
 
         function test_dragging() {
@@ -121,7 +121,7 @@ Item {
             keyClick(Qt.Key_PageDown)
             compare(String(color()), "#370053")
             keyClick(Qt.Key_Escape)
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
             verify(swatch().visualFocus)
         }
 
@@ -132,6 +132,26 @@ Item {
             inMixer("Blue").forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Right)
             compare(String(color()), "#80102031")
+        }
+
+        // The mouse is on lines that the mixer has covered. They aren't meant.
+        function test_whatWasCovered() {
+            openMixer()
+            const lines = Finder.all(pane, (item) => item instanceof SourceView)[0]
+            const row = Finder.all(pane, (item) => item instanceof SourceRow && item.nodeId === 4)[0]
+            const place = Finder.placeIn(inMixer("Red"), root)
+            mouseMove(root, place.x + 40, place.y + 5)
+            pointed.clear()
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => sliders().length === 0)
+            for (let i = 0; i < 5; ++i)
+                mouseMove(root, place.x + 40 + i, place.y + 5 + i)
+            verify(row)
+            const at = Finder.placeIn(row, root)
+            mouseMove(root, at.x + 60, at.y + 8)
+            wait(150)
+            compare(pointed.count, 0)
+            verify(lines.kept)
         }
 
         function test_closing_data() {
@@ -150,7 +170,8 @@ Item {
                 styles.nodeId = 4
             else
                 pane.visible = false
-            tryVerify(() => !pane.mixing && sliders().length === 0)
+            const mixing = Finder.all(pane, (item) => item instanceof StylesView)[0]
+            tryVerify(() => !mixing?.mixing && sliders().length === 0)
             if (data.tag === "X")
                 verify(swatch().activeFocus)
             pane.visible = true
@@ -184,7 +205,7 @@ Item {
             mouseMove(root, 200, 90)
             compare(pointed.count, 0)
             keyClick(Qt.Key_Escape)
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
             mouseMove(root, 200, 250)
             tryVerify(() => pointed.count > 0)
         }

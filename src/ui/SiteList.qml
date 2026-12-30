@@ -20,6 +20,12 @@ Item {
     property alias records: list.model
     // The site whose record is shown, or empty.
     property string chosenSite
+    property int chosenIndex: -1
+    onChosenIndexChanged: if (chosenIndex >= 0)
+        list.currentIndex = chosenIndex
+    property Component details
+    property Component question
+    property bool askingAll: false
     // The profile, or empty in a guest window.
     property string handle
     // Gives the icon of a site.
@@ -62,8 +68,18 @@ Item {
             id: list
 
             function reveal(row: int) {
-                positionViewAtIndex(row, ListView.Contain)
+                const entry = itemAtIndex(row) as SiteRow
+                if (entry && entry.height > height)
+                    positionViewAtIndex(row, ListView.Beginning)
+                else
+                    positionViewAtIndex(row, ListView.Contain)
                 scrolled = !atYBeginning
+            }
+            function revealAnswers(entry: SiteRow) {
+                if (entry?.inDetails) {
+                    contentY = entry.y + entry.height - height
+                    scrolled = !atYBeginning
+                }
             }
 
             function goTo(row: int, reason: int) {
@@ -82,7 +98,8 @@ Item {
                 scrolled = !atYBeginning
             }
 
-            readonly property int side: Geometry.leafMargin(view.width)
+            readonly property int side: Math.max(Geometry.leafMargin(view.width),
+                                                 Math.round((width - Theme.sheetWidth) / 2))
 
             // Whether the kid scrolled away from the start. Until then the list stays
             // there, also when the texts above the sites need another line.
@@ -102,6 +119,9 @@ Item {
                     list.scrolled = !list.atYBeginning
             }
 
+            visible: !view.askingAll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
             pixelAligned: true
             boundsBehavior: Flickable.StopAtBounds
@@ -109,11 +129,6 @@ Item {
             // It only scrolls when the kid goes to a row.
             highlightFollowsCurrentItem: false
             currentIndex: 0
-            // As long as its rows, so that the button comes right after them.
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredHeight: contentHeight
-            Layout.maximumHeight: contentHeight
 
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Site records")
@@ -164,6 +179,10 @@ Item {
                     words: qsTr("No sites yet.")
                     Layout.topMargin: 30
                 }
+                LeafNote {
+                    visible: list.count > 0 && view.chosenSite === ""
+                    words: qsTr("Pick a site to see what is kept about it.")
+                }
                 LeafText {
                     visible: view.loading
                     words: qsTr("Reading site records...")
@@ -213,22 +232,42 @@ Item {
                 }
             }
 
+            footer: Item {
+                width: list.width
+                height: list.count > 0 ? 24 + forgetAll.height + Theme.leafMargin : 0
+            }
             delegate: SiteRow {
                 id: row
 
-                required property int index
-
+                // ListView may retain a removed delegate while moving the focus.
+                visible: index >= 0
                 width: list.width
                 sideMargin: list.side
                 glyph: view.glyphOf(site) // qmllint disable use-proper-function
-                chosen: site === view.chosenSite
+                chosen: site === view.chosenSite && !view.askingAll
+                details: view.details
+                detailLimit: list.height
+                function revealDetail() {
+                    list.revealAnswers(row)
+                }
+                onDetailsReady: Qt.callLater(revealDetail)
+                onInDetailsChanged: if (inDetails) {
+                    revealDetail()
+                    Qt.callLater(revealDetail)
+                }
+                onHeightChanged: if (inDetails)
+                    Qt.callLater(revealDetail)
+                onDetailLimitChanged: if (inDetails)
+                    Qt.callLater(revealDetail)
                 current: ListView.isCurrentItem
                 narrow: view.narrow
                 decays: !view.guest
                 forgetting: view.forgettingAll || site === view.forgettingSite
                 // See ScrollArea.
-                onFocusedChanged: if (focused && !mouse.pressed)
+                onFocusedChanged: if (focused && !mouse.pressed) {
+                    list.currentIndex = index
                     list.reveal(index)
+                }
                 onPicked: {
                     list.goTo(index, Qt.MouseFocusReason)
                     view.siteChosen(site)
@@ -239,22 +278,31 @@ Item {
                 }
             }
         }
-        LeafButton {
-            id: forgetAll
-
-            visible: list.count > 0
-            glyph: "forget"
-            text: qsTr("Forget all sites")
-            ink: Theme.danger
-            Layout.leftMargin: list.side
-            Layout.topMargin: 24
-            Layout.bottomMargin: Theme.leafMargin
-            onClicked: view.forgetAllRequested()
+        Loader {
+            active: view.askingAll
+            visible: active
+            sourceComponent: view.question
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min((item as Item)?.implicitHeight ?? 0, view.height)
         }
         // The rest stays empty.
         Item {
+            visible: view.askingAll
             Layout.fillHeight: true
         }
+    }
+    LeafButton {
+        id: forgetAll
+
+        parent: list.footerItem
+        x: list.side
+        y: 24
+        visible: list.count > 0 && !view.askingAll
+        glyph: "forget"
+        text: qsTr("Forget all sites")
+        ink: Theme.danger
+        onActiveFocusChanged: if (activeFocus) list.positionViewAtEnd()
+        onClicked: view.forgetAllRequested()
     }
     PressWatch {
         id: mouse

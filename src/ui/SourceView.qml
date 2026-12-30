@@ -10,10 +10,13 @@ import "Geometry.js" as Geometry
 
 // The lines of the source, with the pointed element highlighted. The model has
 // the roles nodeId, indent, spans, foldId, folded and changed, and the methods
-// toggleFold(foldId), firstRow(nodeId) and lastRow(nodeId).
+// toggleFold(foldId), firstRow(nodeId) and lastRow(nodeId). What it needs for
+// typing is in SourceEditor.
 //
-// With the keyboard: Up, Down, Home and End move from line to line and point at
-// it, Enter and Space open or close a fold, or choose a line without one.
+// A click on a piece that can be edited puts the cursor there. With the keyboard:
+// Up, Down, Home and End move from line to line and point at it, Tab goes through
+// the pieces of the pointed element, and Enter and Space start to edit a piece,
+// open or close a fold, or choose a line that has neither.
 FocusScope {
     id: view
 
@@ -130,6 +133,37 @@ FocusScope {
         list.contentY = list.bounded(lines.rowTop(row) + place.hidden)
     }
 
+    // Somebody types into a piece. The element should stay the same meanwhile.
+    readonly property alias editing: editor.active
+
+    // Starts to type into a span of a line. With a place in its text the cursor goes there.
+    function edit(row: int, span: int, place: var) {
+        const piece = lines.value(row, "spans")[span]
+        lines.currentRow = row
+        list.currentSpan = span
+        choose(lines.value(row, "nodeId"))
+        if (!editor.begin(piece))
+            return
+        startedAt = Date.now()
+        lines.settle()
+        const item = lines.itemAt(row) as SourceRow
+        if (item && place)
+            editor.cursorPosition = item.letterAt(place)
+    }
+    // When a click started that. A second one right after it means the word.
+    property real startedAt: 0
+
+    // The keyboard comes to the lines, and they show it unless it was the mouse.
+    function goOnWithKeyboard(reason: int) {
+        list.forceActiveFocus(reason)
+        list.quiet = reason !== Qt.TabFocusReason
+    }
+    // The keyboard comes to the lines without a sign of that, because the mouse did it.
+    function takeKeyboard() {
+        list.forceActiveFocus(Qt.MouseFocusReason)
+        list.quiet = true
+    }
+
     // While the mouse only passes over the lines on its way somewhere else, it points at
     // nothing here.
     property bool held: false
@@ -138,6 +172,10 @@ FocusScope {
 
     function release() {
         kept = false
+    }
+    // The same for the element that is pointed at now.
+    function keep() {
+        kept = pointedNode !== 0
     }
 
     // Whether the lines moved since the mouse itself last did. What passes under a mouse
@@ -158,7 +196,8 @@ FocusScope {
             passing = true
     }
     function pointAtHovered() {
-        if (!passing && !scrolled && !held && !kept && mouse.hovered && hoveredNode !== 0)
+        if (!passing && !scrolled && !held && !kept && !editing && mouse.hovered
+            && hoveredNode !== 0)
             pointed(hoveredNode, true)
     }
     function choose(nodeId: int) {
@@ -222,10 +261,48 @@ FocusScope {
             scrollTo(Geometry.scrolledToShow(contentY, height, lines.rowTop(row),
                                              lines.rowHeight(row)))
         }
+        // Whether the mouse brought the keyboard here. Then nothing marks its place.
+        property bool quiet: false
+        // The span of the current line that the keyboard is on, or -1.
+        property int currentSpan: -1
+
+        onActiveFocusChanged: quiet = false
+
+        // What can be edited in the pointed element itself.
+        function pieces(): var {
+            const found = []
+            for (let row = matchedRows.first; row >= 0 && row <= matchedRows.last; ++row) {
+                if (lines.value(row, "nodeId") !== matchedRows.nodeId)
+                    continue
+                lines.value(row, "spans").forEach((span, i) => {
+                    if (span.node !== undefined)
+                        found.push({ row: row, span: i })
+                })
+            }
+            return found
+        }
+        // The keyboard goes to the next piece, or the one before. False when there is none.
+        function goToPiece(back: bool): bool {
+            const all = pieces()
+            const now = all.findIndex((piece) => piece.row === lines.currentRow
+                                                 && piece.span === currentSpan)
+            const next = now < 0 ? (back ? all.length - 1 : 0) : now + (back ? -1 : 1)
+            quiet = false
+            currentSpan = all[next]?.span ?? -1
+            if (currentSpan < 0)
+                return false
+            lines.currentRow = all[next].row
+            show(lines.currentRow)
+            view.touched()
+            return true
+        }
+
         // The keyboard goes to a line and points at it.
         function goTo(row: int) {
             if (lines.count === 0)
                 return
+            quiet = false
+            currentSpan = -1
             lines.currentRow = Math.max(0, Math.min(lines.count - 1, row))
             show(lines.currentRow)
             view.touched()
@@ -233,8 +310,13 @@ FocusScope {
         }
         function useCurrent() {
             view.touched()
+            quiet = false
             if (lines.currentRow < 0)
                 return
+            if (currentSpan >= 0) {
+                view.edit(lines.currentRow, currentSpan, undefined)
+                return
+            }
             const foldId = lines.value(lines.currentRow, "foldId")
             if (foldId !== 0)
                 view.model.toggleFold(foldId)
@@ -284,6 +366,8 @@ FocusScope {
         Keys.onReturnPressed: useCurrent()
         Keys.onEnterPressed: useCurrent()
         Keys.onSpacePressed: useCurrent()
+        Keys.onTabPressed: (event) => event.accepted = goToPiece(false)
+        Keys.onBacktabPressed: (event) => event.accepted = goToPiece(true)
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Home)
                 goTo(0)
@@ -308,8 +392,11 @@ FocusScope {
             model: view.model
             viewY: list.contentY
             viewHeight: list.height
-            keptRow: matchedRows.first
-            onRestarted: list.contentY = list.beginning
+            keptRow: view.editing ? currentRow : matchedRows.first
+            onRestarted: {
+                list.currentSpan = -1
+                list.contentY = list.beginning
+            }
             measure: SourceMeasure {
                 id: sourceSizes
 
@@ -321,17 +408,36 @@ FocusScope {
                 // pointing at a line never breaks it differently.
                 end: Theme.panePadding + 4
                 indent: Theme.sourceIndent
+                indentShare: Theme.indentShare
                 foldHeight: Theme.control + 14
+                remarkFont: Theme.problemFont
+                remarkLine: 20
+                remarkEnd: Theme.panePadding + 10
+                remarkPadding: 10
+                remarkAbove: 8
+                remarkBelow: 8
             }
             delegate: SourceRow {
                 id: row
 
                 sizes: sourceSizes
                 matched: matchedRows
-                current: index === lines.currentRow && list.activeFocus
+                current: index === lines.currentRow && list.activeFocus && !list.quiet
+                currentSpan: list.currentSpan
+                editor: editor
                 onPointed: (nodeId, scenePosition) => view.hover(nodeId, scenePosition)
-                onChosen: (nodeId) => view.choose(nodeId)
+                onChosen: (nodeId) => {
+                    view.takeKeyboard()
+                    view.choose(nodeId)
+                }
+                onPieceTapped: (span, place) => view.edit(index, span, place)
+                onPressedAgain: {
+                    const pause = Date.now() - view.startedAt
+                    if (pause < Application.styleHints.mouseDoubleClickInterval)
+                        row.selectWord()
+                }
                 onFoldToggled: (foldId) => view.model.toggleFold(foldId)
+                onPutBackWanted: view.model.putBack(index)
                 onStartsMatchChanged: {
                     if (startsMatch)
                         view.firstRow = row
@@ -339,6 +445,46 @@ FocusScope {
                         view.firstRow = null
                 }
             }
+        }
+    }
+    // Where the cursor is drawn. An input method shows its words there.
+    Item {
+        id: writing
+
+        readonly property SourceRow row: editor.active
+                                         ? lines.itemAt(lines.currentRow) as SourceRow : null
+        readonly property rect cursorPlace: {
+            // The place of the row changes with these.
+            const moves = [list.contentY, lines.start]
+            return row && moves ? row.mapToItem(view, row.cursorBox) : Qt.rect(0, 0, 0, 0)
+        }
+
+        // The line that is typed into can get longer than what is shown.
+        function reveal() {
+            if (row)
+                list.scrollTo(Geometry.scrolledToShow(list.contentY, list.height,
+                                                      row.y + row.cursorBox.y,
+                                                      row.cursorBox.height))
+        }
+
+        x: cursorPlace.x - editor.cursorRectangle.x
+        y: cursorPlace.y
+
+        SourceEditor {
+            id: editor
+
+            model: view.model
+            onPassed: (back) => {
+                model.endEdit()
+                list.forceActiveFocus(Qt.TabFocusReason)
+                if (!list.goToPiece(back))
+                    list.nextItemInFocusChain(!back)
+                        .forceActiveFocus(back ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+            }
+            onShownCursorChanged: Qt.callLater(writing.reveal)
+            // Not to the page: the next letters may still be meant for here.
+            onActiveChanged: if (!active && activeFocus)
+                list.forceActiveFocus(Qt.OtherFocusReason)
         }
     }
     Scrolling {

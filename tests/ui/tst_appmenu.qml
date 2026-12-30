@@ -33,6 +33,7 @@ Item {
             property var wanted: []
 
             onNewTabRequested: wanted.push("New tab")
+            onNewWindowRequested: wanted.push("New window")
             onGuestWindowRequested: wanted.push("New guest window")
             onNoProfileWindowRequested: wanted.push("New no-profile window")
             onProfilesWindowRequested: wanted.push("Password profiles")
@@ -83,7 +84,7 @@ Item {
         }
         function viewportCases() {
             return [
-                { tag: "640x400", width: 640, height: 400, overflows: false },
+                { tag: "640x400", width: 640, height: 400, overflows: true },
                 { tag: "960x600", width: 960, height: 600, overflows: false },
                 { tag: "480x320", width: 480, height: 320 },
                 { tag: "628x370", width: 628, height: 370 },
@@ -120,6 +121,8 @@ Item {
                                          menu.width, menu.height)
             verify(containsRect(screen, popup), "The whole popup fits the test window")
             verify(containsRect(popup, windowRect(list)), "The content viewport fits the popup")
+            fuzzyCompare(popup.y, button.y + button.height, 0.51)
+            fuzzyCompare(popup.right, button.x + button.width, 0.51)
             if (data.overflows !== undefined)
                 compare(list.contentHeight > list.height, data.overflows)
         }
@@ -156,12 +159,12 @@ Item {
         function test_entries_data() {
             return [
                 { tag: "everything", off: [], lines: 2,
-                  texts: ["New tab", "New guest window", "New no-profile window",
+                  texts: ["New tab", "New window", "New guest window", "New no-profile window",
                           "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "nothing special", off: switches, lines: 1, texts: ["About Wakaba", "Quit"] },
+                { tag: "nothing special", off: switches, lines: 2, texts: ["New window", "About Wakaba", "Quit"] },
                 { tag: "no-profile window with one page",
                   off: ["canOpenTab", "canOpenGuestWindow", "hasSettings", "canOpenProfilesWindow"], lines: 2,
-                  texts: ["New no-profile window", "Hide the source", "About Wakaba", "Quit"] }
+                  texts: ["New window", "New no-profile window", "Hide the source", "About Wakaba", "Quit"] }
             ]
         }
         function test_entries(data) {
@@ -183,7 +186,7 @@ Item {
         }
 
         function test_choosing() {
-            for (const text of ["New tab", "New guest window", "New no-profile window",
+            for (const text of ["New tab", "New window", "New guest window", "New no-profile window",
                                 "Password profiles", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
                 open()
                 mouseClick(entry(text))
@@ -229,7 +232,12 @@ Item {
             const right = menu.contentItem.mapToItem(root, menu.contentItem.width, 0).x
                         + menu.rightPadding
             fuzzyCompare(right, button.x + button.width, 0.51)
-            verify(menu.contentItem.mapToItem(root, 0, 0).y > button.y + button.height)
+            const edge = menu.contentItem.mapToItem(root, 0, 0).y - menu.topPadding
+            fuzzyCompare(edge, button.y + button.height, 0.51)
+            waitForRendering(menu.contentItem)
+            const image = grabImage(root.Window.window.contentItem)
+            for (const y of [edge - 1, edge, edge + 1])
+                verify(Qt.colorEqual(image.pixel(button.x + button.width / 2, y), Theme.card))
         }
 
         function test_keyboardAlone() {
@@ -296,9 +304,12 @@ Item {
             for (const text of offered) {
                 openWithKeyboard()
                 const target = entry(text)
-                for (let attempt = 0; attempt < offered.length && !fullyInViewport(target); ++attempt)
+                tryVerify(() => fullyInViewport(entry("New tab")))
+                for (let attempt = 0; attempt < offered.length && !fullyInViewport(target); ++attempt) {
                     mouseWheel(menu.contentItem, menu.contentItem.width / 2,
                                menu.contentItem.height / 2, 0, -120)
+                    tryCompare(menu.contentItem, "scrolling", false)
+                }
                 tryVerify(() => fullyInViewport(target), 5000, text)
                 mouseClick(target)
                 tryVerify(() => !menu.visible)
@@ -336,7 +347,8 @@ Item {
             menu.canOpenTab = menu.canOpenGuestWindow = false
             menu.toggle(button, true)
             tryVerify(() => menu.opened)
-            compare(currentEntry.text, "New no-profile window")
+            compare(currentEntry.text, "New window")
+            compare(currentEntry.keys, "Ctrl+N")
             keyClick(Qt.Key_Escape)
             tryVerify(() => !menu.visible)
             verify(other.activeFocus && !other.visualFocus)

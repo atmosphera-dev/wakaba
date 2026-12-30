@@ -583,7 +583,7 @@ private slots:
             return item->objectName() == u"sourceLines"_s;
         });
         if (list) {
-            window->click(window->itemWith("label", u"Close source"_s));
+            QVERIFY(closeSource(window->window));
             QTRY_VERIFY(!list->isVisible());
         }
         const auto lines = [&] {

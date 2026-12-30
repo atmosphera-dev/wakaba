@@ -20,6 +20,11 @@ class FakeStyleModel : public QAbstractListModel
     Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
     Q_PROPERTY(int nodeId READ nodeId WRITE setNodeId NOTIFY nodeIdChanged)
     Q_PROPERTY(QString label READ label NOTIFY labelChanged)
+    Q_PROPERTY(bool editing READ isEditing NOTIFY editingChanged)
+    Q_PROPERTY(bool hasLine MEMBER m_hasLine NOTIFY lineChanged)
+    Q_PROPERTY(bool typesLine READ typesLine NOTIFY editingChanged)
+    Q_PROPERTY(QString lineText MEMBER m_lineText NOTIFY lineChanged)
+    Q_PROPERTY(QString lineProblem MEMBER m_lineProblem NOTIFY lineChanged)
 
 public:
     enum Role {
@@ -30,6 +35,10 @@ public:
         UnitRole,
         ColorRole,
         PreviousRole,
+        PiecesRole,
+        EditedRole,
+        ProblemRole,
+        ChangedRole,
     };
 
     using QAbstractListModel::QAbstractListModel;
@@ -46,14 +55,27 @@ public:
 
     Q_INVOKABLE void choose() { emit chosen(); }
     Q_INVOKABLE void setNumber(int row, double value);
+    Q_INVOKABLE void setPieceNumber(int row, int, double value) { setNumber(row, value); }
     Q_INVOKABLE void setColor(int row, const QColor &color);
     Q_INVOKABLE void undo(int row);
+
+    // Here a size is a number, a color is what QColor knows, and a line has a colon.
+    Q_INVOKABLE QVariant startEdit(int row, int piece);
+    Q_INVOKABLE QString startLine();
+    Q_INVOKABLE void edit(const QString &text);
+    Q_INVOKABLE void endEdit();
+    Q_INVOKABLE void cancelEdit();
+    Q_INVOKABLE void undoLine();
+    bool isEditing() const { return m_edited != NoRow; }
+    bool typesLine() const { return m_edited == LineRow; }
 
 signals:
     void chosen();
     void pageChanged();
     void nodeIdChanged();
     void labelChanged();
+    void editingChanged();
+    void lineChanged();
     // What the element's style attribute says now.
     void inlineStyleChanged(int nodeId, const QString &style);
 
@@ -62,6 +84,8 @@ private:
         FontSize,
         Color,
         RowCount,
+        NoRow = -1,
+        LineRow = -2,
     };
     struct Style
     {
@@ -74,12 +98,24 @@ private:
     Style style() const { return m_changes.value(m_nodeId, m_original); }
     void change(const Style &style, int row);
     void load();
+    QString shownText(int row) const;
+    void leave();
 
     QString m_page;
     int m_nodeId = 0;
     QString m_label;
     Style m_original;
     QHash<int, Style> m_changes;
+
+    int m_edited = NoRow;
+    // What is typed, and what of it is wrong, in the row that was typed into last.
+    int m_draftRow = NoRow;
+    QString m_draft;
+    QString m_problem;
+    Style m_before;
+    bool m_hasLine = false;
+    QString m_lineText;
+    QString m_lineProblem;
 };
 
 } // namespace wakaba

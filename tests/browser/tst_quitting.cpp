@@ -511,7 +511,7 @@ private slots:
         const QString reason = initialSourceLayoutReason(open->size());
         if (!reason.isEmpty())
             QSKIP(qPrintable(reason));
-        const auto isShown = [&] { return Window(open).itemWith("label", u"Close source"_s); };
+        const auto isShown = [&] { return Window(open).itemWith("objectName", u"sourceLines"_s); };
         QVERIFY(isShown());
         QVERIFY(choose(open, hideSource));
         QTRY_VERIFY(!isShown());

@@ -3,6 +3,9 @@
 
 #include "sourcemeasure.h"
 
+#include "sourceplaces.h"
+
+#include <QTextLayout>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -11,23 +14,19 @@ namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
-namespace {
-
-// The spans of a row as SourceMarkup.lineMarkup() marks them.
-QList<CodeSpan> codeSpans(const QVariantList &spans)
+// How many lines a text takes in a Text with Text.Wrap.
+static int wrappedLines(const QString &text, const QFont &font, double width)
 {
-    QList<CodeSpan> code;
-    code.reserve(spans.size());
-    for (const QVariant &value : spans) {
-        const QVariantMap span = value.toMap();
-        const QString kind = span.value(u"kind"_s).toString();
-        const bool strong = kind == "tag"_L1 || kind == "attribute"_L1;
-        code.append({span.value(u"text"_s).toString(), strong, strong || kind == "fold"_L1});
-    }
-    return code;
+    QTextLayout layout(text, font);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(option);
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine())
+        line.setLineWidth(width);
+    layout.endLayout();
+    return layout.lineCount();
 }
-
-} // namespace
 
 void SourceMeasure::setFont(const QFont &font)
 {
@@ -54,6 +53,8 @@ void SourceMeasure::reset(const QAbstractItemModel *model)
         return;
     m_spansRole = model->roleNames().key("spans", -1);
     m_indentRole = model->roleNames().key("indent", -1);
+    m_remarkRole = model->roleNames().key("remark", -1);
+    m_replacedRole = model->roleNames().key("replaced", -1);
     insert(*model, 0, model->rowCount());
 }
 
@@ -80,6 +81,8 @@ SourceMeasure::Line SourceMeasure::lineOf(const QAbstractItemModel &model, int r
     const QVariantList spans = index.data(m_spansRole).toList();
     Line line;
     line.indent = index.data(m_indentRole).toInt();
+    line.remark = index.data(m_remarkRole).toString();
+    line.replaced = index.data(m_replacedRole).toBool();
     // The same as SourceMarkup.isFoldOnly().
     line.foldOnly =
             spans.size() == 1 && spans.first().toMap().value(u"kind"_s).toString() == "fold"_L1;
@@ -93,8 +96,33 @@ double SourceMeasure::height(int row, double width) const
     const Line &line = m_lines.at(row);
     if (line.foldOnly)
         return m_foldHeight;
-    const double room = std::max(1.0, width - m_start - m_end - line.indent * m_indent);
-    return wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
+    const double room = std::max(1.0, width - m_start - m_end - indentAt(line.indent, width));
+    const double code = wrap().lineCount(line.code, room) * m_lineHeight + m_padding;
+    if (line.remark.isEmpty())
+        return code;
+    return code + m_remarkAbove + remarkHeight(line.remark, line.replaced, line.indent, width)
+            + m_remarkBelow;
+}
+
+double SourceMeasure::indentAt(int level, double width) const
+{
+    const double wanted = level * m_indent;
+    const double half = width * m_indentShare / 2;
+    // The first half of the room is given out as wanted, and the rest never runs out.
+    if (wanted <= half || half <= 0)
+        return half <= 0 ? 0 : wanted;
+    return std::floor(half + half * (1 - std::exp((half - wanted) / half)));
+}
+
+double SourceMeasure::remarkHeight(const QString &text, bool hasButton, int indent,
+                                   double width) const
+{
+    if (text.isEmpty())
+        return 0;
+    const double room =
+            width - m_start - indentAt(indent, width) - m_remarkEnd - 2 * m_remarkPadding;
+    const int lines = wrappedLines(text, m_remarkFont, std::max(1.0, room)) + (hasButton ? 1 : 0);
+    return lines * m_remarkLine + 2 * m_remarkPadding;
 }
 
 } // namespace wakaba

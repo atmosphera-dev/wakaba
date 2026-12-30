@@ -149,6 +149,7 @@ private slots:
                 {SourceModel::NodeIdRole, "nodeId"}, {SourceModel::IndentRole, "indent"},
                 {SourceModel::SpansRole, "spans"},   {SourceModel::FoldIdRole, "foldId"},
                 {SourceModel::FoldedRole, "folded"}, {SourceModel::ChangedRole, "changed"},
+                {SourceModel::RemarkRole, "remark"}, {SourceModel::ReplacedRole, "replaced"},
         };
         QCOMPARE(model.roleNames(), expected);
         QCOMPARE(model.rowCount(), 0);
@@ -169,9 +170,17 @@ private slots:
             return QVariantMap{{u"kind"_s, kind}, {u"text"_s, text}};
         };
         const QVariantList spans{
-                span(u"tag"_s, u"<h1"_s),   span(u"attribute"_s, u" style=\"color: red\""_s),
-                span(u"tag"_s, u" "_s),     span(u"fold"_s, u"+1"_s),
-                span(u"tag"_s, u">"_s),     span(u"text"_s, u"Hi"_s),
+                span(u"tag"_s, u"<h1"_s),
+                span(u"attribute"_s, u" style=\"color: red\""_s),
+                span(u"tag"_s, u" "_s),
+                span(u"fold"_s, u"+1"_s),
+                span(u"tag"_s, u">"_s),
+                QVariantMap{{u"kind"_s, u"text"_s},
+                            {u"text"_s, u"Hi"_s},
+                            {u"node"_s, f.page.findText(u"Hi"_s)},
+                            {u"attribute"_s, QString()},
+                            {u"start"_s, 0},
+                            {u"wrong"_s, false}},
                 span(u"tag"_s, u"</h1>"_s),
         };
         QCOMPARE(row.data(SourceModel::SpansRole).toList(), spans);
@@ -721,6 +730,199 @@ private slots:
                 checkRows(f, where);
         }
         f.answer();
+        QVERIFY(f.isCurrent());
+    }
+
+    // What the page should have after typing, and what the source shows meanwhile.
+    void typing()
+    {
+        Followed f(Followed::bodyOf(u"<p>\n  1 &lt; 2\n  or 3\n</p>"_s));
+        const int text = f.page.findText(u"or 3"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        QSignalSpy ended(&f.model, &SourceModel::editEnded);
+        QCOMPARE(f.model.startEdit(text, {}, 3), u"1 < 2 or 3"_s);
+        QVERIFY(f.model.isEditing());
+        // As it is, without escapes.
+        QVERIFY(f.text().contains(u"<p> 1 < 2 or 3 </p>"));
+        f.model.edit(u"1 < 2 or 4"_s);
+        QCOMPARE(edited.size(), 1);
+        QCOMPARE(edited.first().first().value<SourcePlace>(), (SourcePlace{text, {}}));
+        QCOMPARE(edited.first().last(), u"\n  1 < 2\n  or 4\n"_s);
+        // Until the page has it, and also when it has something else.
+        f.send(f.page.setText(text, u"mine"_s));
+        QVERIFY(f.text().contains(u"<p> 1 < 2 or 4 </p>"));
+        f.model.endEdit();
+        QCOMPARE(ended.size(), 1);
+        QVERIFY(!f.model.isEditing());
+        QVERIFY(f.text().contains(u"1 < 2 or 4"));
+        f.send(f.page.setText(text, u"\n  1 < 2\n  or 4\n"_s));
+        f.model.forgetDraft();
+        QVERIFY(f.text().contains(u"<p> 1 &lt; 2 or 4 </p>"));
+        QVERIFY(f.isCurrent());
+        // Nothing is typed any more.
+        f.model.edit(u"x"_s);
+        QCOMPARE(edited.size(), 1);
+    }
+
+    void typingAnAttribute()
+    {
+        const QString file = "data:,"_L1 + QString(200, u'x');
+        Followed f(Followed::bodyOf(u"<img alt='' src='%1' title='t'/>"_s.arg(file)));
+        const int image = f.id(u"img"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        // All of it, also what is cut off otherwise.
+        QCOMPARE(f.model.startEdit(image, u"src"_s, 0), file);
+        QVERIFY(f.text().contains(file));
+        QCOMPARE(f.model.startEdit(image, u"alt"_s, 0), QString());
+        f.model.edit(u"\"A\""_s);
+        QVERIFY(f.text().contains(u"alt=\"\"A\"\""));
+        f.model.cancelEdit();
+        QCOMPARE(edited.last().last(), QString());
+        // Only what can be seen can be edited.
+        QCOMPARE(f.model.startEdit(image, u"title"_s, 0), QVariant());
+        QCOMPARE(f.model.startEdit(image, u"none"_s, 0), QVariant());
+        QVERIFY(!f.model.isEditing());
+    }
+
+    void addressThatMakesNoSense()
+    {
+        Followed f(Followed::bodyOf(u"<a href='/x'>Read</a><img src='/y'/>"_s));
+        const SourcePlace place{f.id(u"a"_s), u"href"_s};
+        const auto remark = [&](int nodeId) {
+            return f.model.index(f.model.firstRow(nodeId)).data(SourceModel::RemarkRole).toString();
+        };
+        QCOMPARE(f.model.startEdit(place.node, place.attribute, 0), u"/x"_s);
+        f.model.edit(u"https://"_s);
+        QSignalSpy changed(&f.model, &SourceModel::dataChanged);
+        f.model.setRemark(place, SourceRemark{place, SourceRemark::NoSite, u"https://"_s});
+        QVERIFY(changed.last().last().value<QList<int>>().contains(SourceModel::RemarkRole));
+        QCOMPARE(remark(place.node), u"Add a site after https://. Your old link still works."_s);
+        // What was typed stays there, though the page doesn't have it.
+        f.model.endEdit();
+        f.model.forgetDraft();
+        QVERIFY(f.text().contains(u"<a href=\"https://\">"));
+        QVERIFY(f.isCurrent());
+        QCOMPARE(f.model.startEdit(place.node, place.attribute, 0), u"https://"_s);
+        f.model.endEdit();
+
+        const SourcePlace picture{f.id(u"img"_s), u"src"_s};
+        f.model.setRemark(picture, SourceRemark{picture, SourceRemark::NoAddress, u"http://["_s});
+        QCOMPARE(remark(picture.node), u"This address doesn't work. Your old picture stays."_s);
+        f.model.setRemark(place, std::nullopt);
+        f.model.forgetDraft();
+        QCOMPARE(remark(place.node), QString());
+        QVERIFY(f.text().contains(u"<a href=\"/x\">"));
+
+        f.send(f.page.remove(picture.node));
+        QVERIFY(f.isCurrent());
+        f.tree.setDocument(f.page.document());
+        QVERIFY(f.isCurrent());
+    }
+
+    // The page put something else where somebody had typed.
+    void replacedByThePage_data()
+    {
+        QTest::addColumn<QString>("html");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("attribute");
+        QTest::newRow("text in its tags") << u"<p>Page</p>"_s << u"p"_s << QString();
+        QTest::newRow("text in a line") << u"<p>Page<b>x</b></p>"_s << u"p"_s << QString();
+        QTest::newRow("lines") << u"<pre>Page\nb\nc</pre>"_s << u"pre"_s << QString();
+        QTest::newRow("attribute") << u"<a href='Page'>x</a>"_s << u"a"_s << u"href"_s;
+        QTest::newRow("empty") << u"<p>Page</p>"_s << u"p"_s << u"empty"_s;
+    }
+    void replacedByThePage()
+    {
+        QFETCH(QString, html);
+        QFETCH(QString, name);
+        QFETCH(QString, attribute);
+        const bool isEmpty = attribute == u"empty";
+        Followed f(Followed::bodyOf(html));
+        const SourcePlace place = attribute.isEmpty() || isEmpty
+                ? SourcePlace{f.page.findText(u"Page"_s), {}}
+                : SourcePlace{f.id(name), attribute};
+        const auto notes = [&] {
+            QList<int> rows;
+            for (int row = 0; row < f.model.rowCount(); ++row) {
+                const QModelIndex index = f.model.index(row);
+                if (index.data(SourceModel::ReplacedRole).toBool())
+                    rows.append(row);
+                if (index.data(SourceModel::ReplacedRole).toBool()
+                    != !index.data(SourceModel::RemarkRole).toString().isEmpty())
+                    return QList{-1};
+            }
+            return rows;
+        };
+        QSignalSpy wanted(&f.model, &SourceModel::putBackWanted);
+        QVERIFY(f.model.startEdit(place.node, place.attribute, 0).isValid());
+        f.model.edit(u"mine"_s);
+        if (isEmpty)
+            f.send(f.page.setText(place.node, {}));
+        f.model.setRemark(place, SourceRemark{place, SourceRemark::Replaced, u"mine"_s});
+        // Not while somebody types there.
+        QCOMPARE(notes(), QList<int>());
+        QVERIFY(f.text().contains(u"mine"));
+        f.model.endEdit();
+        f.model.forgetDraft();
+        QVERIFY(!f.text().contains(u"mine"));
+        QCOMPARE(notes().size(), 1);
+        QVERIFY(notes().first() >= 0);
+        QVERIFY(f.isCurrent());
+        f.model.putBack(0);
+        QCOMPARE(wanted.size(), 0);
+        f.model.putBack(notes().first());
+        QCOMPARE(wanted.first().first().value<SourcePlace>(), place);
+        f.model.setRemark(place, std::nullopt);
+        QCOMPARE(notes(), QList<int>());
+        QVERIFY(f.isCurrent());
+    }
+
+    void typingInALineOfPre()
+    {
+        Followed f(Followed::bodyOf(u"<pre>one\n  two\nthree</pre>"_s));
+        const int text = f.page.findText(u"one"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        QCOMPARE(f.model.startEdit(text, {}, 4), u"  two"_s);
+        f.model.edit(u" 2"_s);
+        QCOMPARE(edited.last().last(), u"one\n 2\nthree"_s);
+        QVERIFY(f.mirror.isCurrent());
+    }
+
+    // A place to write stays where a text was deleted, but not where the page has an empty one.
+    void emptiedText()
+    {
+        Followed f(Followed::bodyOf(u"<p>See <b>this</b></p>"_s));
+        const int text = f.page.findText(u"See"_s);
+        const int rows = f.model.rowCount();
+        QCOMPARE(f.model.startEdit(text, {}, 0), u"See"_s);
+        f.model.edit({});
+        QCOMPARE(f.model.rowCount(), rows);
+        f.model.endEdit();
+        f.model.setChanged(f.id(u"p"_s), true);
+        f.send(f.page.setText(text, {}));
+        f.model.forgetDraft();
+        QCOMPARE(f.model.rowCount(), rows);
+        QCOMPARE(f.model.startEdit(text, {}, 0), QString());
+        QVERIFY(f.model.isEditing());
+
+        Followed other(Followed::bodyOf(u"<p>See <b>this</b></p>"_s));
+        other.send(other.page.setText(other.page.findText(u"See"_s), {}));
+        QCOMPARE(other.model.rowCount(), rows - 1);
+    }
+
+    void typedIntoIsGone()
+    {
+        Followed f(Followed::bodyOf(u"<h1>One</h1><p>Two</p>"_s));
+        QVERIFY(f.model.startEdit(f.page.findText(u"One"_s), {}, 0).isValid());
+        QSignalSpy editing(&f.model, &SourceModel::editingChanged);
+        f.send(f.page.remove(f.id(u"h1"_s)));
+        QVERIFY(!f.model.isEditing());
+        QCOMPARE(editing.size(), 1);
+        QVERIFY(f.isCurrent());
+
+        QVERIFY(f.model.startEdit(f.page.findText(u"Two"_s), {}, 0).isValid());
+        f.tree.setDocument(f.page.document());
+        QVERIFY(!f.model.isEditing());
         QVERIFY(f.isCurrent());
     }
 

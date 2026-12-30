@@ -262,6 +262,9 @@ Item {
             verify(strip.gap > 4 && strip.gap <= 14)
             compare(button("Add tab").x, end)
             verify(end + 36 <= strip.width)
+            const naturalWidth = strip.implicitWidth
+            strip.width = naturalWidth - 20
+            compare(strip.implicitWidth, naturalWidth)
         }
 
         function test_compactScrolls() {

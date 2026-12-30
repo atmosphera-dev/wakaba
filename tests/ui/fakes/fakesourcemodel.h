@@ -17,6 +17,9 @@ class FakeSourceModel : public QAbstractListModel
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString page READ page WRITE setPage NOTIFY pageChanged)
+    Q_PROPERTY(bool editing READ isEditing NOTIFY editingChanged)
+    // In the real model this follows from the changes.
+    Q_PROPERTY(bool canUndo MEMBER m_canUndo NOTIFY canUndoChanged)
 
 public:
     enum Role {
@@ -26,6 +29,8 @@ public:
         FoldIdRole,
         FoldedRole,
         ChangedRole,
+        RemarkRole,
+        ReplacedRole,
     };
 
     using QAbstractListModel::QAbstractListModel;
@@ -41,6 +46,19 @@ public:
     Q_INVOKABLE int firstRow(int nodeId) const;
     Q_INVOKABLE int lastRow(int nodeId) const;
 
+    // Texts, and attributes made with addLine(), can be typed into.
+    Q_INVOKABLE QVariant startEdit(int nodeId, const QString &attribute, int start);
+    Q_INVOKABLE void edit(const QString &text);
+    Q_INVOKABLE void endEdit();
+    Q_INVOKABLE void cancelEdit();
+    Q_INVOKABLE void undo() { emit undoWanted(); }
+    bool isEditing() const { return m_editedRow >= 0; }
+
+    // Says something about a span of a row, which is wrong then; without a text it is fine.
+    Q_INVOKABLE void setRemark(int row, int span, const QString &remark);
+    // Says that the page has replaced something in a row, or not any more.
+    Q_INVOKABLE void setReplaced(int row, bool replaced);
+    Q_INVOKABLE void putBack(int row) { setReplaced(row, false); }
     // Shows an inline style on an element; an empty one takes it away.
     Q_INVOKABLE void setInlineStyle(int nodeId, const QString &style);
     // Adds lines of text under the header, for tests that need a long page.
@@ -50,6 +68,9 @@ public:
 
 signals:
     void pageChanged();
+    void editingChanged();
+    void canUndoChanged();
+    void undoWanted();
 
 private:
     struct Line
@@ -60,12 +81,19 @@ private:
         int foldId = 0;
         bool folded = false;
         bool changed = false;
+        QString remark = {};
+        bool replaced = false;
     };
 
     int rowOfFold(int foldId) const;
+    void setEditedText(const QString &text);
 
     QString m_page;
     QList<Line> m_lines;
+    bool m_canUndo = false;
+    int m_editedRow = -1;
+    int m_editedSpan = -1;
+    QString m_textBefore;
 };
 
 } // namespace wakaba

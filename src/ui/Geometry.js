@@ -126,11 +126,13 @@ function bookSides(narrow, closed, turned) {
     return { page: true, source: !closed }
 }
 
-// How wide the page side is, so that neither side gets narrower than minimum.
-function pageWidth(available, ratio, minimum) {
-    if (available <= 2 * minimum)
+// How wide the page side is. The page keeps its minimum and the source its share of the whole;
+// without room for both they get half each.
+function pageWidth(available, ratio, minimum, sourceShare) {
+    if (available <= minimum + available * sourceShare)
         return Math.round(available / 2)
-    return Math.round(Math.min(available - minimum, Math.max(minimum, available * ratio)))
+    const most = available - Math.ceil(available * sourceShare)
+    return Math.round(Math.min(most, Math.max(minimum, available * ratio)))
 }
 
 // A spread can have different intrinsic requirements on its two leaves.

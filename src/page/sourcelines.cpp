@@ -6,12 +6,34 @@
 #include "sourcetidy.h"
 
 #include <algorithm>
+#include <utility>
+#include <functional>
 
 namespace wakaba {
 
 using namespace Qt::StringLiterals;
 
 namespace {
+
+// What is still on the page although something else is written there.
+QString keptThing(const DomNode &node, const QString &attribute)
+{
+    if (attribute == "href"_L1)
+        return node.name == "a"_L1 || node.name == "area"_L1
+                ? u"Your old link still works."_s
+                : u"The page still uses the old one."_s;
+    return node.name == "img"_L1 ? u"Your old picture stays."_s
+                                 : u"The page still uses the old one."_s;
+}
+
+SourceSpan draftSpan(SourceSpan::Kind kind, const SourceDraft &draft)
+{
+    return {.kind = kind,
+            .text = asTyped(draft.text),
+            .place = draft.place,
+            .start = draft.before.size(),
+            .length = draft.text.size()};
+}
 
 bool isText(const DomNode &node)
 {
@@ -45,7 +67,7 @@ void addSpan(QList<SourceSpan> &spans, SourceSpan::Kind kind, const QString &tex
     if (text.isEmpty())
         return;
     const bool joins = kind == SourceSpan::Tag || kind == SourceSpan::Text;
-    if (joins && !spans.isEmpty() && spans.last().kind == kind)
+    if (joins && !spans.isEmpty() && spans.last().kind == kind && spans.last().place.node == 0)
         spans.last().text += text;
     else
         spans.append({kind, text});
@@ -65,13 +87,16 @@ struct SourceWriter::Verbatim
 
     int current() const { return int(lines.size()) - 1; }
 
-    void addLines(SourceSpan::Kind kind, const QString &text)
+    // Calls add for each line of a text, with where it starts, once there is a line for it.
+    void addLines(const QString &text,
+                  const std::function<void(const QString &line, qsizetype start)> &add)
     {
-        const QStringList parts = text.split(u'\n');
-        addSpan(lines.last(), kind, parts.first());
-        for (qsizetype i = 1; i < parts.size(); ++i) {
-            lines.append(QList<SourceSpan>());
-            addSpan(lines.last(), kind, parts.at(i));
+        qsizetype start = 0;
+        for (const QString &line : text.split(u'\n')) {
+            if (start > 0)
+                lines.append(QList<SourceSpan>());
+            add(line, start);
+            start += line.size() + 1;
         }
     }
 };
@@ -173,10 +198,11 @@ SourceRow SourceWriter::openingRow(int nodeId, int indent) const
         addAttributeFold(row, nodeId);
     if (isOneLine(opened)) {
         for (const int child : opened.children)
-            addSpan(row.spans, SourceSpan::Text, withSingleSpaces(textOf(node(child))));
+            addText(row.spans, node(child));
         if (!isVoid(opened) || !opened.children.isEmpty())
             addSpan(row.spans, SourceSpan::Tag, closingTag(opened));
     }
+    addRemark(row);
     return row;
 }
 
@@ -225,7 +251,7 @@ bool SourceWriter::isHidden(int nodeId) const
     const DomNode &found = node(nodeId);
     if (isText(found)) {
         const bool keeps = found.link == DomNode::Child && whiteSpaceRoot(found.parent) != 0;
-        return !keeps && isWhiteSpace(found.value);
+        return !keeps && isWhiteSpace(found.value) && !draftOf(nodeId) && !isEmptied(found);
     }
     return !isPageContent(found)
             || (found.type != DomNode::Element && found.type != DomNode::Comment
@@ -349,22 +375,46 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
     int cut = 0;
     const QChar sign = open ? u'-' : u'+';
     for (const DomAttribute &attribute : node.attributes) {
+        const SourceDraft *draft = draftOf(node.id, attribute.name);
+        const SourceRemark *remark = remarkOn(node.id, attribute.name);
+        // Then what the page has is shown.
+        const bool isReplaced = remark && remark->kind == SourceRemark::Replaced;
         const bool shown = isShownAttribute(node, attribute.name);
         if (!shown)
             ++foldable;
-        if (!shown && !open)
+        if (!shown && !open && !draft && !remark)
             continue;
         const qsizetype length = shownLength(node, attribute);
         const qsizetype rest = attribute.value.size() - length;
         const QString value = open ? attribute.value : attribute.value.first(length);
-        const QString written = u' ' + attribute.name + "=\""_L1 + escapedAttribute(value);
-        if (rest == 0) {
-            addSpan(spans, SourceSpan::Attribute, written + u'"');
+        const QString before = u' ' + attribute.name + "=\""_L1;
+        if (draft || (remark && !isReplaced)) {
+            addSpan(spans, SourceSpan::Attribute, before);
+            spans.append(draft ? draftSpan(SourceSpan::Attribute, *draft)
+                               : SourceSpan{.kind = SourceSpan::Attribute,
+                                            .text = escapedAttribute(remark->text),
+                                            .place = remark->place,
+                                            .length = remark->text.size()});
+            spans.last().wrong = remark && !isReplaced;
+            addSpan(spans, SourceSpan::Attribute, u"\""_s);
             continue;
         }
-        ++cut;
-        addSpan(spans, SourceSpan::Attribute, written);
-        addSpan(spans, SourceSpan::Fold, sign + u"%1 letters"_s.arg(rest));
+        if (isEditableAttribute(attribute.name)) {
+            addSpan(spans, SourceSpan::Attribute, before);
+            spans.append({.kind = SourceSpan::Attribute,
+                          .text = escapedAttribute(value),
+                          .place = {node.id, attribute.name},
+                          .length = attribute.value.size()});
+        } else {
+            addSpan(spans, SourceSpan::Attribute,
+                    before + escapedAttribute(value) + (rest == 0 ? u"\""_s : QString()));
+            if (rest == 0)
+                continue;
+        }
+        if (rest > 0) {
+            ++cut;
+            addSpan(spans, SourceSpan::Fold, sign + u"%1 letters"_s.arg(rest));
+        }
         addSpan(spans, SourceSpan::Attribute, u"\""_s);
     }
     if (foldable > 0) {
@@ -381,10 +431,115 @@ void SourceWriter::addAttributeFold(SourceRow &row, int foldOwner) const
     row.folded = !isOpen(foldOwner, FoldKind::Attributes);
 }
 
-QString SourceWriter::textOf(const DomNode &text) const
+// A part of a text as it is written in this place.
+QString SourceWriter::written(const DomNode &text, const QString &part) const
 {
     const DomNode *parent = m_tree.node(text.parent);
-    return parent && holdsRawText(*parent) ? text.value : escapedText(text.value);
+    return parent && holdsRawText(*parent) ? part : escapedText(part);
+}
+
+bool SourceWriter::isEditable(const DomNode &text) const
+{
+    return isEditableText(m_tree, text);
+}
+
+const SourceDraft *SourceWriter::draftOf(int nodeId, const QString &attribute) const
+{
+    const bool found = m_state.draft && m_state.draft->place.node == nodeId
+            && m_state.draft->place.attribute == attribute;
+    return found ? &*m_state.draft : nullptr;
+}
+
+const SourceRemark *SourceWriter::remarkOn(int nodeId, const QString &attribute) const
+{
+    const auto found = std::ranges::find_if(m_state.remarks, [&](const SourceRemark &remark) {
+        return remark.place.node == nodeId && remark.place.attribute == attribute;
+    });
+    return found == m_state.remarks.cend() ? nullptr : &*found;
+}
+
+// The first thing to say about a piece of a row.
+void SourceWriter::addRemark(SourceRow &row) const
+{
+    for (const SourceSpan &span : std::as_const(row.spans)) {
+        const auto &[nodeId, attribute] = span.place;
+        const SourceRemark *remark = nodeId ? remarkOn(nodeId, attribute) : nullptr;
+        if (!remark)
+            continue;
+        if (remark->kind == SourceRemark::Replaced) {
+            // Whoever types there doesn't see what the page has, so it can wait.
+            if (draftOf(nodeId, attribute))
+                continue;
+            row.remark = u"The page changed this."_s;
+            row.replaced = span.place;
+            return;
+        }
+        const QString kept = keptThing(node(nodeId), attribute);
+        if (remark->kind == SourceRemark::NoAddress) {
+            row.remark = "This address doesn't work. "_L1 + kept;
+        } else {
+            const QString scheme = remark->text.trimmed().section(u':', 0, 0).toLower();
+            row.remark = "Add a site after "_L1 + scheme + "://. "_L1 + kept;
+        }
+        return;
+    }
+}
+
+// Whether somebody deleted all of a text. Its place stays, so that something can be written there
+// again. Pages have empty texts of their own, which nobody needs to see.
+bool SourceWriter::isEmptied(const DomNode &text) const
+{
+    return text.value.isEmpty() && isEditable(text)
+            && (m_state.changed.contains(text.parent) || remarkOn(text.id));
+}
+
+// A text where white space doesn't count. What is around the words stays out of what can be
+// edited.
+void SourceWriter::addText(QList<SourceSpan> &spans, const DomNode &text) const
+{
+    if (const SourceDraft *draft = draftOf(text.id)) {
+        addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, draft->before)));
+        spans.append(draftSpan(SourceSpan::Text, *draft));
+        addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, draft->after)));
+        return;
+    }
+    if (isEmptied(text)) {
+        spans.append({.place = {text.id, {}}});
+        return;
+    }
+    const auto [start, length] = wordsIn(text.value);
+    if (length == 0 || !isEditable(text)) {
+        addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, text.value)));
+        return;
+    }
+    if (start > 0)
+        addSpan(spans, SourceSpan::Text, u" "_s);
+    spans.append({.text = withSingleSpaces(written(text, text.value.sliced(start, length))),
+                  .place = {text.id, {}},
+                  .start = start,
+                  .length = length});
+    if (start + length < text.value.size())
+        addSpan(spans, SourceSpan::Text, u" "_s);
+}
+
+// A text whose spaces and line breaks are part of the page.
+void SourceWriter::writeLines(Verbatim &lines, const DomNode &text) const
+{
+    const bool editable = isEditable(text);
+    const SourceDraft *draft = draftOf(text.id);
+    const QString value = draft ? draft->before + draft->text + draft->after : text.value;
+    lines.addLines(value, [&](const QString &line, qsizetype start) {
+        if (draft && start == draft->before.size()) {
+            lines.lines.last().append(draftSpan(SourceSpan::Text, *draft));
+            return;
+        }
+        const QString shown = written(text, line);
+        if (!editable || line.isEmpty())
+            addSpan(lines.lines.last(), SourceSpan::Text, shown);
+        else
+            lines.lines.last().append(
+                    {.text = shown, .place = {text.id, {}}, .start = start, .length = line.size()});
+    });
 }
 
 SourceWriter::Verbatim SourceWriter::writeVerbatim(int rootId, int wantedId) const
@@ -406,7 +561,7 @@ SourceWriter::Verbatim SourceWriter::writeVerbatim(int rootId, int wantedId) con
         if (!task.closing && current.id == wantedId)
             written.first = written.current();
         if (isText(current)) {
-            written.addLines(SourceSpan::Text, textOf(current));
+            writeLines(written, current);
         } else if (task.closing) {
             if (!isVoid(current) || !current.children.isEmpty())
                 addSpan(written.lines.last(), SourceSpan::Tag, closingTag(current));
@@ -479,6 +634,7 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
     const Verbatim written = writeVerbatim(node.id, 0);
     QList<SourceRow> rows;
     rows.reserve(written.lines.size());
+    std::optional<SourcePlace> told;
     for (int line = 0; line < written.lines.size(); ++line) {
         SourceRow row{.node = node.id,
                       .part = line == 0 ? SourceRow::Opening : SourceRow::Line,
@@ -486,8 +642,14 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
                       .element = node.id,
                       .indent = indent,
                       .spans = written.lines.at(line),
-                       .changed = written.changed.contains(line)
-                               || (line == 0 && m_state.changed.contains(node.id))};
+                      .changed = written.changed.contains(line)
+                              || (line == 0 && m_state.changed.contains(node.id))};
+        addRemark(row);
+        // Once is enough, also for a text with many lines.
+        if (row.replaced && std::exchange(told, row.replaced) == row.replaced) {
+            row.remark.clear();
+            row.replaced.reset();
+        }
         if (written.folds.contains(line))
             addAttributeFold(row, node.id);
         rows.append(row);
@@ -497,20 +659,23 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
 
 QList<SourceRow> SourceWriter::textRows(const DomNode &node, int indent, bool keepsSpace) const
 {
-    if (!keepsSpace && isWhiteSpace(node.value))
+    if (!keepsSpace && isHidden(node.id))
         return {};
-    const QString text = textOf(node);
-    const QStringList lines = keepsSpace ? text.split(u'\n') : QStringList{withSingleSpaces(text)};
+    Verbatim lines;
+    if (keepsSpace)
+        writeLines(lines, node);
+    else
+        addText(lines.lines.last(), node);
     QList<SourceRow> rows;
-    for (int line = 0; line < lines.size(); ++line) {
-        SourceRow row{.node = node.id,
-                      .part = SourceRow::Line,
-                      .line = line,
-                      .element = elementOf(node.id),
-                      .indent = indent,
-                      .spans = {}};
-        addSpan(row.spans, SourceSpan::Text, lines.at(line));
-        rows.append(row);
+    for (int line = 0; line < lines.lines.size(); ++line) {
+        rows.append({.node = node.id,
+                     .part = SourceRow::Line,
+                     .line = line,
+                     .element = elementOf(node.id),
+                     .indent = indent,
+                     .spans = lines.lines.at(line)});
+        if (line == 0)
+            addRemark(rows.last());
     }
     return rows;
 }
@@ -519,7 +684,9 @@ QList<SourceRow> SourceWriter::commentRows(const DomNode &node, int indent) cons
 {
     Verbatim written;
     addSpan(written.lines.last(), SourceSpan::Tag, u"<!--"_s);
-    written.addLines(SourceSpan::Text, node.value);
+    written.addLines(node.value, [&](const QString &line, qsizetype) {
+        addSpan(written.lines.last(), SourceSpan::Text, line);
+    });
     addSpan(written.lines.last(), SourceSpan::Tag, u"-->"_s);
 
     QList<SourceRow> rows;

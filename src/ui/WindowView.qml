@@ -15,9 +15,16 @@ FocusScope {
     required property int kind
 
     // Password profiles, only used in a profiles window; see ProfileColumn.
-    property alias profiles: profileColumn.profiles
-    property alias selectedProfile: profileColumn.selected
-    property alias canLockAll: profileColumn.canLockAll
+    property alias profiles: choices.profiles
+    property alias selectedProfile: choices.selectedProfile
+    property bool canLockAll: true
+    property var profileEntries: choices.list
+
+    ProfileEntries {
+        id: choices
+
+        kind: view.kind
+    }
 
     // Whether the selected profile is locked. Then its page to unlock it is shown
     // in place of everything else beside the column; see LockPage.
@@ -29,11 +36,11 @@ FocusScope {
     property alias changesLost: lockPage.changesLost
 
     // See TabStrip.
-    property alias tabs: tabStrip.tabs
-    property alias activeTab: tabStrip.activeTab
-    property alias tabGlyphOf: tabStrip.glyphOf
-    property alias canAddTabs: tabStrip.canAdd
-    property alias canCloseTabs: tabStrip.canClose
+    property alias tabs: top.tabs
+    property alias activeTab: top.activeTab
+    property alias tabGlyphOf: top.tabGlyphOf
+    property alias canAddTabs: top.canAddTabs
+    property alias canCloseTabs: top.canCloseTabs
 
     property alias address: addressRow.address
     property alias canGoBack: addressRow.canGoBack
@@ -53,9 +60,8 @@ FocusScope {
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
-    readonly property alias mixing: book.mixing
+    readonly property alias changing: book.changing
     property alias bookRatio: book.ratio
-    property alias canCloseSource: book.canCloseSource
     readonly property alias held: book.held
     // The first heading as code, shown while the source is folded; see FoldedSource.
     property string glimpse
@@ -70,7 +76,7 @@ FocusScope {
     property alias placeItem: placeSlot.data
     property alias backLabel: placeRow.backLabel
 
-    // Something that takes the whole window while covered is true, for example SetupView.
+    // A page that replaces the browser below the common row, such as SetupView.
     property alias cover: coverSlot.data
     property bool covered: false
 
@@ -95,6 +101,7 @@ FocusScope {
     signal unlockRequested(PasswordHandover password)
     signal addProfileRequested()
     signal lockAllRequested()
+    signal newWindowRequested()
     signal guestWindowRequested()
     signal noProfileWindowRequested()
     signal profilesWindowRequested()
@@ -111,6 +118,7 @@ FocusScope {
     signal addressEntered(string text)
     signal addressLeft()
     signal lockRequested()
+    signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
     signal aboutRequested(bool byKeyboard)
@@ -144,15 +152,11 @@ FocusScope {
         book.goToSourcePlace(place)
     }
     function focusMode(reason: int) {
-        modeButton.forceActiveFocus(reason)
+        top.focusMode(reason)
     }
     // Opens the menu for the keyboard, or closes it.
     function toggleMenu() {
-        if (!covered) {
-            const anchor = locked && !placeShown ? lockBar.menuButton : menuButton
-            rightArea.reveal(anchor)
-            appMenu.toggle(anchor, true)
-        }
+        top.toggleMenu()
     }
     function closeMenu() {
         appMenu.close()
@@ -162,11 +166,11 @@ FocusScope {
             turned = false
         else
             sourceClosed = true
-        book.focusSourceButton(reason)
+        book.focusSource(reason)
     }
     function openSource(reason: int) {
         showSource()
-        book.focusSourceButton(reason)
+        book.focusSource(reason)
     }
     // These change only what is seen, and leave the keyboard where it is.
     function showSource() {
@@ -197,7 +201,6 @@ FocusScope {
         book.followSource(nodeId, part)
     }
 
-    readonly property bool slim: width < Theme.slimWindow
     readonly property bool narrow: width < Theme.narrowWindow
     // Whether a narrow window shows the source in place of the page.
     property bool turned: false
@@ -206,21 +209,29 @@ FocusScope {
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
                                        || place === PlaceButtons.Place.Records && !locked
-    readonly property color deep: Theme.deepColor(kind)
-    readonly property string modeName: withProfiles
-                                       ? (narrow ? qsTr("%1: encrypted")
-                                                 : qsTr("%1: encrypted on disk")).arg(selectedProfile)
-                                       : kind === Theme.WindowKind.Guest ? qsTr("Guest")
-                                                                         : qsTr("No profile")
+    readonly property var chrome: ProfileIcons.chrome(Theme.defaultIcon(covered ? Theme.WindowKind.NoProfile : kind),
+                                                      withProfiles && !covered ? profilePicture : "")
+    readonly property color deep: chrome.deep
+    readonly property color base: chrome.base
+    readonly property string modeName: {
+        if (covered || kind === Theme.WindowKind.NoProfile)
+            return qsTr("No profile: nothing kept")
+        if (kind === Theme.WindowKind.Guest)
+            return width < 700 ? qsTr("Guest") : qsTr("Guest: kept until you close this window")
+        if (locked)
+            return (lockPage.done ? qsTr("%1: locked, encrypted on disk")
+                                  : qsTr("%1: not locked yet")).arg(selectedProfile)
+        return (width < 700 ? qsTr("%1: encrypted") : qsTr("%1: encrypted on disk")).arg(selectedProfile)
+    }
     readonly property string modeGlyph: withProfiles
                                         ? "disk"
-                                        : kind === Theme.WindowKind.Guest ? "guest" : "noProfile"
+                                        : ""
     readonly property string explanation: {
         switch (kind) {
         case Theme.WindowKind.Profiles:
             return qsTr("Kept on disk, encrypted, for this profile. Each site is forgotten a week after its last visit")
         case Theme.WindowKind.Guest:
-            return qsTr("Kept in memory until you close this window, then gone")
+            return qsTr("Kept in memory until you close this window")
         default:
             return qsTr("Nothing about the sites you visit is kept, not even until you close the tab")
         }
@@ -232,14 +243,16 @@ FocusScope {
     AppMenu {
         id: appMenu
 
-        canOpenTab: view.canAddTabs && !view.locked
+        deep: view.deep
+        canOpenTab: view.canAddTabs && !view.locked && !view.covered
         canOpenGuestWindow: view.canOpenGuestWindow
         canOpenNoProfileWindow: view.canOpenNoProfileWindow
         canOpenProfilesWindow: !view.withProfiles
-        hasSource: view.canCloseSource && !view.locked && !view.placeShown
+        hasSource: !view.locked && !view.placeShown && !view.covered
         sourceShown: view.sides.source
-        hasSettings: view.hasSettings
+        hasSettings: view.hasSettings && !view.covered
         onNewTabRequested: view.newTabRequested()
+        onNewWindowRequested: view.newWindowRequested()
         onGuestWindowRequested: view.guestWindowRequested()
         onNoProfileWindowRequested: view.noProfileWindowRequested()
         onProfilesWindowRequested: view.profilesWindowRequested()
@@ -255,34 +268,79 @@ FocusScope {
         onQuitRequested: view.quitRequested()
     }
 
-    Item {
-        id: coverSlot
-
-        anchors.fill: parent
-        visible: view.covered
+    Shortcut {
+        sequence: "Ctrl+N"
+        enabled: view.visible
+        autoRepeat: false
+        onActivated: {
+            view.closeMenu()
+            view.newWindowRequested()
+        }
     }
-    RowLayout {
+    Shortcut {
+        sequence: "F10"
+        enabled: view.visible
+        autoRepeat: false
+        onActivated: view.toggleMenu()
+    }
+    GridLayout {
         anchors.fill: parent
-        visible: !view.covered
-        spacing: 0
+        columns: 2
+        columnSpacing: 0
+        rowSpacing: 0
 
         ProfileColumn {
             id: profileColumn
 
-            slim: view.slim
-            visible: view.withProfiles
+            entries: view.profileEntries
+            color: view.base
+            selectedFill: view.deep
+            canLockAll: view.withProfiles && view.canLockAll
+            Layout.rowSpan: 2
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
-            onProfileChosen: (handle) => view.profileChosen(handle)
-            onAddRequested: view.addProfileRequested()
+            onChosen: (kind, name) => {
+                if (kind === Theme.WindowKind.NoProfile)
+                    view.noProfileWindowRequested()
+                else if (kind === Theme.WindowKind.Guest)
+                    view.guestWindowRequested()
+                else
+                    view.profileChosen(name)
+            }
+            onAddRequested: view.withProfiles ? view.addProfileRequested() : view.profilesWindowRequested()
             onLockAllRequested: view.lockAllRequested()
-            onGuestWindowRequested: view.guestWindowRequested()
-            onNoProfileWindowRequested: view.noProfileWindowRequested()
         }
 
+        TopRow {
+            id: top
+
+            Layout.fillWidth: true
+            color: view.base
+            deep: view.deep
+            menu: appMenu
+            compact: view.narrow
+            browsing: !view.covered && !view.locked
+            status: view.modeName
+            glyph: view.covered ? "" : view.locked ? (lockPage.done ? "lock" : "unlock") : view.modeGlyph
+            explained: view.explained && browsing
+            explanation: view.covered ? "" : view.locked ? view.lockReason : view.explanation
+            onTabChosen: (tabId) => view.tabChosen(tabId)
+            onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
+            onTabMoved: (tabId, row) => view.tabMoved(tabId, row)
+            onNewTabRequested: view.newTabRequested()
+            onExplanationToggled: view.explanationToggled()
+        }
+        Item {
+            id: coverSlot
+
+            visible: view.covered
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
         ScrollArea {
             id: rightArea
 
+            visible: !view.covered
             Layout.fillWidth: true
             Layout.fillHeight: true
             vertical: true
@@ -303,18 +361,6 @@ FocusScope {
                     visible: view.locked && !view.placeShown
                     spacing: 0
 
-                    LockBar {
-                        id: lockBar
-
-                        menu: appMenu
-                        handle: view.selectedProfile
-                        reason: lockPage.done ? view.lockReason : ""
-                        done: lockPage.done
-                        showSettings: view.hasSettings
-                        fill: view.deep
-                        Layout.fillWidth: true
-                        onSettingsRequested: view.settingsRequested()
-                    }
                     LockPage {
                         id: lockPage
 
@@ -334,75 +380,12 @@ FocusScope {
                     visible: !view.locked || view.placeShown
                     spacing: 0
 
-                    Rectangle {
-                        id: rail
-
-                        visible: !view.locked
-                        color: Theme.baseColor(view.kind)
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: railContent.implicitHeight + 13
-                        z: 1
-
-                        Rectangle {
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: 1
-                            color: Theme.line
-                        }
-                        RowLayout {
-                            id: railContent
-
-                            anchors {
-                                fill: parent
-                                leftMargin: view.narrow ? 8 : 14
-                                // Like the row below, whose last button is under the menu's.
-                                rightMargin: 14
-                                topMargin: 6
-                                bottomMargin: 7
-                            }
-                            spacing: view.narrow ? 0 : 5
-
-                            Brand {
-                                slim: view.narrow
-                                visible: !view.withProfiles
-                                Layout.rightMargin: 10
-                            }
-                            TabStrip {
-                                id: tabStrip
-
-                                compact: view.narrow
-                                Layout.fillWidth: true
-                                onTabChosen: (tabId) => view.tabChosen(tabId)
-                                onTabCloseRequested: (tabId) => view.tabCloseRequested(tabId)
-                                onTabMoved: (tabId, row) => view.tabMoved(tabId, row)
-                                onNewTabRequested: view.newTabRequested()
-                            }
-                            FlatButton {
-                                id: modeButton
-
-                                glyph: view.modeGlyph
-                                text: view.modeName
-                                trailingGlyph: view.explained ? "up" : "down"
-                                tip: view.explained ? "" : view.explanation
-                                ink: Theme.onDeep
-                                fill: view.deep
-                                horizontalPadding: view.narrow ? 7 : 13
-                                Layout.leftMargin: view.narrow ? 0 : 6
-                                onClicked: view.explanationToggled()
-                            }
-                            MenuButton {
-                                id: menuButton
-
-                                menu: appMenu
-                            }
-                        }
-                    }
-
                     AddressRow {
                         id: addressRow
 
                         visible: !view.placeShown
                         compact: view.narrow
-                        showLock: view.withProfiles
+                        showClose: view.withProfiles
                         showRecords: view.hasRecords
                         showSettings: view.hasSettings
                         Layout.fillWidth: true
@@ -412,7 +395,7 @@ FocusScope {
                         onStopRequested: view.stopRequested()
                         onAddressEntered: (text) => view.addressEntered(text)
                         onAddressLeft: view.addressLeft()
-                        onLockRequested: view.lockRequested()
+                        onProfileCloseRequested: view.profileCloseRequested()
                         onRecordsRequested: view.recordsRequested()
                         onSettingsRequested: view.settingsRequested()
                     }
@@ -424,12 +407,12 @@ FocusScope {
                         backLabel: qsTr("Back")
                         place: view.place
                         compact: view.narrow
-                        showLock: view.withProfiles && !view.locked
+                        showClose: view.withProfiles && !view.locked
                         showRecords: view.hasRecords && !view.locked
                         showSettings: view.hasSettings
                         Layout.fillWidth: true
                         onBackRequested: view.placeLeft()
-                        onLockRequested: view.lockRequested()
+                        onProfileCloseRequested: view.profileCloseRequested()
                         onRecordsRequested: view.recordsRequested()
                         onSettingsRequested: view.settingsRequested()
                     }

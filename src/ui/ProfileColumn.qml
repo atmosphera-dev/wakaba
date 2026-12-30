@@ -6,25 +6,21 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-// The column with the brand and the password profiles. The model has the roles
-// handle, picture, locked and lockProgress.
+import "Geometry.js" as Geometry
+
+// A single list of choices. The owner decides what choosing one means.
 Rectangle {
     id: column
 
-    property alias profiles: list.model
-    // The handle of the profile whose tabs are shown.
-    property string selected
-    // Only pictures and icons.
-    property bool slim: false
+    required property var entries
     property bool canLockAll: true
+    property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
-    signal profileChosen(string handle)
+    signal chosen(int kind, string name)
     signal addRequested()
     signal lockAllRequested()
-    signal guestWindowRequested()
-    signal noProfileWindowRequested()
 
-    implicitWidth: slim ? Theme.profileColumnSlim : Theme.profileColumn
+    implicitWidth: Theme.profileColumn
     color: Theme.baseColor(Theme.WindowKind.Profiles)
 
     Rectangle {
@@ -33,164 +29,96 @@ Rectangle {
         color: Theme.line
     }
 
-    ScrollArea {
-        id: outer
+    ColumnLayout {
+        anchors { fill: parent; leftMargin: 7; rightMargin: 7; bottomMargin: 9 }
+        spacing: 7
 
-        anchors.fill: parent
-        vertical: true
-        contentLength: Math.max(height, items.Layout.minimumHeight
-                                       + (column.slim ? 8 : 12))
+        Brand {
+            slim: true
+            Layout.preferredHeight: 49
+            Layout.alignment: Qt.AlignHCenter
+        }
 
-        ColumnLayout {
-            id: items
+        ScrollArea {
+            id: area
 
-            // Between the things in it.
-            readonly property int gap: column.slim ? 4 : 7
-
-            anchors {
-                left: parent.left
-                right: parent.right
-                leftMargin: column.slim ? 6 : 9
-                rightMargin: column.slim ? 7 : 10
-                bottomMargin: column.slim ? 8 : 12
-            }
-            height: outer.contentLength - (column.slim ? 8 : 12)
-            spacing: gap
-
-            Brand {
-                slim: column.slim
-                Layout.preferredHeight: 49
-                Layout.alignment: Qt.AlignHCenter
-            }
-
-            RowLayout {
-                spacing: Theme.controlGap
-                Layout.leftMargin: column.slim ? 0 : 7
-                Layout.alignment: Qt.AlignHCenter
-
-                UiText {
-                    visible: !column.slim
-                    text: qsTr("Password profiles")
-                    font: Theme.columnHeadingFont
-                    lineHeight: 16
-                    lineHeightMode: Text.FixedHeight
-                    wrapMode: Text.Wrap
-                    Layout.preferredHeight: lineCount * lineHeight
-                    Layout.fillWidth: true
+            function revealSelection() {
+                for (let i = 0; i < list.count; ++i) {
+                    const tile = list.itemAt(i) as ProfileButton
+                    if (tile?.selected)
+                        show(tile.y, tile.height)
                 }
-                FlatButton {
-                    glyph: "add"
-                    label: qsTr("Add profile")
-                    tip: column.slim ? label : ""
-                    onClicked: column.addRequested()
-                }
+                revealFocus()
             }
+            onHeightChanged: Qt.callLater(revealSelection)
+            onFocusedChanged: if (!focused || !Geometry.isInside(focused, rows))
+                                  Qt.callLater(revealSelection)
+            vertical: true
+            contentLength: rows.implicitHeight
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.maximumHeight: contentLength
+            Layout.preferredHeight: contentLength
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("Profiles")
 
-            ScrollArea {
-                id: area
+            Column {
+                id: rows
 
-                vertical: true
-                contentLength: rows.implicitHeight
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: Math.min(contentLength, 60)
-                Layout.preferredHeight: contentLength
-                Layout.maximumHeight: contentLength
-                Accessible.role: Accessible.List
-                Accessible.name: qsTr("Password profiles")
+                width: parent.width
+                spacing: 7
+                onImplicitHeightChanged: Qt.callLater(area.revealSelection)
 
-                Column {
-                    id: rows
+                Repeater {
+                    id: list
 
-                    width: parent.width
-                    spacing: items.gap
+                    model: column.entries
+                    ProfileButton {
+                        id: profile
 
-                    Repeater {
-                        id: list
+                        required property var modelData
 
-                        ProfileButton {
-                            id: profile
-
-                            // What has the keyboard focus counts more, if both don't fit.
-                            function revealSelection() {
-                                if (selected)
-                                    area.show(y, height)
-                                area.revealFocus()
-                            }
-                            function requestReveal() {
-                                if (selected)
-                                    reveal.restart()
-                            }
-                            anchors.horizontalCenter: rows.horizontalCenter
-                            width: column.slim ? Theme.profileSlim : rows.width
-                            slim: column.slim
-                            selected: handle === column.selected
-                            onClicked: column.profileChosen(handle)
-                            onSelectedChanged: requestReveal()
-                            onYChanged: requestReveal()
-                            onHeightChanged: requestReveal()
-                            Component.onCompleted: requestReveal()
-
-                            // Its pending reveal cannot outlive this delegate.
-                            Timer {
-                                id: reveal
-
-                                interval: 0
-                                onTriggered: profile.revealSelection()
-                            }
-                        }
+                        handle: modelData.name
+                        picture: modelData.picture
+                        passwordProfile: modelData.kind === Theme.WindowKind.Profiles
+                        locked: modelData.locked
+                        lockProgress: modelData.lockProgress
+                        selected: modelData.selected
+                        selectedFill: column.selectedFill
+                        onClicked: column.chosen(modelData.kind, handle)
+                        onSelectedChanged: if (selected)
+                                               Qt.callLater(area.revealSelection)
                     }
                 }
             }
+        }
 
-            FlatButton {
-                visible: column.canLockAll
-                glyph: "lock"
-                text: column.slim ? "" : label
-                label: qsTr("Lock all")
-                tip: column.slim ? label : ""
-                Layout.fillWidth: !column.slim
-                Layout.alignment: Qt.AlignHCenter
-                onClicked: column.lockAllRequested()
-            }
-
-            Item {
-                Layout.fillHeight: true
-            }
-
-            Rectangle {
-                color: Theme.line
-                Layout.fillWidth: !column.slim
-                Layout.preferredWidth: Theme.control
-                Layout.preferredHeight: 1
-                Layout.alignment: Qt.AlignHCenter
-                Layout.bottomMargin: 12 - items.gap
-            }
-            FlatButton {
-                glyph: "guest"
-                text: column.slim ? "" : label
-                label: qsTr("New guest window")
-                tip: column.slim ? label : ""
-                stacked: true
-                horizontalPadding: 6
-                verticalPadding: 6
-                Layout.fillWidth: !column.slim
-                Layout.alignment: Qt.AlignHCenter
-                Layout.bottomMargin: 8 - items.gap
-                onClicked: column.guestWindowRequested()
-            }
-            FlatButton {
-                glyph: "noProfile"
-                text: column.slim ? "" : label
-                label: qsTr("New no-profile window")
-                tip: column.slim ? label : ""
-                stacked: true
-                horizontalPadding: 6
-                verticalPadding: 6
-                Layout.fillWidth: !column.slim
-                Layout.alignment: Qt.AlignHCenter
-                onClicked: column.noProfileWindowRequested()
-            }
+        FlatButton {
+            glyph: "add"
+            label: qsTr("Add profile")
+            tip: label
+            Layout.preferredWidth: Theme.profileTile
+            Layout.preferredHeight: Theme.profileTile
+            onClicked: column.addRequested()
+        }
+        Item {
+            Layout.fillHeight: true
+            Layout.preferredHeight: 0
+        }
+        Rectangle {
+            visible: column.canLockAll
+            color: Theme.line
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+        }
+        FlatButton {
+            visible: column.canLockAll
+            glyph: "lock"
+            label: qsTr("Lock all")
+            tip: label
+            Layout.preferredWidth: Theme.profileTile
+            Layout.preferredHeight: Theme.profileTile
+            onClicked: column.lockAllRequested()
         }
     }
 }
