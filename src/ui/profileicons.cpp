@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "profileicons.h"
+#include "roundedpicture.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -11,6 +12,40 @@
 using namespace Qt::StringLiterals;
 
 namespace wakaba {
+
+QVariantMap pictureColors(const QImage &picture)
+{
+    if (picture.isNull())
+        return {};
+    // Smooth scaling averages the picture in premultiplied color, so transparent
+    // corners don't darken it. Keep the hue even for a very pale picture.
+    const QColor mean =
+            picture.scaled(1, 1, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).pixelColor(0, 0);
+    if (!mean.alpha())
+        return {};
+    const auto tint = [](int c) { return 222 + qRound(c * 33.0 / 255); };
+    const QColor base(tint(mean.red()), tint(mean.green()), tint(mean.blue()));
+    // No channel brighter than #767676 (white contrast 4.54:1).
+    const int peak = qMax(118, mean.value());
+    const auto shade = [peak](int c) { return qRound(c * 118.0 / peak); };
+    const QColor deep(shade(mean.red()), shade(mean.green()), shade(mean.blue()));
+    return {{u"base"_s, base}, {u"deep"_s, deep}};
+}
+
+QVariantMap ProfileIcons::chrome(const QString &fallback, const QUrl &picture) const
+{
+    if (!picture.isEmpty()) {
+        for (const auto &icon : m_icons) {
+            if (picture == icon.small || picture == icon.medium || picture == icon.large)
+                return {{u"base"_s, icon.base}, {u"deep"_s, icon.deep}};
+        }
+        const auto colors = pictureColors(loadPicture(picture, {32, 32}));
+        if (!colors.isEmpty())
+            return colors;
+    }
+    const auto &icon = find(fallback);
+    return {{u"base"_s, icon.base}, {u"deep"_s, icon.deep}};
+}
 
 ProfileIcons::ProfileIcons(QObject *parent) : QAbstractListModel(parent)
 {

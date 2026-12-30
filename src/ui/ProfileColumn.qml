@@ -17,6 +17,7 @@ Rectangle {
     // Only pictures and icons.
     property bool slim: false
     property bool canLockAll: true
+    property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal profileChosen(string handle)
     signal addRequested()
@@ -125,6 +126,7 @@ Rectangle {
                             width: column.slim ? Theme.profileSlim : rows.width
                             slim: column.slim
                             selected: handle === column.selected
+                            selectedFill: column.selectedFill
                             onClicked: column.profileChosen(handle)
                             onSelectedChanged: requestReveal()
                             onYChanged: requestReveal()

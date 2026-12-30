@@ -27,6 +27,39 @@ class TestProfileIcons : public QObject
     Q_OBJECT
 
 private slots:
+    void ownPicture()
+    {
+        QImage image(8, 8, QImage::Format_ARGB32);
+        for (QColor color : {QColor(255, 254, 245), QColor(1, 12, 25), QColor(184, 184, 184),
+                             QColor(255, 255, 255)}) {
+            image.fill(color);
+            const auto pair = pictureColors(image);
+            const auto deep = pair.value(u"deep"_s).value<QColor>();
+            const auto base = pair.value(u"base"_s).value<QColor>();
+            QVERIFY(deep.isValid() && base.isValid());
+            QVERIFY(whiteContrast(deep) >= 4.5);
+            QVERIFY(base.lightness() > 210);
+            if (color.value() < 118)
+                QCOMPARE(deep, color);
+            if (color.red() == color.blue())
+                QCOMPARE(deep.red(), deep.blue());
+        }
+        image.fill(Qt::transparent);
+        QVERIFY(pictureColors(image).isEmpty());
+    }
+
+    void chosenPicture()
+    {
+        ProfileIcons icons;
+        const auto id = u"bunny"_s;
+        for (int size : {42, 84, 168}) {
+            const auto colors = icons.chrome(u"open-book"_s, icons.picture(id, size));
+            QCOMPARE(colors.value(u"base"_s).value<QColor>(), icons.base(id));
+            QCOMPARE(colors.value(u"deep"_s).value<QColor>(), icons.deep(id));
+        }
+        QCOMPARE(icons.chrome(id, {}).value(u"deep"_s).value<QColor>(), icons.deep(id));
+    }
+
     void catalogue()
     {
         ProfileIcons icons;

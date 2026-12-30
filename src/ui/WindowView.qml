@@ -205,7 +205,10 @@ FocusScope {
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
                                        || place === PlaceButtons.Place.Records && !locked
-    readonly property color deep: Theme.deepColor(kind)
+    readonly property var chrome: ProfileIcons.chrome(Theme.defaultIcon(kind),
+                                                      withProfiles ? profilePicture : "")
+    readonly property color deep: chrome.deep
+    readonly property color base: chrome.base
     readonly property string modeName: withProfiles
                                        ? (narrow ? qsTr("%1: encrypted")
                                                  : qsTr("%1: encrypted on disk")).arg(selectedProfile)
@@ -269,6 +272,8 @@ FocusScope {
             id: profileColumn
 
             slim: view.slim
+            color: view.base
+            selectedFill: view.deep
             visible: view.withProfiles
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
@@ -337,7 +342,7 @@ FocusScope {
                         id: rail
 
                         visible: !view.locked
-                        color: Theme.baseColor(view.kind)
+                        color: view.base
                         Layout.fillWidth: true
                         Layout.preferredHeight: railContent.implicitHeight + 13
                         z: 1

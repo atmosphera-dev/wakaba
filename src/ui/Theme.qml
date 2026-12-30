@@ -16,14 +16,15 @@ QtObject {
         NoProfile
     }
 
-    // Colors that say which kind of window this is.
+    function defaultIcon(kind: int): string {
+        return kind === Theme.WindowKind.Guest ? "waving-hand"
+             : kind === Theme.WindowKind.NoProfile ? "rainbow" : "open-book"
+    }
     function baseColor(kind: int): color {
-        return kind === Theme.WindowKind.Guest ? "#fff0dc"
-             : kind === Theme.WindowKind.NoProfile ? "#e4edf9" : "#f4f4ec"
+        return ProfileIcons.base(defaultIcon(kind))
     }
     function deepColor(kind: int): color {
-        return kind === Theme.WindowKind.Guest ? "#743912"
-             : kind === Theme.WindowKind.NoProfile ? "#1e4279" : "#11553f"
+        return ProfileIcons.deep(defaultIcon(kind))
     }
 
     // Window

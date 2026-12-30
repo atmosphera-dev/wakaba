@@ -60,6 +60,21 @@ Item {
                          .map(nameOf)
         }
 
+        function test_chrome() {
+            open(1)
+            for (const id of ["bunny", "open-book"]) {
+                window.profilePicture = ProfileIcons.picture(id, 42)
+                compare(part(ProfileColumn).color, ProfileIcons.base(id))
+                compare(part(ProfileColumn).selectedFill, ProfileIcons.deep(id))
+            }
+            window.kind = Theme.WindowKind.NoProfile
+            compare(window.base, ProfileIcons.base("rainbow"))
+            compare(window.deep, ProfileIcons.deep("rainbow"))
+            window.kind = Theme.WindowKind.Guest
+            compare(window.base, ProfileIcons.base("waving-hand"))
+            compare(window.deep, ProfileIcons.deep("waving-hand"))
+        }
+
         function test_controls_data() {
             const book = ["Fold between page and source", "Undo", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line"]

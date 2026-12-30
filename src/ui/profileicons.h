@@ -10,6 +10,9 @@
 
 namespace wakaba {
 
+// A light window surround and a dark fill for white lettering.
+QVariantMap pictureColors(const QImage &picture);
+
 // In the order of the picture book. Only the id is saved with a profile.
 class ProfileIcons : public QAbstractListModel
 {
@@ -28,6 +31,7 @@ public:
     Q_INVOKABLE QUrl picture(const QString &id, int pixels) const;
     Q_INVOKABLE QColor base(const QString &id) const;
     Q_INVOKABLE QColor deep(const QString &id) const;
+    Q_INVOKABLE QVariantMap chrome(const QString &fallback, const QUrl &picture) const;
 
 private:
     struct Icon
