@@ -59,7 +59,7 @@ Item {
         }
         function openMixer() {
             mouseClick(swatch())
-            tryVerify(() => pane.mixing && sliders().length === 3)
+            tryVerify(() => pane.changing && sliders().length === 3)
             waitForPolish(root.Window.window)
         }
 
@@ -75,7 +75,7 @@ Item {
         }
         function cleanup() {
             styles.nodeId = 0
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
         }
 
         function test_dragging() {
@@ -121,7 +121,7 @@ Item {
             keyClick(Qt.Key_PageDown)
             compare(String(color()), "#370053")
             keyClick(Qt.Key_Escape)
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
             verify(swatch().visualFocus)
         }
 
@@ -150,7 +150,8 @@ Item {
                 styles.nodeId = 4
             else
                 pane.visible = false
-            tryVerify(() => !pane.mixing && sliders().length === 0)
+            const mixing = Finder.all(pane, (item) => item instanceof StylesView)[0]
+            tryVerify(() => !mixing?.mixing && sliders().length === 0)
             if (data.tag === "X")
                 verify(swatch().activeFocus)
             pane.visible = true
@@ -184,7 +185,7 @@ Item {
             mouseMove(root, 200, 90)
             compare(pointed.count, 0)
             keyClick(Qt.Key_Escape)
-            tryVerify(() => !pane.mixing)
+            tryVerify(() => !pane.changing)
             mouseMove(root, 200, 250)
             tryVerify(() => pointed.count > 0)
         }

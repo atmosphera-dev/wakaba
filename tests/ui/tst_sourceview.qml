@@ -316,6 +316,161 @@ Item {
             fuzzyCompare(list().contentY, lines().rowTop(source.lastRow(400)), 0.01)
         }
 
+        // The dotted lines in a row.
+        function dots(index) {
+            return Finder.all(row(index), (item) => item instanceof Dots)
+        }
+        function cursor() {
+            return Finder.all(view, (item) => item.objectName === "sourceCursor")[0]
+        }
+        function text(index) {
+            return row(index).Accessible.name
+        }
+        // In the words of the heading, before the letter with this number: <h1> takes 40
+        // pixels, and each letter ten.
+        function clickHeading(letter) {
+            mouseClick(row(2), 18 + 18 + 40 + 10 * letter + 1, 12)
+        }
+        function type(words) {
+            for (const letter of words)
+                keyClick(letter)
+        }
+
+        function test_dotsUnderThePointedElement() {
+            compare(dots(2).length, 0)
+            view.pointedNode = row(2).nodeId
+            compare(dots(2).length, 1)
+            fuzzyCompare(dots(2)[0].width, 10 * "How volcanoes form".length, 1)
+            compare(dots(3).length, 0)
+            // Not the elements in it.
+            view.pointedNode = row(0).nodeId
+            compare(dots(2).length, 0)
+        }
+
+        function test_typing() {
+            clickHeading(4)
+            verify(view.editing)
+            compare(chosen.signalArguments[0][0], row(2).nodeId)
+            verify(cursor())
+            type("hot ")
+            compare(text(2), "<h1>How hot volcanoes form</h1>")
+            // The cursor goes along.
+            fuzzyCompare(cursor().x, 18 + 18 + 40 + 10 * 8, 2)
+            const field = Finder.all(view, (item) => item.objectName === "editField")
+            compare(field.length, 1)
+            fuzzyCompare(field[0].width, 10 * "How hot volcanoes form".length + 6, 2)
+            keyClick(Qt.Key_Backspace)
+            keyClick(Qt.Key_End)
+            type("!")
+            compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+            keyClick(Qt.Key_Return)
+            verify(!view.editing)
+            // Nothing is typed any more, and the next letters go nowhere else.
+            verify(view.activeFocus)
+            type("x")
+            compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+        }
+
+        function test_escapeBringsBack() {
+            clickHeading(0)
+            type("Oh ")
+            keyClick(Qt.Key_Escape)
+            verify(!view.editing)
+            compare(text(2), "<h1>How volcanoes form</h1>")
+        }
+
+        // A click somewhere else is the end of it.
+        function test_clickingAway() {
+            clickHeading(0)
+            type("Oh ")
+            mouseClick(row(0), 60, 10)
+            verify(!view.editing)
+            compare(text(2), "<h1>Oh How volcanoes form</h1>")
+            verify(view.activeFocus)
+        }
+
+        function test_selectingWithTheMouse() {
+            clickHeading(6)
+            // A second click right away means the word.
+            clickHeading(6)
+            type("glaciers")
+            compare(text(2), "<h1>How glaciers form</h1>")
+            const at = (letter) => 18 + 18 + 40 + 10 * letter + 1
+            wait(Application.styleHints.mouseDoubleClickInterval + 50)
+            mousePress(row(2), at(0), 12)
+            mouseMove(row(2), at(2), 12)
+            mouseMove(row(2), at(3), 12)
+            mouseRelease(row(2), at(3), 12)
+            type("Do")
+            compare(text(2), "<h1>Do glaciers form</h1>")
+        }
+
+        // Everything is deleted, and there is still a place to write.
+        function test_nothingLeft() {
+            clickHeading(0)
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            keyClick(Qt.Key_Delete)
+            compare(text(2), "<h1></h1>")
+            verify(view.editing)
+            keyClick(Qt.Key_Return)
+            clickHeading(0)
+            verify(view.editing)
+            type("Lava")
+            compare(text(2), "<h1>Lava</h1>")
+        }
+
+        // The element stays the pointed one, wherever the mouse goes.
+        function test_pointingStaysWhileTyping() {
+            clickHeading(0)
+            view.release()
+            pointed.clear()
+            mouseMove(row(3), 60, 10)
+            mouseMove(row(5), 60, 10)
+            compare(pointed.count, 0)
+        }
+
+        // The page takes away what is typed into.
+        function test_elementGoes() {
+            clickHeading(0)
+            source.page = "night-sky"
+            verify(!view.editing)
+            waitForPolish(root.Window.window)
+            verify(!cursor())
+        }
+
+        function test_piecesWithTheKeyboard() {
+            source.addLine(50, 0, [{ kind: "tag", text: "<a" }, { kind: "attribute", text: " href=\"" },
+                                   { kind: "attribute", text: "/x", node: 50, attribute: "href", start: 0 },
+                                   { kind: "attribute", text: "\"" }, { kind: "tag", text: ">" },
+                                   { kind: "text", text: "Go", node: 51, attribute: "", start: 0 },
+                                   { kind: "tag", text: "</a>" }])
+            waitForPolish(root.Window.window)
+            view.forceActiveFocus(Qt.TabFocusReason)
+            view.pointedNode = 50
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Return)
+            verify(view.editing)
+            type("y")
+            // Tab goes on to the next piece without typing into it yet.
+            keyClick(Qt.Key_Tab)
+            verify(!view.editing)
+            type("z")
+            compare(text(8), "<a href=\"/xy\">Go</a>")
+            keyClick(Qt.Key_Return)
+            type("!")
+            keyClick(Qt.Key_Return)
+            compare(text(8), "<a href=\"/xy\">Go!</a>")
+            keyClick(Qt.Key_Backtab)
+            keyClick(Qt.Key_Return)
+            type("z")
+            compare(text(8), "<a href=\"/xyz\">Go!</a>")
+            keyClick(Qt.Key_Escape)
+            // After the last one the keyboard goes on to whatever comes next.
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Tab)
+            verify(!row(8).current || row(8).currentSpan < 0)
+        }
+
         function test_foldWithMouse() {
             mouseClick(foldButton(4))
             compare(source.rowCount(), 11)

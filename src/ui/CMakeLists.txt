@@ -25,6 +25,7 @@ qt_add_qml_module(wakaba_ui
         rowview.cpp rowview.h
         secrettext.cpp secrettext.h
         sourcemeasure.cpp sourcemeasure.h
+        sourceplaces.cpp sourceplaces.h
         wheelsteps.cpp wheelsteps.h
     QML_FILES
         AboutCard.qml
@@ -81,6 +82,7 @@ qt_add_qml_module(wakaba_ui
         PlainMenu.qml
         PopupNotice.qml
         PressWatch.qml
+        Dots.qml
         ProblemText.qml
         ProfileButton.qml
         ProfileColumn.qml
@@ -99,6 +101,7 @@ qt_add_qml_module(wakaba_ui
         SiteRecord.qml
         SiteRecordsPage.qml
         SiteRow.qml
+        SourceEditor.qml
         SourceMarkup.js
         SourcePane.qml
         SourceRow.qml

@@ -155,6 +155,46 @@ QString withSingleSpaces(const QString &text)
     return result;
 }
 
+QString withTyped(const QString &text, const QString &typed)
+{
+    const QString shown = withSingleSpaces(text);
+    const qsizetype shorter = std::min(shown.size(), typed.size());
+    qsizetype head = 0;
+    while (head < shorter && shown.at(head) == typed.at(head))
+        ++head;
+    qsizetype tail = 0;
+    while (tail < shorter - head
+           && shown.at(shown.size() - 1 - tail) == typed.at(typed.size() - 1 - tail))
+        ++tail;
+
+    // Where the letter with this number of the shown text is in the real one.
+    const auto placeOf = [&](qsizetype number) {
+        qsizetype place = 0;
+        for (qsizetype i = 0; i < number; ++i) {
+            const bool space = isHtmlSpace(text.at(place++));
+            while (space && place < text.size() && isHtmlSpace(text.at(place)))
+                ++place;
+        }
+        return place;
+    };
+    return text.first(placeOf(head)) + typed.sliced(head, typed.size() - head - tail)
+            + text.sliced(placeOf(shown.size() - tail));
+}
+
+QString asTyped(const QString &text)
+{
+    QString result = text;
+    for (QChar &letter : result) {
+        if (isHtmlSpace(letter))
+            letter = u' ';
+    }
+    for (const qsizetype end : {qsizetype(0), result.size() - 1}) {
+        if (!result.isEmpty() && result.at(end) == u' ')
+            result[end] = QChar(QChar::Nbsp);
+    }
+    return result;
+}
+
 QString escapedText(const QString &text)
 {
     QString result;

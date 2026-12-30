@@ -90,6 +90,8 @@ QtObject {
     readonly property color stylesLine: "#97b2a6"
     readonly property color stylesHeading: "#436056"
     readonly property color changed: "#893500"
+    readonly property color editField: "white"
+    readonly property color editSelection: "#b9d3ff"
     readonly property color undo: "#10553c"
     readonly property color swatchBorder: "#384f47"
     readonly property color swatchSquare: "#a9b9b2"
@@ -133,6 +135,10 @@ QtObject {
     readonly property int paneLabel: 45
     readonly property int panePadding: 18
     readonly property int paneMinimum: 220
+    // Below these widths the heading of the source says less.
+    readonly property int sourceSmall: 560
+    readonly property int sourceNarrow: 475
+    readonly property int sourceNarrower: 305
     readonly property int spine: 10
     readonly property int outlineGap: 7
     readonly property int outlineWidth: 2
@@ -195,6 +201,10 @@ QtObject {
     readonly property font paneFont: sans(17, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
+    readonly property font hintFont: sans(14, 650, 0)
+    readonly property font hintSmallFont: sans(13, 650, 0)
+    readonly property font undoFont: Qt.font({ family: theme.sansFile.name, pixelSize: 14,
+                                              weight: 650, underline: true })
     readonly property font emptyTitleFont: serif(36, 730, -1)
     readonly property font setupTitleFont: serif(35, 730, -1)
     readonly property font sectionFont: serif(26, 730, -0.6)

@@ -60,7 +60,7 @@ Item {
         }
 
         function test_controls_data() {
-            const book = ["Fold between page and source", "Close source", "Source",
+            const book = ["Fold between page and source", "Undo", "Close source", "Source",
                           "Drag font size", "Mix color"]
             return [
                 { tag: "profiles", frame: 1, controls: [
@@ -101,7 +101,8 @@ Item {
             const wanted = Finder.all(window, (item) => item.activeFocusOnTab && item.enabled)
             wanted[0].forceActiveFocus(Qt.TabFocusReason)
             const reached = []
-            for (let i = 0; i < wanted.length; ++i) {
+            // The pointed element has pieces to edit, which the source goes through itself.
+            while (reached.length < 2 * wanted.length && !(reached.length > 0 && wanted[0].activeFocus)) {
                 verify(nameOf(root.Window.activeFocusItem) !== "")
                 // In the source the focus is on a line.
                 const item = wanted.find((item) => item.activeFocus)
@@ -359,7 +360,7 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const gone = ["Fold between page and source", "Close source", "Source",
+            const gone = ["Fold between page and source", "Undo", "Close source", "Source",
                           "Drag font size", "Mix color", "school: encrypted on disk"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
                                         .concat("Open source", "school: encrypted").sort())

@@ -20,6 +20,16 @@ QVariantMap lineSpan(const char *kind, const QString &text)
     return {{u"kind"_s, QString::fromLatin1(kind)}, {u"text"_s, text}};
 }
 
+// The text of an element has a node of its own.
+QVariantMap textSpan(int nodeId, const QString &text)
+{
+    QVariantMap span = lineSpan("text", text);
+    span.insert(u"node"_s, 1000 + nodeId);
+    span.insert(u"attribute"_s, QString());
+    span.insert(u"start"_s, 0);
+    return span;
+}
+
 QVariantList elementSpans(const FakeElement &element, const QString &style)
 {
     QVariantList spans{lineSpan("tag", u'<' + element.tag)};
@@ -27,7 +37,7 @@ QVariantList elementSpans(const FakeElement &element, const QString &style)
         spans << lineSpan("attribute", u' ' + element.attributes);
     if (!style.isEmpty())
         spans << lineSpan("attribute", u" style=\"%1\""_s.arg(style));
-    spans << lineSpan("tag", u">"_s) << lineSpan("text", element.text)
+    spans << lineSpan("tag", u">"_s) << textSpan(element.nodeId, element.text)
           << lineSpan("tag", u"</%1>"_s.arg(element.tag));
     return spans;
 }
@@ -79,6 +89,7 @@ void FakeSourceModel::setPage(const QString &page)
 {
     if (m_page == page)
         return;
+    endEdit();
     beginResetModel();
     m_page = page;
     m_lines.clear();
@@ -132,6 +143,56 @@ void FakeSourceModel::toggleFold(int foldId)
         }
         endInsertRows();
     }
+}
+
+QVariant FakeSourceModel::startEdit(int nodeId, const QString &attribute, int start)
+{
+    endEdit();
+    for (int row = 0; row < m_lines.size(); ++row) {
+        const QVariantList &spans = m_lines.at(row).spans;
+        for (int i = 0; i < spans.size(); ++i) {
+            const QVariantMap span = spans.at(i).toMap();
+            if (span.value(u"node"_s).toInt() != nodeId || span.value(u"attribute"_s) != attribute
+                || span.value(u"start"_s).toInt() != start) {
+                continue;
+            }
+            m_editedRow = row;
+            m_editedSpan = i;
+            m_textBefore = span.value(u"text"_s).toString();
+            emit editingChanged();
+            return m_textBefore;
+        }
+    }
+    return {};
+}
+
+void FakeSourceModel::setEditedText(const QString &text)
+{
+    QVariantList &spans = m_lines[m_editedRow].spans;
+    QVariantMap span = spans.at(m_editedSpan).toMap();
+    span.insert(u"text"_s, text);
+    spans[m_editedSpan] = span;
+    emit dataChanged(index(m_editedRow), index(m_editedRow), {SpansRole});
+}
+
+void FakeSourceModel::edit(const QString &text)
+{
+    if (isEditing())
+        setEditedText(text);
+}
+
+void FakeSourceModel::endEdit()
+{
+    if (!isEditing())
+        return;
+    m_editedRow = -1;
+    emit editingChanged();
+}
+
+void FakeSourceModel::cancelEdit()
+{
+    edit(m_textBefore);
+    endEdit();
 }
 
 int FakeSourceModel::firstRow(int nodeId) const

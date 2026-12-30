@@ -8,6 +8,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <utility>
 
 namespace wakaba {
 
@@ -232,16 +233,117 @@ void SourceModel::setChanged(int nodeId, bool changed)
         updateTag(nodeId);
 }
 
+QVariant SourceModel::startEdit(int nodeId, const QString &attribute, int start)
+{
+    const SourcePlace place{nodeId, attribute};
+    if (m_editing)
+        endEdit();
+    forgetDraft();
+    const DomNode *node = m_tree->node(nodeId);
+    if (!node)
+        return {};
+    QString value = node->value;
+    if (!attribute.isEmpty()) {
+        const auto found = std::ranges::find(node->attributes, attribute, &DomAttribute::name);
+        if (found == node->attributes.cend())
+            return {};
+        value = found->value;
+    }
+    const int parent = attribute.isEmpty() ? node->parent : nodeId;
+    for (int row = firstRow(parent); row >= 0 && row <= lastRow(parent); ++row) {
+        const auto &spans = m_rows.at(row).spans;
+        const auto span = std::ranges::find_if(spans, [&](const SourceSpan &span) {
+            return span.place == place && span.start == start;
+        });
+        if (span == spans.cend())
+            continue;
+        m_editedPiece = value.sliced(span->start, span->length);
+        m_spaceCounts = !attribute.isEmpty() || m_writer.whiteSpaceRoot(node->parent) != 0;
+        m_state.draft = {.place = place,
+                         .before = value.first(span->start),
+                         .after = value.sliced(span->start + span->length),
+                         .text = m_spaceCounts ? m_editedPiece : withSingleSpaces(m_editedPiece)};
+        m_editing = true;
+        updatePlace(place);
+        emit editingChanged();
+        return m_state.draft->text;
+    }
+    return {};
+}
+
+void SourceModel::edit(const QString &text)
+{
+    if (!m_editing || m_state.draft->text == text)
+        return;
+    SourceDraft &draft = *m_state.draft;
+    draft.text = text;
+    const SourcePlace place = draft.place;
+    const QString piece = m_spaceCounts ? text : withTyped(m_editedPiece, text);
+    const QString value = draft.before + piece + draft.after;
+    updatePlace(place);
+    emit edited(place, value);
+}
+
+void SourceModel::endEdit()
+{
+    if (!std::exchange(m_editing, false))
+        return;
+    emit editingChanged();
+    emit editEnded();
+}
+
+void SourceModel::cancelEdit()
+{
+    if (!m_editing)
+        return;
+    edit(m_spaceCounts ? m_editedPiece : withSingleSpaces(m_editedPiece));
+    endEdit();
+}
+
+void SourceModel::forgetDraft()
+{
+    if (m_editing || !m_state.draft)
+        return;
+    const SourcePlace place = m_state.draft->place;
+    m_state.draft.reset();
+    updatePlace(place);
+}
+
+// What was typed into is gone.
+void SourceModel::stopEditing()
+{
+    m_state.draft.reset();
+    if (!std::exchange(m_editing, false))
+        return;
+    emit editingChanged();
+    emit editEnded();
+}
+
+void SourceModel::undo()
+{
+    endEdit();
+    emit undoWanted();
+}
+
+void SourceModel::setCanUndo(bool can)
+{
+    if (std::exchange(m_canUndo, can) != can)
+        emit canUndoChanged();
+}
+
 void SourceModel::reset()
 {
     beginResetModel();
     m_state = {};
     m_rows = m_writer.all();
     endResetModel();
+    stopEditing();
 }
 
 void SourceModel::forget(const QList<int> &nodeIds)
 {
+    if (m_state.draft && nodeIds.contains(m_state.draft->place.node))
+        stopEditing();
     for (const int id : nodeIds) {
         m_state.changed.remove(id);
         for (const FoldKind kind : {FoldKind::Contents, FoldKind::Attributes, FoldKind::Wrapper})
@@ -268,6 +370,14 @@ void SourceModel::updateChild(int parentId, int childId)
         updateRange(parentId, childId);
     else
         updateWhole(parentId);
+}
+
+void SourceModel::updatePlace(const SourcePlace &place)
+{
+    if (!place.attribute.isEmpty())
+        updateTag(place.node);
+    else if (const int parent = m_tree->parentOf(place.node); m_writer.showsContents(parent))
+        updateChild(parent, place.node);
 }
 
 void SourceModel::updateTag(int nodeId)

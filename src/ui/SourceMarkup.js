@@ -15,6 +15,8 @@ function escaped(text) {
 
 // One span of a source line; colors has a color for tag, attribute and fold.
 function spanMarkup(span, colors) {
+    if (span.text === "")
+        return ""
     const text = escaped(span.text)
     switch (span.kind) {
     case "tag":

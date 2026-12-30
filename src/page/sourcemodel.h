@@ -19,6 +19,9 @@ namespace wakaba {
 class SourceModel : public QAbstractListModel
 {
     Q_OBJECT
+    // Whether somebody types into a piece of it. The page can end that by replacing the element.
+    Q_PROPERTY(bool editing READ isEditing NOTIFY editingChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
 
 public:
     enum Role {
@@ -55,7 +58,34 @@ public:
     // Marks an element as changed by the kid, or no longer changed.
     Q_INVOKABLE void setChanged(int nodeId, bool changed);
 
+    // Somebody starts to type into the piece with this place and start; see SpansRole. Returns
+    // its text: the real one, only that white space which doesn't count is one space, as it is
+    // shown. Undefined when there is no such piece.
+    Q_INVOKABLE QVariant startEdit(int nodeId, const QString &attribute, int start);
+    // The whole text of the piece after each key.
+    Q_INVOKABLE void edit(const QString &text);
+    // Done with it.
+    Q_INVOKABLE void endEdit();
+    // The same, and the piece gets back what it had at the start.
+    Q_INVOKABLE void cancelEdit();
+    bool isEditing() const { return m_editing; }
+
+    // Takes the last change back.
+    Q_INVOKABLE void undo();
+    bool canUndo() const { return m_canUndo; }
+    void setCanUndo(bool can);
+
+    // The page has everything that was typed, or never will. Until then it is still shown.
+    void forgetDraft();
+
 signals:
+    void editingChanged();
+    void canUndoChanged();
+    // The page should have this as the whole value of the place.
+    void edited(const wakaba::SourcePlace &place, const QString &value);
+    // forgetDraft() has to follow.
+    void editEnded();
+    void undoWanted();
     // The kid opened or closed the code of this element, for example of a picture.
     void contentsShown(int elementId, bool shown);
 
@@ -70,6 +100,8 @@ private:
     void updateTag(int nodeId);
     void updateWhole(int nodeId);
     void updateRange(int parentId, int childId);
+    void updatePlace(const SourcePlace &place);
+    void stopEditing();
     void replaceRows(int begin, int end, const QList<SourceRow> &rows);
     void removeMissing(int begin, const QList<int> &matches, int oldCount);
     void insertNew(int begin, const QList<SourceRow> &rows, const QList<int> &matches);
@@ -88,6 +120,12 @@ private:
 
     DomTree *m_tree;
     SourceState m_state;
+    bool m_editing = false;
+    bool m_canUndo = false;
+    // The piece as the page had it when the editing began.
+    QString m_editedPiece;
+    // Whether white space in it is part of the page.
+    bool m_spaceCounts = false;
     SourceWriter m_writer;
     QList<SourceRow> m_rows;
 };

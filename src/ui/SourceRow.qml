@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 import "SourceMarkup.js" as SourceMarkup
@@ -22,10 +24,17 @@ Item {
     required property MatchedRows matched
     // A row that is kept for later shows nothing and belongs to nothing.
     property bool inUse: true
-    // Whether the keyboard is on this line.
+    // Whether the keyboard is on this line, and on which of its spans, or -1.
     property bool current: false
+    property int currentSpan: -1
+    // What types into a piece of the source, perhaps into one of this line.
+    required property SourceEditor editor
 
     signal pointed(int nodeId, point scenePosition)
+    // Clicked at this place of the text, on a span that can be edited.
+    signal pieceTapped(int span, point place)
+    // The same while the editor is in this line, after it has put its cursor there.
+    signal pressedAgain()
     // Clicked, and not on a fold.
     signal chosen(int nodeId)
     signal foldToggled(int foldId)
@@ -37,6 +46,35 @@ Item {
     readonly property bool inMatch: exists && matched.first >= 0
                                     && index >= matched.first && index <= matched.last
     readonly property bool foldOnly: SourceMarkup.isFoldOnly(spans)
+
+    // The span that somebody types into, or -1.
+    readonly property int editedSpan: exists && editor.active
+                                      ? spans.findIndex((span) => editor.isAt(span)) : -1
+    // Whether this line says something about the pointed element itself, and not about what is
+    // in it.
+    readonly property bool ofPointed: inMatch && nodeId === matched.nodeId
+
+    // The lines under what can be edited, each with its box.
+    function editableBoxes(): list<rect> {
+        const boxes = []
+        spans.forEach((span, i) => {
+            if (span.node !== undefined && i !== editedSpan)
+                boxes.push(...places.boxes(i))
+        })
+        // Somebody has to find those without a letter, too.
+        return boxes.map((box) => box.width > 0 ? box : Qt.rect(box.x - 4, box.y, 8, box.height))
+    }
+    // Where the cursor of the editor is, while it is in this line.
+    readonly property rect cursorBox: Qt.rect(cursor.x, cursor.y, cursor.width, cursor.height)
+    // Selects the word that the cursor is in.
+    function selectWord() {
+        const word = places.wordAt(editedSpan, editor.cursorPosition)
+        editor.select(word.x, word.y)
+    }
+    // The letter of the edited span at this place of the text.
+    function letterAt(place: point): int {
+        return places.letterAt(editedSpan, place)
+    }
 
     // Where the text ends. When it takes several lines, they count as full.
     readonly property real textEnd: foldOnly ? fold.x + fold.width
@@ -54,7 +92,22 @@ Item {
     Accessible.name: SourceMarkup.plainText(spans)
     Accessible.description: changed ? qsTr("Changed") : ""
 
+    SourcePlaces {
+        id: places
+
+        spans: row.spans
+        font: code.font
+        width: code.width
+        lineHeight: row.sizes.lineHeight
+    }
+
     HoverHandler {
+        id: mouse
+
+        readonly property bool overPiece: hovered && !row.foldOnly
+            && places.pieceAt(row.mapToItem(code, point.position)) >= 0
+
+        cursorShape: overPiece ? Qt.IBeamCursor : Qt.ArrowCursor
         onHoveredChanged: if (hovered)
             row.pointed(row.nodeId, point.scenePosition)
     }
@@ -62,7 +115,12 @@ Item {
         enabled: !row.foldOnly
         onTapped: (point) => {
             const place = row.mapToItem(code, point.position)
-            if (code.linkAt(place.x, place.y) === "")
+            if (code.linkAt(place.x, place.y) !== "")
+                return
+            const piece = places.pieceAt(place)
+            if (piece >= 0)
+                row.pieceTapped(piece, place)
+            else
                 row.chosen(row.nodeId)
         }
     }
@@ -93,6 +151,41 @@ Item {
         }
     }
 
+    // What is typed into, and what of it is selected.
+    Repeater {
+        model: row.editedSpan >= 0 && places.version >= 0 ? places.boxes(row.editedSpan) : []
+
+        Rectangle {
+            required property rect modelData
+
+            objectName: "editField"
+            x: Math.round(code.x + modelData.x) - 3
+            y: Math.round(code.y + modelData.y)
+            width: Math.round(modelData.width) + 6
+            height: Math.round(modelData.height)
+            radius: 3
+            color: Theme.editField
+            border.width: 2
+            border.color: Theme.focus
+        }
+    }
+    Repeater {
+        model: row.editedSpan >= 0 && row.editor.selectionStart < row.editor.selectionEnd
+               && places.version >= 0
+               ? places.boxesOf(row.editedSpan, row.editor.selectionStart, row.editor.selectionEnd)
+               : []
+
+        Rectangle {
+            required property rect modelData
+
+            x: code.x + modelData.x
+            y: Math.round(code.y + modelData.y) + 3
+            width: modelData.width
+            height: Math.round(modelData.height) - 6
+            color: Theme.editSelection
+        }
+    }
+
     CodeText {
         id: code
 
@@ -115,6 +208,74 @@ Item {
         wrapMode: Text.Wrap
         Accessible.ignored: true
         onLinkActivated: row.foldToggled(row.foldId)
+    }
+
+    Repeater {
+        model: row.ofPointed && places.version >= 0 ? row.editableBoxes() : []
+
+        Dots {
+            required property rect modelData
+
+            objectName: "editable"
+            x: code.x + modelData.x
+            y: Math.round(code.y + modelData.y + code.baselineOffset) + 3
+            width: modelData.width
+            color: code.color
+        }
+    }
+    // Around the piece that the keyboard is on.
+    Repeater {
+        model: row.current && row.currentSpan >= 0 && row.editedSpan < 0 && places.version >= 0
+               ? places.boxes(row.currentSpan) : []
+
+        Rectangle {
+            required property rect modelData
+
+            x: Math.round(code.x + modelData.x) - 4
+            y: Math.round(code.y + modelData.y)
+            width: Math.round(modelData.width) + 8
+            height: Math.round(modelData.height)
+            radius: 3
+            color: "transparent"
+            border.width: 3
+            border.color: Theme.focus
+        }
+    }
+    Rectangle {
+        id: cursor
+
+        readonly property point place: row.editedSpan >= 0 && places.version >= 0
+                                       ? places.cursor(row.editedSpan, row.editor.shownCursor)
+                                       : Qt.point(0, 0)
+
+        objectName: "sourceCursor"
+        visible: row.editedSpan >= 0 && row.editor.cursorOn
+        x: Math.round(code.x + place.x) - 1
+        y: Math.round(code.y + place.y) + 3
+        width: 2
+        height: Math.round(row.sizes.lineHeight) - 6
+        color: Theme.sourceInk
+    }
+    // While somebody types here, the mouse moves the cursor and selects.
+    MouseArea {
+        function placeOf(mouse: MouseEvent): point {
+            return mapToItem(code, mouse.x, mouse.y)
+        }
+
+        anchors.fill: parent
+        enabled: row.editedSpan >= 0
+        cursorShape: mouse.overPiece ? Qt.IBeamCursor : Qt.ArrowCursor
+        preventStealing: true
+        onPressed: (event) => {
+            const place = placeOf(event)
+            event.accepted = places.pieceAt(place) === row.editedSpan
+            if (!event.accepted)
+                return
+            row.editor.cursorPosition = row.letterAt(place)
+            row.pressedAgain()
+        }
+        onPositionChanged: (event) => row.editor.selectTo(row.letterAt(placeOf(event)))
+        onDoubleClicked: row.selectWord()
     }
 
     FlatButton {
@@ -140,6 +301,6 @@ Item {
     FocusRing {
         anchors.fill: row.foldOnly ? fold : highlight
         around: row.foldOnly ? Theme.controlRadius : Theme.matchRadius
-        visible: row.current
+        visible: row.current && row.currentSpan < 0
     }
 }

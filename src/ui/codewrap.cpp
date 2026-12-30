@@ -28,7 +28,8 @@ QFont strongFont(QFont font)
 
 // Lays the text out the way a Text item does, and calls line for each line of it.
 template <typename Line>
-void layOut(const QList<CodeSpan> &spans, const QFont &font, double width, Line line)
+void layOut(QTextLayout &layout, const QList<CodeSpan> &spans, const QFont &font, double width,
+            Line line)
 {
     QString text;
     QList<QTextLayout::FormatRange> formats;
@@ -42,7 +43,8 @@ void layOut(const QList<CodeSpan> &spans, const QFont &font, double width, Line 
         }
         text += span.text;
     }
-    QTextLayout layout(text, font);
+    layout.setText(text);
+    layout.setFont(font);
     QTextOption option;
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     layout.setTextOption(option);
@@ -56,6 +58,13 @@ void layOut(const QList<CodeSpan> &spans, const QFont &font, double width, Line 
             break;
     }
     layout.endLayout();
+}
+
+template <typename Line>
+void layOut(const QList<CodeSpan> &spans, const QFont &font, double width, Line line)
+{
+    QTextLayout layout;
+    layOut(layout, spans, font, width, line);
 }
 
 double advanceOf(const QString &text, const QFont &font)
@@ -119,6 +128,60 @@ QList<CodeSpan> shownSpans(const QList<CodeSpan> &spans)
             passTag();
     }
     return shown;
+}
+
+CodePlaces::CodePlaces(const QList<CodeSpan> &spans, const QFont &font, double width)
+    : m_layout(std::make_unique<QTextLayout>())
+{
+    const QList<CodeSpan> shown = shownSpans(spans);
+    int start = 0;
+    for (const CodeSpan &span : shown) {
+        m_spans.append({start, int(span.text.size())});
+        start += int(span.text.size());
+    }
+    layOut(*m_layout, shown, font, std::max(1.0, width), [](const QTextLine &) { });
+}
+
+CodePlaces::~CodePlaces() = default;
+
+QList<QRectF> CodePlaces::boxes(int span, int from, int to) const
+{
+    const Range range = m_spans.value(span);
+    const int start = range.start + std::clamp(from, 0, range.length);
+    const int end = range.start + std::clamp(to, 0, range.length);
+    QList<QRectF> boxes;
+    for (int i = 0; i < m_layout->lineCount(); ++i) {
+        const QTextLine line = m_layout->lineAt(i);
+        const int first = std::max(start, line.textStart());
+        const int last = std::min(end, line.textStart() + line.textLength());
+        if (first >= last)
+            continue;
+        const double left = line.cursorToX(first);
+        boxes.append({left, double(i), line.cursorToX(last) - left, 1});
+    }
+    if (boxes.isEmpty())
+        boxes.append(QRectF(placeOf(span, from), QSizeF(0, 1)));
+    return boxes;
+}
+
+QPointF CodePlaces::placeOf(int span, int letter) const
+{
+    const Range range = m_spans.value(span);
+    const int position = range.start + std::clamp(letter, 0, range.length);
+    const QTextLine line = m_layout->lineForTextPosition(position);
+    if (!line.isValid())
+        return {};
+    return {line.cursorToX(position), double(line.lineNumber())};
+}
+
+int CodePlaces::letterAt(int span, QPointF place) const
+{
+    const Range range = m_spans.value(span);
+    if (m_layout->lineCount() == 0)
+        return 0;
+    const int number = std::clamp(int(std::floor(place.y())), 0, m_layout->lineCount() - 1);
+    const int position = m_layout->lineAt(number).xToCursor(place.x());
+    return std::clamp(position - range.start, 0, range.length);
 }
 
 CodeWrap::CodeWrap(const QFont &font) : m_font(font)

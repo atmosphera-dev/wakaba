@@ -40,6 +40,8 @@ public:
 
     // What the place has, or will have once the page has answered.
     std::optional<QString> value(const SourcePlace &place) const;
+    // Whether the page has answered to every change.
+    bool isSettled() const;
     // Whether something in this element is not as the page had it.
     bool isChanged(int elementId) const;
 
@@ -50,6 +52,8 @@ signals:
     // The first change in an element, or the last one was taken back. After the document was
     // read again, the changed elements are told again with their new node ids.
     void elementChanged(int elementId);
+    // See isSettled().
+    void settled();
 
 private:
     struct Place

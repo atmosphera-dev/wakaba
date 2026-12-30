@@ -121,6 +121,11 @@ std::optional<QString> ValueEditor::value(const SourcePlace &wished) const
     return known == m_values.cend() ? valueIn(*place) : known->wanted;
 }
 
+bool ValueEditor::isSettled() const
+{
+    return !m_underWay && std::ranges::none_of(m_values, &Value::wished);
+}
+
 bool ValueEditor::isChanged(int elementId) const
 {
     for (auto it = m_values.cbegin(); it != m_values.cend(); ++it) {
@@ -134,6 +139,7 @@ void ValueEditor::clear()
 {
     m_values.clear();
     m_underWay.reset();
+    emit settled();
 }
 
 void ValueEditor::lookAt(int nodeId)
@@ -221,6 +227,8 @@ void ValueEditor::onAnswer(bool ok)
         forgetIfUnchanged(place);
     }
     sendNext();
+    if (isSettled())
+        emit settled();
 }
 
 } // namespace wakaba

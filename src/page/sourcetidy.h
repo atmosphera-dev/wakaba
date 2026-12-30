@@ -46,6 +46,11 @@ bool isVoid(const DomNode &node);
 bool isWhiteSpace(const QString &text);
 // Where the words in a text start and how long they are, without the white space around them.
 std::pair<qsizetype, qsizetype> wordsIn(const QString &text);
+// The text after somebody changed what withSingleSpaces() shows of it to this. Everything they
+// didn't touch stays exactly as it was, with all its white space.
+QString withTyped(const QString &text, const QString &typed);
+// What somebody is typing, letter by letter. No space of it gets lost at the end of a line.
+QString asTyped(const QString &text);
 // Turns every run of white space into one space. Never drops one: "a <b>" isn't "a<b>".
 QString withSingleSpaces(const QString &text);
 QString escapedText(const QString &text);

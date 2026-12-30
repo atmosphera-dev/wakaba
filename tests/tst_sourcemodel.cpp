@@ -731,6 +731,106 @@ private slots:
         QVERIFY(f.isCurrent());
     }
 
+    // What the page should have after typing, and what the source shows meanwhile.
+    void typing()
+    {
+        Followed f(Followed::bodyOf(u"<p>\n  1 &lt; 2\n  or 3\n</p>"_s));
+        const int text = f.page.findText(u"or 3"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        QSignalSpy ended(&f.model, &SourceModel::editEnded);
+        QCOMPARE(f.model.startEdit(text, {}, 3), u"1 < 2 or 3"_s);
+        QVERIFY(f.model.isEditing());
+        // As it is, without escapes.
+        QVERIFY(f.text().contains(u"<p> 1 < 2 or 3 </p>"));
+        f.model.edit(u"1 < 2 or 4"_s);
+        QCOMPARE(edited.size(), 1);
+        QCOMPARE(edited.first().first().value<SourcePlace>(), (SourcePlace{text, {}}));
+        QCOMPARE(edited.first().last(), u"\n  1 < 2\n  or 4\n"_s);
+        // Until the page has it, and also when it has something else.
+        f.send(f.page.setText(text, u"mine"_s));
+        QVERIFY(f.text().contains(u"<p> 1 < 2 or 4 </p>"));
+        f.model.endEdit();
+        QCOMPARE(ended.size(), 1);
+        QVERIFY(!f.model.isEditing());
+        QVERIFY(f.text().contains(u"1 < 2 or 4"));
+        f.send(f.page.setText(text, u"\n  1 < 2\n  or 4\n"_s));
+        f.model.forgetDraft();
+        QVERIFY(f.text().contains(u"<p> 1 &lt; 2 or 4 </p>"));
+        QVERIFY(f.isCurrent());
+        // Nothing is typed any more.
+        f.model.edit(u"x"_s);
+        QCOMPARE(edited.size(), 1);
+    }
+
+    void typingAnAttribute()
+    {
+        const QString file = "data:,"_L1 + QString(200, u'x');
+        Followed f(Followed::bodyOf(u"<img alt='' src='%1' title='t'/>"_s.arg(file)));
+        const int image = f.id(u"img"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        // All of it, also what is cut off otherwise.
+        QCOMPARE(f.model.startEdit(image, u"src"_s, 0), file);
+        QVERIFY(f.text().contains(file));
+        QCOMPARE(f.model.startEdit(image, u"alt"_s, 0), QString());
+        f.model.edit(u"\"A\""_s);
+        QVERIFY(f.text().contains(u"alt=\"\"A\"\""));
+        f.model.cancelEdit();
+        QCOMPARE(edited.last().last(), QString());
+        // Only what can be seen can be edited.
+        QCOMPARE(f.model.startEdit(image, u"title"_s, 0), QVariant());
+        QCOMPARE(f.model.startEdit(image, u"none"_s, 0), QVariant());
+        QVERIFY(!f.model.isEditing());
+    }
+
+    void typingInALineOfPre()
+    {
+        Followed f(Followed::bodyOf(u"<pre>one\n  two\nthree</pre>"_s));
+        const int text = f.page.findText(u"one"_s);
+        QSignalSpy edited(&f.model, &SourceModel::edited);
+        QCOMPARE(f.model.startEdit(text, {}, 4), u"  two"_s);
+        f.model.edit(u" 2"_s);
+        QCOMPARE(edited.last().last(), u"one\n 2\nthree"_s);
+        QVERIFY(f.mirror.isCurrent());
+    }
+
+    // A place to write stays where a text was deleted, but not where the page has an empty one.
+    void emptiedText()
+    {
+        Followed f(Followed::bodyOf(u"<p>See <b>this</b></p>"_s));
+        const int text = f.page.findText(u"See"_s);
+        const int rows = f.model.rowCount();
+        QCOMPARE(f.model.startEdit(text, {}, 0), u"See"_s);
+        f.model.edit({});
+        QCOMPARE(f.model.rowCount(), rows);
+        f.model.endEdit();
+        f.model.setChanged(f.id(u"p"_s), true);
+        f.send(f.page.setText(text, {}));
+        f.model.forgetDraft();
+        QCOMPARE(f.model.rowCount(), rows);
+        QCOMPARE(f.model.startEdit(text, {}, 0), QString());
+        QVERIFY(f.model.isEditing());
+
+        Followed other(Followed::bodyOf(u"<p>See <b>this</b></p>"_s));
+        other.send(other.page.setText(other.page.findText(u"See"_s), {}));
+        QCOMPARE(other.model.rowCount(), rows - 1);
+    }
+
+    void typedIntoIsGone()
+    {
+        Followed f(Followed::bodyOf(u"<h1>One</h1><p>Two</p>"_s));
+        QVERIFY(f.model.startEdit(f.page.findText(u"One"_s), {}, 0).isValid());
+        QSignalSpy editing(&f.model, &SourceModel::editingChanged);
+        f.send(f.page.remove(f.id(u"h1"_s)));
+        QVERIFY(!f.model.isEditing());
+        QCOMPARE(editing.size(), 1);
+        QVERIFY(f.isCurrent());
+
+        QVERIFY(f.model.startEdit(f.page.findText(u"Two"_s), {}, 0).isValid());
+        f.tree.setDocument(f.page.document());
+        QVERIFY(!f.model.isEditing());
+        QVERIFY(f.isCurrent());
+    }
+
 private:
     // The source with every fold open. Node ids differ between two readings of a page, this
     // doesn't.

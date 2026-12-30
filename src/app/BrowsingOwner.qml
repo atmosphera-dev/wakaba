@@ -259,7 +259,7 @@ FocusScope {
             Binding {
                 target: page.view
                 property: "mouseHeld"
-                value: page.shown && (owner.surface.held || owner.surface.mixing
+                value: page.shown && (owner.surface.held || owner.surface.changing
                                       || owner.goingToSource)
             }
         }

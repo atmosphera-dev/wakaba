@@ -62,23 +62,9 @@ Item {
     }
 
     // The dotted line that says it can be dragged.
-    Row {
-        id: dots
-
+    Dots {
         anchors { left: parent.left; right: parent.right; top: number.baseline; topMargin: 2 }
-        height: 2
-        clip: true
-        spacing: 2
-
-        Repeater {
-            model: Math.ceil(dots.width / 4)
-
-            Rectangle {
-                width: 2
-                height: 2
-                color: number.color
-            }
-        }
+        color: number.color
     }
 
     FocusRing {

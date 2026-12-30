@@ -6,7 +6,15 @@
 #include <QFont>
 #include <QHash>
 #include <QList>
+#include <QPointF>
+#include <QRectF>
 #include <QString>
+
+#include <memory>
+
+QT_BEGIN_NAMESPACE
+class QTextLayout;
+QT_END_NAMESPACE
 
 namespace wakaba {
 
@@ -27,6 +35,34 @@ struct CodeSpan
 // it, other white space counts as one space, and lines end in a LineSeparator. Qt leaves out
 // spaces at the start and the end of the text and after a tag that a space stands before.
 QList<CodeSpan> shownSpans(const QList<CodeSpan> &spans);
+
+// Where the letters of a piece of code are once it is broken into lines of a width. Places have
+// pixels to the right and lines down: 1.5 is the middle of the second line.
+class CodePlaces
+{
+public:
+    CodePlaces(const QList<CodeSpan> &spans, const QFont &font, double width);
+    ~CodePlaces();
+
+    // One box for each line that the letters of a span from one up to another are on. Without
+    // letters there is one that has no width.
+    QList<QRectF> boxes(int span, int from, int to) const;
+    // The place before a letter of a span. The number after the last one gives its end.
+    QPointF placeOf(int span, int letter) const;
+    // The letter of a span before which this place is, or closest to it.
+    int letterAt(int span, QPointF place) const;
+
+private:
+    struct Range
+    {
+        int start = 0;
+        int length = 0;
+    };
+
+    std::unique_ptr<QTextLayout> m_layout;
+    // Where each span is in the text of the layout.
+    QList<Range> m_spans;
+};
 
 // Says how many lines a piece of code takes at a width, as Qt breaks it in a Text item with
 // Text.Wrap and Text.NativeRendering.

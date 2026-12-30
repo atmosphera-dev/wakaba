@@ -14,6 +14,15 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+SourceSpan draftSpan(SourceSpan::Kind kind, const SourceDraft &draft)
+{
+    return {.kind = kind,
+            .text = asTyped(draft.text),
+            .place = draft.place,
+            .start = draft.before.size(),
+            .length = draft.text.size()};
+}
+
 bool isText(const DomNode &node)
 {
     return node.type == DomNode::Text || node.type == DomNode::CData;
@@ -229,7 +238,7 @@ bool SourceWriter::isHidden(int nodeId) const
     const DomNode &found = node(nodeId);
     if (isText(found)) {
         const bool keeps = found.link == DomNode::Child && whiteSpaceRoot(found.parent) != 0;
-        return !keeps && isWhiteSpace(found.value);
+        return !keeps && isWhiteSpace(found.value) && !draftOf(nodeId) && !isEmptied(found);
     }
     return !isPageContent(found)
             || (found.type != DomNode::Element && found.type != DomNode::Comment
@@ -353,15 +362,22 @@ int SourceWriter::addOpeningTag(QList<SourceSpan> &spans, const DomNode &node, i
     int cut = 0;
     const QChar sign = open ? u'-' : u'+';
     for (const DomAttribute &attribute : node.attributes) {
+        const SourceDraft *draft = draftOf(node.id, attribute.name);
         const bool shown = isShownAttribute(node, attribute.name);
         if (!shown)
             ++foldable;
-        if (!shown && !open)
+        if (!shown && !open && !draft)
             continue;
         const qsizetype length = shownLength(node, attribute);
         const qsizetype rest = attribute.value.size() - length;
         const QString value = open ? attribute.value : attribute.value.first(length);
         const QString before = u' ' + attribute.name + "=\""_L1;
+        if (draft) {
+            addSpan(spans, SourceSpan::Attribute, before);
+            spans.append(draftSpan(SourceSpan::Attribute, *draft));
+            addSpan(spans, SourceSpan::Attribute, u"\""_s);
+            continue;
+        }
         if (isEditableAttribute(attribute.name)) {
             addSpan(spans, SourceSpan::Attribute, before);
             spans.append({.kind = SourceSpan::Attribute,
@@ -406,10 +422,34 @@ bool SourceWriter::isEditable(const DomNode &text) const
     return isEditableText(m_tree, text);
 }
 
+const SourceDraft *SourceWriter::draftOf(int nodeId, const QString &attribute) const
+{
+    const bool found = m_state.draft && m_state.draft->place.node == nodeId
+            && m_state.draft->place.attribute == attribute;
+    return found ? &*m_state.draft : nullptr;
+}
+
+// Whether somebody deleted all of a text. Its place stays, so that something can be written there
+// again. Pages have empty texts of their own, which nobody needs to see.
+bool SourceWriter::isEmptied(const DomNode &text) const
+{
+    return text.value.isEmpty() && m_state.changed.contains(text.parent) && isEditable(text);
+}
+
 // A text where white space doesn't count. What is around the words stays out of what can be
 // edited.
 void SourceWriter::addText(QList<SourceSpan> &spans, const DomNode &text) const
 {
+    if (const SourceDraft *draft = draftOf(text.id)) {
+        addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, draft->before)));
+        spans.append(draftSpan(SourceSpan::Text, *draft));
+        addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, draft->after)));
+        return;
+    }
+    if (isEmptied(text)) {
+        spans.append({.place = {text.id, {}}});
+        return;
+    }
     const auto [start, length] = wordsIn(text.value);
     if (length == 0 || !isEditable(text)) {
         addSpan(spans, SourceSpan::Text, withSingleSpaces(written(text, text.value)));
@@ -429,7 +469,13 @@ void SourceWriter::addText(QList<SourceSpan> &spans, const DomNode &text) const
 void SourceWriter::writeLines(Verbatim &lines, const DomNode &text) const
 {
     const bool editable = isEditable(text);
-    lines.addLines(text.value, [&](const QString &line, qsizetype start) {
+    const SourceDraft *draft = draftOf(text.id);
+    const QString value = draft ? draft->before + draft->text + draft->after : text.value;
+    lines.addLines(value, [&](const QString &line, qsizetype start) {
+        if (draft && start == draft->before.size()) {
+            lines.lines.last().append(draftSpan(SourceSpan::Text, *draft));
+            return;
+        }
         const QString shown = written(text, line);
         if (!editable || line.isEmpty())
             addSpan(lines.lines.last(), SourceSpan::Text, shown);
@@ -549,7 +595,7 @@ QList<SourceRow> SourceWriter::verbatimRows(const DomNode &node, int indent) con
 
 QList<SourceRow> SourceWriter::textRows(const DomNode &node, int indent, bool keepsSpace) const
 {
-    if (!keepsSpace && isWhiteSpace(node.value))
+    if (!keepsSpace && isHidden(node.id))
         return {};
     Verbatim lines;
     if (keepsSpace)

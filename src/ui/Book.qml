@@ -23,8 +23,8 @@ Item {
     property alias hasPage: sourcePane.hasPage
     property alias canCloseSource: sourcePane.canClose
     property alias ownPage: sourcePane.ownPage
-    // While a color is being mixed, keep pointing at the same element.
-    readonly property alias mixing: sourcePane.mixing
+    // While something of it is being changed, keep pointing at the same element.
+    readonly property alias changing: sourcePane.changing
     // The page's share of the width. Changes when the fold is moved.
     property real ratio: 0.51
     // Which sides are shown. Without the source a strip shows where it is.

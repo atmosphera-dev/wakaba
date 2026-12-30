@@ -53,7 +53,7 @@ FocusScope {
     property alias pointedNode: book.pointedNode
     property alias sourceModel: book.sourceModel
     property alias stylesModel: book.stylesModel
-    readonly property alias mixing: book.mixing
+    readonly property alias changing: book.changing
     property alias bookRatio: book.ratio
     property alias canCloseSource: book.canCloseSource
     readonly property alias held: book.held

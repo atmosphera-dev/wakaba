@@ -174,6 +174,38 @@ private slots:
         QVERIFY(!isWhiteSpace(u"\u00a0"_s));
     }
 
+    void typed_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("result");
+        QTest::newRow("plain") << u"Hot lava"_s << u"Hot, lava"_s << u"Hot, lava"_s;
+        // Line breaks elsewhere stay.
+        QTest::newRow("end") << u"one\n  two"_s << u"one twos"_s << u"one\n  twos"_s;
+        QTest::newRow("start") << u"one\n  two"_s << u"One two"_s << u"One\n  two"_s;
+        QTest::newRow("the space itself") << u"one\n  two"_s << u"onetwo"_s << u"onetwo"_s;
+        QTest::newRow("both sides of it") << u"a\n b"_s << u"c d"_s << u"c d"_s;
+        QTest::newRow("same letters") << u"aa"_s << u"aaa"_s << u"aaa"_s;
+        QTest::newRow("nothing") << u"a  b"_s << QString() << QString();
+        QTest::newRow("into nothing") << QString() << u"a"_s << u"a"_s;
+        QTest::newRow("unchanged") << u"a \n b"_s << u"a b"_s << u"a \n b"_s;
+    }
+    void typed()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, typed);
+        QTEST(withTyped(text, typed), "result");
+    }
+
+    // One letter stays one letter.
+    void lettersAsTyped()
+    {
+        QCOMPARE(asTyped(u" a\tb "_s), u"\u00a0a b\u00a0"_s);
+        QCOMPARE(asTyped(u" "_s), u"\u00a0"_s);
+        QCOMPARE(asTyped({}), QString());
+        QCOMPARE(asTyped(u"a & b"_s), u"a & b"_s);
+    }
+
     void escapes()
     {
         QCOMPARE(escapedText(u"1 < 2 && \"3\" > 2\u00a0!"_s),

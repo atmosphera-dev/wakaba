@@ -10,6 +10,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
 #include <utility>
 
 namespace wakaba {
@@ -30,7 +31,7 @@ struct SourceSpan
     enum Kind { Tag, Attribute, Text, Fold };
 
     Kind kind = Text;
-    QString text;
+    QString text = {};
     // What can be edited here, and which part of its real value this is. The text shows that
     // part tidied up: with escapes, single spaces, and perhaps only its beginning.
     SourcePlace place = {};
@@ -90,13 +91,26 @@ constexpr FoldKind kindOfFold(int foldId)
     return FoldKind(foldId % 4);
 }
 
+// What somebody types into a piece of the source. Until the page has it too, this is shown and
+// not what the page has.
+struct SourceDraft
+{
+    SourcePlace place;
+    // The rest of the real value, which isn't edited.
+    QString before = {};
+    QString after = {};
+    // Exactly as typed.
+    QString text = {};
+};
+
 // What the kid did to the source, apart from the page itself.
 struct SourceState
 {
+    std::optional<SourceDraft> draft = {};
     // Ids of the folds that are open.
-    QSet<int> open;
+    QSet<int> open = {};
     // Elements the kid changed. They are never hidden among folded wrappers.
-    QSet<int> changed;
+    QSet<int> changed = {};
 };
 
 // Turns the tree into rows. Depends on nothing but the tree and the state.
@@ -149,6 +163,8 @@ private:
     void addAttributeFold(SourceRow &row, int foldOwner) const;
     QString written(const DomNode &text, const QString &part) const;
     bool isEditable(const DomNode &text) const;
+    const SourceDraft *draftOf(int nodeId, const QString &attribute = {}) const;
+    bool isEmptied(const DomNode &text) const;
     Verbatim writeVerbatim(int rootId, int wantedId) const;
     void writeLines(Verbatim &lines, const DomNode &text) const;
 

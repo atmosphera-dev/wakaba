@@ -3,6 +3,8 @@
 
 #include "sourcemeasure.h"
 
+#include "sourceplaces.h"
+
 #include <QVariantMap>
 
 #include <algorithm>
@@ -10,24 +12,6 @@
 namespace wakaba {
 
 using namespace Qt::StringLiterals;
-
-namespace {
-
-// The spans of a row as SourceMarkup.lineMarkup() marks them.
-QList<CodeSpan> codeSpans(const QVariantList &spans)
-{
-    QList<CodeSpan> code;
-    code.reserve(spans.size());
-    for (const QVariant &value : spans) {
-        const QVariantMap span = value.toMap();
-        const QString kind = span.value(u"kind"_s).toString();
-        const bool strong = kind == "tag"_L1 || kind == "attribute"_L1;
-        code.append({span.value(u"text"_s).toString(), strong, strong || kind == "fold"_L1});
-    }
-    return code;
-}
-
-} // namespace
 
 void SourceMeasure::setFont(const QFont &font)
 {

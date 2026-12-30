@@ -16,7 +16,8 @@ Rectangle {
     property alias canClose: close.enabled
     // Whether it is one of Wakaba's own pages.
     property bool ownPage: false
-    readonly property alias mixing: styles.mixing
+    // Somebody is changing something of the element. It should stay the same meanwhile.
+    readonly property bool changing: styles.mixing || lines.editing
     property alias held: lines.held
     // The element of the line under the mouse, or 0.
     readonly property alias hoveredNode: lines.hoveredNode
@@ -71,7 +72,15 @@ Rectangle {
         lines.release()
     }
 
+    // With less room the words in the heading get fewer.
+    readonly property bool narrow: width < Theme.sourceNarrow
+
     color: Theme.source
+    Keys.onPressed: (event) => {
+        event.accepted = event.matches(StandardKey.Undo) && undo.enabled
+        if (event.accepted)
+            pane.sourceModel.undo()
+    }
 
     HoverHandler {
         onHoveredChanged: if (!hovered)
@@ -85,8 +94,33 @@ Rectangle {
         color: Theme.sourceLabel
         glyph: "code"
         title: qsTr("Source")
-        kind: pane.ownPage ? "HTML / Wakaba" : "HTML"
+        kind: pane.narrow ? "" : pane.ownPage ? "HTML / Wakaba" : "HTML"
 
+        Icon {
+            visible: hint.visible && !pane.narrow
+            name: "pencil"
+            size: 17
+            color: Theme.labelInk
+        }
+        UiText {
+            id: hint
+
+            visible: pane.hasPage && pane.width >= Theme.sourceNarrower
+            text: pane.narrow ? qsTr("Edit dotted text") : qsTr("Click underlined words to edit")
+            font: pane.width < Theme.sourceSmall ? Theme.hintSmallFont : Theme.hintFont
+            color: Theme.labelInk
+        }
+        FlatButton {
+            id: undo
+
+            visible: pane.hasPage
+            enabled: pane.sourceModel?.canUndo ?? false
+            glyph: pane.narrow ? "" : "undo"
+            text: qsTr("Undo")
+            font: enabled ? Theme.undoFont : Theme.controlFont
+            ink: Theme.undo
+            onClicked: pane.sourceModel.undo()
+        }
         FlatButton {
             id: close
 
@@ -110,7 +144,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId, byMouse) => {
-                if (!pane.mixing)
+                if (!pane.changing)
                     pane.pointed(nodeId, byMouse)
             }
             onChosen: (nodeId) => pane.chosen(nodeId)
