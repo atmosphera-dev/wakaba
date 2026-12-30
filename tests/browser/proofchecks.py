@@ -38,6 +38,22 @@ def scan_memory(memory, maps, patterns, process):
     return places, unread
 
 
+SCANS = 10
+
+
+def scan_until_complete(search):
+    """Searches again while something could not be read: a process that is just ending, or
+    memory that is just given back. What is found counts each time."""
+    places, unread = search()
+    for _ in range(SCANS - 1):
+        if not unread:
+            break
+        time.sleep(1)
+        found, unread = search()
+        places = places + found
+    return places, unread
+
+
 def require_complete_scan(unread):
     if unread:
         raise unittest.SkipTest(f"memory scan was incomplete: {unread}")

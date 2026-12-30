@@ -23,7 +23,8 @@ import time
 import unittest
 import urllib.parse
 
-from proofchecks import proof_exit_code, require_complete_scan, require_stored_outcome, scan_memory
+from proofchecks import (proof_exit_code, require_complete_scan, require_stored_outcome, scan_memory,
+                         scan_until_complete)
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
@@ -670,24 +671,26 @@ class Profiles(unittest.TestCase):
     # 3
     def test_password_in_memory(self):
         wakaba = self.start()
+        # A page's process can be just ending when its profile was locked.
+        search = lambda text: scan_until_complete(lambda: wakaba.search(text))
         wakaba.create("school")
-        found = {"created": wakaba.search(PASSWORD)}
+        found = {"created": search(PASSWORD)}
         wakaba.lock("school")
-        found["locked after creating"] = wakaba.search(PASSWORD)
+        found["locked after creating"] = search(PASSWORD)
         wakaba.unlock("school")
         self.visit(wakaba, "school")
-        found["unlocked, with a page"] = wakaba.search(PASSWORD)
+        found["unlocked, with a page"] = search(PASSWORD)
         wakaba.lock("school")
-        found["locked"] = wakaba.search(PASSWORD)
+        found["locked"] = search(PASSWORD)
         wakaba.refused("school", WRONG)
-        found["the wrong one, refused"] = wakaba.search(WRONG)
+        found["the wrong one, refused"] = search(WRONG)
         for when, (places, unread) in found.items():
             report(check=3, when=when, places=places, unread=unread)
 
         # The same search finds a password that somebody keeps.
         wakaba.send("keep password", password=scrambled(PASSWORD))
         wakaba.wait("kept")
-        places, _ = wakaba.search(PASSWORD)
+        places, _ = search(PASSWORD)
         self.assertEqual({place["form"] for place in places} & {"utf-16"}, {"utf-16"})
         self.assertEqual({when: places for when, (places, _) in found.items() if places}, {})
         require_complete_scan({when: unread for when, (_, unread) in found.items() if unread})

@@ -12,8 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 
-from proofchecks import (proof_exit_code, require_complete_scan, require_stored_outcome, retry_click,
-                         scan_memory, windows_owned_by)
+from proofchecks import (SCANS, proof_exit_code, require_complete_scan, require_stored_outcome,
+                         retry_click, scan_memory, scan_until_complete, windows_owned_by)
 from test_program import listening_sockets
 import test_profiles as profiles
 import test_profileflow_memory as profileflow
@@ -103,6 +103,15 @@ print("argv unchanged")
                 result.wasSuccessful.return_value = successful
                 self.assertEqual(proof_exit_code(result), expected)
 
+    def test_scan_is_repeated_until_complete_and_forgets_no_match(self):
+        for answers, expected, waits in (
+                ([([], [])], ([], []), 0),
+                ([(["match"], ["ending process"]), ([], [])], (["match"], []), 1),
+                ([([], ["a"])] * (SCANS - 1) + [([], ["last"])], ([], ["last"]), SCANS - 1)):
+            with self.subTest(answers=answers), mock.patch("time.sleep") as wait:
+                self.assertEqual(scan_until_complete(mock.Mock(side_effect=answers)), expected)
+                self.assertEqual(wait.call_count, waits)
+
     def test_incomplete_memory_scan_cannot_pass(self):
         require_complete_scan([])
         with self.assertRaises(unittest.SkipTest):
@@ -119,11 +128,13 @@ print("argv unchanged")
                 check = profileflow.ProfileFlowMemory()
                 case = unittest.FunctionTestCase(
                     lambda: check.assert_absent(app, "password", "submitted"))
-                result = unittest.TextTestRunner(stream=io.StringIO()).run(case)
+                with mock.patch("time.sleep"):
+                    result = unittest.TextTestRunner(stream=io.StringIO()).run(case)
                 self.assertEqual(proof_exit_code(result), expected)
                 if found:
                     self.assertIn("retained copies", result.failures[0][1])
-                app.search.assert_called_once_with("password")
+                self.assertEqual(app.search.call_args_list,
+                                 [mock.call("password")] * (SCANS if unread else 1))
 
     def test_profileflow_positive_control_requires_complete_evidence_and_a_match(self):
         for found, unread, expected in (
@@ -135,13 +146,15 @@ print("argv unchanged")
                 app.ready.return_value = app
                 app.process.poll.return_value = 0
                 app.process.wait.return_value = 0
-                app.search.side_effect = [([], [])] * 4 + [(found, unread)]
+                last = SCANS if unread else 1
+                app.search.side_effect = [([], [])] * 4 + [(found, unread)] * last
                 case = profileflow.ProfileFlowMemory("test_submitted_password_is_not_retained")
                 with mock.patch.object(profileflow, "PROBE", "explicit-probe", create=True), \
-                        mock.patch.object(profileflow.support, "Wakaba", return_value=app):
+                        mock.patch.object(profileflow.support, "Wakaba", return_value=app), \
+                        mock.patch("time.sleep"):
                     result = unittest.TextTestRunner(stream=io.StringIO()).run(case)
                 self.assertEqual(proof_exit_code(result), expected)
-                self.assertEqual(app.search.call_count, 5)
+                self.assertEqual(app.search.call_count, 4 + last)
                 self.assertIn(mock.call("kept"), app.wait.call_args_list)
                 if expected == 0:
                     app.process.wait.assert_called_once_with(profiles.PATIENCE)
