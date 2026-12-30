@@ -188,9 +188,24 @@ public:
     template <typename Condition>
     bool pointAtRow(int row, Condition condition) const
     {
+        return pointAt([row] { return row; }, condition);
+    }
+    // At the first row with this text. The source is read again while a page arrives, and has no
+    // rows for a moment.
+    template <typename Condition>
+    bool pointAtText(const QString &text, Condition condition) const
+    {
+        return pointAt([&] { return rowWith(text); }, condition);
+    }
+    template <typename Row, typename Condition>
+    bool pointAt(Row rowNow, Condition condition) const
+    {
         int tries = 0;
         return QTest::qWaitFor(
                 [&] {
+                    const int row = rowNow();
+                    if (row < 0)
+                        return false;
                     showRow(row);
                     // A source that was just opened has no rows on screen yet.
                     if (!rowItem(row))
@@ -295,9 +310,7 @@ private:
                 book
                 && QTest::qWaitFor(
                         [&] { return !book->boxOfColor(QColor(0xff, 0xd0, 0xd0)).isEmpty(); },
-                        15000)
-                // Rows move down while the page is still arriving.
-                && QTest::qWaitFor([&] { return !book->page->isLoading(); }, 15000);
+                        15000);
         return shown ? std::move(book) : nullptr;
     }
     std::unique_ptr<Book> openPointing() { return openPink(u"pointing.html"_s, u"Heading"_s); }
@@ -438,7 +451,7 @@ private:
                 QTest::qWait(rest);
             }
             // On the way to the CSS part, it takes this long until a stop means something.
-            QTest::qWait(pointing::stylesRest + 200ms);
+            QTest::qWait(pointing::stylesRest + 1000ms);
             disconnect(noted);
             if (smooth)
                 return pointed;
@@ -1392,7 +1405,7 @@ private slots:
         const auto book = openPink(u"editing.html"_s, u"Volcanoes"_s);
         QVERIFY(book);
         const auto heading = [&] { return textInPage(*book, u"h1.textContent"_s); };
-        QVERIFY(book->pointAtRow(book->rowWith(u"Volcanoes"_s), [&] {
+        QVERIFY(book->pointAtText(u"Volcanoes"_s, [&] {
             return book->pointedText().contains(u"Volcanoes") && book->hasPageAnswered();
         }));
         // On the first letter, after "<h1>".
@@ -1467,7 +1480,7 @@ private slots:
         const auto computed = [&](const QString &property) {
             return textInPage(*book, u"h1.computedStyleMap().get('%1').toString()"_s.arg(property));
         };
-        QVERIFY(book->pointAtRow(book->rowWith(u"Volcanoes"_s), [&] {
+        QVERIFY(book->pointAtText(u"Volcanoes"_s, [&] {
             return book->pointedText().contains(u"Volcanoes") && book->hasPageAnswered();
         }));
         QTRY_VERIFY(book->hasRoomForStyles());
