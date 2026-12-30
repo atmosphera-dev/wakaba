@@ -401,6 +401,20 @@ Item {
             compare(lines.rowHeight(2), before)
         }
 
+        function test_foldInASlimSource() {
+            source.addLine(3, 77, [{ kind: "fold", text: "+ Show <head> page information" }])
+            const fold = () => {
+                waitForPolish(root.Window.window)
+                return Finder.all(view, (item) => item instanceof FlatButton
+                                                  && item.text.startsWith("+ Show <head>"))[0]
+            }
+            const whole = fold().width
+            view.width = 276
+            verify(fold().width < whole)
+            const place = Finder.placeIn(fold(), view)
+            verify(place.x + place.width <= 276 - 18)
+        }
+
         function test_puttingBack_data() {
             return [{ tag: "mouse" }, { tag: "keyboard" }]
         }

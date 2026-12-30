@@ -921,11 +921,20 @@ private slots:
     {
         const auto book = open(u"volcano.html"_s, u"</body>"_s, {900, 600});
         QVERIFY(book);
-        QTRY_COMPARE(book->page->width(), 900);
+        // Here is still room for both.
+        QTRY_COMPARE(book->page->width(), 534);
+        QVERIFY(book->list->isVisible());
         QVERIFY(pointAtTitle(*book));
-        const QQuickItem *strip = book->foldedSource();
-        QVERIFY(strip);
-        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(strip));
+        QTRY_VERIFY(book->joiningLine());
+
+        book->resize({690, 600});
+        QTRY_COMPARE(book->page->width(), 690);
+        QVERIFY(!book->list->isVisible());
+        QVERIFY(!book->foldedSource());
+        QVERIFY(pointAtTitle(*book));
+        const auto side = [&](const QString &name) { return book->itemWith("objectName", name); };
+        QVERIFY(side(u"sourceSide"_s));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(side(u"sourceSide"_s)));
         QTRY_VERIFY(!book->page->isVisible() && book->list->isVisible());
 
         // The source does everything it does beside the page.
@@ -939,8 +948,7 @@ private slots:
                      qPrintable(book->sourceTextNow()));
 
         const QImage before = book->window->grabWindow();
-        QTest::mouseClick(book->window, Qt::LeftButton, {},
-                          centerOf(book->itemWith("label", u"Close source"_s)));
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, centerOf(side(u"pageSide"_s)));
         QTRY_VERIFY(book->page->isVisible() && !book->list->isVisible());
         QTRY_VERIFY(book->window->grabWindow() != before);
         QVERIFY(pointAtTitle(*book));

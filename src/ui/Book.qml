@@ -26,9 +26,11 @@ Item {
     readonly property alias changing: sourcePane.changing
     // The page's share of the width. Changes when the fold is moved.
     property real ratio: Theme.pageShare
-    // Which sides are shown. Without the source a strip shows where it is.
+    // Which sides are shown. Without the source a strip shows where it is, unless there is only
+    // room for one side: then the heading has a switch between the two.
     property bool showPage: true
     property bool showSource: true
+    property bool oneSide: false
     // The code that looks out of the strip; see FoldedSource.
     property alias glimpse: folded.glimpse
 
@@ -93,9 +95,11 @@ Item {
             settling.choose(nodeId)
     }
 
-    // Puts the keyboard into the source, or on the button that opens it, whichever is there.
+    // Puts the keyboard into the source, or on what opens it, whichever is there.
     function focusSource(reason: int) {
-        if (showSource)
+        if (oneSide)
+            sideSwitch.takeKeyboard(reason)
+        else if (showSource)
             sourcePane.takeKeyboard(reason)
         else
             folded.forceActiveFocus(reason)
@@ -147,6 +151,7 @@ Item {
 
             visible: book.showPage
             pointing: book.showSource
+            titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.preferredWidth: book.pageWidth
             Layout.fillWidth: !book.showSource
             Layout.fillHeight: true
@@ -165,8 +170,7 @@ Item {
 
             visible: book.showSource
             onlyTags: book.showPage && width > 0 && width < Theme.sourceTagsBelow
-            // Beside the page, the fold and the menu are enough.
-            closable: !book.showPage
+            titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPointed: (nodeId, byMouse) => book.pointInSource(nodeId, byMouse)
@@ -181,11 +185,25 @@ Item {
             onTouched: book.sourceTouched()
             onMoving: (scenePosition) => aim.moveOnSource(book.mapFromItem(null, scenePosition))
             held: book.held
-            onCloseRequested: (reason) => book.closeSourceRequested(reason)
             onWidenWanted: {
                 book.resetPageWidth()
                 spine.forceActiveFocus(Qt.MouseFocusReason)
             }
+        }
+    }
+
+    Item {
+        anchors { left: parent.left; leftMargin: Theme.panePadding; top: parent.top }
+        height: Theme.paneLabel
+        visible: book.oneSide
+
+        SideSwitch {
+            id: sideSwitch
+
+            anchors.verticalCenter: parent.verticalCenter
+            showsSource: book.showSource
+            onWanted: (source, reason) => source ? book.openSourceRequested(reason)
+                                                 : book.closeSourceRequested(reason)
         }
     }
 
@@ -194,7 +212,7 @@ Item {
 
         objectName: "foldedSource"
         anchors.right: parent.right
-        visible: !book.showSource
+        visible: !book.showSource && !book.oneSide
         width: Math.min(implicitWidth, book.width * 0.6)
         onClicked: book.openSourceRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
     }

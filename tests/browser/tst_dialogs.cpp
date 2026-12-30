@@ -572,7 +572,7 @@ private slots:
         QTest::addColumn<QSize>("size");
         QTest::newRow("closed") << QSize(1200, 700);
         // There, the source takes the place of the page.
-        QTest::newRow("narrow window") << QSize(900, 600);
+        QTest::newRow("narrow window") << QSize(690, 600);
     }
     void showInClosedSource()
     {
@@ -617,11 +617,9 @@ private slots:
     // Nobody would see it behind the source.
     void questionInNarrowWindow()
     {
-        const auto window = open(u"dialogs.html"_s, {900, 600});
+        const auto window = open(u"dialogs.html"_s, {690, 600});
         QVERIFY(window);
-        const QQuickItem *strip = window->itemWith("objectName", u"foldedSource"_s);
-        QVERIFY(strip);
-        window->click(strip);
+        QVERIFY(openSource(window->window));
         QTRY_VERIFY(!window->view->isVisible());
         run(window->view, u"say('answer ' + confirm('Hot?'))"_s);
         QTRY_VERIFY(window->itemWith("text", u"Hot?"_s));

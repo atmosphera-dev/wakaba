@@ -15,8 +15,8 @@ Rectangle {
     property bool hasPage: false
     // There is only room for the tags; see SourceTags.
     property bool onlyTags: false
-    // Whether it has a button that closes it.
-    property bool closable: true
+    // See PaneLabel.
+    property alias titleRoom: label.titleRoom
     // Whether it is one of Wakaba's own pages.
     property bool ownPage: false
     // Somebody is changing something of the element. It should stay the same meanwhile.
@@ -31,8 +31,6 @@ Rectangle {
     signal chosen(int nodeId)
     signal touched()
     signal moving(point scenePosition)
-    // The reason is Qt.TabFocusReason when the keyboard did it.
-    signal closeRequested(int reason)
     // There should be room for more than the tags.
     signal widenWanted()
 
@@ -55,11 +53,8 @@ Rectangle {
     // Where the text of the first highlighted line ends in this item's coordinates.
     readonly property real matchTextEnd: content.x + lines.x + lines.matchTextEnd
 
-    // The keyboard comes to the button that closes it, or to the lines.
     function takeKeyboard(reason: int) {
-        if (closable)
-            close.forceActiveFocus(reason)
-        else if (onlyTags)
+        if (onlyTags)
             tags.takeKeyboard(reason)
         else
             lines.goOnWithKeyboard(reason)
@@ -86,7 +81,9 @@ Rectangle {
     }
 
     // With less room the words in the heading get fewer.
-    readonly property bool narrow: width < Theme.sourceNarrow
+    readonly property bool narrow: headingWidth < Theme.sourceNarrow
+    // Without what the title has more than usual.
+    readonly property real headingWidth: width - Math.max(0, titleRoom - 90)
 
     color: Theme.source
     Keys.onPressed: (event) => {
@@ -119,9 +116,9 @@ Rectangle {
         UiText {
             id: hint
 
-            visible: pane.hasPage && pane.width >= Theme.sourceNarrower
+            visible: pane.hasPage && pane.headingWidth >= Theme.sourceNarrower
             text: pane.narrow ? qsTr("Edit dotted text") : qsTr("Click underlined words to edit")
-            font: pane.width < Theme.sourceSmall ? Theme.hintSmallFont : Theme.hintFont
+            font: pane.headingWidth < Theme.sourceSmall ? Theme.hintSmallFont : Theme.hintFont
             color: Theme.labelInk
         }
         FlatButton {
@@ -134,15 +131,6 @@ Rectangle {
             font: enabled ? Theme.undoFont : Theme.controlFont
             ink: Theme.undo
             onClicked: pane.sourceModel.undo()
-        }
-        FlatButton {
-            id: close
-
-            visible: pane.closable
-            glyph: "close"
-            label: qsTr("Close source")
-            ink: Theme.labelInk
-            onClicked: pane.closeRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
         }
     }
 

@@ -18,6 +18,8 @@ Item {
     property bool pointing: true
     // A dark page gets a light outline.
     property bool darkPage: false
+    // See PaneLabel.
+    property alias titleRoom: label.titleRoom
 
     readonly property color outlineColor: darkPage ? Theme.outlineOnDark : Theme.outline
     // The visible part of the outline in this item's coordinates.

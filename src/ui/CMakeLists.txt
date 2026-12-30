@@ -102,6 +102,7 @@ qt_add_qml_module(wakaba_ui
         SiteRecord.qml
         SiteRecordsPage.qml
         SiteRow.qml
+        SideSwitch.qml
         SourceEditor.qml
         SourceMarkup.js
         SourcePane.qml

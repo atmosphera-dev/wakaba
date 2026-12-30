@@ -80,14 +80,15 @@ function sharedGap(room, count, least, most) {
 }
 
 // Where to scroll from offset so that a part of the content is in the shown length,
-// moving as little as possible. Of a part that is too long the start is shown.
+// moving as little as possible. Of a part that is too long the start is shown. It is a whole
+// number, and cuts off nothing of a part that isn't on whole pixels.
 function scrolledToShow(offset, shown, start, length) {
     // There is no viewport to reveal anything in before layout gives it room.
     if (shown <= 0)
         return offset
     if (start < offset || length > shown)
-        return start
-    return Math.max(offset, start + length - shown)
+        return Math.floor(start)
+    return Math.max(offset, Math.ceil(start + length - shown))
 }
 
 // Where to scroll from offset so that something long can be read: all of it if it fits,
@@ -117,11 +118,11 @@ function centered(place, shown, start, end) {
     return Math.max(start, Math.min(end - shown, place - shown / 2))
 }
 
-// Which sides of the book are shown. In a narrow window it is one of them: the page,
+// Which sides of the book are shown. Where there is only room for one, it is the page,
 // or the source when it is turned over to that. Otherwise it is both, unless the
 // source was closed.
-function bookSides(narrow, closed, turned) {
-    if (narrow)
+function bookSides(oneSide, closed, turned) {
+    if (oneSide)
         return { page: !turned, source: turned }
     return { page: true, source: !closed }
 }
