@@ -112,22 +112,35 @@ private slots:
         QCOMPARE(stored().size(), 2);
     }
 
-    void saysWhenItCouldNotBeSaved()
+    void damagedFileIsStartedAnew()
     {
         QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
         QVERIFY(writeFile(m_path, "not a settings file"));
         ComputerSettings settings(m_path, isIcon);
         QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        QVERIFY(settings.showSource());
+        // Not before somebody picks something.
+        QCOMPARE(readFile(m_path), "not a settings file");
+        settings.pickGuestIcon(u"rabbit"_s);
+        QVERIFY(settings.iconProblem().isEmpty());
+        QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+        QCOMPARE(stored(), QJsonObject({{u"guestIcon"_s, u"rabbit"_s}}));
+    }
+
+    void saysWhenItCouldNotBeSaved()
+    {
+        // A folder where the file should be: not damaged, but no place to write either.
+        QVERIFY(QDir().mkpath(m_path));
+        ComputerSettings settings(m_path, isIcon);
         settings.pickGuestIcon(u"rabbit"_s);
         QVERIFY(!settings.iconProblem().isEmpty());
         QVERIFY(settings.sourceProblem().isEmpty());
-        // It shows what is true, and the file is left alone.
+        // It shows what is true.
         QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
-        QCOMPARE(readFile(m_path), "not a settings file");
         settings.setShowSource(false);
         QVERIFY(!settings.sourceProblem().isEmpty());
         QVERIFY(settings.showSource());
-        QVERIFY(QFile::remove(m_path));
+        QVERIFY(QDir().rmdir(m_path));
         settings.pickGuestIcon(u"rabbit"_s);
         QVERIFY(settings.iconProblem().isEmpty());
         QCOMPARE(settings.guestIcon(), u"rabbit"_s);

@@ -74,9 +74,13 @@ void ComputerSettings::setShowSource(bool show)
 
 QString ComputerSettings::store(const QString &key, const SettingValue &value)
 {
-    return m_settings.setValue(key, value) == SetSettingResult::Stored
-            ? QString()
-            : tr("This setting could not be saved. Try again.");
+    auto result = m_settings.setValue(key, value);
+    // Nothing in a damaged file is worth keeping. One that only can't be read is left alone.
+    if (result == SetSettingResult::FileNotUsable
+        && m_settings.fileStatus() == JsonFileStatus::Invalid && m_settings.reset())
+        result = m_settings.setValue(key, value);
+    return result == SetSettingResult::Stored ? QString()
+                                              : tr("This setting could not be saved. Try again.");
 }
 
 } // namespace wakaba
