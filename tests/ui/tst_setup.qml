@@ -270,6 +270,9 @@ Item {
 
         function test_layout() {
             open(true)
+            // SetupView gets the space below the window's top row.
+            setup.height = 900 - 49
+            waitForPolish(root.Window.window)
             // The password section follows the handle and shares its left edge.
             const headings = all((item) => item instanceof LeafHeading)
             verify(Finder.placeIn(headings[1], setup).y > Finder.placeIn(named("Handle"), setup).bottom)

@@ -296,22 +296,6 @@ LeafPane {
                     }
                 }
             }
-            RowLayout {
-                spacing: 14
-                Layout.topMargin: 24
-
-                LeafButton {
-                    look: LeafButton.Look.Main
-                    glyph: page.working ? "loading" : "add"
-                    text: page.working ? qsTr("Creating...") : qsTr("Create profile")
-                    onClicked: page.submit()
-                }
-                LeafButton {
-                    text: qsTr("Cancel")
-                    enabled: !page.working
-                    onClicked: page.canceled()
-                }
-            }
             ProblemText {
                 id: failure
 
@@ -320,5 +304,18 @@ LeafPane {
                 Layout.topMargin: 12
             }
         }
+        actions: [
+            LeafButton {
+                look: LeafButton.Look.Main
+                glyph: page.working ? "loading" : "add"
+                text: page.working ? qsTr("Creating...") : qsTr("Create profile")
+                onClicked: page.submit()
+            },
+            LeafButton {
+                text: qsTr("Cancel")
+                enabled: !page.working
+                onClicked: page.canceled()
+            }
+        ]
     }
 }

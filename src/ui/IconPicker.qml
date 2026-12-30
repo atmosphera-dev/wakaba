@@ -220,10 +220,9 @@ LeafPane {
             words: qsTr("Others can see your picture even when %1 is locked.")
             values: [picker.handle]
         }
-        LeafButton {
+        actions: LeafButton {
             visible: picker.creating
             text: qsTr("Cancel")
-            Layout.topMargin: 14
             onClicked: picker.closeRequested()
         }
         ProblemText {

@@ -266,6 +266,42 @@ Item {
                 tryCompare(surface, "personalLocked", false)
             }
         }
+        function test_pageActions_data() {
+            return [{ tag: "wide", width: 1440, height: 900 },
+                    { tag: "narrow", width: 720, height: 900 }]
+        }
+        function test_pageActions(data) {
+            open(profilesComponent, data, { creating: true })
+            type("school")
+            const form = all(item => item instanceof CreateProfilePage)[0]
+            checkActions(form, ["Create profile", "Cancel"])
+            click("Pick an icon")
+            const picker = all(item => item instanceof IconPicker)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            tryVerify(() => tiles.some(tile => tile.activeFocus))
+            waitForPolish(root.Window.window)
+            if (data.width === 1440) {
+                compare(tiles.length, 50)
+                for (const tile of tiles)
+                    verify(shown(tile), description(tile))
+            }
+            checkActions(picker, ["Cancel"])
+        }
+
+        function checkActions(page, names) {
+            const area = Finder.all(page, item => item instanceof ScrollArea)[0]
+            for (const name of names) {
+                const button = Finder.all(page, item => item instanceof LeafButton && item.text === name)[0]
+                verify(shown(button), description(button))
+                const position = Finder.placeIn(button, root)
+                verify(position.top >= Finder.placeIn(area, root).bottom, name)
+                area.scrollTo(area.contentLength)
+                waitForPolish(root.Window.window)
+                compare(Finder.placeIn(button, root), position)
+                area.scrollTo(0)
+            }
+        }
+
         function test_createInitialOpen() {
             // Match the visual fixture's initial creating=true, not a later page switch.
             root.width = 900

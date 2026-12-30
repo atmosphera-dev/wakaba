@@ -12,6 +12,8 @@ Item {
     id: leaf
 
     default property alias content: column.data
+    // Page actions stay below the viewport, aligned with the content.
+    property alias actions: footer.data
     // The widest it gets; it is then in the middle of the leaf. 0 for no limit.
     property int widest: 0
     property int margin: Theme.leafMargin
@@ -26,7 +28,14 @@ Item {
     ScrollArea {
         id: area
 
-        anchors { fill: parent; margins: room }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+            bottom: footer.visible ? footer.top : parent.bottom
+            margins: room
+            bottomMargin: footer.visible ? 16 : room
+        }
         vertical: true
         focusMargin: room
         contentLength: Math.max(height, column.implicitHeight + 2 * (leaf.margin - room))
@@ -43,5 +52,15 @@ Item {
             spacing: 0
             onHeightChanged: Qt.callLater(area.revealFocus)
         }
+    }
+    Row {
+        id: footer
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: column.width
+        spacing: 14
+        visible: implicitHeight > 0
     }
 }
