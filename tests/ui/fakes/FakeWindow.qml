@@ -96,6 +96,11 @@ WindowView {
 
     onPersonalLockedChanged: profileList.setProperty(1, "locked", personalLocked)
 
+    function examplePicture(handle: string): url {
+        const icons = { school: "open-book", personal: "game-controller", general: "brown-bear" }
+        return ProfileIcons.picture(icons[handle], 128)
+    }
+
     kind: !withoutProfile ? Theme.WindowKind.Profiles
         : frame === 5 ? Theme.WindowKind.NoProfile : Theme.WindowKind.Guest
     profiles: ListModel {
@@ -104,7 +109,7 @@ WindowView {
         function add(handle: string, locked: bool) {
             append({ handle: handle, locked: locked,
                      lockProgress: ProfileButton.LockProgress.Done,
-                     picture: String(Qt.resolvedUrl("pictures/" + handle + ".svg")) })
+                     picture: String(window.examplePicture(handle)) })
         }
         Component.onCompleted: {
             add("school", false)
@@ -114,7 +119,7 @@ WindowView {
     }
     selectedProfile: frame === 4 ? "personal" : "school"
     profileLocked: selectedProfile === "personal" && personalLocked
-    profilePicture: Qt.resolvedUrl("pictures/" + selectedProfile + ".svg")
+    profilePicture: examplePicture(selectedProfile)
     lockReason: "Locked after 15 minutes without use"
     tabs: !withoutProfile ? volcanoTabs : frame === 5 ? moonTabs : newTab
     activeTab: 1

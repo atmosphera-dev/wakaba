@@ -15,9 +15,16 @@ FocusScope {
     required property int kind
 
     // Password profiles, only used in a profiles window; see ProfileColumn.
-    property alias profiles: profileColumn.profiles
-    property alias selectedProfile: profileColumn.selected
-    property alias canLockAll: profileColumn.canLockAll
+    property alias profiles: choices.profiles
+    property alias selectedProfile: choices.selectedProfile
+    property bool canLockAll: true
+    property var profileEntries: choices.list
+
+    ProfileEntries {
+        id: choices
+
+        kind: view.kind
+    }
 
     // Whether the selected profile is locked. Then its page to unlock it is shown
     // in place of everything else beside the column; see LockPage.
@@ -196,7 +203,6 @@ FocusScope {
         book.followSource(nodeId, part)
     }
 
-    readonly property bool slim: width < Theme.slimWindow
     readonly property bool narrow: width < Theme.narrowWindow
     // Whether a narrow window shows the source in place of the page.
     property bool turned: false
@@ -271,17 +277,22 @@ FocusScope {
         ProfileColumn {
             id: profileColumn
 
-            slim: view.slim
+            entries: view.profileEntries
             color: view.base
             selectedFill: view.deep
-            visible: view.withProfiles
+            canLockAll: view.withProfiles && view.canLockAll
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth
-            onProfileChosen: (handle) => view.profileChosen(handle)
-            onAddRequested: view.addProfileRequested()
+            onChosen: (kind, name) => {
+                if (kind === Theme.WindowKind.NoProfile)
+                    view.noProfileWindowRequested()
+                else if (kind === Theme.WindowKind.Guest)
+                    view.guestWindowRequested()
+                else
+                    view.profileChosen(name)
+            }
+            onAddRequested: view.withProfiles ? view.addProfileRequested() : view.profilesWindowRequested()
             onLockAllRequested: view.lockAllRequested()
-            onGuestWindowRequested: view.guestWindowRequested()
-            onNoProfileWindowRequested: view.noProfileWindowRequested()
         }
 
         ScrollArea {

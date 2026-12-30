@@ -110,15 +110,14 @@ QtObject {
     readonly property int controlLine: 18
     readonly property real controlLeading: 0.5
     readonly property int icon: 20
-    // Below the first width the profile column gets slim, below the second one only
-    // one side of the book is shown.
-    readonly property int slimWindow: 1100
     readonly property int narrowWindow: 960
-    readonly property int profileColumn: 146
-    readonly property int profileColumnSlim: 68
-    readonly property int profileSlim: 54
+    readonly property int profileColumn: 68
+    readonly property int profileTile: 54
+    readonly property int profileTileRadius: 12
+    readonly property real lockedPictureOpacity: 0.58
+    readonly property real lockOpacity: 0.5
     readonly property int profilePicture: 42
-    readonly property int profilePictureRadius: 12
+    readonly property int profilePictureRadius: 9
     readonly property int tab: 184
     // Leaves room for about six letters of the title.
     readonly property int tabNarrow: 150

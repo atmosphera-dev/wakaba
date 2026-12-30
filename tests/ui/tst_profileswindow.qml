@@ -75,7 +75,7 @@ Item {
         }
         // What the column says about each profile.
         function states() {
-            return all((item) => item instanceof ProfileButton)
+            return all((item) => item instanceof ProfileButton && item.passwordProfile)
                     .map((item) => item.handle + ": " + item.Accessible.description)
         }
         // Whether nothing of a profile can be seen.
@@ -219,7 +219,9 @@ Item {
             fillForm("school", "abc", "abc")
             tryVerify(() => shows(Book))
             verify(String(controller.picture).startsWith("file:"))
-            const listed = all((item) => item instanceof RoundedPicture)[0]
+            const listed = all(item => item instanceof ProfileButton && item.passwordProfile
+                                       && item.handle === "school")[0].contentItem
+            compare(listed.source, controller.picture)
             tryVerify(() => isRed(listed))
         }
 

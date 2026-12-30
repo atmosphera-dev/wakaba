@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Templates as T
 
 // One profile: its picture, its handle, and whether it is locked.
@@ -22,84 +21,83 @@ T.Button {
     // Until locking is done it is not said to be locked.
     required property int lockProgress
     property bool selected: false
-    // Only the picture and the lock; the handle is told on hover.
-    property bool slim: false
+    property bool passwordProfile: true
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     readonly property color ink: selected ? Theme.onDeep : Theme.ink
 
-    implicitWidth: implicitContentWidth + leftPadding + rightPadding
-    implicitHeight: implicitContentHeight + topPadding + bottomPadding
-    horizontalPadding: slim ? 6 : 4
-    verticalPadding: slim ? 6 : 10
+    readonly property bool secured: locked && lockProgress === ProfileButton.LockProgress.Done
+    readonly property string stateName: !passwordProfile ? ""
+            : lockProgress === ProfileButton.LockProgress.Working ? qsTr("Locking...")
+            : lockProgress === ProfileButton.LockProgress.Failed ? qsTr("Not locked yet")
+            : locked ? qsTr("Locked") : qsTr("Unlocked")
+    readonly property string tip: passwordProfile
+            ? qsTr("%1, %2").arg(handle).arg(stateName.toLowerCase()) : handle
+
+    implicitWidth: Theme.profileTile
+    implicitHeight: Theme.profileTile
+    padding: (Theme.profileTile - Theme.profilePicture) / 2
+    hoverEnabled: true
     text: handle
     focusPolicy: Qt.StrongFocus
     activeFocusOnTab: true
     z: visualFocus ? 1 : 0
 
     Accessible.name: handle
-    Accessible.description: stateName.text
+    Accessible.description: stateName
     Accessible.selected: selected
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
 
     background: Rectangle {
-        radius: Theme.controlRadius
-        color: button.selected ? button.selectedFill : "transparent"
+        radius: Theme.profileTileRadius
+        color: button.selected ? button.selectedFill : button.hovered ? Theme.card : "transparent"
+        border.width: button.hovered && !button.selected ? 1 : 0
+        border.color: Theme.cardBorder
 
         FocusRing {
+            around: Theme.profileTileRadius
             visible: button.visualFocus
         }
     }
 
-    contentItem: ColumnLayout {
-        spacing: 0
+    contentItem: RoundedPicture {
+        source: button.picture
+        radius: Theme.profilePictureRadius
+        opacity: button.secured ? Theme.lockedPictureOpacity : 1
+    }
+    Icon {
+        anchors.centerIn: parent
+        z: 1
+        visible: button.secured || button.lockProgress === ProfileButton.LockProgress.Working
+        name: button.secured ? "lock" : "unlock"
+        size: 34
+        opacity: button.secured ? Theme.lockOpacity : 1
+        color: button.ink
+    }
+    Rectangle {
+        anchors { right: parent.right; bottom: parent.bottom; margins: 1 }
+        z: 1
+        visible: button.lockProgress === ProfileButton.LockProgress.Failed
+        width: 21
+        height: width
+        radius: width / 2
+        color: Theme.danger
+        border.color: Theme.card
+        border.width: 1
 
-        RoundedPicture {
-            source: button.picture
-            radius: Theme.profilePictureRadius
-            Layout.preferredWidth: Theme.profilePicture
-            Layout.preferredHeight: Theme.profilePicture
-            Layout.alignment: Qt.AlignHCenter
-            Layout.bottomMargin: button.slim ? 3 : 5
-        }
-        UiText {
-            visible: !button.slim
-            text: button.handle
-            font: Theme.profileFont
-            color: button.ink
-            elide: Text.ElideRight
-            Layout.maximumWidth: button.availableWidth
-            Layout.preferredHeight: 21
-            Layout.alignment: Qt.AlignHCenter
-            Layout.bottomMargin: 2
-        }
-        RowLayout {
-            spacing: 4
-            Layout.preferredHeight: button.slim ? 18 : 21
-            Layout.alignment: Qt.AlignHCenter
-
-            Icon {
-                name: button.locked && button.lockProgress === ProfileButton.LockProgress.Done
-                      ? "lock" : "unlock"
-                size: button.slim ? 18 : 19
-                color: button.ink
-            }
-            UiText {
-                id: stateName
-
-                visible: !button.slim
-                text: button.lockProgress === ProfileButton.LockProgress.Working ? qsTr("Locking...")
-                    : button.lockProgress === ProfileButton.LockProgress.Failed ? qsTr("Not locked yet")
-                    : button.locked ? qsTr("Locked") : qsTr("Unlocked")
-                font: Theme.profileStateFont
-                color: button.ink
-            }
+        Icon {
+            anchors.centerIn: parent
+            name: "alert"
+            size: 15
+            color: Theme.onDeep
         }
     }
 
     Tip {
-        text: button.slim ? qsTr("%1: %2").arg(button.handle).arg(stateName.text) : ""
-        shown: button.hovered
+        x: button.width + 10
+        y: -height
+        text: button.tip
+        shown: button.hovered || button.visualFocus
     }
 }

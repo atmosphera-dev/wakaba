@@ -81,17 +81,19 @@ Item {
             return [
                 { tag: "profiles", frame: 1, controls: [
                     "Add profile", "school", "personal", "general", "Lock all",
-                    "New guest window", "New no-profile window",
+                    "Guest", "No profile",
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
                     "school: encrypted on disk", "Menu",
                     "Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
+                    "No profile", "Guest", "Add profile",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
                     "No profile", "Menu", "Back", "Forward", "Reload", "Address", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
+                    "No profile", "Guest", "Add profile",
                     "New tab", "Close New tab", "Add tab", "Guest", "Menu",
                     "Back", "Forward", "Reload", "Address", "Site records", "Settings",
                     "Fold between page and source"
@@ -183,8 +185,8 @@ Item {
                 { tag: "Add profile", name: "addProfileRequested" },
                 { tag: "personal", name: "profileChosen", argument: "personal" },
                 { tag: "Lock all", name: "lockAllRequested" },
-                { tag: "New guest window", name: "guestWindowRequested" },
-                { tag: "New no-profile window", name: "noProfileWindowRequested" },
+                { tag: "Guest", name: "guestWindowRequested" },
+                { tag: "No profile", name: "noProfileWindowRequested" },
                 { tag: "Rock types", name: "tabChosen", argument: 3 },
                 { tag: "Close World atlas", name: "tabCloseRequested", argument: 2 },
                 { tag: "Add tab", name: "newTabRequested" },
@@ -215,8 +217,8 @@ Item {
         function test_lockedProfile() {
             open(4)
             compare(names().sort(), [
-                "Add profile", "school", "personal", "general", "Lock all", "New guest window",
-                "New no-profile window", "Settings", "Menu", "Password for personal", "Show password",
+                "Add profile", "school", "personal", "general", "Lock all", "Guest",
+                "No profile", "Settings", "Menu", "Password for personal", "Show password",
                 "Unlock personal"].sort())
             verify(named("Password for personal").activeFocus)
             compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
@@ -337,7 +339,7 @@ Item {
             // With room again both are there.
             resize(1440)
             verify(part(PagePane) && part(SourcePane))
-            compare(part(ProfileColumn).width, 146)
+            compare(part(ProfileColumn).width, 68)
         }
 
         function test_closedStaysClosed() {
@@ -381,9 +383,9 @@ Item {
                           "school: encrypted on disk"]
             compare(names().sort(), wide.filter((name) => !gone.includes(name))
                                         .concat("Open source", "school: encrypted").sort())
-            for (const name of ["Lock", "Site records", "Lock all", "New guest window",
-                                "New no-profile window", "Add profile"])
-                compare((named(name) as FlatButton).tip, name)
+            for (const name of ["Lock", "Site records", "Lock all", "Guest",
+                                "No profile", "Add profile"])
+                compare(named(name).tip, name)
             compare(named("personal").Accessible.description, "Locked")
         }
 
@@ -391,7 +393,7 @@ Item {
             open(1)
             resize(900)
             for (const name of ["Add profile", "personal", "general", "Lock all",
-                                "New guest window", "New no-profile window"])
+                                 "Guest", "No profile"])
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)
         }
@@ -423,7 +425,7 @@ Item {
         function test_strips() {
             open(17)
             const strip = part(DownloadStrip)
-            compare(Finder.placeIn(strip, window), Qt.rect(146, 106, 1294, 57))
+            compare(Finder.placeIn(strip, window), Qt.rect(68, 106, 1372, 57))
             compare(Finder.placeIn(part(Book), window).y, 163)
             mouseClick(named("Save"))
             tryVerify(() => strip.phase === DownloadStrip.Phase.Saved, 10000)
@@ -506,10 +508,10 @@ Item {
             open(5)
             const bar = () => Finder.all(window, (item) => item instanceof InfoBar)[0]
             verify(bar())
-            mouseClick(named("No profile"))
+            mouseClick(Finder.all(window, item => item instanceof FlatButton && item.text === "No profile")[0])
             verify(!bar())
             keyClick(Qt.Key_Tab)
-            mouseClick(named("No profile"))
+            mouseClick(Finder.all(window, item => item instanceof FlatButton && item.text === "No profile")[0])
             compare(bar().text, "Nothing about the sites you visit is kept, not even until you close the tab")
         }
 
@@ -535,8 +537,7 @@ Item {
                    "Menu"])
             level(["Back", "Forward", "Reload", "Address", "Lock", "Site records", "Settings"])
 
-            const column = ["school", "personal", "general", "Lock all", "New guest window",
-                            "New no-profile window"]
+            const column = ["school", "personal", "general", "Lock all", "Guest", "No profile"]
             for (const name of column)
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)
@@ -567,9 +568,9 @@ Item {
             root.width = data.width
             open(data.frame)
             const place = Finder.placeIn(named("Menu"), window)
-            for (const name of names().filter((name) => name !== "Menu"))
-                verify(Finder.placeIn(named(name), window).x < place.x
-                       || Finder.placeIn(named(name), window).y > place.y, name)
+            for (const item of Finder.all(window, item => item.activeFocusOnTab && nameOf(item) !== "Menu"))
+                verify(Finder.placeIn(item, window).x < place.x
+                       || Finder.placeIn(item, window).y > place.y, nameOf(item))
             if (data.tag !== "locked")
                 fuzzyCompare(Finder.centerX(named("Menu"), window),
                              Finder.centerX(named("Settings"), window), 0.51)
