@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
@@ -19,6 +21,10 @@ FocusScope {
     property alias picture: createPage.picture
     property alias pictureProblem: createPage.pictureProblem
     property alias attempt: createPage.attempt
+    property string iconId
+    property bool picking: false
+    onCreatingChanged: picking = false
+    signal iconChosen(string iconId)
 
     // The kid wants a profile, and the form for it.
     signal started()
@@ -32,6 +38,7 @@ FocusScope {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+        enabled: !view.picking
 
         FirstStartPage {
             visible: !view.creating
@@ -48,8 +55,31 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPictureRequested: view.pictureRequested()
+            onPickerRequested: view.picking = true
             onCreateRequested: (handle, password) => view.createRequested(handle, password)
             onCanceled: view.canceled()
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: view.picking
+        focus: active
+        sourceComponent: IconPicker {
+            creating: true
+            handle: view.handle
+            profileIcon: view.iconId
+            onPicked: (kind, id) => {
+                view.iconChosen(id)
+                closeRequested()
+            }
+            onPictureRequested: {
+                closeRequested()
+                view.pictureRequested()
+            }
+            onCloseRequested: {
+                view.picking = false
+                createPage.focusPickerButton()
+            }
         }
     }
 }

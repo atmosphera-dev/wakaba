@@ -23,6 +23,10 @@ QtObject {
     function baseColor(kind: int): color {
         return ProfileIcons.base(defaultIcon(kind))
     }
+    function profileImage(id: string, fallback: url, pixels: int): url {
+        const picture = ProfileIcons.picture(id, pixels)
+        return String(picture) ? picture : fallback
+    }
     function deepColor(kind: int): color {
         return ProfileIcons.deep(defaultIcon(kind))
     }

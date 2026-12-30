@@ -14,8 +14,15 @@ Item {
 
     required property ProfilesController controller
     property bool choosing: false
+    property bool replacing: false
+    signal replacementChosen(url file)
 
     function open() {
+        replacing = false
+        choosing = true
+    }
+    function replace() {
+        replacing = true
         choosing = true
     }
 
@@ -24,7 +31,11 @@ Item {
 
         wanted: chooser.choosing
         onAccepted: {
-            chooser.controller.choosePicture((asking.item as FileDialog).selectedFile)
+            const file = (asking.item as FileDialog).selectedFile
+            if (chooser.replacing)
+                chooser.replacementChosen(file)
+            else
+                chooser.controller.choosePicture(file)
             chooser.choosing = false
         }
         onRejected: chooser.choosing = false

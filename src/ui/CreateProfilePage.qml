@@ -48,6 +48,11 @@ LeafPane {
     property int attempt: CreateProfilePage.Attempt.Idle
 
     signal pictureRequested()
+    signal pickerRequested()
+
+    function focusPickerButton() {
+        pick.forceActiveFocus(Qt.TabFocusReason)
+    }
     // The password goes to the first one who takes it; see PasswordHandover.
     signal createRequested(string handle, PasswordHandover password)
     signal canceled()
@@ -177,9 +182,18 @@ LeafPane {
                         Layout.preferredWidth: 48
                         Layout.preferredHeight: 48
                     }
-                    ColumnLayout {
-                        spacing: 5
+                    Flow {
+                        spacing: 10
+                        Layout.fillWidth: true
 
+                        LeafButton {
+                            id: pick
+                            text: qsTr("Pick an icon")
+                            font: Theme.noticeFont
+                            enabled: !page.working
+                            implicitHeight: 40
+                            onClicked: page.pickerRequested()
+                        }
                         LeafButton {
                             glyph: "picture"
                             text: qsTr("Choose a picture")
@@ -187,12 +201,6 @@ LeafPane {
                             enabled: !page.working
                             implicitHeight: 40
                             onClicked: page.pictureRequested()
-                        }
-                        LeafText {
-                            words: qsTr("Use any image on this computer.")
-                            font: Theme.leafNoteFont
-                            line: Theme.leafNoteLine
-                            Layout.topMargin: 0
                         }
                     }
                 }

@@ -208,6 +208,20 @@ private slots:
         QCOMPARE(registry.profiles().first().id, school);
     }
 
+    void iconSurvivesReopening()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid id = add(registry, u"school"_s);
+        QVERIFY(registry.profile(id)->iconId.isEmpty());
+        QCOMPARE(registry.setPicture(id, ProfilePicture::icon(u"bunny"_s)), RegistryResult::Done);
+        const auto reopened = ProfileRegistry(m_path).profile(id);
+        QVERIFY(reopened);
+        QCOMPARE(reopened->iconId, u"bunny"_s);
+        QVERIFY(reopened->picture.isEmpty());
+        QCOMPARE(registry.setPicture(id, picture(Qt::blue)), RegistryResult::Done);
+        QVERIFY(ProfileRegistry(m_path).profile(id)->iconId.isEmpty());
+    }
+
     void changesThePicture()
     {
         ProfileRegistry registry(m_path);

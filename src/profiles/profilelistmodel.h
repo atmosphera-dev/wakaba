@@ -32,6 +32,7 @@ public:
         LockedRole,
         // A ProfileSession::LockProgress.
         LockProgressRole,
+        IconIdRole,
     };
     Q_ENUM(Role)
 
@@ -50,6 +51,7 @@ private:
         QUuid id;
         QString handle;
         QUrl picture;
+        QString iconId;
         ProfileSession::State state = ProfileSession::State::Locked;
         ProfileSession::LockReason lockReason = ProfileSession::LockReason::None;
         ProfileSession::LockProgress lockProgress = ProfileSession::LockProgress::Done;

@@ -67,6 +67,7 @@ qt_add_qml_module(wakaba_ui
         Geometry.js
         HiddenNote.qml
         Icon.qml
+        IconPicker.qml
         InfoBar.qml
         JoiningLine.qml
         LeafButton.qml

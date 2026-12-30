@@ -91,6 +91,7 @@ Item {
             fields()[0].forceActiveFocus()
             type("secret")
             waitForPolish(root.Window.window)
+            named("Cancel").forceActiveFocus(Qt.TabFocusReason)
             mouseClick(named("Cancel"))
             compare(spy.count, 1)
             verify(!setup.creating)
@@ -107,6 +108,8 @@ Item {
             const spy = spyOn("createRequested")
             type("school")
             compare(setup.handle, "school")
+            keyClick(Qt.Key_Tab)
+            verify(named("Pick an icon").activeFocus)
             keyClick(Qt.Key_Tab)
             verify(named("Choose a picture").activeFocus)
             fields()[0].forceActiveFocus()
@@ -140,12 +143,14 @@ Item {
                 field.forceActiveFocus()
                 type("meow")
             }
+            named("Create profile").forceActiveFocus(Qt.TabFocusReason)
             mouseClick(named("Create profile"))
             tryVerify(() => problems().length === 1)
             verify(problems()[0].startsWith("The profile was not created."))
             compare(setup.handle, "school")
             verify(fields()[0].activeFocus)
             // Not said again when the form is opened anew.
+            named("Cancel").forceActiveFocus(Qt.TabFocusReason)
             mouseClick(named("Cancel"))
             mouseClick(named("Create a profile"))
             compare(problems(), [])
@@ -270,6 +275,8 @@ Item {
             verify(Finder.placeIn(headings[1], setup).y > Finder.placeIn(named("Handle"), setup).bottom)
             const password = all(item => item instanceof PasswordField)[0]
             compare(Finder.placeIn(named("Handle"), setup).x, Finder.placeIn(password, setup).x)
+            fuzzyCompare(Finder.centerY(named("Pick an icon"), setup),
+                         Finder.centerY(named("Choose a picture"), setup), 0.51)
             fuzzyCompare(Finder.centerY(named("Create profile"), setup),
                          Finder.centerY(named("Cancel"), setup), 0.51)
             const labels = all(item => item instanceof FieldLabel)

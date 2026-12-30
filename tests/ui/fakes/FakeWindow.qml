@@ -55,7 +55,8 @@ WindowView {
     }
     readonly property FakeSettings settingsPage: FakeSettings {
         anchors.fill: parent
-        visible: window.place === PlaceButtons.Place.Settings
+        visible: window.place === PlaceButtons.Place.Settings && !window.picking
+        onPickerRequested: window.picking = true
         handle: window.profileLocked ? "" : "school"
         showSource: !window.sourceClosed
         onSourceRequested: (shown) => window.sourceClosed = !shown
@@ -63,7 +64,12 @@ WindowView {
 
     // Puts the keyboard focus and the values where the frame has them.
     function settle() {
-        if (["records", "forget", "forget-all"].includes(screen)) {
+        if (screen === "menu") {
+            toggleMenu()
+        } else if (screen === "picker") {
+            place = PlaceButtons.Place.Settings
+            picking = true
+        } else if (["records", "forget", "forget-all"].includes(screen)) {
             place = PlaceButtons.Place.Records
             recordsPage.choose("wikipedia.org")
             if (screen === "forget")
@@ -140,7 +146,20 @@ WindowView {
     sourceModel: source
     stylesModel: styles
 
-    placeItem: [recordsPage, settingsPage]
+    property bool picking: false
+    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
+    readonly property Loader picker: Loader {
+        anchors.fill: parent
+        active: window.picking
+        focus: active
+        sourceComponent: IconPicker {
+            handle: "school"
+            profileIcon: "open-book"
+            onCloseRequested: window.picking = false
+            onPicked: window.picking = false
+        }
+    }
+    placeItem: [recordsPage, settingsPage, picker]
     backLabel: profileLocked ? "Back to " + selectedProfile : "Back to Volcanoes"
     onRecordsRequested: place = PlaceButtons.Place.Records
     onSettingsRequested: place = PlaceButtons.Place.Settings

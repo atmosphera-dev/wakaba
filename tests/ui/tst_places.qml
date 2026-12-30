@@ -91,6 +91,18 @@ Item {
             compare(count(LockPage), 1)
         }
 
+        function test_backFromPicker() {
+            open({})
+            click("Settings")
+            click("Pick an icon")
+            compare(count(IconPicker), 1)
+            click("Back to Volcanoes")
+            compare(count(Book), 1)
+            click("Settings")
+            compare(count(IconPicker), 0)
+            compare(count(SettingsPage), 1)
+        }
+
         function test_levels() {
             open({ screen: "records" })
             const line = Finder.centerY(named("Back to Volcanoes"), window)

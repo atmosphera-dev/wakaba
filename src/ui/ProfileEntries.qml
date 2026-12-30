@@ -23,7 +23,7 @@ QtObject {
         readonly property bool selected: entries.kind === kind
         readonly property bool locked: false
         readonly property int lockProgress: ProfileButton.LockProgress.Done
-        readonly property url picture: ProfileIcons.picture(icon, 128)
+        readonly property url picture: ProfileIcons.picture(icon, Theme.profilePicture)
     }
 
     readonly property Mode noProfile: Mode {
@@ -40,7 +40,8 @@ QtObject {
         model: entries.kind === Theme.WindowKind.Profiles ? entries.profiles ?? null : null
         delegate: QtObject {
             required property string handle
-            required property url picture
+            required property var model
+            readonly property url picture: Theme.profileImage(model.iconId ?? "", model.picture, Theme.profilePicture)
             required property bool locked
             required property int lockProgress
             readonly property int kind: Theme.WindowKind.Profiles

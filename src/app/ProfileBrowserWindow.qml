@@ -226,6 +226,7 @@ Window {
                 place: profileSurface.place
                 handle: window.controller.locked ? "" : window.controller.handle
                 showSource: !profileSurface.sourceClosed
+                onPickerRequested: profileSurface.pickIcon()
                 onSourceRequested: (shown) => profileSurface.sourceClosed = !shown
             }
         }
@@ -237,6 +238,13 @@ Window {
         onNoProfileWindowRequested: window.noProfileWindowRequested()
         onQuitRequested: window.quitRequested()
         onPictureRequested: window.pictureRequested()
+        onReplacementRequested: pictureChooser.replace()
+        Connections {
+            target: pictureChooser
+            function onReplacementChosen(file: url) {
+                profileSurface.replacePicture(file)
+            }
+        }
 
         BrowsingView {
             id: presentation

@@ -26,6 +26,7 @@ LeafPane {
     property bool timesOpen: false
     property bool showSource: true
     signal sourceRequested(bool shown)
+    signal pickerRequested()
 
     // After how many minutes without use the profile locks, and what there is to
     // choose from. 0 means never.
@@ -104,6 +105,12 @@ LeafPane {
                 LeafText {
                     words: qsTr("These choices only affect %1.")
                     values: [page.handle]
+                }
+                LeafButton {
+                    text: qsTr("Pick an icon")
+                    glyph: "picture"
+                    Layout.topMargin: 14
+                    onClicked: page.pickerRequested()
                 }
                 LeafHeading {
                     section: true

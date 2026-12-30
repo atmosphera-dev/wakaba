@@ -15,6 +15,7 @@ Item {
     required property string handle
     property bool showSource: true
     signal sourceRequested(bool shown)
+    signal pickerRequested()
 
     ProfileRecordsPage {
         anchors.fill: parent
@@ -27,6 +28,7 @@ Item {
         visible: places.place === PlaceButtons.Place.Settings
         controller: places.settings
         showSource: places.showSource
+        onPickerRequested: places.pickerRequested()
         onSourceRequested: (shown) => places.sourceRequested(shown)
         handle: places.handle
     }

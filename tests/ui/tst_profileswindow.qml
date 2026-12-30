@@ -217,6 +217,84 @@ Item {
             return Qt.colorEqual(grabImage(root).pixel(Finder.centerX(item, root),
                                                        Finder.centerY(item, root)), "red")
         }
+        function test_icon() {
+            open([])
+            keyClick(Qt.Key_Return)
+            const controller = window.controller
+            compare(controller.newIconId, "open-book")
+            type("school")
+            click("Pick an icon")
+            tryVerify(() => button("Open Book").activeFocus)
+            const picker = all(item => item instanceof IconPicker)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            compare(tiles.length, 50)
+            for (const tile of tiles) {
+                const caption = Finder.all(tile, item => item instanceof UiText)[0]
+                verify(!caption.truncated && tile.width >= caption.contentWidth + 12, tile.label)
+            }
+            tiles[0].forceActiveFocus(Qt.TabFocusReason)
+            for (const tile of tiles) {
+                verify(tile.activeFocus && tile.visualFocus, tile.Accessible.name)
+                keyClick(Qt.Key_Tab)
+            }
+            verify(button("Or use your own picture").activeFocus)
+            keyClick(Qt.Key_Escape)
+            verify(button("Pick an icon").activeFocus)
+            compare(controller.newIconId, "open-book")
+            click("Pick an icon")
+            click("Bunny")
+            compare(controller.newIconId, "bunny")
+            compare(all(item => item instanceof TextBox)[0].text, "school")
+            const fields = all(item => item instanceof PasswordInput)
+            for (const field of fields) {
+                field.forceActiveFocus()
+                type("abc")
+            }
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(Book))
+            compare(controller.iconId, "bunny")
+            compare(window.deep, ProfileIcons.deep("bunny"))
+            compare(button("school").picture, ProfileIcons.picture("bunny", 42))
+            click("Settings")
+            click("Pick an icon")
+            const settingsPicker = all(item => item instanceof IconPicker)[0]
+            const targets = Finder.all(settingsPicker, item => item instanceof FlatButton
+                                       && ["school", "Guest", "No profile"].includes(item.text))
+            compare(targets.length, 3)
+            for (const [i, id] of ["bunny", "waving-hand", "rainbow"].entries()) {
+                const image = Finder.all(targets[i], item => item instanceof RoundedPicture)[0]
+                compare(image.source, ProfileIcons.picture(id, 30))
+            }
+            compare(Finder.all(settingsPicker, item => item.glyph === "close").length, 0)
+            click("Home")
+            compare(controller.iconId, "home")
+            compare(window.base, ProfileIcons.base("home"))
+            const mode = createTemporaryObject(spyComponent, root, {
+                target: window, signalName: "modeIconChosen"
+            })
+            for (const name of ["Guest", "No profile"]) {
+                click("Pick an icon")
+                waitForPolish(root.Window.window)
+                const panel = all(item => item instanceof IconPicker)[0]
+                const target = Finder.all(panel, item => item instanceof FlatButton && item.text === name)[0]
+                mouseClick(target)
+                compare(panel.targetName, name)
+                verify(!Finder.all(panel, item => item.text === "Or use your own picture").length)
+                click("Bunny")
+                compare(Array.from(mode.signalArguments.pop()),
+                        [name === "Guest" ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile, "bunny"])
+                compare(controller.iconId, "home")
+            }
+            click("Pick an icon")
+            window.replacePicture(window.fake.pictureFile(false))
+            verify(shows(IconPicker))
+            compare(controller.iconId, "home")
+            window.replacePicture(window.fake.pictureFile())
+            verify(!shows(IconPicker))
+            compare(controller.iconId, "")
+            compare(button("school").picture, controller.picture)
+        }
+
         function test_picture() {
             open([])
             const spy = createTemporaryObject(spyComponent, root, { target: window,
