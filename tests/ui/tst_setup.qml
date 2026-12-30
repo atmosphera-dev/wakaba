@@ -66,8 +66,8 @@ Item {
         }
 
         function test_firstStart_data() {
-            return [{ tag: "New guest window", name: "guestWindowRequested" },
-                    { tag: "New no-profile window", name: "noProfileWindowRequested" }]
+            return [{ tag: "Use Guest", name: "guestWindowRequested" },
+                    { tag: "Use no profile", name: "noProfileWindowRequested" }]
         }
         function test_firstStart(data) {
             open(false)
@@ -106,8 +106,7 @@ Item {
             open(true)
             const spy = spyOn("createRequested")
             type("school")
-            // The preview follows.
-            compare(texts().filter((text) => text === "school").length, 1)
+            compare(setup.handle, "school")
             keyClick(Qt.Key_Tab)
             verify(named("Choose a picture").activeFocus)
             fields()[0].forceActiveFocus()
@@ -223,7 +222,7 @@ Item {
         function test_picture(data) {
             open(true)
             const pictures = all((item) => item instanceof RoundedPicture)
-            compare(pictures.length, 2)
+            compare(pictures.length, 1)
             mouseClick(named("Choose a picture"))
             for (const picture of pictures)
                 verify(String(picture.source).endsWith("general.svg"))
@@ -266,19 +265,26 @@ Item {
 
         function test_layout() {
             open(true)
-            // Both sides begin at the same height, and their fields are level.
+            // The password section follows the handle and shares its left edge.
             const headings = all((item) => item instanceof LeafHeading)
-            compare(Finder.placeIn(headings[0], setup).y, Finder.placeIn(headings[2], setup).y)
-            fuzzyCompare(Finder.centerY(named("Handle"), setup), Finder.centerY(fields()[0], setup),
-                         0.51)
+            verify(Finder.placeIn(headings[1], setup).y > Finder.placeIn(named("Handle"), setup).bottom)
+            const password = all(item => item instanceof PasswordField)[0]
+            compare(Finder.placeIn(named("Handle"), setup).x, Finder.placeIn(password, setup).x)
             fuzzyCompare(Finder.centerY(named("Create profile"), setup),
                          Finder.centerY(named("Cancel"), setup), 0.51)
-            // Everything on a side has the same left edge.
-            for (const name of ["Handle"])
-                compare(Finder.placeIn(named(name), setup).x, Finder.placeIn(headings[0], setup).x)
+            const labels = all(item => item instanceof FieldLabel)
+            compare(labels.length, 4)
+            const fields = [named("Handle"), named("Choose a picture"), password,
+                            all(item => item instanceof PasswordField)[1]]
+            for (let i = 0; i < labels.length; ++i) {
+                const label = Finder.placeIn(labels[i], setup)
+                compare(label.x, Finder.placeIn(headings[0], setup).x)
+                verify(label.right <= Finder.placeIn(fields[i], setup).x)
+            }
+            verify(Finder.placeIn(named("Cancel"), setup).bottom <= 900 - 49)
             compare(Finder.placeIn(named("Create profile"), setup).x,
-                    Finder.placeIn(headings[2], setup).x)
-            // A column is in the middle of its side.
+                    Finder.placeIn(headings[1], setup).x)
+            compare(all(item => item instanceof LeafPane).length, 1)
             for (const pane of all((item) => item instanceof LeafPane)) {
                 const box = Finder.all(pane, (item) => item instanceof LeafText)[0]
                 fuzzyCompare(Finder.centerX(box, setup), Finder.centerX(pane, setup), 0.51)

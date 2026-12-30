@@ -55,6 +55,8 @@ Item {
             open({})
             click("Site records")
             compare(count(SiteRecordsPage), 1)
+            compare(Finder.all(window, item => item instanceof FlatButton
+                               && item.Accessible.name === "Back to Volcanoes").length, 1)
             // No address and no page that could be mistaken for this one.
             compare(count(AddressField) + count(Book), 0)
             compare(count(TabStrip), 1)
@@ -129,7 +131,7 @@ Item {
             window.width = data.width
             window.height = data.height
             waitForPolish(root.Window.window)
-            const own = Finder.all(window, (item) => item instanceof Spread)[0]
+            const own = Finder.all(window, (item) => item instanceof LeafPane)[0]
             for (const text of Finder.all(own, (item) => item instanceof UiText)) {
                 verify(!text.truncated, text.text)
                 verify(text.width === 0 || text.contentWidth <= text.width + 1, text.text)

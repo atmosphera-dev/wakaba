@@ -19,9 +19,9 @@ FlatButton {
     horizontalPadding: plain ? 18 : 17
     font: Theme.profileFont
     lineHeight: 21
-    ink: plain ? palette.text : Theme.onDeep
+    ink: plain ? Theme.blue : Theme.onDeep
     fill: plain ? Theme.quietButton
         : look === LeafButton.Look.Danger ? Theme.danger
-                                          : Theme.deepColor(Theme.WindowKind.Profiles)
+                                          : Theme.blue
     edge: plain ? Theme.quietButtonBorder : "transparent"
 }

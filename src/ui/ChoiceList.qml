@@ -12,7 +12,7 @@ import QtQuick.Templates as T
 //
 // The Tab key stops once, at the choice that is made; Up and Down go to the next
 // one and choose it.
-ColumnLayout {
+GridLayout {
     id: list
 
     // The words for the choices, and which of them is made; -1 for none.
@@ -36,7 +36,12 @@ ColumnLayout {
             focusChosen()
     }
 
-    spacing: 0
+    columns: width >= 480 ? 3 : width >= 304 ? 2 : 1
+    uniformCellWidths: true
+    columnSpacing: 12
+    rowSpacing: 4
+    Layout.topMargin: 10
+    Layout.bottomMargin: 10
     Layout.fillWidth: true
     Accessible.role: Accessible.Grouping
     Accessible.name: label
@@ -72,9 +77,9 @@ ColumnLayout {
 
             background: Rectangle {
                 radius: Theme.matchRadius
-                color: choice.made ? Theme.match : "transparent"
+                color: choice.made ? Theme.current : Theme.card
                 border.width: choice.made ? 2 : 0
-                border.color: Theme.outline
+                border.color: Theme.blue
 
                 FocusRing {
                     visible: choice.visualFocus
@@ -89,7 +94,7 @@ ColumnLayout {
                     radius: 9
                     color: "white"
                     border.width: 2
-                    border.color: choice.made ? Theme.deepColor(Theme.WindowKind.Profiles)
+                    border.color: choice.made ? Theme.blue
                                               : Theme.choiceBorder
 
                     Rectangle {

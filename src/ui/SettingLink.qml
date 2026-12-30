@@ -5,7 +5,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-// A setting, or a group of them, whose choices are on the other side of the book.
+// A setting or group with choices below it.
 T.Button {
     id: link
 
@@ -14,6 +14,7 @@ T.Button {
     property string value
     // Whether its choices are shown.
     property bool chosen: false
+    property bool framed: true
 
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: 62
@@ -31,9 +32,9 @@ T.Button {
 
     background: Rectangle {
         radius: Theme.matchRadius
-        color: link.chosen ? Theme.match : "transparent"
-        border.width: link.chosen ? 2 : 0
-        border.color: Theme.outline
+        color: !link.framed ? "transparent" : link.chosen ? Theme.current : Theme.card
+        border.width: link.framed ? 1 : 0
+        border.color: Theme.quietButtonBorder
 
         FocusRing {
             visible: link.visualFocus
@@ -59,7 +60,7 @@ T.Button {
             Layout.rightMargin: 4
         }
         Icon {
-            name: "forward"
+            name: link.chosen ? "up" : "down"
         }
     }
 }

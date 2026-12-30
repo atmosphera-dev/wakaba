@@ -225,8 +225,8 @@ Window {
                 settings: window.currentOwner?.settings ?? null
                 place: profileSurface.place
                 handle: window.controller.locked ? "" : window.controller.handle
-                closeLabel: profileSurface.backLabel
-                onCloseRequested: profileSurface.place = PlaceButtons.Place.None
+                showSource: !profileSurface.sourceClosed
+                onSourceRequested: (shown) => profileSurface.sourceClosed = !shown
             }
         }
         // Not a page behind the settings.

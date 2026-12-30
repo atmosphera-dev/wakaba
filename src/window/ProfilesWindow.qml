@@ -23,7 +23,8 @@ WindowView {
         SettingsPage {
             visible: window.place === PlaceButtons.Place.Settings
             handle: window.profileLocked ? "" : window.selectedProfile
-            closeLabel: window.backLabel
+            showSource: !window.sourceClosed
+            onSourceRequested: (shown) => window.sourceClosed = !shown
             lockChoices: window.controller.lockChoices
             lockMinutes: window.controller.lockMinutes
             lockWithComputer: window.controller.lockWithComputer
@@ -31,7 +32,6 @@ WindowView {
             onLockMinutesRequested: (minutes) => window.controller.setLockMinutes(minutes)
             onLockWithComputerRequested: (on) => window.controller.setLockWithComputer(on)
             onPopupNoticeRequested: (on) => window.controller.setPopupNotice(on)
-            onCloseRequested: window.place = PlaceButtons.Place.None
         }
     }
 

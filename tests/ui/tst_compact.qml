@@ -180,6 +180,7 @@ Item {
                    description(first) + " overlaps " + description(second))
         }
         function answers(safe, confirm) {
+            waitForPolish(root.Window.window)
             reach(named(safe))
             visibleControl(named(confirm))
             disjoint(named(safe), named(confirm))
@@ -213,10 +214,9 @@ Item {
             for (const size of path) {
                 resize(size)
                 walk()
-                const spread = all(item => item instanceof Spread)[0]
-                const area = Finder.all(spread, item => item instanceof ScrollArea)[0]
-                const minima = [spread.minimumLeftWidth, spread.minimumRightWidth,
-                                area.contentLength]
+                const panel = all(item => item instanceof LeafPane)[0]
+                const area = Finder.all(panel, item => item instanceof ScrollArea || item instanceof ListView)[0]
+                const minima = [panel.minimumWidth, area.width, area.contentLength ?? area.contentHeight]
                 if (previous[size.tag]) {
                     for (let index = 0; index < minima.length; ++index)
                         fuzzyCompare(minima[index], previous[size.tag][index], 0.01,
@@ -277,7 +277,7 @@ Item {
             compare(area.offset, 0)
             // The shared top row belongs to the window, outside SetupView.
             compare(Finder.placeIn(leaf, root).y, Theme.paneLabel)
-            compare(Finder.placeIn(headings[0], root).y, Theme.paneLabel + Theme.setupMargin)
+            compare(Finder.placeIn(headings[0], root).y, Theme.paneLabel + Theme.leafMargin)
             verify(shown(headings[0]), "Initial create heading is inside its clipping ancestors")
         }
         function test_create_data() { return sizes() }
@@ -369,6 +369,8 @@ Item {
         function test_places(data) {
             open(browserComponent, data, { screen: data.screen })
             surface.settle()
+            // Collect the keyboard stops after ListView has laid out the new delegates.
+            waitForPolish(root.Window.window)
             walk()
             if (data.screen === "settings") {
                 const choices = all(item => item instanceof ChoiceList)[0]

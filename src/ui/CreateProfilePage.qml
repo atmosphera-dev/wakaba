@@ -6,10 +6,10 @@ import QtQuick.Layouts
 
 // Asks for what a new profile needs: a handle, a picture and a password. Which
 // handles and pictures are possible is decided outside.
-Spread {
+LeafPane {
     id: page
-    minimumLeftWidth: leftPane.minimumWidth
-    minimumRightWidth: rightPane.minimumWidth
+    glyph: "lock"
+    title: qsTr("Password profiles")
 
     enum HandleProblem {
         None,
@@ -104,19 +104,29 @@ Spread {
         failure.announce()
     }
 
-    leftLeaf: LeafPane {
-        id: leftPane
-        contentMinimumWidth: leftColumn.minimumWidth
-        anchors.fill: parent
-        pageSide: true
-        glyph: "star"
-        title: qsTr("Your profile")
+    component Entry: GridLayout {
+        property alias label: caption.text
 
-        LeafColumn {
-            id: leftColumn
-            anchors.fill: parent
-            widest: Theme.setupColumn
-            margin: Theme.setupMargin
+        Layout.fillWidth: true
+        Layout.topMargin: 18
+        columns: width >= 600 ? 2 : 1
+        columnSpacing: 16
+        rowSpacing: 8
+
+        FieldLabel {
+            id: caption
+            Layout.topMargin: 0
+            Layout.bottomMargin: 0
+            Layout.preferredWidth: 158
+        }
+    }
+
+    LeafColumn {
+        anchors.fill: parent
+        widest: Theme.sheetWidth
+
+        ColumnLayout {
+            spacing: 0
 
             LeafHeading {
                 text: qsTr("Create a profile")
@@ -124,17 +134,17 @@ Spread {
             LeafText {
                 words: qsTr("Pick a handle and a picture you recognize.")
             }
-            FieldLabel {
-                text: qsTr("Handle")
-            }
-            TextBox {
-                id: handleBox
-
+            Entry {
                 label: qsTr("Handle")
-                readOnly: page.working
-                Accessible.description: handleText.text
-                Layout.fillWidth: true
-                onAccepted: page.submit()
+                TextBox {
+                    id: handleBox
+
+                    label: qsTr("Handle")
+                    readOnly: page.working
+                    Accessible.description: handleText.text
+                    Layout.fillWidth: true
+                    onAccepted: page.submit()
+                }
             }
             ProblemText {
                 id: handleText
@@ -155,34 +165,35 @@ Spread {
                 }
                 Layout.topMargin: 8
             }
-            FieldLabel {
-                text: qsTr("Picture")
-            }
-            RowLayout {
-                spacing: 18
+            Entry {
+                label: qsTr("Picture")
+                RowLayout {
+                    spacing: 18
+                    Layout.fillWidth: true
 
-                RoundedPicture {
-                    source: page.picture
-                    radius: 18
-                    Layout.preferredWidth: 70
-                    Layout.preferredHeight: 70
-                }
-                ColumnLayout {
-                    spacing: 5
-
-                    LeafButton {
-                        glyph: "picture"
-                        text: qsTr("Choose a picture")
-                        font: Theme.noticeFont
-                        enabled: !page.working
-                        implicitHeight: 40
-                        onClicked: page.pictureRequested()
+                    RoundedPicture {
+                        source: page.picture
+                        radius: 10
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
                     }
-                    LeafText {
-                        words: qsTr("Use any image on this computer.")
-                        font: Theme.leafNoteFont
-                        line: Theme.leafNoteLine
-                        Layout.topMargin: 0
+                    ColumnLayout {
+                        spacing: 5
+
+                        LeafButton {
+                            glyph: "picture"
+                            text: qsTr("Choose a picture")
+                            font: Theme.noticeFont
+                            enabled: !page.working
+                            implicitHeight: 40
+                            onClicked: page.pictureRequested()
+                        }
+                        LeafText {
+                            words: qsTr("Use any image on this computer.")
+                            font: Theme.leafNoteFont
+                            line: Theme.leafNoteLine
+                            Layout.topMargin: 0
+                        }
                     }
                 }
             }
@@ -195,83 +206,34 @@ Spread {
                 onTextChanged: if (visible)
                     announce()
             }
-            LeafRule {}
-            LeafHeading {
-                section: true
-                text: qsTr("While locked")
-            }
-            RowLayout {
-                spacing: 14
-                Layout.topMargin: 17
-
-                RoundedPicture {
-                    source: page.picture
-                    radius: Theme.profilePictureRadius
-                    Layout.preferredWidth: Theme.profilePicture
-                    Layout.preferredHeight: Theme.profilePicture
-                }
-                ColumnLayout {
-                    spacing: 2
-
-                    UiText {
-                        // Takes the same room without a handle.
-                        text: handleBox.text || " "
-                        font: Theme.strongFont
-                        elide: Text.ElideRight
-                        Layout.preferredHeight: 25
-                        Layout.fillWidth: true
-                    }
-                    RowLayout {
-                        spacing: 4
-
-                        Icon {
-                            name: "lock"
-                            size: 19
-                        }
-                        UiText {
-                            text: qsTr("Locked")
-                            font: Theme.profileStateFont
-                        }
-                    }
-                }
-            }
-            LeafText {
-                words: qsTr("Everyone using this computer can still see your handle and picture.")
+            LeafNote {
+                words: qsTr("Others can see your handle and picture even when this profile is locked.")
                 Layout.topMargin: 17
             }
         }
-    }
-    rightLeaf: LeafPane {
-        id: rightPane
-        contentMinimumWidth: rightColumn.minimumWidth
-        anchors.fill: parent
-        glyph: "lock"
-        title: qsTr("Your password")
-
-        LeafColumn {
-            id: rightColumn
-            anchors.fill: parent
-            widest: Theme.setupColumn
-            margin: Theme.setupMargin
+        ColumnLayout {
+            spacing: 0
+            Layout.topMargin: 24
 
             LeafHeading {
+                section: true
                 text: qsTr("Choose a password")
             }
             LeafText {
                 words: qsTr("This password unlocks just this profile.")
             }
-            FieldLabel {
-                text: qsTr("Password")
-            }
-            PasswordField {
-                id: password
+            Entry {
+                label: qsTr("Password")
+                PasswordField {
+                    id: password
 
-                description: qsTr("Password") + (passwordText.text ? ". " + passwordText.text : "")
-                readOnly: page.working
-                Layout.fillWidth: true
-                onEntered: page.submit()
-                onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
-                onSubmitted: (typed) => page.createRequested(handleBox.text, typed)
+                    description: qsTr("Password") + (passwordText.text ? ". " + passwordText.text : "")
+                    readOnly: page.working
+                    Layout.fillWidth: true
+                    onEntered: page.submit()
+                    onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
+                    onSubmitted: (typed) => page.createRequested(handleBox.text, typed)
+                }
             }
             ProblemText {
                 id: passwordText
@@ -280,18 +242,18 @@ Spread {
                       ? qsTr("Type a password.") : ""
                 Layout.topMargin: 8
             }
-            FieldLabel {
-                text: qsTr("Type it again")
-            }
-            PasswordField {
-                id: again
+            Entry {
+                label: qsTr("Type it again")
+                PasswordField {
+                    id: again
 
-                description: qsTr("Type the password again")
-                             + (againText.text ? ". " + againText.text : "")
-                readOnly: page.working
-                Layout.fillWidth: true
-                onEntered: page.submit()
-                onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
+                    description: qsTr("Type the password again")
+                                 + (againText.text ? ". " + againText.text : "")
+                    readOnly: page.working
+                    Layout.fillWidth: true
+                    onEntered: page.submit()
+                    onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
+                }
             }
             ProblemText {
                 id: againText
@@ -301,7 +263,7 @@ Spread {
                 Layout.topMargin: 8
             }
             Rectangle {
-                color: Theme.notice
+                color: Theme.current
                 radius: Theme.controlRadius
                 Layout.fillWidth: true
                 Layout.topMargin: 28
@@ -325,10 +287,6 @@ Spread {
                         Layout.topMargin: 0
                     }
                 }
-            }
-            LeafText {
-                words: qsTr("Unlock this profile to remember the sites you visit.")
-                Layout.topMargin: 20
             }
             RowLayout {
                 spacing: 14

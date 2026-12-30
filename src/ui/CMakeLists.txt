@@ -55,6 +55,7 @@ qt_add_qml_module(wakaba_ui
         DownloadStrip.qml
         Durations.js
         EmptyPane.qml
+        ExpandedBox.qml
         FieldLabel.qml
         FirstStartPage.qml
         FlatButton.qml

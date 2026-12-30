@@ -55,7 +55,10 @@ Item {
         }
         function click(name) {
             waitForPolish(root.Window.window)
-            mouseClick(button(name))
+            const target = button(name)
+            target.forceActiveFocus(Qt.TabFocusReason)
+            waitForPolish(root.Window.window)
+            mouseClick(target)
         }
         function shows(type) {
             return all((item) => item instanceof type).length > 0
@@ -346,6 +349,9 @@ Item {
             verify(shows(SettingsPage))
             const notice = "Show a notice when a site tries to open another page."
             verify(texts().includes("Pop-ups"))
+            click("Show the source beside the page")
+            verify(window.sourceClosed)
+            click("Lock after no use")
             click("2 hours")
             click(notice)
             click("Lock when the computer sleeps, the screen locks or someone switches users.")
@@ -376,6 +382,8 @@ Item {
             // What could not be stored is not shown as if it was.
             window.fake.failsToStore = true
             click("Settings")
+            if (!all(item => item instanceof ChoiceList).length)
+                click("Lock after no use")
             click("1 minute")
             compare(controller.lockMinutes, 120)
             verify(button("2 hours").Accessible.checked)

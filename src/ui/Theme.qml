@@ -69,11 +69,14 @@ QtObject {
     readonly property color outlineOnDark: "#ffdc49"
 
     // Leaves with something of Wakaba's own
-    readonly property color leafPage: "#fffcf5"
-    readonly property color noteInk: "#39564e"
+    readonly property color leafPage: "#f4fbff"
+    readonly property color sky: "#a5e1ff"
+    readonly property color blue: "#075883"
+    readonly property color noteInk: "#38576a"
+    readonly property int sheetWidth: 780
     readonly property color quietButton: "white"
-    readonly property color quietButtonBorder: "#9bafa5"
-    readonly property color current: "#def6ea"
+    readonly property color quietButtonBorder: "#91b5c9"
+    readonly property color current: "#d7f1ff"
     readonly property color choiceBorder: "#547468"
 
     // Source

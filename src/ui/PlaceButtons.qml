@@ -30,7 +30,7 @@ RowLayout {
     component PlaceButton: FlatButton {
         property bool current: false
 
-        ink: current ? Theme.deepColor(Theme.WindowKind.Profiles) : Theme.ink
+        ink: current ? Theme.blue : Theme.ink
         fill: current ? Theme.current : "transparent"
         Accessible.selected: current
     }

@@ -52,15 +52,13 @@ WindowView {
     readonly property FakeRecords recordsPage: FakeRecords {
         anchors.fill: parent
         visible: window.place === PlaceButtons.Place.Records
-        closeLabel: window.backLabel
-        onCloseRequested: window.placeLeft()
     }
     readonly property FakeSettings settingsPage: FakeSettings {
         anchors.fill: parent
         visible: window.place === PlaceButtons.Place.Settings
         handle: window.profileLocked ? "" : "school"
-        closeLabel: window.backLabel
-        onCloseRequested: window.placeLeft()
+        showSource: !window.sourceClosed
+        onSourceRequested: (shown) => window.sourceClosed = !shown
     }
 
     // Puts the keyboard focus and the values where the frame has them.
@@ -74,6 +72,7 @@ WindowView {
                 recordsPage.askAll()
         } else if (screen !== "") {
             place = PlaceButtons.Place.Settings
+            settingsPage.timesOpen = screen === "settings"
             if (screen !== "settings")
                 settingsPage.scope = SettingsPage.Scope.Global
             if (screen === "global-example")

@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import QtQuick
-import QtQuick.Layouts
+pragma ComponentBehavior: Bound
 
-// The site records of a profile or a guest window: the list on one side, all that is
-// kept about one site on the other. Looking at a record is not a visit.
-Spread {
+import QtQuick
+
+// Looking at a record is not a visit. The selected record opens under its row.
+LeafPane {
     id: page
-    minimumLeftWidth: leftPane.minimumWidth
-    minimumRightWidth: rightPane.minimumWidth
+    glyph: "records"
+    title: handle === "" ? qsTr("Site records") : qsTr("Site records for %1").arg(handle)
 
     // What is asked before it is done.
     enum Question {
@@ -23,8 +23,6 @@ Spread {
     property alias glyphOf: siteList.glyphOf
     // The profile, or empty in a guest window.
     property alias handle: siteList.handle
-    // Says where the button that leaves this page leads.
-    property string closeLabel: qsTr("Close")
     // How forgetting goes; see ForgetQuestion. A site that was forgotten leaves the
     // model.
     property int progress: ForgetQuestion.Progress.Idle
@@ -40,7 +38,6 @@ Spread {
 
     signal forgetConfirmed(string site)
     signal forgetAllConfirmed()
-    signal closeRequested()
 
     readonly property bool working: progress === ForgetQuestion.Progress.Working
     readonly property bool askingAll: question === SiteRecordsPage.Question.ForgetAll
@@ -95,39 +92,18 @@ Spread {
         }
     }
 
-    leftLeaf: LeafPane {
-        id: leftPane
-        contentMinimumWidth: siteList.minimumWidth
+    SiteList {
+        id: siteList
+
         anchors.fill: parent
-        pageSide: true
-        glyph: "records"
-        title: page.handle === "" ? qsTr("Site records")
-                                  : qsTr("Site records for %1").arg(page.handle)
-
-        SiteList {
-            id: siteList
-
-            anchors.fill: parent
-            chosenSite: page.chosenSite
-            onSiteChosen: (site) => page.choose(site)
-            onForgetRequested: (site) => page.ask(site)
-            onForgetAllRequested: page.askAll()
-        }
-    }
-    rightLeaf: LeafPane {
-        id: rightPane
-        contentMinimumWidth: page.askingAll ? allColumn.minimumWidth
-                             : chosen.record ? details.minimumWidth : emptyColumn.minimumWidth
-        anchors.fill: parent
-        glyph: "disk"
-        title: qsTr("What Wakaba remembers")
-        closeLabel: page.closeLabel
-        onCloseRequested: page.closeRequested()
-
-        SiteDetails {
-            id: details
-            anchors.fill: parent
-            visible: chosen.record && !page.askingAll
+        chosenSite: page.chosenSite
+        chosenIndex: chosen.record?.index ?? -1
+        onSiteChosen: (site) => page.choose(site === page.chosenSite ? "" : site)
+        onForgetRequested: (site) => page.ask(site)
+        onForgetAllRequested: page.askAll()
+        details: SiteDetails {
+            margin: 14
+            sideMargin: 16
             record: chosen.record
             historyUnavailable: page.historyUnavailable
             guest: siteList.guest
@@ -137,23 +113,9 @@ Spread {
             onKept: page.keep()
             onConfirmed: page.forgetConfirmed(page.chosenSite)
         }
-        LeafColumn {
-            id: emptyColumn
-            anchors.fill: parent
-            visible: !chosen.record && !page.askingAll
-
-            LeafText {
-                words: page.loading ? qsTr("Reading site records...")
-                     : page.problem !== "" ? ""
-                     : chosen.count === 0 ? qsTr("Nothing.")
-                                          : qsTr("Pick a site to see what is kept about it.")
-                Layout.topMargin: 0
-            }
-        }
-        LeafColumn {
-            id: allColumn
-            anchors.fill: parent
-            visible: page.askingAll
+        askingAll: page.askingAll
+        question: LeafColumn {
+            margin: 12
 
             ForgetQuestion {
                 title: qsTr("Forget all sites?")

@@ -10,10 +10,10 @@ import "Durations.js" as Durations
 
 // The settings of a profile, and those shared by everyone on the computer. It shows
 // the values it is given and reports what the kid wants instead.
-Spread {
+LeafPane {
     id: page
-    minimumLeftWidth: leftPane.minimumWidth
-    minimumRightWidth: rightPane.minimumWidth
+    glyph: "settings"
+    title: qsTr("Settings")
 
     enum Scope {
         Profile,
@@ -23,8 +23,9 @@ Spread {
     // The profile. Without one there are only the global settings.
     property string handle
     property int scope: SettingsPage.Scope.Profile
-    // Says where the button that leaves this page leads.
-    property string closeLabel: qsTr("Close")
+    property bool timesOpen: false
+    property bool showSource: true
+    signal sourceRequested(bool shown)
 
     // After how many minutes without use the profile locks, and what there is to
     // choose from. 0 means never.
@@ -48,26 +49,19 @@ Spread {
     signal lockWithComputerRequested(bool on)
     signal popupNoticeRequested(bool on)
     signal globalSettingRequested(string key, bool on)
-    signal closeRequested()
 
     readonly property bool hasProfile: handle !== ""
     readonly property bool global: (scope === SettingsPage.Scope.Global && groups.length > 0) || !hasProfile
     readonly property var group: groups[chosenGroup] ?? null
 
-    leftLeaf: LeafPane {
-        id: leftPane
-        contentMinimumWidth: leftColumn.minimumWidth
+    LeafColumn {
         anchors.fill: parent
-        pageSide: true
-        glyph: "settings"
-        title: qsTr("Settings")
+        widest: Theme.sheetWidth
 
-        LeafColumn {
-            id: leftColumn
-            anchors.fill: parent
-
+        ColumnLayout {
+            spacing: 0
             Flow {
-                visible: page.hasProfile
+                visible: page.hasProfile && page.groups.length > 0
                 spacing: 6
                 Layout.fillWidth: true
                 Layout.bottomMargin: 32
@@ -80,7 +74,7 @@ Spread {
                     font: Theme.noticeFont
                     width: Math.min(implicitWidth, parent?.width ?? implicitWidth)
                     ink: chosen ? Theme.onDeep : Theme.ink
-                    fill: chosen ? Theme.deepColor(Theme.WindowKind.Profiles) : "transparent"
+                    fill: chosen ? Theme.blue : "transparent"
                     Accessible.role: Accessible.PageTab
                     Accessible.selected: chosen
                 }
@@ -113,15 +107,63 @@ Spread {
                 }
                 LeafHeading {
                     section: true
+                    text: qsTr("Source")
+                    Layout.topMargin: 24
+                }
+                SettingSwitch {
+                    words: qsTr("Show the source beside the page")
+                    on: page.showSource
+                    onChangeRequested: (on) => page.sourceRequested(on)
+                }
+                LeafHeading {
+                    section: true
                     text: qsTr("Locking")
                     Layout.topMargin: 30
                     Layout.bottomMargin: 10
                 }
-                SettingLink {
-                    text: qsTr("Lock after no use")
-                    value: Durations.durationText(page.lockMinutes)
-                    chosen: true
-                    onClicked: lockTimes.focusChosen()
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: times.implicitHeight
+
+                    ExpandedBox {
+                        anchors.fill: parent
+                        visible: page.timesOpen
+                        headerHeight: timeLink.height
+                    }
+                    ColumnLayout {
+                        id: times
+                        anchors.fill: parent
+                        spacing: 0
+
+                        SettingLink {
+                            id: timeLink
+
+                            text: qsTr("Lock after no use")
+                            value: Durations.durationText(page.lockMinutes)
+                            chosen: page.timesOpen
+                            framed: !chosen
+                            onClicked: {
+                                page.timesOpen = !page.timesOpen
+                                if (page.timesOpen)
+                                    lockTimes.focusChosen()
+                            }
+                        }
+                        ChoiceList {
+                            id: lockTimes
+
+                            visible: page.timesOpen
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            label: qsTr("Lock after")
+                            choices: page.lockChoices.map(Durations.durationText)
+                            chosen: page.lockChoices.indexOf(page.lockMinutes)
+                            onChoiceRequested: (index) => page.lockMinutesRequested(page.lockChoices[index])
+                        }
+                    }
+                }
+                LeafNote {
+                    visible: page.timesOpen && page.lockChoices.includes(0)
+                    words: qsTr("\"Never\" turns off the timer. Other locks still work.")
                 }
                 ProblemText {
                     text: page.lockProblem
@@ -198,45 +240,9 @@ Spread {
                 }
             }
         }
-    }
-    rightLeaf: LeafPane {
-        id: rightPane
-        contentMinimumWidth: page.global ? globalColumn.minimumWidth : profileColumn.minimumWidth
-        anchors.fill: parent
-        glyph: page.global ? "globe" : "lock"
-        title: page.global ? qsTr("Global settings") : qsTr("Lock after no use")
-        closeLabel: page.closeLabel
-        onCloseRequested: page.closeRequested()
-
-        LeafColumn {
-            id: profileColumn
-            anchors.fill: parent
-            visible: !page.global
-
-            LeafHeading {
-                text: qsTr("Lock after")
-            }
-            LeafText {
-                words: qsTr("How long should %1 stay unlocked when you step away?")
-                values: [page.handle]
-            }
-            ChoiceList {
-                id: lockTimes
-
-                label: qsTr("Lock after")
-                choices: page.lockChoices.map(Durations.durationText)
-                chosen: page.lockChoices.indexOf(page.lockMinutes)
-                Layout.topMargin: 20
-                onChoiceRequested: (index) => page.lockMinutesRequested(page.lockChoices[index])
-            }
-            LeafNote {
-                visible: page.lockChoices.includes(0)
-                words: qsTr("\"Never\" turns off the timer. Other locks still work.")
-            }
-        }
-        LeafColumn {
-            id: globalColumn
-            anchors.fill: parent
+        ColumnLayout {
+            spacing: 0
+            Layout.topMargin: 24
             visible: page.global
 
             LeafHeading {
