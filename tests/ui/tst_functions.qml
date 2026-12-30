@@ -139,7 +139,10 @@ TestCase {
             { tag: "before", offset: 50, start: 10, length: 20, to: 10 },
             { tag: "after", offset: 50, start: 200, length: 20, to: 120 },
             { tag: "partly after", offset: 50, start: 140, length: 20, to: 60 },
-            { tag: "too long", offset: 50, start: 70, length: 300, to: 70 }
+            { tag: "too long", offset: 50, start: 70, length: 300, to: 70 },
+            // Nothing of a line is cut off.
+            { tag: "between pixels, before", offset: 50, start: 10.7, length: 20, to: 10 },
+            { tag: "between pixels, after", offset: 50, start: 140.3, length: 20.1, to: 61 }
         ]
     }
     function test_scrolledToShow(data) {
@@ -224,15 +227,15 @@ TestCase {
 
     function test_bookSides_data() {
         return [
-            { tag: "wide", narrow: false, closed: false, turned: false, page: true, source: true },
-            { tag: "wide, closed", narrow: false, closed: true, turned: false, page: true, source: false },
-            { tag: "narrow", narrow: true, closed: false, turned: false, page: true, source: false },
-            { tag: "narrow, turned", narrow: true, closed: false, turned: true, page: false, source: true },
-            { tag: "narrow, closed", narrow: true, closed: true, turned: false, page: true, source: false }
+            { tag: "wide", oneSide: false, closed: false, turned: false, page: true, source: true },
+            { tag: "wide, closed", oneSide: false, closed: true, turned: false, page: true, source: false },
+            { tag: "one side", oneSide: true, closed: false, turned: false, page: true, source: false },
+            { tag: "one side, turned", oneSide: true, closed: false, turned: true, page: false, source: true },
+            { tag: "one side, closed", oneSide: true, closed: true, turned: false, page: true, source: false }
         ]
     }
     function test_bookSides(data) {
-        const sides = Geometry.bookSides(data.narrow, data.closed, data.turned)
+        const sides = Geometry.bookSides(data.oneSide, data.closed, data.turned)
         compare([sides.page, sides.source], [data.page, data.source])
     }
 

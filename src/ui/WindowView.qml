@@ -162,7 +162,7 @@ FocusScope {
         appMenu.close()
     }
     function closeSource(reason: int) {
-        if (narrow)
+        if (oneSide)
             turned = false
         else
             sourceClosed = true
@@ -175,7 +175,7 @@ FocusScope {
     // These change only what is seen, and leave the keyboard where it is.
     function showSource() {
         sourceClosed = false
-        turned = narrow
+        turned = oneSide
     }
     function showPage() {
         turned = false
@@ -202,9 +202,11 @@ FocusScope {
     }
 
     readonly property bool narrow: width < Theme.narrowWindow
-    // Whether a narrow window shows the source in place of the page.
+    // Whether there is only room for one side of the book. Before it has a width nobody knows.
+    readonly property bool oneSide: rightArea.width > 0 && rightArea.width < Theme.bothSidesFrom
+    // Whether that is the source.
     property bool turned: false
-    readonly property var sides: Geometry.bookSides(narrow, sourceClosed, turned)
+    readonly property var sides: Geometry.bookSides(oneSide, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
@@ -237,8 +239,8 @@ FocusScope {
         }
     }
 
-    // A window that gets narrow again starts with the page.
-    onNarrowChanged: turned = false
+    // When there is only room for one side again, that is the page.
+    onOneSideChanged: turned = false
 
     AppMenu {
         id: appMenu
@@ -461,6 +463,7 @@ FocusScope {
                         onSourceTouched: view.sourceTouched()
                         showPage: view.sides.page
                         showSource: view.sides.source
+                        oneSide: view.oneSide
                         glimpse: view.narrow ? "" : view.glimpse
                         onCloseSourceRequested: (reason) => view.closeSource(reason)
                         onOpenSourceRequested: (reason) => view.openSource(reason)

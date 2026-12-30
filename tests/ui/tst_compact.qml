@@ -133,9 +133,19 @@ Item {
         }
         // Reach by real keyboard navigation, not scroll offsets or focus writes.
         function reachWithKey(item, key) {
+            // Round once. The source is one item, but has a stop for each piece that can be edited.
             const seen = new Set()
-            while (!item.activeFocus && !seen.has(root.Window.activeFocusItem)) {
-                seen.add(root.Window.activeFocusItem)
+            let last = null
+            for (let pieces = 0; !item.activeFocus && pieces < 20;) {
+                const now = root.Window.activeFocusItem
+                if (now === last)
+                    ++pieces
+                else if (seen.has(now))
+                    break
+                else
+                    pieces = 0
+                seen.add(now)
+                last = now
                 keyClick(key)
             }
             verify(item.activeFocus, "Keyboard reaches " + item.Accessible.name)

@@ -55,6 +55,11 @@ Item {
             compare(found.length, 1, name)
             return found[0]
         }
+        // One of the two buttons where there is only room for one side.
+        function side(name) {
+            return Finder.all(part(SideSwitch), (item) => item.Accessible.name === name
+                                                    && item.Accessible.role === Accessible.RadioButton)[0]
+        }
         function names() {
             return Finder.all(window, (item) => item.activeFocusOnTab)
                          .map(nameOf)
@@ -109,6 +114,7 @@ Item {
         function test_tabKey_data() {
             return [{ tag: "profiles", frame: 2 }, { tag: "locked", frame: 4 },
                     { tag: "source folded", frame: 12 }, { tag: "narrow", frame: 1, width: 900 },
+                    { tag: "one side", frame: 1, width: 700 },
                     { tag: "download", frame: 17 },
                     { tag: "no profile", frame: 5 },
                     { tag: "guest", frame: 6 }]
@@ -327,32 +333,72 @@ Item {
             resize(1000)
             compare(part(ProfileColumn).width, 68)
             verify(part(SourcePane) && part(PagePane))
-            resize(900)
-            verify(part(PagePane) && !part(SourcePane))
+            // As long as the book has room for both, both are there, with lines in the source.
+            for (const width of [900, 768]) {
+                resize(width)
+                compare(part(Book).width, width - 68)
+                verify(part(SourcePane) && part(PagePane) && part(JoiningLine))
+                verify(!part(SideSwitch) && !part(FoldedSource))
+                compare(part(PagePane).width, Math.round((width - 68 - 10) * 0.6))
+                verify(!part(SourcePane).onlyTags)
+            }
+            resize(767)
+            verify(part(PagePane) && !part(SourcePane) && !part(FoldedSource))
             verify(!window.sourceClosed)
             // Turn over to the source and back.
-            mouseClick(part(FoldedSource))
-            waitForPolish(root.Window.window)
-            verify(part(SourcePane) && !part(PagePane) && !part(FoldedSource))
-            compare(part(SourcePane).width, part(Book).width)
-            mouseClick(named("Close source"))
-            waitForPolish(root.Window.window)
-            verify(part(PagePane) && !part(SourcePane))
+            for (const data of [{ click: "Source" }, { click: "Page" }, { key: Qt.Key_Right },
+                                { key: Qt.Key_Left }]) {
+                if (data.click)
+                    mouseClick(side(data.click))
+                else
+                    keyClick(data.key)
+                waitForPolish(root.Window.window)
+                const now = part(SourcePane) ? "Source" : "Page"
+                compare(now, data.click ?? (data.key === Qt.Key_Right ? "Source" : "Page"))
+                compare(part(PagePane) !== undefined, now === "Page")
+                compare((part(SourcePane) ?? part(PagePane)).width, part(Book).width)
+                verify(side(now).made && side(now).activeFocus)
+                verify(!side(now === "Page" ? "Source" : "Page").made)
+                // In place of the title, which would say the same.
+                const titles = Finder.all(part(Book), (item) => item instanceof UiText
+                                                                && item.text === now)
+                compare(titles.length, 1)
+            }
             // With room again both are there.
             resize(1440)
             verify(part(PagePane) && part(SourcePane))
             compare(part(ProfileColumn).width, 68)
         }
 
+        // At the least size of a window everything in the heading still has its place.
+        function test_switchInTheSmallestWindow() {
+            open(1)
+            resize(480)
+            mouseClick(side("Source"))
+            waitForPolish(root.Window.window)
+            const heading = Finder.placeIn(part(SideSwitch), window)
+            const undo = Finder.placeIn(named("Undo"), window)
+            const hint = Finder.all(part(SourcePane), (item) => item instanceof UiText
+                                                          && item.text.startsWith("Edit"))[0]
+            verify(hint)
+            const words = Finder.placeIn(hint, window)
+            compare(hint.truncated, false)
+            verify(heading.x + heading.width < words.x)
+            verify(words.x + words.width <= undo.x)
+            verify(undo.x + undo.width <= 480)
+        }
+
         function test_closedStaysClosed() {
             open(1)
             chooseInMenu("Hide the source")
             resize(900)
+            verify(part(FoldedSource))
+            resize(700)
             resize(1440)
             verify(!part(SourcePane))
             // Opened in the narrow window, it is open in the wide one.
-            resize(900)
-            mouseClick(part(FoldedSource))
+            resize(700)
+            mouseClick(side("Source"))
             resize(1440)
             verify(part(SourcePane) && part(PagePane))
         }
@@ -380,13 +426,15 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const gone = ["Fold between page and source", "Undo", "Source",
-                          "Drag font size", "Mix color", "Change color", "+ Add a line"]
-            compare(names().sort(), wide.filter((name) => !gone.includes(name))
-                                        .concat("Open source").sort())
+            const inSource = ["Fold between page and source", "Undo", "Source",
+                              "Drag font size", "Mix color", "Change color", "+ Add a line"]
+            compare(names().sort(), wide.slice().sort())
             for (const name of ["Close", "Site records", "Lock all", "Guest",
                                 "No profile", "Add profile"])
                 compare(named(name).tip, name)
+            resize(700)
+            compare(names().sort(), wide.filter((name) => !inSource.includes(name))
+                                        .concat("Page").sort())
             compare(named("personal").Accessible.description, "Locked")
         }
 
@@ -651,7 +699,7 @@ Item {
         }
 
         function test_sourceInTheMenu_data() {
-            return [{ tag: "wide", width: 1440 }, { tag: "narrow", width: 900 }]
+            return [{ tag: "wide", width: 1440 }, { tag: "one side", width: 700 }]
         }
         function test_sourceInTheMenu(data) {
             root.width = data.width
@@ -661,7 +709,8 @@ Item {
                 chooseInMenu(shown ? "Hide the source" : "Show the source")
                 compare(part(SourcePane) !== undefined, !shown)
                 // The keyboard is at the way back.
-                verify(shown ? part(FoldedSource).activeFocus
+                verify(data.width === 700 ? side(shown ? "Page" : "Source").activeFocus
+                     : shown ? part(FoldedSource).activeFocus
                              : Geometry.isInside(root.Window.activeFocusItem, part(SourcePane)))
             }
         }

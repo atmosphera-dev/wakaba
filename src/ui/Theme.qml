@@ -65,6 +65,9 @@ QtObject {
     readonly property color pageLabel: "#ffeb99"
     readonly property color sourceLabel: "#adedd0"
     readonly property color labelInk: "#19372b"
+    // The switch between the two sides, on either of the two colors above.
+    readonly property color sideSwitch: "#66ffffff"
+    readonly property color sideShown: "white"
     readonly property color spinePage: "#ffda40"
     readonly property color spineSource: "#34a86e"
     readonly property color spineGrip: "#1a503b"
@@ -117,6 +120,7 @@ QtObject {
     readonly property int controlLine: 18
     readonly property real controlLeading: 0.5
     readonly property int icon: 20
+    // Below this width buttons say less.
     readonly property int narrowWindow: 960
     readonly property int profileColumn: 68
     readonly property int profileTile: 54
@@ -146,6 +150,9 @@ QtObject {
     readonly property int sourceSmall: 560
     readonly property int sourceNarrow: 475
     readonly property int sourceNarrower: 305
+    // How wide the book has to be to show both sides. Then the page has as much as a phone, which
+    // sites are made for, and the source has more than sourceTagsBelow, so it starts with lines.
+    readonly property int bothSidesFrom: 700
     // Beside a page, the source gets at least this share, and below this width only its tags.
     readonly property real sourceShare: 0.1
     readonly property int sourceTagsBelow: 260
@@ -213,6 +220,8 @@ QtObject {
     readonly property font noticeFont: sans(15, 650, 0)
     readonly property font problemFont: sans(15, 600, 0)
     readonly property font paneFont: sans(17, 800, 0)
+    readonly property font sideFont: sans(15, 650, 0)
+    readonly property font sideShownFont: sans(15, 800, 0)
     readonly property font paneKindFont: sans(13, 700, 1)
     readonly property font changeFont: sans(14, 600, 0)
     readonly property font sourceTagsFont: sans(16, 700, 0)

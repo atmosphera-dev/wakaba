@@ -354,6 +354,8 @@ Item {
             verticalCenter: parent.verticalCenter
         }
         visible: row.foldOnly
+        // In a slim source the words end in an ellipsis, and not past the edge.
+        width: Math.min(implicitWidth, row.width - code.anchors.leftMargin - row.sizes.end)
         text: row.foldOnly ? SourceMarkup.plainText(row.spans) : ""
         font: Theme.foldFont
         lineHeight: Theme.foldLine

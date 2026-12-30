@@ -32,8 +32,9 @@ namespace {
 // graphics card or the computer is busy.
 constexpr int openingPatience = 60000;
 
-// Theme.narrowWindow: the source starts visible only in the wide layout.
-constexpr int initialSourceMinimumWidth = 960;
+// Theme.bothSidesFrom, and the slim column of profiles beside it: only then the source starts
+// visible.
+constexpr int initialSourceMinimumWidth = 768;
 
 bool hasInitialSourceWidth(int width)
 {
@@ -304,9 +305,9 @@ private slots:
         QTest::addColumn<int>("width");
         QTest::addColumn<bool>("enough");
         QTest::newRow("640") << 640 << false;
-        QTest::newRow("900") << 900 << false;
-        QTest::newRow("959") << 959 << false;
-        QTest::newRow("960") << 960 << true;
+        QTest::newRow("700") << 700 << false;
+        QTest::newRow("767") << 767 << false;
+        QTest::newRow("768") << 768 << true;
         QTest::newRow("1000") << 1000 << true;
         QTest::newRow("1265") << 1265 << true;
     }
@@ -317,8 +318,8 @@ private slots:
         QCOMPARE(hasInitialSourceWidth(width), enough);
         QCOMPARE(initialSourceLayoutReason(QSize(width, 800)),
                  enough ? QString()
-                        : u"the screen is too small: client size %1x800; required width 960"_s
-                                  .arg(width));
+                        : u"the screen is too small: client size %1x800; required width 768"_s.arg(
+                                  width));
     }
 
     void entriesOfTheMenu()
