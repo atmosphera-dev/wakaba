@@ -550,13 +550,14 @@ Item {
         }
 
         function test_foldInsideALine() {
-            source.addLine(50, 51, [{ kind: "tag", text: "<div" }, { kind: "fold", text: " ..." },
+            source.addLine(50, 51, [{ kind: "tag", text: "<div" }, { kind: "fold", text: " +1" },
                                     { kind: "tag", text: ">" }])
             tryVerify(() => rows().length === 9)
             const toggled = createTemporaryObject(spy, root, { target: row(8),
                                                               signalName: "foldToggled" })
-            // The fold follows four letters of ten pixels.
-            mouseClick(row(8), 18 + 18 + 65, row(8).height / 2)
+            const fold = findChild(row(8), "inlineFold")
+            verify(fold && fold.width > 0 && fold.color === Theme.fold)
+            mouseClick(fold)
             compare(toggled.count, 1)
             compare(toggled.signalArguments[0][0], 51)
         }

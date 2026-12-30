@@ -117,7 +117,8 @@ Rectangle {
             id: hint
 
             visible: pane.hasPage && pane.headingWidth >= Theme.sourceNarrower
-            text: pane.narrow ? qsTr("Edit dotted text") : qsTr("Click underlined words to edit")
+            text: !pane.pointedNode ? (pane.narrow ? qsTr("Point to edit") : qsTr("Point at something to edit it"))
+                  : pane.narrow ? qsTr("Edit dotted text") : qsTr("Click dotted text to edit")
             font: pane.headingWidth < Theme.sourceSmall ? Theme.hintSmallFont : Theme.hintFont
             color: Theme.labelInk
         }

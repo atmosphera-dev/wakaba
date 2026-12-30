@@ -70,6 +70,15 @@ Item {
         // Somebody has to find those without a letter, too.
         return boxes.map((box) => box.width > 0 ? box : Qt.rect(box.x - 4, box.y, 8, box.height))
     }
+    // Inline folds have the same fill as a whole-line fold.
+    function foldBoxes(): list<rect> {
+        const boxes = []
+        spans.forEach((span, i) => {
+            if (span.kind === "fold")
+                boxes.push(...places.boxes(i))
+        })
+        return boxes
+    }
     // The boxes around what is typed into, and around what the page can't use.
     function fields(): var {
         const fields = []
@@ -125,7 +134,7 @@ Item {
         readonly property bool overPiece: hovered && !row.foldOnly
             && places.pieceAt(row.mapToItem(code, point.position)) >= 0
 
-        cursorShape: overPiece ? Qt.IBeamCursor : Qt.ArrowCursor
+        cursorShape: code.hoveredLink ? Qt.PointingHandCursor : overPiece ? Qt.IBeamCursor : Qt.ArrowCursor
         onHoveredChanged: if (hovered)
             row.pointed(row.nodeId, point.scenePosition)
     }
@@ -202,6 +211,22 @@ Item {
             width: modelData.width
             height: Math.round(modelData.height) - 6
             color: Theme.editSelection
+        }
+    }
+
+    Repeater {
+        model: !row.foldOnly && row.foldId && places.version >= 0 ? row.foldBoxes() : []
+
+        Rectangle {
+            required property rect modelData
+
+            objectName: "inlineFold"
+            x: code.x + modelData.x
+            y: code.y + modelData.y
+            width: modelData.width
+            height: modelData.height
+            radius: 4
+            color: Theme.fold
         }
     }
 

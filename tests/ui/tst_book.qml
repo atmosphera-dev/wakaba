@@ -106,6 +106,14 @@ Item {
             return Finder.all(book, (item) => item instanceof HiddenNote)[0]
         }
 
+        function test_editHint() {
+            book.pointedNode = 0
+            const hints = () => Finder.all(book, item => item instanceof UiText && item.text.includes("to edit"))
+            compare(hints()[0].text, "Point at something to edit it")
+            book.pointedNode = 3
+            compare(hints()[0].text, "Click dotted text to edit")
+        }
+
         function test_hiddenElement() {
             verify(!note())
             book.pointedBox = Qt.rect(0, 0, 0, 0)
