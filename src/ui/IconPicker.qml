@@ -51,7 +51,7 @@ LeafPane {
         id: sheet
 
         anchors.fill: parent
-        widest: 1220
+        widest: 1304
         margin: 24
 
         LeafHeading {
@@ -110,12 +110,17 @@ LeafPane {
         GridLayout {
             id: grid
 
+            // Leave a lane for a name between columns, even in a narrow window.
+            readonly property int pictureSize: 64
+            readonly property int tileSize: pictureSize + 2
+            property T.Button pointed: null
+
             Layout.fillWidth: true
             Layout.topMargin: 16
-            columns: Math.max(1, Math.min(10, Math.floor((width + columnSpacing) / (114 + columnSpacing))))
+            columns: Math.max(1, Math.min(10, Math.floor((width + columnSpacing) / (tileSize + columnSpacing))))
             uniformCellWidths: true
-            columnSpacing: 8
-            rowSpacing: 8
+            columnSpacing: 70
+            rowSpacing: 26
 
             Repeater {
                 id: icons
@@ -125,47 +130,61 @@ LeafPane {
 
                     required property string iconId
                     required property string label
+                    required property int index
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 60
-                    Layout.preferredWidth: 114
-                    Layout.preferredHeight: 82
-                    horizontalPadding: 6
+                    Layout.minimumWidth: grid.tileSize
+                    Layout.preferredWidth: grid.tileSize
+                    Layout.preferredHeight: grid.tileSize
                     focusPolicy: Qt.StrongFocus
                     activeFocusOnTab: true
                     hoverEnabled: true
+                    onHoveredChanged: {
+                        if (hovered)
+                            grid.pointed = tile
+                        else if (grid.pointed === tile)
+                            grid.pointed = null
+                    }
+                    onVisualFocusChanged: if (visualFocus) grid.pointed = null
                     Accessible.name: label
                     Accessible.selected: picker.selected === iconId
                     Keys.onReturnPressed: click()
                     Keys.onEnterPressed: click()
                     onClicked: picker.picked(picker.kind, iconId)
                     background: Rectangle {
-                        radius: 11
-                        color: tile.Accessible.selected || tile.hovered ? Theme.current : Theme.card
+                        radius: 13
+                        color: tile.Accessible.selected || tile.hovered ? Theme.current : "transparent"
                         border.width: tile.Accessible.selected ? 2 : 1
-                        border.color: tile.Accessible.selected ? Theme.blue : Theme.quietButtonBorder
+                        border.color: tile.Accessible.selected ? Theme.blue : tile.hovered ? Theme.quietButtonBorder : "transparent"
                         FocusRing { visible: tile.visualFocus }
                     }
-                    contentItem: ColumnLayout {
-                        spacing: 4
+                    contentItem: Item {
                         RoundedPicture {
-                            source: ProfileIcons.picture(tile.iconId, Math.ceil(50 * Screen.devicePixelRatio))
-                            Layout.preferredWidth: 50
-                            Layout.preferredHeight: 50
-                            Layout.alignment: Qt.AlignHCenter
-                        }
-                        UiText {
-                            id: caption
-                            text: tile.label
-                            font: Theme.sans(11, 600, 0)
-                            color: Theme.noteInk
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                            anchors.centerIn: parent
+                            width: grid.pictureSize
+                            height: width
+                            radius: 12
+                            source: ProfileIcons.picture(tile.iconId, Math.ceil(width * Screen.devicePixelRatio))
                         }
                     }
                     Tip {
+                        readonly property bool last: grid.columns > 1 && (tile.index + 1) % grid.columns === 0
+
                         text: tile.label
-                        shown: caption.truncated && (tile.hovered || tile.visualFocus)
+                        shown: grid.pointed ? grid.pointed === tile : tile.visualFocus
+                        x: last ? -width - 6 : tile.width + 6
+                        y: (tile.height - height) / 2
+                        horizontalPadding: 3
+                        verticalPadding: 5
+                        implicitWidth: Math.min(grid.columnSpacing - 9, implicitContentWidth + 2 * horizontalPadding)
+                        implicitHeight: implicitContentHeight + 2 * verticalPadding
+                        contentItem: UiText {
+                            text: tile.label.split(" ").join("\n")
+                            font: Theme.sans(12, 550, -0.25)
+                            color: Theme.onDeep
+                            horizontalAlignment: Text.AlignHCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 9
+                        }
                     }
                 }
             }

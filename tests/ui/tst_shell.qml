@@ -230,17 +230,24 @@ Item {
             const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
             compare(tiles.length, 50)
             for (const tile of tiles) {
-                const caption = Finder.all(tile, item => item instanceof UiText)[0]
-                verify(!caption.truncated && tile.width >= caption.contentWidth + 12, tile.label)
+                compare(Finder.all(tile, item => item instanceof UiText).length, 0)
+                compare(tile.Accessible.name, tile.label)
+                verify(tile.label.length > 0)
+                const picture = Finder.all(tile, item => item instanceof RoundedPicture)[0]
+                compare([picture.width, picture.height], [64, 64])
             }
             const home = tiles[0]
             mouseMove(home)
             tryCompare(home, "hovered", true)
-            const tip = Array.from(home.data).find(item => item instanceof Tip)
-            compare(tip.shown, false)
+            const tip = tile => Array.from(tile.data).find(item => item instanceof Tip)
+            tryCompare(tip(home), "visible", true)
+            compare(tip(home).text, "Home")
+            mouseMove(root, 1, 1)
             home.forceActiveFocus(Qt.TabFocusReason)
             for (const tile of tiles) {
                 verify(tile.activeFocus && tile.visualFocus, tile.Accessible.name)
+                verify(tip(tile).shown)
+                compare(tip(tile).text, tile.Accessible.name)
                 keyClick(Qt.Key_Tab)
             }
             verify(button("Or use your own picture").activeFocus)

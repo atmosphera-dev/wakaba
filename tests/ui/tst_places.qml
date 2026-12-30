@@ -103,6 +103,48 @@ Item {
             compare(count(SettingsPage), 1)
         }
 
+        function test_picker_data() {
+            return [{ tag: "wide", width: 1440, height: 900 },
+                    { tag: "narrow", width: 900, height: 600 }]
+        }
+        function test_picker(data) {
+            open({ screen: "picker", width: data.width, height: data.height })
+            const picker = Finder.all(window, item => item instanceof IconPicker)[0]
+            const area = Finder.all(picker, item => item instanceof ScrollArea)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            compare(tiles.length, 50)
+            compare(tiles.filter(tile => tile.y === tiles[0].y).length, data.width === 1440 ? 10 : 6)
+            if (data.width === 1440) {
+                compare(area.contentLength, area.shownLength)
+                for (const tile of tiles) {
+                    const box = Finder.placeIn(tile, area)
+                    verify(box.top >= 0 && box.bottom <= area.height, tile.label)
+                }
+            }
+            mouseMove(root, 1, 1)
+            const tipOf = tile => Array.from(tile.data).find(item => item instanceof Tip)
+            for (const tile of tiles)
+                tipOf(tile).delay = 0
+            for (const tile of tiles) {
+                tile.forceActiveFocus(Qt.TabFocusReason)
+                const tip = tipOf(tile)
+                tryCompare(tip, "visible", true)
+                waitForPolish(root.Window.window)
+                const box = Finder.placeIn(tip.background, window)
+                const own = Finder.placeIn(tile, window)
+                verify(tip.contentItem.contentWidth <= tip.contentItem.width + 0.5, tile.label)
+                verify(tip.contentItem.contentHeight <= tip.contentItem.height + 0.5, tile.label)
+                fuzzyCompare(box.y + box.height / 2, own.y + own.height / 2, 0.51, tile.label)
+                verify(box.right <= own.left || box.left >= own.right, tile.label)
+                verify(box.left >= 0 && box.right <= window.width, tile.label)
+                for (const neighbor of tiles) {
+                    const other = Finder.placeIn(neighbor, window)
+                    verify(box.right <= other.left || box.left >= other.right
+                           || box.bottom <= other.top || box.top >= other.bottom, tile.label)
+                }
+            }
+        }
+
         function test_levels() {
             open({ screen: "records" })
             const line = Finder.centerY(named("Back to Volcanoes"), window)
