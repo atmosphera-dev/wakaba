@@ -226,13 +226,19 @@ Item {
             click("Pick an icon")
             tryVerify(() => button("Open Book").activeFocus)
             const picker = all(item => item instanceof IconPicker)[0]
+            compare(picker.title, "Create a profile")
             const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
             compare(tiles.length, 50)
             for (const tile of tiles) {
                 const caption = Finder.all(tile, item => item instanceof UiText)[0]
                 verify(!caption.truncated && tile.width >= caption.contentWidth + 12, tile.label)
             }
-            tiles[0].forceActiveFocus(Qt.TabFocusReason)
+            const home = tiles[0]
+            mouseMove(home)
+            tryCompare(home, "hovered", true)
+            const tip = Array.from(home.data).find(item => item instanceof Tip)
+            compare(tip.shown, false)
+            home.forceActiveFocus(Qt.TabFocusReason)
             for (const tile of tiles) {
                 verify(tile.activeFocus && tile.visualFocus, tile.Accessible.name)
                 keyClick(Qt.Key_Tab)
@@ -258,6 +264,7 @@ Item {
             click("Settings")
             click("Pick an icon")
             const settingsPicker = all(item => item instanceof IconPicker)[0]
+            compare(settingsPicker.title, "Settings")
             const targets = Finder.all(settingsPicker, item => item instanceof FlatButton
                                        && ["school", "Guest", "No profile"].includes(item.text))
             compare(targets.length, 3)

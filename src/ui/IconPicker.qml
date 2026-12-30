@@ -42,7 +42,7 @@ LeafPane {
     }
 
     glyph: "picture"
-    title: qsTr("Settings")
+    title: creating ? qsTr("Create a profile") : qsTr("Settings")
     Keys.onEscapePressed: closeRequested()
     onVisibleChanged: if (visible) Qt.callLater(focusChoice)
     Component.onCompleted: if (visible) Qt.callLater(focusChoice)
@@ -165,7 +165,7 @@ LeafPane {
                     }
                     Tip {
                         text: tile.label
-                        shown: tile.hovered || (caption.truncated && tile.visualFocus)
+                        shown: caption.truncated && (tile.hovered || tile.visualFocus)
                     }
                 }
             }
