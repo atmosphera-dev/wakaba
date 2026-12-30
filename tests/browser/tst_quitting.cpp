@@ -604,6 +604,30 @@ private slots:
         QCOMPARE(count(), 0);
     }
 
+    // AXIOMS 3: only a choice is kept, never that somebody was here.
+    void browsingStoresNoSettings()
+    {
+        const QTemporaryDir folder;
+        const auto files = [&] {
+            return QDir(folder.path())
+                    .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        };
+        m_windows = std::make_unique<BrowserWindows>(&m_engine, folder.path());
+        m_allClosed = std::make_unique<QSignalSpy>(m_windows->windows(), &OpenWindows::allClosed);
+        const Open plain = openWindow();
+        const Open guest = openWindow(u"dialogs.html"_s, u"Dialogs"_s, true);
+        QVERIFY2(plain && guest, qPrintable(m_missing));
+        // Hiding the source from the menu is for this window.
+        QVERIFY2(use(guest), qPrintable(m_missing));
+        QVERIFY(choose(guest, hideSource));
+        QVERIFY(m_windows->computer()->showSource());
+        m_windows->windows()->quit();
+        QVERIFY2(comes("the end", [&] { return m_allClosed->size() == 1; }), qPrintable(m_missing));
+        QCOMPARE(files(), QStringList());
+        m_windows->computer()->pickGuestIcon(u"rabbit"_s);
+        QCOMPARE(files(), QStringList{u"settings.json"_s});
+    }
+
     // Each window that has something to ask does, one after the other.
     void cancelThenQuitAgain_data()
     {

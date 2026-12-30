@@ -75,6 +75,9 @@ private slots:
             QCOMPARE(settings.setValue(m_number, big), SetSettingResult::Stored);
             QCOMPARE(settings.setValue(m_text, u"мир"_s), SetSettingResult::Stored);
             QVERIFY(settings.value(m_flag) == SettingValue(false));
+            // What would apply without it is still known.
+            QVERIFY(settings.defaultValue(m_flag) == SettingValue(true));
+            QVERIFY(!settings.defaultValue(u"unknown"_s));
         }
         const GlobalSettings settings = open();
         QCOMPARE(settings.fileStatus(), JsonFileStatus::Ok);

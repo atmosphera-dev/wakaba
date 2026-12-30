@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "computersettings.h"
 #include "openwindows.h"
 
 #include <QQmlComponent>
@@ -43,6 +44,8 @@ public:
 
     QQuickWindow *openProfiles();
     ProfileWindows *profiles() { return m_profiles.get(); }
+    // Kept beside the list of the profiles.
+    ComputerSettings *computer() { return &m_computer; }
 
     OpenWindows *windows() { return &m_windows; }
 
@@ -58,6 +61,7 @@ private:
     Engine *m_engine;
     QQmlEngine m_qml;
     QQmlComponent m_component;
+    ComputerSettings m_computer;
     std::unique_ptr<ProfileWindows> m_profiles;
     // After the rest, which the windows need until they are gone.
     OpenWindows m_windows;

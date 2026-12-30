@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "computersettings.h"
+
+#include <utility>
+
+namespace wakaba {
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+const QString noProfileKey = u"noProfileIcon"_s;
+const QString guestKey = u"guestIcon"_s;
+const QString sourceKey = u"showSource"_s;
+
+QList<SettingDeclaration> declarations()
+{
+    return {{noProfileKey, u"rainbow"_s}, {guestKey, u"waving-hand"_s}, {sourceKey, true}};
+}
+
+} // namespace
+
+ComputerSettings::ComputerSettings(const QString &path, IsIcon isIcon, QObject *parent)
+    : QObject(parent), m_settings(declarations(), path, m_parent), m_isIcon(std::move(isIcon))
+{
+}
+
+QString ComputerSettings::icon(const QString &key) const
+{
+    const QString stored = std::get<QString>(*m_settings.value(key));
+    return m_isIcon(stored) ? stored : std::get<QString>(*m_settings.defaultValue(key));
+}
+
+QString ComputerSettings::noProfileIcon() const
+{
+    return icon(noProfileKey);
+}
+
+QString ComputerSettings::guestIcon() const
+{
+    return icon(guestKey);
+}
+
+bool ComputerSettings::showSource() const
+{
+    return std::get<bool>(*m_settings.value(sourceKey));
+}
+
+void ComputerSettings::pickNoProfileIcon(const QString &id)
+{
+    pickIcon(noProfileKey, id);
+}
+
+void ComputerSettings::pickGuestIcon(const QString &id)
+{
+    pickIcon(guestKey, id);
+}
+
+void ComputerSettings::pickIcon(const QString &key, const QString &id)
+{
+    if (!m_isIcon(id))
+        return;
+    m_iconProblem = store(key, id);
+    emit changed();
+}
+
+void ComputerSettings::setShowSource(bool show)
+{
+    m_sourceProblem = store(sourceKey, show);
+    emit changed();
+}
+
+QString ComputerSettings::store(const QString &key, const SettingValue &value)
+{
+    return m_settings.setValue(key, value) == SetSettingResult::Stored
+            ? QString()
+            : tr("This setting could not be saved. Try again.");
+}
+
+} // namespace wakaba

@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "computersettings.h"
+
+#include "testfiles.h"
+
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace wakaba;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+bool isIcon(const QString &id)
+{
+    return QStringList{u"rainbow"_s, u"waving-hand"_s, u"rabbit"_s, u"rocket"_s}.contains(id);
+}
+
+} // namespace
+
+class TestComputerSettings : public QObject
+{
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QTemporaryDir> m_folder;
+    QString m_path;
+
+    QJsonObject stored() const { return QJsonDocument::fromJson(readFile(m_path)).object(); }
+
+private slots:
+    void init()
+    {
+        m_folder = std::make_unique<QTemporaryDir>();
+        // The first start has no folder for it yet.
+        m_path = m_folder->filePath(u"wakaba/settings.json"_s);
+    }
+
+    // AXIOMS 3: nothing is written that nobody has picked.
+    void storesNothingByItself()
+    {
+        {
+            ComputerSettings settings(m_path, isIcon);
+            QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
+            QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+            QVERIFY(settings.showSource());
+            QVERIFY(settings.iconProblem().isEmpty() && settings.sourceProblem().isEmpty());
+        }
+        QVERIFY(QDir(m_folder->path()).isEmpty());
+    }
+
+    void keepsOnlyWhatWasPicked()
+    {
+        {
+            ComputerSettings settings(m_path, isIcon);
+            QSignalSpy changed(&settings, &ComputerSettings::changed);
+            settings.pickGuestIcon(u"rabbit"_s);
+            QCOMPARE(changed.size(), 1);
+            QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+            QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
+            QCOMPARE(stored(), QJsonObject({{u"guestIcon"_s, u"rabbit"_s}}));
+            settings.setShowSource(false);
+            settings.pickNoProfileIcon(u"rocket"_s);
+            QCOMPARE(changed.size(), 3);
+        }
+        const ComputerSettings again(m_path, isIcon);
+        QCOMPARE(again.guestIcon(), u"rabbit"_s);
+        QCOMPARE(again.noProfileIcon(), u"rocket"_s);
+        QVERIFY(!again.showSource());
+        QCOMPARE(stored().size(), 3);
+    }
+
+    void onlyKnownIconsCanBePicked()
+    {
+        ComputerSettings settings(m_path, isIcon);
+        QSignalSpy changed(&settings, &ComputerSettings::changed);
+        settings.pickGuestIcon(u"../../secret"_s);
+        settings.pickNoProfileIcon({});
+        QCOMPARE(changed.size(), 0);
+        QVERIFY(!QFile::exists(m_path));
+    }
+
+    // One from a later Wakaba is not lost by using this one.
+    void unknownStoredIconIsKept()
+    {
+        QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
+        QVERIFY(writeFile(m_path, R"({"guestIcon":"dragon","noProfileIcon":7,"later":true})"));
+        ComputerSettings settings(m_path, isIcon);
+        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
+        settings.setShowSource(false);
+        QCOMPARE(stored().value(u"guestIcon"_s), u"dragon"_s);
+        QCOMPARE(stored().value(u"later"_s), true);
+        settings.pickGuestIcon(u"rabbit"_s);
+        QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+    }
+
+    // Wakaba can run twice.
+    void anotherProgramsChoiceSurvives()
+    {
+        ComputerSettings first(m_path, isIcon);
+        ComputerSettings second(m_path, isIcon);
+        first.pickGuestIcon(u"rabbit"_s);
+        second.pickNoProfileIcon(u"rocket"_s);
+        QCOMPARE(second.guestIcon(), u"rabbit"_s);
+        QCOMPARE(stored().size(), 2);
+    }
+
+    void saysWhenItCouldNotBeSaved()
+    {
+        QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
+        QVERIFY(writeFile(m_path, "not a settings file"));
+        ComputerSettings settings(m_path, isIcon);
+        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        settings.pickGuestIcon(u"rabbit"_s);
+        QVERIFY(!settings.iconProblem().isEmpty());
+        QVERIFY(settings.sourceProblem().isEmpty());
+        // It shows what is true, and the file is left alone.
+        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        QCOMPARE(readFile(m_path), "not a settings file");
+        settings.setShowSource(false);
+        QVERIFY(!settings.sourceProblem().isEmpty());
+        QVERIFY(settings.showSource());
+        QVERIFY(QFile::remove(m_path));
+        settings.pickGuestIcon(u"rabbit"_s);
+        QVERIFY(settings.iconProblem().isEmpty());
+        QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestComputerSettings)
+#include "tst_computersettings.moc"

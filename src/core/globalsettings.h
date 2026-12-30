@@ -66,9 +66,10 @@ public:
     // Anything but Ok or Missing means that no stored value applies.
     JsonFileStatus fileStatus() const { return m_file.status(); }
 
-    // Both return nothing for a key that was not declared.
+    // These return nothing for a key that was not declared.
     std::optional<SettingValue> value(const QString &key) const;
     std::optional<SettingSource> source(const QString &key) const;
+    std::optional<SettingValue> defaultValue(const QString &key) const;
 
     SetSettingResult setValue(const QString &key, const SettingValue &value);
 

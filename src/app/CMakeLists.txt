@@ -11,6 +11,7 @@ qt_add_qml_module(wakaba_app
         aboutwakaba.cpp aboutwakaba.h
         addressentry.cpp addressentry.h
         browserwindows.cpp browserwindows.h
+        computersettings.cpp computersettings.h
         dialogkeeper.cpp dialogkeeper.h
         entryclosing.cpp entryclosing.h
         entrycontexts.cpp entrycontexts.h

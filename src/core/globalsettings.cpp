@@ -60,6 +60,12 @@ std::optional<SettingSource> GlobalSettings::source(const QString &key) const
     return found ? std::optional(found->source) : std::nullopt;
 }
 
+std::optional<SettingValue> GlobalSettings::defaultValue(const QString &key) const
+{
+    const auto declared = m_defaults.constFind(key);
+    return declared == m_defaults.cend() ? std::nullopt : std::optional(*declared);
+}
+
 SetSettingResult GlobalSettings::setValue(const QString &key, const SettingValue &value)
 {
     const auto declared = m_defaults.constFind(key);

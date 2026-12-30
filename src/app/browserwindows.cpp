@@ -7,6 +7,7 @@
 #include "engine.h"
 #include "profilewindows.h"
 
+#include <QDir>
 #include <QKeySequence>
 #include <QQuickWindow>
 #include <QStandardPaths>
@@ -23,6 +24,8 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
     : QObject(parent),
       m_engine(engine),
       m_component(&m_qml, "Wakaba", "BrowserWindow"),
+      m_computer(QDir(profileDirectory).filePath(QStringLiteral("settings.json")),
+                 [](const QString &id) { return !id.isEmpty(); }),
       m_profiles(std::make_unique<ProfileWindows>(*engine, m_qml, profileDirectory)),
       m_quit(QKeySequence(Qt::CTRL | Qt::Key_Q), this)
 {
