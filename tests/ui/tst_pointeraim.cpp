@@ -439,6 +439,99 @@ private slots:
         QCOMPARE(rested.last(), false);
     }
 
+    // From the element, or from its lines, down to the number.
+    static PointerPlaces bookWithStyles()
+    {
+        PointerPlaces places = book({40, 100, 500, 60}, {740, 160, 700, 30});
+        places.styles = {740, 735, 700, 165};
+        return places;
+    }
+
+    void partOfTheWay()
+    {
+        const PointerPlaces places = bookWithStyles();
+        const auto page = PointerSide::Page;
+        const auto source = PointerSide::Source;
+        QCOMPARE(partOfWayToStyles({300, 130}, places, page), 0);
+        QCOMPARE(partOfWayToStyles({800, 170}, places, source), 0);
+        QCOMPARE(partOfWayToStyles({800, 800}, places, page), 1);
+        QCOMPARE(partOfWayToStyles({800, (190 + 735) / 2.}, places, source), 0.5);
+        QVERIFY(partOfWayToStyles({640, 450}, places, page) > pointing::partToStyles);
+        QVERIFY(partOfWayToStyles({400, 220}, places, page) < pointing::partToStyles);
+        // Close to the lines, but it didn't come from there.
+        QVERIFY(partOfWayToStyles({760, 300}, places, page) > pointing::partToStyles);
+        QVERIFY(partOfWayToStyles({760, 300}, places, source) < pointing::partToStyles);
+        QCOMPARE(partOfWayToStyles({640, 450}, {}, page), 0);
+    }
+
+    // A stop on the way to the CSS part doesn't mean what is there. Close to where it began,
+    // it does.
+    void stopOnTheWayToTheStyles_data()
+    {
+        QTest::addColumn<QPointF>("from");
+        QTest::addColumn<QPointF>("to");
+        QTest::addColumn<PointerSide>("side");
+        QTest::addColumn<bool>("holds");
+        QTest::newRow("halfway on the page")
+                << QPointF(300, 130) << QPointF(560, 440) << PointerSide::Page << true;
+        QTest::newRow("halfway on the lines")
+                << QPointF(800, 175) << QPointF(810, 460) << PointerSide::Source << true;
+        QTest::newRow("just below")
+                << QPointF(300, 130) << QPointF(400, 250) << PointerSide::Page << false;
+        QTest::newRow("some lines down")
+                << QPointF(800, 175) << QPointF(805, 290) << PointerSide::Source << false;
+        QTest::newRow("elsewhere")
+                << QPointF(300, 130) << QPointF(250, 600) << PointerSide::Page << false;
+    }
+    void stopOnTheWayToTheStyles()
+    {
+        QFETCH(QPointF, from);
+        QFETCH(QPointF, to);
+        QFETCH(PointerSide, side);
+        QFETCH(bool, holds);
+        const QList<PointerStep> steps = way(from, to);
+        const auto after = [&](std::chrono::milliseconds rest) {
+            return pointerWay(steps, bookWithStyles(), side, steps.last().time + rest)
+                    != PointerWay::None;
+        };
+        QCOMPARE(after(500ms), holds);
+        QCOMPARE(after(1200ms), holds);
+        QVERIFY(!after(pointing::stylesRest));
+    }
+
+    // The hand shakes while it rests, and then goes on or turns away.
+    void shakingOnTheWayToTheStyles()
+    {
+        PointerAim aim;
+        const PointerPlaces places = bookWithStyles();
+        aim.setElement(places.element);
+        aim.setSource(places.source);
+        aim.setLineStart(places.lineStart);
+        aim.setLineEnd(places.lineEnd);
+        aim.setStyles(places.styles);
+        const auto go = [&](QPointF from, QPointF to) {
+            for (int i = 0; i <= 10; ++i) {
+                aim.moveOnPage(from + (to - from) * i / 10);
+                QTest::qWait(10);
+            }
+        };
+        go({300, 130}, {560, 440});
+        QVERIFY(aim.isAiming());
+        for (int i = 1; i <= 6; ++i) {
+            QTest::qWait(100);
+            aim.moveOnPage(QPointF(560 - i % 2 * 2, 440 - i % 3));
+            QVERIFY(aim.isAiming());
+        }
+        go({560, 440}, {620, 510});
+        QVERIFY(aim.isAiming());
+        go({620, 510}, {400, 510});
+        QVERIFY(!aim.isAiming());
+        // Not for ever.
+        go({300, 130}, {560, 440});
+        QVERIFY(aim.isAiming());
+        QTRY_VERIFY(!aim.isAiming());
+    }
+
     void geometryKeepsTheLastMovementDeadline()
     {
         for (const auto way : {PointerWay::Heading, PointerWay::Corridor}) {

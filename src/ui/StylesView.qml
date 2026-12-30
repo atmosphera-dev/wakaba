@@ -17,6 +17,9 @@ Item {
     // The same while something is typed.
     readonly property bool typing: model?.editing ?? false
 
+    // The mixer is about to go, maybe from under the mouse.
+    signal mixed(bool underMouse)
+
     // The row whose color is being mixed.
     property StyleRow mixedRow: null
     property int mixedIndex: -1
@@ -189,6 +192,7 @@ Item {
         color: view.mixedRow?.swatch ?? "black"
         onMoved: (color) => view.model.setColor(view.mixedIndex, color)
         onFinished: view.mixedRow?.swatchButton.forceActiveFocus(openReason)
+        onAboutToHide: view.mixed(hovered)
         onClosed: view.mixedRow = null
     }
     // Whatever is pressed here is meant for the element whose styles are seen. Only listens,

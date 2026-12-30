@@ -168,6 +168,10 @@ FocusScope {
     function release() {
         kept = false
     }
+    // The same for the element that is pointed at now.
+    function keep() {
+        kept = pointedNode !== 0
+    }
 
     // Whether the lines moved since the mouse itself last did. What passes under a mouse
     // that stands still is not meant, and neither is anything while the lines still move.

@@ -3,6 +3,7 @@
 
 // The page and its source side by side, in the real window with real pages.
 
+#include "pointing.h"
 #include "windowfortests.h"
 #include "sourcetext.h"
 #include "untrustedserver.h"
@@ -422,7 +423,8 @@ private:
 
     // What is pointed at one after the other, from pointing at the title until the mouse
     // has been still for a while after its way.
-    static QStringList pointedOnTheWay(const Book &book, const QList<QPointF> &places)
+    // It can stop at each place for some time.
+    static QStringList pointedOnTheWay(const Book &book, const QList<QPointF> &places, int rest = 0)
     {
         for (int attempt = 0; attempt < 20; ++attempt) {
             if (!pointAtTitle(book))
@@ -431,9 +433,12 @@ private:
             const auto noted = connect(book.live(), &LivePage::pointedNodeChanged, book.window,
                                        [&] { pointed << book.pointedText(); });
             bool smooth = true;
-            for (int i = 1; i < places.size(); ++i)
+            for (int i = 1; i < places.size(); ++i) {
                 smooth = moveTo(book, places.at(i - 1), places.at(i)) && smooth;
-            QTest::qWait(1000);
+                QTest::qWait(rest);
+            }
+            // On the way to the CSS part, it takes this long until a stop means something.
+            QTest::qWait(pointing::stylesRest + 200ms);
             disconnect(noted);
             if (smooth)
                 return pointed;
@@ -745,6 +750,11 @@ private slots:
         QCOMPARE(pointedOnTheWay(*book, {start, end}), QStringList());
         QCOMPARE(book->live()->pointedNode(), heading);
         QCOMPARE(book->styles()->label(), u"h1"_s);
+
+        // Also with a stop halfway, as long as a kid needs to look where the number is.
+        const QPointF half = (start + end) / 2;
+        for (const int rest : {500, 1200})
+            QCOMPARE(pointedOnTheWay(*book, {start, half, end}, rest), QStringList());
 
         // Stopping on the picture means the picture, and nothing before it.
         const QRectF titleBox = book->live()->pointedBox();
@@ -1078,6 +1088,39 @@ private slots:
         QTRY_COMPARE(book->colorShown(u"background-color"_s), original);
         QTRY_COMPARE(pixel(*book, plain.x(), plain.y()), original);
         QTRY_VERIFY(!book->undoOf(u"background-color"_s));
+    }
+
+    // The mixer covers lines of the source, and when it goes, the mouse is on them.
+    void elementStaysAfterMixing()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s, {1440, 900});
+        QVERIFY(book);
+        QVERIFY(pointAtTitle(*book));
+        const int heading = book->live()->pointedNode();
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = book->itemWith("name", u"background-color"_s));
+        QTRY_VERIFY(book->hasRoomForStyles());
+        QTest::mouseClick(book->window, Qt::LeftButton, {},
+                          centerOf(row->property("swatchButton").value<QQuickItem *>()));
+        QQuickItem *red = nullptr;
+        QTRY_VERIFY(red = book->itemWith("name", u"Red"_s));
+        const QPoint place = centerOf(red);
+        QTest::mouseMove(book->window, place);
+        QTest::mouseClick(book->window, Qt::LeftButton, {}, place);
+        // There are lines below it.
+        const int lastRow = int(book->source()->rowCount()) - 1;
+        QVERIFY(book->rowItem(lastRow));
+        QVERIFY(book->rowItem(lastRow)->mapToScene({}).y() > place.y());
+        QTRY_VERIFY(book->undoOf(u"background-color"_s));
+        QTest::keyClick(book->window, Qt::Key_Escape);
+        QTRY_VERIFY(!book->itemWith("name", u"Red"_s));
+        for (int step = 0; step < 10; ++step) {
+            QTest::mouseMove(book->window, place - QPoint(0, step * 3));
+            QTest::qWait(50);
+        }
+        QTest::qWait(300);
+        QCOMPARE(book->live()->pointedNode(), heading);
+        QVERIFY(book->undoOf(u"background-color"_s));
     }
 
     void pageThatInsists()

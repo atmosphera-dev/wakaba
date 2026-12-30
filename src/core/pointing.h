@@ -26,6 +26,13 @@ constexpr milliseconds corridorRest{500};
 // Outside of the corridor, a pointer is on its way as long as it moves toward something.
 // One that did not move for this long rests.
 constexpr milliseconds restAfter{150};
+// Once a pointer has come this part of the way from the element to the CSS part, it hardly means
+// anything else, and may stop for longer. Before that it can as well be on its way to
+// something close by, which should be pointed at without waiting.
+constexpr double partToStyles = 0.25;
+constexpr milliseconds stylesRest{1500};
+// A resting hand moves the pointer by less than this.
+constexpr double restingHand = 6;
 // The last part of a rest is for movements that are already waiting because the program was
 // busy. While even this part ends that much too late, they get it again.
 constexpr milliseconds catchUp{50};

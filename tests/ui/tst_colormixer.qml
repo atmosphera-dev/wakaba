@@ -134,6 +134,26 @@ Item {
             compare(String(color()), "#80102031")
         }
 
+        // The mouse is on lines that the mixer has covered. They aren't meant.
+        function test_whatWasCovered() {
+            openMixer()
+            const lines = Finder.all(pane, (item) => item instanceof SourceView)[0]
+            const row = Finder.all(pane, (item) => item instanceof SourceRow && item.nodeId === 4)[0]
+            const place = Finder.placeIn(inMixer("Red"), root)
+            mouseMove(root, place.x + 40, place.y + 5)
+            pointed.clear()
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => sliders().length === 0)
+            for (let i = 0; i < 5; ++i)
+                mouseMove(root, place.x + 40 + i, place.y + 5 + i)
+            verify(row)
+            const at = Finder.placeIn(row, root)
+            mouseMove(root, at.x + 60, at.y + 8)
+            wait(150)
+            compare(pointed.count, 0)
+            verify(lines.kept)
+        }
+
         function test_closing_data() {
             return [{ tag: "X" }, { tag: "elsewhere" }, { tag: "swatch" }, { tag: "element" },
                     { tag: "side goes away" }]

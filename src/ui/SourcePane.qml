@@ -156,6 +156,12 @@ Rectangle {
 
             visible: pane.stylesModel !== null && pane.stylesModel.label !== ""
             model: pane.stylesModel
+            // The mouse is on a line now that was covered, and the first movement would point
+            // at that. It stays as after a click, until the mouse leaves.
+            onMixed: (underMouse) => {
+                if (underMouse)
+                    lines.keep()
+            }
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             Layout.maximumHeight: Math.min(implicitHeight, content.height / 2)
