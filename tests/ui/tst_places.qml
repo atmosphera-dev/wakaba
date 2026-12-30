@@ -103,6 +103,28 @@ Item {
             compare(count(SettingsPage), 1)
         }
 
+        function test_pickerRows() {
+            open({ screen: "picker" })
+            const picker = Finder.all(window, item => item instanceof IconPicker)[0]
+            const area = Finder.all(picker, item => item instanceof ScrollArea)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            tiles[0].forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Down)
+            verify(tiles[10].activeFocus)
+            window.width = 900
+            tryVerify(() => tiles[6].y > tiles[0].y && tiles[5].y === tiles[0].y)
+            keyClick(Qt.Key_Up)
+            verify(tiles[4].activeFocus)
+            keyClick(Qt.Key_End)
+            verify(tiles[49].activeFocus)
+            tryVerify(() => Finder.placeIn(tiles[49], area).bottom <= area.height)
+            keyClick(Qt.Key_Up)
+            verify(tiles[43].activeFocus)
+            keyClick(Qt.Key_Home)
+            verify(tiles[0].activeFocus)
+            tryVerify(() => Finder.placeIn(tiles[0], area).top >= 0)
+        }
+
         function test_picker_data() {
             return [{ tag: "wide", width: 1440, height: 900 },
                     { tag: "narrow", width: 900, height: 600 }]

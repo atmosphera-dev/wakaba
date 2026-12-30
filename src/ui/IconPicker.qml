@@ -114,8 +114,26 @@ LeafPane {
             readonly property int pictureSize: 64
             readonly property int tileSize: pictureSize + 2
             property T.Button pointed: null
+            property int current: 0
+
+            function focusIcon(index: int) {
+                if (index >= 0 && index < icons.count)
+                    icons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason)
+            }
+
+            Keys.onLeftPressed: focusIcon(current - 1)
+            Keys.onRightPressed: focusIcon(current + 1)
+            Keys.onUpPressed: focusIcon(current - columns)
+            Keys.onDownPressed: focusIcon(current + columns)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                    focusIcon(event.key === Qt.Key_Home ? 0 : icons.count - 1)
+                    event.accepted = true
+                }
+            }
 
             Layout.fillWidth: true
+            Layout.minimumWidth: tileSize
             Layout.topMargin: 16
             columns: Math.max(1, Math.min(10, Math.floor((width + columnSpacing) / (tileSize + columnSpacing))))
             uniformCellWidths: true
@@ -136,7 +154,8 @@ LeafPane {
                     Layout.preferredWidth: grid.tileSize
                     Layout.preferredHeight: grid.tileSize
                     focusPolicy: Qt.StrongFocus
-                    activeFocusOnTab: true
+                    activeFocusOnTab: index === grid.current
+                    onActiveFocusChanged: if (activeFocus) grid.current = index
                     hoverEnabled: true
                     onHoveredChanged: {
                         if (hovered)
