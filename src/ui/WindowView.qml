@@ -209,6 +209,7 @@ FocusScope {
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     // No profile stays as long as the window.
     readonly property bool canClose: kind !== Theme.WindowKind.NoProfile
+    readonly property string closeTarget: withProfiles ? selectedProfile : qsTr("Guest")
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
                                        || place === PlaceButtons.Place.Records && !locked
@@ -385,6 +386,7 @@ FocusScope {
                         visible: !view.placeShown
                         compact: view.narrow
                         showClose: view.canClose
+                        closeTarget: view.closeTarget
                         showRecords: view.hasRecords
                         showSettings: view.hasSettings
                         Layout.fillWidth: true
@@ -407,6 +409,7 @@ FocusScope {
                         place: view.place
                         compact: view.narrow
                         showClose: view.canClose && !view.locked
+                        closeTarget: view.closeTarget
                         showRecords: view.hasRecords && !view.locked
                         showSettings: view.hasSettings
                         Layout.fillWidth: true

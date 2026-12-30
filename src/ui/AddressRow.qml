@@ -16,6 +16,7 @@ Rectangle {
     property bool loading: false
     property alias addressEditable: field.editable
     property alias showClose: buttons.showClose
+    property alias closeTarget: buttons.closeTarget
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
     // Buttons without their texts.
@@ -95,6 +96,7 @@ Rectangle {
         }
         PlaceButtons {
             id: buttons
+            labelRoom: row.width / 3
 
             onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()

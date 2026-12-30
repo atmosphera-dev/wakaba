@@ -86,7 +86,7 @@ Item {
             tryCompare(window, "place", PlaceButtons.Place.Settings)
             compare(count(SettingsPage), 1)
             compare(count(LockPage) + count(TabStrip) + count(AddressField) + count(Book), 0)
-            compare(Finder.all(window, (item) => ["Close", "Site records"].includes(item.text)).length, 0)
+            compare(Finder.all(window, (item) => ["Close personal", "Site records"].includes(item.text)).length, 0)
             click("Back to personal")
             compare(count(LockPage), 1)
         }
@@ -106,7 +106,7 @@ Item {
         function test_levels() {
             open({ screen: "records" })
             const line = Finder.centerY(named("Back to Volcanoes"), window)
-            for (const name of ["Close", "Site records", "Settings"])
+            for (const name of ["Close school", "Site records", "Settings"])
                 fuzzyCompare(Finder.centerY(named(name), window), line, 0.51, name)
         }
 

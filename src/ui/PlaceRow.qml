@@ -13,6 +13,7 @@ Rectangle {
     property alias backLabel: back.text
     property alias place: buttons.place
     property alias showClose: buttons.showClose
+    property alias closeTarget: buttons.closeTarget
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
     property alias compact: buttons.compact
@@ -47,6 +48,7 @@ Rectangle {
         }
         PlaceButtons {
             id: buttons
+            labelRoom: row.width / 3
 
             onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()

@@ -345,7 +345,7 @@ Item {
             reach(password); type("meow"); keyClick(Qt.Key_Return)
             tryVerify(() => all(item => item instanceof Book).length > 0)
             surface.fake.failsToLock = true
-            click("Close")
+            click("Close profile11")
             tryVerify(() => all(item => item instanceof FlatButton
                                        && item.text === "Lock it again").length > 0)
             walk()

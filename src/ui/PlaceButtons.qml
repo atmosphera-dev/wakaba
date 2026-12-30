@@ -18,6 +18,8 @@ RowLayout {
 
     property int place: PlaceButtons.Place.None
     property bool showClose: false
+    property string closeTarget
+    property real labelRoom
     property bool showRecords: false
     property bool showSettings: false
     // Without their texts.
@@ -38,11 +40,18 @@ RowLayout {
     spacing: 5
 
     FlatButton {
+        id: closeButton
+
+        TextMetrics {
+            id: caption
+            text: closeButton.label
+            font: closeButton.font
+        }
         visible: buttons.showClose
         glyph: "exit"
-        text: buttons.compact ? "" : label
-        label: qsTr("Close")
-        tip: buttons.compact ? label : ""
+        text: buttons.compact || caption.advanceWidth > buttons.labelRoom ? "" : label
+        label: qsTr("Close %1").arg(buttons.closeTarget)
+        tip: text === "" ? label : ""
         onClicked: buttons.profileCloseRequested()
     }
     PlaceButton {

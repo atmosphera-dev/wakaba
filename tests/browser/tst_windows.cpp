@@ -229,14 +229,14 @@ private slots:
         QCOMPARE(second != nullptr, two);
         const QPointer<PageView> page = Program::pageOf(window);
         QVERIFY(ask(window));
-        QVERIFY(Program::press(window, u"Close"_s));
+        QVERIFY(Program::press(window, u"Close home"_s));
         QTRY_COMPARE_WITH_TIMEOUT(page->dialogs()->kind(), Kind::Close, patience);
         QVERIFY(Window(window->window()).press(u"Stay here"_s));
         QTRY_VERIFY(!p.windows->closing()->isAsking());
         QCOMPARE(Program::pageOf(window), page.data());
         QVERIFY(p.isUnlocked(m_home));
 
-        QVERIFY(Program::press(window, u"Close"_s));
+        QVERIFY(Program::press(window, u"Close home"_s));
         QTRY_COMPARE_WITH_TIMEOUT(page->dialogs()->kind(), Kind::Close, patience);
         QVERIFY(Window(window->window()).press(u"Close"_s));
         // The window goes on with No profile, and the place in the bar is still there.
@@ -249,7 +249,7 @@ private slots:
             QVERIFY(p.isUnlocked(m_home));
             QVERIFY(bar(window).contains(u"home"_s));
             QVERIFY(p.open(second, u"volcano.html"_s, u"Volcanoes"_s));
-            QVERIFY(Program::press(second, u"Close"_s));
+            QVERIFY(Program::press(second, u"Close home"_s));
         }
         QVERIFY(p.becomesLocked(m_home));
         QTRY_VERIFY(bar(window).contains(u"home locked"_s));
@@ -274,11 +274,11 @@ private slots:
             QCOMPARE(cookies(second, u"stone=ash"_s), QString());
         }
         QVERIFY(Program::choose(window, u"No profile"_s));
-        QVERIFY(!Window(window->window()).itemWith("label", u"Close"_s));
+        QVERIFY(!Window(window->window()).itemWith("label", u"Close Guest"_s));
         QVERIFY(Program::choose(window, u"Guest"_s));
         QCOMPARE(cookies(window), u"stone=lava"_s);
         const QPointer<BrowsingContext> context = Program::pageOf(window)->context();
-        QVERIFY(Program::press(window, u"Close"_s));
+        QVERIFY(Program::press(window, u"Close Guest"_s));
         QTRY_COMPARE(window->entries()->kind(), WindowEntries::NoProfile);
         QTRY_VERIFY(!context);
         QVERIFY(Program::choose(window, u"Guest"_s));
@@ -595,9 +595,9 @@ private slots:
         QVERIFY(p.windows->computer()->showSource());
         QVERIFY(Program::choose(window, u"home"_s));
         QTRY_VERIFY(!isSourceShown(window));
-        QVERIFY(Program::press(second, u"Close"_s));
+        QVERIFY(Program::press(second, u"Close home"_s));
         // Opened again it begins with the setting.
-        QVERIFY(Program::press(window, u"Close"_s));
+        QVERIFY(Program::press(window, u"Close home"_s));
         QVERIFY(p.becomesLocked(m_home));
         QVERIFY(Program::choose(window, u"home"_s));
         QVERIFY(Program::unlock(window));

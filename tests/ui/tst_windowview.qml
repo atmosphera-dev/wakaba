@@ -90,7 +90,7 @@ Item {
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
                     "school: encrypted on disk", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"
+                    "Back", "Forward", "Reload", "Address", "Close school", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
                     "No profile", "Guest", "school", "personal", "general", "Add profile",
@@ -100,7 +100,7 @@ Item {
                 { tag: "guest", frame: 6, controls: [
                     "No profile", "Guest", "school", "personal", "general", "Add profile",
                     "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings",
+                    "Back", "Forward", "Reload", "Address", "Close Guest", "Site records", "Settings",
                     "Fold between page and source"
                 ] }
             ]
@@ -201,7 +201,7 @@ Item {
                 { tag: "school: encrypted on disk", name: "explanationToggled" },
                 { tag: "Back", name: "backRequested" },
                 { tag: "Reload", name: "reloadRequested" },
-                { tag: "Close", name: "profileCloseRequested" },
+                { tag: "Close school", name: "profileCloseRequested" },
                 { tag: "Site records", name: "recordsRequested" },
                 { tag: "Settings", name: "settingsRequested" }
             ]
@@ -429,7 +429,7 @@ Item {
             const inSource = ["Fold between page and source", "Undo", "Source",
                               "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.slice().sort())
-            for (const name of ["Close", "Site records", "Lock all", "Guest",
+            for (const name of ["Close school", "Site records", "Lock all", "Guest",
                                 "No profile", "Add profile"])
                 compare(named(name).tip, name)
             resize(700)
@@ -584,7 +584,7 @@ Item {
             }
             level(["Volcanoes", "Close Volcanoes", "Loading", "Add tab", "school: encrypted on disk",
                    "Menu"])
-            level(["Back", "Forward", "Reload", "Address", "Close", "Site records", "Settings"])
+            level(["Back", "Forward", "Reload", "Address", "Close school", "Site records", "Settings"])
 
             const column = ["school", "personal", "general", "Lock all", "Guest", "No profile"]
             for (const name of column)

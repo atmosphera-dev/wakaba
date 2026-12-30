@@ -160,7 +160,7 @@ Item {
             verify(button("school: encrypted on disk"))
 
             // What was chosen is what unlocks it.
-            click("Close")
+            click("Close school")
             tryVerify(() => shows(LockPage) && states()[0] === "school: Locked")
             verify(nothingOpen())
             verify(texts().includes("You locked it"))
@@ -372,7 +372,7 @@ Item {
             unlock("meow")
             tryVerify(() => shows(Book))
             window.fake.failsToLock = true
-            click("Close")
+            click("Close school")
             tryCompare(button("school"), "tip", "school, not locked yet")
             click("personal")
             verify(shows(PasswordInput))
@@ -388,7 +388,7 @@ Item {
             unlock("meow")
             tryVerify(() => shows(Book))
             window.fake.failsToLock = true
-            click("Close")
+            click("Close school")
             // Nothing can be seen at once, but nobody says that it is locked.
             verify(nothingOpen())
             compare(states(), ["school: Locking..."])
@@ -498,7 +498,7 @@ Item {
             verify(!shows(FirstStartPage) && shows(Book))
             verify(button("Guest").selected)
             verify(texts().includes("Guest: kept until you close this window"))
-            verify(button("Close"))
+            verify(button("Close Guest"))
             click("Settings")
             verify(texts().includes("Settings for Guest and No profile"))
             click("Pick an icon")
@@ -523,7 +523,7 @@ Item {
             verify(button("No profile").selected)
             // It stays as long as the window.
             compare(all(item => item instanceof T.AbstractButton
-                        && item.Accessible.name === "Close").length, 0)
+                        && item.Accessible.name === "Close Guest").length, 0)
             click("Add profile")
             compare(all(item => item instanceof TextBox)[0].text, "")
         }
