@@ -335,7 +335,7 @@ foreach(name IN ITEMS contexts lists)
 endforeach()
 
 # What is open in the windows, and when it closes, with everything but the encryption.
-foreach(name IN ITEMS profileholders)
+foreach(name IN ITEMS entryclosing profileholders)
     add_executable(tst_${name} tst_${name}.cpp fakeprogram.h)
     target_link_libraries(tst_${name}
         PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::Test wakaba_fakes wakaba_fakesplugin
