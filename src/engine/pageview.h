@@ -122,6 +122,9 @@ public:
     // user stays. Whoever keeps the page open then has to call stay().
     Q_INVOKABLE void askToClose(const QString &question = {});
     Q_INVOKABLE void stay();
+    // Whether the kid has gone somewhere else in this page since it last had nothing against
+    // closing. What was on its way already, or comes by itself, doesn't count.
+    bool hasGoneOn() const;
     // Irreversibly release this owner's page and all exposed page state.
     Q_INVOKABLE void retire();
 

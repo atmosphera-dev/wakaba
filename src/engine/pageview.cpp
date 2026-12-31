@@ -136,6 +136,8 @@ struct PageView::Private
     PageCloseQuestion closeQuestion;
     // It was too busy to answer.
     bool owesAnswer = false;
+    // See hasGoneOn().
+    bool goneOn = false;
 
     QString shownAddress;
     QString title;
@@ -399,6 +401,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         return allowed;
     };
     result.linkFollowed = [this](const QUrl &destination) {
+        goneOn = true;
         if (siteName(destination) != siteName(QUrl(shownAddress)))
             dialogs.followLink();
     };
@@ -470,6 +473,7 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
 
 void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
+    goneOn = true;
     wanted = destination;
     otherwise = alternative;
     setPendingAddress(destination);
@@ -660,6 +664,7 @@ bool PageView::Private::hasSentForm() const
 // up; the engine shows no new page while a question is open.
 void PageView::Private::leave()
 {
+    goneOn = true;
     pendingInput.clear();
     transport->history()->cancel();
     ++navigation;
@@ -770,6 +775,7 @@ void PageView::Private::answerMayClose()
 {
     closingTime.stop();
     closeQuestion.answer();
+    goneOn = false;
     // Not from inside of Alloy's own work.
     QMetaObject::invokeMethod(
             q,
@@ -1095,7 +1101,9 @@ void PageView::askToClose(const QString &question)
         return;
     d->closeQuestion.begin(question);
     if (!d->browser) {
+        // Also when its first page is still to come.
         d->closeQuestion.finish();
+        d->goneOn = false;
         emit mayClose(question);
         return;
     }
@@ -1137,6 +1145,11 @@ void PageView::retire()
     d->forget();
     emit contextChanged();
     emit addressChanged();
+}
+
+bool PageView::hasGoneOn() const
+{
+    return d->goneOn;
 }
 
 bool PageView::isAwake() const

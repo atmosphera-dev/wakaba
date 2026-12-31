@@ -48,6 +48,13 @@ public:
     void holdNextPage() { m_holdsPages = true; }
     bool isHolding() const { return m_holding; }
     int requests() const { return m_requests; }
+    // Called when this page is asked for, before the answer or right after it.
+    void setHook(const QString &path, bool afterwards, std::function<void()> hook)
+    {
+        m_hookPath = path;
+        m_hookAfterwards = afterwards;
+        m_hook = std::move(hook);
+    }
 
 private:
     void acceptConnections()
@@ -71,6 +78,10 @@ private:
             return;
         }
         ++m_requests;
+        const auto hook = target.path() == u'/' + m_hookPath ? std::exchange(m_hook, nullptr)
+                                                             : std::function<void()>();
+        if (hook && !m_hookAfterwards)
+            hook();
         if (target.path() == u"/held" || m_holdsPages) {
             m_holding = true;
             return;
@@ -91,11 +102,18 @@ private:
                       "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: "
                       + QByteArray::number(body.size()) + "\r\n\r\n" + body);
         socket->disconnectFromHost();
+        if (hook && m_hookAfterwards) {
+            socket->flush();
+            hook();
+        }
     }
 
     bool m_holdsPages = false;
     bool m_holding = false;
     int m_requests = 0;
+    QString m_hookPath;
+    bool m_hookAfterwards = false;
+    std::function<void()> m_hook;
 };
 
 // Opening and locking a profile wait for the disk.
@@ -146,6 +164,19 @@ struct Fixture
             || !waitFor([&] { return window->property("view").value<PageView *>(); }))
             return false;
         page = window->property("view").value<PageView *>();
+        tabs = window->property("tabs").value<WindowTabs *>();
+        tab = tabs->activeTab();
+        return true;
+    }
+
+    // Another place in the same window, with a page of its own.
+    bool choose(EntryKind kind)
+    {
+        opened->entries()->select(kind);
+        const auto view = [this] { return window->property("view").value<PageView *>(); };
+        if (!waitFor([&] { return view() && view() != page; }))
+            return false;
+        page = view();
         tabs = window->property("tabs").value<WindowTabs *>();
         tab = tabs->activeTab();
         return true;
@@ -284,6 +315,81 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(f.hasEnded(action), endingPatience);
         if (action == u"close")
             QVERIFY(!m_engine.profiles()->context(f.id));
+    }
+
+    // Closed just when the first page of a tab is asked for. Nobody has seen it, so it has nothing
+    // against that, whether it still comes or not.
+    void firstPageIsComing_data()
+    {
+        QTest::addColumn<EntryKind>("kind");
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("moment");
+        QTest::addColumn<bool>("isAlone");
+        for (const auto &[kind, place] :
+             {std::pair(EntryKind::Profile, "profile"), std::pair(EntryKind::Guest, "Guest"),
+              std::pair(EntryKind::NoProfile, "No profile")}) {
+            for (const QString &action : actions) {
+                // It is always there.
+                if (kind == EntryKind::NoProfile && action == u"close")
+                    continue;
+                for (const char *moment : {"before the request", "at the request", "at the answer",
+                                           "before it moves on"}) {
+                    for (const bool isAlone : {true, false}) {
+                        QTest::addRow("%s, %s, %s%s", place, qPrintable(action), moment,
+                                      isAlone ? "" : ", second tab")
+                                << kind << action << QString::fromLatin1(moment) << isAlone;
+                    }
+                }
+            }
+        }
+    }
+
+    void firstPageIsComing()
+    {
+        QFETCH(EntryKind, kind);
+        QFETCH(QString, action);
+        QFETCH(QString, moment);
+        QFETCH(bool, isAlone);
+        HoldingServer server;
+        Fixture f(m_engine, m_folder.path());
+        QVERIFY(f.open());
+        if (kind != EntryKind::Profile)
+            QVERIFY(f.choose(kind));
+        const EntryId entry = f.opened->entries()->selectedEntry();
+        if (!isAlone) {
+            f.page->open(server.address(u"page"_s));
+            QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Ready"_s, firstPagePatience(f));
+            QTRY_VERIFY_WITH_TIMEOUT(!f.page->isLoading(), patience);
+            // It is asked, too, and takes so long that the other page is there meanwhile.
+            run(f.page,
+                u"onbeforeunload = () => { const end = Date.now() + 1500;"
+                " while (Date.now() < end); }; document.title = 'Slow'"_s);
+            QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Slow"_s, patience);
+            f.tabs->add();
+            f.tab = f.tabs->activeTab();
+            QTRY_VERIFY(f.window->property("view").value<PageView *>() != f.page);
+            f.page = f.window->property("view").value<PageView *>();
+        }
+        bool hasBegun = false;
+        const auto close = [&] {
+            hasBegun = true;
+            f.end(action);
+        };
+        const bool isAtOnce = moment.startsWith(u"before"_s);
+        if (!isAtOnce)
+            server.setHook(u"first"_s, moment == u"at the answer", close);
+        f.page->open(server.address(moment == u"before it moves on" ? u"moving"_s : u"first"_s));
+        if (isAtOnce)
+            close();
+        QTRY_VERIFY_WITH_TIMEOUT(hasBegun, firstPagePatience(f));
+        const auto hasEnded = [&] {
+            return action == u"close" ? !f.opened || f.opened->entries()->selectedEntry() != entry
+                                      : f.hasEnded(action);
+        };
+        const bool ended = waitFor(hasEnded, 20000);
+        QVERIFY2(ended,
+                 qPrintable(u"It stays, asking: %1, with %2"_s.arg(f.windows.closing()->isAsking())
+                                    .arg(f.page ? f.page->title() : QString())));
     }
 
     // One new page after the other arrives while it is asked.

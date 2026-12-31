@@ -270,15 +270,18 @@ private slots:
     void newDocumentWhileCollecting_data()
     {
         QTest::addColumn<int>("tab");
+        QTest::addColumn<bool>("byTheKid");
         QTest::addColumn<bool>("withdraws");
-        QTest::newRow("had agreed") << 0 << true;
-        QTest::newRow("is being asked") << 1 << false;
-        QTest::newRow("is asked later") << 2 << false;
+        QTest::newRow("had agreed") << 0 << true << true;
+        QTest::newRow("had agreed, was on its way") << 0 << false << false;
+        QTest::newRow("is being asked") << 1 << true << false;
+        QTest::newRow("is asked later") << 2 << true << false;
     }
 
     void newDocumentWhileCollecting()
     {
         QFETCH(int, tab);
+        QFETCH(bool, byTheKid);
         QFETCH(bool, withdraws);
         Setup setup;
         setup.tabs.add();
@@ -291,6 +294,8 @@ private slots:
         QSignalBlocker held(setup.views.at(ids.at(1)).get());
         setup.tabs.askToClose(u"round"_s);
         held.unblock();
+        if (byTheKid)
+            setup.views.at(ids.at(tab))->open(m_a);
         emit setup.views.at(ids.at(tab))->arrived();
         QCOMPARE(stayed.size(), withdraws ? 1 : 0);
         QCOMPARE(ready.size(), 0);
@@ -315,12 +320,14 @@ private slots:
         QSignalSpy stayed(&setup.tabs, &WindowTabs::stayed);
         setup.tabs.askToClose();
         QCOMPARE(ready.size(), 1);
-        if (work == u"document")
+        if (work == u"document") {
+            setup.views.at(setup.first)->open(m_a);
             emit setup.views.at(setup.first)->arrived();
-        else if (work == u"tab")
+        } else if (work == u"tab") {
             setup.tabs.add();
-        else
+        } else {
             setup.ask(setup.first, {.address = m_a, .byUser = work == u"popup"});
+        }
         QCOMPARE(stayed.size(), work == u"blocked" ? 0 : 1);
     }
 
