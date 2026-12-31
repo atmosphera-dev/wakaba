@@ -11,7 +11,10 @@
 #include "siteserver.h"
 #include "windowtabs.h"
 
+#include <QDeadlineTimer>
 #include <QTemporaryDir>
+
+#include <optional>
 
 using namespace wakaba;
 using namespace Qt::StringLiterals;
@@ -59,6 +62,7 @@ private:
     BrowserWindow *m_opened = nullptr;
     QUuid m_id;
     QSet<QUuid> m_waited;
+    int m_sockets = 0;
 
     Window shown() const { return Window(m_opened->window()); }
     PageView *view() const { return m_opened->window()->property("view").value<PageView *>(); }
@@ -132,6 +136,19 @@ private:
                 shown().click(view());
             return view()->title() == u"clicked";
         });
+    }
+    // Whether a socket of the page gets as far as the server of this site. The page hears in
+    // either case that it can't have one. Nothing when it doesn't.
+    std::optional<bool> socketArrives(const QString &site)
+    {
+        SiteServer server;
+        const QString answered = u"socket %1"_s.arg(++m_sockets);
+        run(view(),
+            u"new WebSocket('ws://%1/a').onerror = () => { document.title = '%2' }"_s.arg(
+                    server.address(site, {}).authority(), answered));
+        if (!waitFor([&] { return view()->title() == answered; }))
+            return std::nullopt;
+        return server.connections > 0;
     }
     void send(const QUrl &address, const QString &method)
     {
@@ -692,27 +709,35 @@ private slots:
         QTest::addColumn<SiteLists>("lists");
         QTest::addColumn<QString>("site");
         QTest::addColumn<bool>("opens");
+        // Another one that is refused, and for the same reason as the site if that is, too.
+        QTest::addColumn<QString>("refused");
         const QString good = u"good."_s + games;
         const QString bad = u"bad."_s + good;
+        const QString aside = u"aside."_s + games;
         const SiteLists both{.blocked = {games, bad}, .allowed = {good, classroom}};
-        QTest::newRow("blocked") << both << games << false;
-        QTest::newRow("below it") << both << u"other."_s + games << false;
-        QTest::newRow("allowed below it") << both << good << true;
-        QTest::newRow("below that") << both << u"more."_s + good << true;
-        QTest::newRow("blocked below that") << both << bad << false;
-        QTest::newRow("deep below a blocked name") << blocking({bad}) << u"a.b."_s + bad << false;
+        QTest::newRow("blocked") << both << games << false << aside;
+        QTest::newRow("below it") << both << u"other."_s + games << false << aside;
+        QTest::newRow("allowed below it") << both << good << true << aside;
+        QTest::newRow("below that") << both << u"more."_s + good << true << aside;
+        QTest::newRow("blocked below that") << both << bad << false << aside;
+        QTest::newRow("deep below a blocked name")
+                << blocking({bad}) << u"a.b."_s + bad << false << u"c.d."_s + bad;
     }
     void socketsKeepToExceptions()
     {
         QFETCH(SiteLists, lists);
         QFETCH(QString, site);
         QFETCH(bool, opens);
-        SiteServer server;
+        QFETCH(QString, refused);
+        QCOMPARE(socketArrives(refused), std::optional(true));
         QVERIFY(setLists(lists));
         // Alloy takes a moment for its filters.
-        QTest::qWait(500);
-        run(view(), u"new WebSocket('ws://%1/a')"_s.arg(server.address(site, {}).authority()));
-        QCOMPARE(waitFor([&] { return server.connections > 0; }, opens ? patience : 1500), opens);
+        const QDeadlineTimer end(patience);
+        std::optional<bool> arrives = true;
+        while (arrives == true && !end.hasExpired())
+            arrives = socketArrives(refused);
+        QCOMPARE(arrives, std::optional(false));
+        QCOMPARE(socketArrives(site), std::optional(opens));
     }
 
     // Row 6 of the plan: the list of allowed sites is only about pages.
