@@ -24,6 +24,8 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <utility>
 
@@ -47,6 +49,9 @@ bool xServerAnswers(const QByteArray &display)
 {
     return xserver::connectTo(display).connection != nullptr;
 }
+
+// X11 has a name of its own for it, and some desktops give both.
+constexpr const char *activationNames[] = {"XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"};
 
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
 int endPipe[2] = {-1, -1};
@@ -138,6 +143,58 @@ void setActivation(const QByteArray &activation)
         qunsetenv("XDG_ACTIVATION_TOKEN");
     else
         qputenv("XDG_ACTIVATION_TOKEN", activation);
+}
+
+QProcessEnvironment environmentForOthers()
+{
+    auto environment = QProcessEnvironment::systemEnvironment();
+    for (const char *name : activationNames)
+        environment.remove(QLatin1StringView(name));
+    return environment;
+}
+
+StartArguments::StartArguments(int argc, char **argv)
+{
+    for (int i = 1; i < argc; ++i)
+        m_copies.insert(m_copies.end(), argv[i], argv[i] + std::strlen(argv[i]) + 1);
+    if (argc > 0)
+        m_list.push_back(argv[0]);
+    char *copy = m_copies.data();
+    for (int i = 1; i < argc; ++i) {
+        m_list.push_back(copy);
+        copy += std::strlen(copy) + 1;
+        explicit_bzero(argv[i], std::strlen(argv[i]));
+        argv[i] = nullptr;
+    }
+    m_count = int(m_list.size());
+    m_list.push_back(nullptr);
+
+    for (const char *name : activationNames) {
+        // Not qgetenv(): this is the place itself.
+        char *given = std::getenv(name);
+        if (!given)
+            continue;
+        // Qt looks for it in the environment. A new value lies elsewhere.
+        QByteArray value(given);
+        explicit_bzero(given, std::strlen(given));
+        qputenv(name, value);
+        explicit_bzero(value.data(), value.size());
+    }
+}
+
+void StartArguments::wipe()
+{
+    if (!m_copies.empty())
+        explicit_bzero(m_copies.data(), m_copies.size());
+    if (m_count > 1) {
+        m_count = 1;
+        m_list[1] = nullptr;
+    }
+    for (const char *name : activationNames) {
+        if (char *value = std::getenv(name))
+            explicit_bzero(value, std::strlen(value));
+        qunsetenv(name);
+    }
 }
 
 void prepareProcess()

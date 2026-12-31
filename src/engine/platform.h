@@ -48,8 +48,38 @@ qint64 presentMoment();
 // What the program got from the one that started it, so that the desktop lets its window come
 // to the front. Empty when there is nothing like that.
 QByteArray activation();
-// Used up by the next window that comes to the front.
+// Used up by the next window that comes to the front. Every program that is started meanwhile
+// gets it as well, so it should not stay for longer.
 void setActivation(const QByteArray &activation);
+
+// The environment for a program that this one starts, without what was only for this one.
+QProcessEnvironment environmentForOthers();
+
+// What the program was given at its start lies where the system shows it: the arguments to every
+// user of the computer, the environment to all programs of this user. This takes the arguments
+// and the activation from there and overwrites them at once, so it comes before all that needs
+// time. Whoever needs them gets copies, which the system doesn't show.
+class StartArguments
+{
+public:
+    StartArguments(int argc, char **argv);
+    ~StartArguments() { wipe(); }
+    Q_DISABLE_COPY_MOVE(StartArguments)
+
+    // For Qt, which takes its own options out of them. It goes on using both, so this object has
+    // to outlive the application.
+    int &count() { return m_count; }
+    char **list() { return m_list.data(); }
+
+    // Overwrites the copies, too. Only the name of the program stays, and the environment has no
+    // activation any more.
+    void wipe();
+
+private:
+    std::vector<char> m_copies;
+    std::vector<char *> m_list;
+    int m_count = 0;
+};
 
 // To be called before the application object is made. Keeps the system from storing
 // the memory of this process and its children after a crash. Stops graphics drivers

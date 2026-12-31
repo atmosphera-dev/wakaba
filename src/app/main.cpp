@@ -97,14 +97,17 @@ int main(int argc, char **argv)
     if (const auto exitCode = Engine::runHelperProcess(argc, argv))
         return *exitCode;
 
+    // First of all: from here on nobody else can read what this one was started with.
+    platform::StartArguments arguments(argc, argv);
+
     // For a Wakaba that this one starts. Some of it changes from here on.
-    const auto usualEnvironment = QProcessEnvironment::systemEnvironment();
+    const auto usualEnvironment = platform::environmentForOthers();
 
     // Wakaba leaves nothing on disk that the user didn't ask for.
     platform::prepareProcess();
     QCoreApplication::setAttribute(Qt::AA_DisableShaderDiskCache);
 
-    QGuiApplication app(argc, argv);
+    QGuiApplication app(arguments.count(), arguments.list());
     QCoreApplication::setApplicationName(QStringLiteral("wakaba"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Wakaba"));
     QGuiApplication::setQuitOnLastWindowClosed(false);
@@ -117,6 +120,8 @@ int main(int argc, char **argv)
     StartRequest request = startRequest(QCoreApplication::arguments().sliced(1));
     request.activation = platform::activation();
     request.started = platform::startMoment();
+    // Qt has taken its own options by now, and the engine needs none.
+    arguments.wipe();
     if (!program->claim()) {
         const Outcome outcome = handOver(*program, request);
         if (outcome == Outcome::Refused)
@@ -132,7 +137,7 @@ int main(int argc, char **argv)
     }
 
     Engine engine;
-    if (!engine.start(argc, argv)) {
+    if (!engine.start(arguments.count(), arguments.list())) {
         std::fputs("Wakaba can't start: the Alloy engine didn't start.\n", stderr);
         // The next start may try it again while this one still says so.
         program.reset();
@@ -141,7 +146,12 @@ int main(int argc, char **argv)
     }
 
     auto windows = std::make_unique<BrowserWindows>(&engine);
-    if (!windows->openInitial(startAddressOf(request)))
+    platform::setActivation(request.activation);
+    const bool isOpen = windows->openInitial(startAddressOf(request));
+    platform::setActivation({});
+    // From here on only the place has the address.
+    request = {};
+    if (!isOpen)
         return 1;
     program->serve([opened = windows.get()](const StartRequest &wanted) {
         // It would end with this one. The next one opens it.

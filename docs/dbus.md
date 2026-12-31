@@ -71,7 +71,7 @@ busctl --user call app.atmosphera.Wakaba /app/atmosphera/Wakaba app.atmosphera.W
 ## Without D-Bus
 
 `wakaba --place ID [--new-window] ADDRESS` does the same. If there is no such place, a small window
-says so.
+says so. For a moment every user of the computer can read the id and the address then; see below.
 
 ## What others can learn
 
@@ -80,8 +80,9 @@ Wakaba's bar shows both without a password, too. Nothing else is on the bus: not
 unlocked or open, no tabs, no addresses, no list of sites, and no folder.
 
 An address given to `Open` passes over the user's own bus. If Wakaba has to be started for it, it is
-in the command line of the new process, like that of every link another program opens. Wakaba writes
-it to no file and no log.
+in the command line of the new process. Every user of the computer can read that for a moment, until
+Wakaba overwrites it as the first thing it does. The same goes for the id of the place. Wakaba writes
+neither to a file or a log.
 
 ## Installing
 

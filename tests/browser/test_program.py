@@ -352,6 +352,44 @@ class TestProgram(unittest.TestCase):
         self.assertEqual(self.dismiss(start('--place', gone)), 4)
         self.assertEqual(self.pages.asked, [])
 
+    def test_the_start_leaves_no_traces(self):
+        """Neither in the arguments, which every user can read, nor in the environment."""
+        secrets = {'address': 'an-address-7351', 'long': 'l' * 60000, 'token': 'a-token-7351',
+                   'place': 'guest'}
+        environment = {'XDG_ACTIVATION_TOKEN': secrets['token'],
+                       'DESKTOP_STARTUP_ID': secrets['token']}
+
+        def traces():
+            found = []
+            for pid in processes():
+                for kind in ('cmdline', 'environ'):
+                    try:
+                        content = Path(f'/proc/{pid}/{kind}').read_bytes().decode()
+                    except OSError:
+                        continue
+                    found += [f'{name} in {kind} of {pid}' for name, secret in secrets.items()
+                              if secret in content]
+            return found
+
+        for name in ('address', 'long'):
+            with self.subTest(name):
+                self.pages.asked.clear()
+                run = self.start_again(name, secrets[name], environment, ['--place', 'guest'])
+                self.wait_for_pages(secrets[name])
+                wait_for(run.window, 'the window')
+                self.assertGreater(len(processes()), 3)
+                self.assertEqual(traces(), [])
+                arguments = Path(f'/proc/{run.process.pid}/cmdline').read_bytes()
+                self.assertEqual(arguments.rstrip(b'\0').decode(), program)
+                # One that waits for the other can do so for long.
+                run.process.send_signal(signal.SIGSTOP)
+                second = self.start_again(name, secrets[name], environment, ['--place', 'guest'])
+                wait_for(second.window, 'the window that says what is wrong', 60)
+                self.assertEqual(traces(), [])
+                run.process.kill()
+                second.process.kill()
+                wait_for(lambda: not processes(), 'the processes to end')
+
     def test_silent_program(self):
         run = self.start('one', 'first')
         run.process.send_signal(signal.SIGSTOP)

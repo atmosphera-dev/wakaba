@@ -7,7 +7,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <csignal>
+#include <cstdlib>
 #include <memory>
 #include <thread>
 
@@ -218,6 +220,76 @@ private slots:
         platform::setActivation("another");
         platform::setActivation({});
         QCOMPARE(platform::activation(), "");
+    }
+
+    void startArguments_data()
+    {
+        QTest::addColumn<QByteArrayList>("arguments");
+        QTest::newRow("none") << QByteArrayList{};
+        QTest::newRow("address") << QByteArrayList{"https://a.example"};
+        QTest::newRow("empty") << QByteArrayList{""};
+        QTest::newRow("empty between others") << QByteArrayList{"--place", "", "a"};
+        // No argument can be longer.
+        QTest::newRow("longest") << QByteArrayList{QByteArray(128 * 1024 - 1, 'a')};
+    }
+
+    void startArguments()
+    {
+        QFETCH(QByteArrayList, arguments);
+        // One after the other, as the system puts them, and the environment right behind.
+        const QByteArray name("wakaba", 7);
+        const QByteArray behind("HOME=/home/kid", 15);
+        QByteArray memory = name;
+        for (const QByteArray &argument : std::as_const(arguments))
+            memory += argument + '\0';
+        const qsizetype length = memory.size() - name.size();
+        memory += behind;
+        std::vector<char *> argv{memory.data()};
+        char *next = memory.data() + name.size();
+        for (const QByteArray &argument : std::as_const(arguments)) {
+            argv.push_back(next);
+            next += argument.size() + 1;
+        }
+        argv.push_back(nullptr);
+
+        platform::StartArguments taken(int(argv.size()) - 1, argv.data());
+        QCOMPARE(memory, name + QByteArray(length, '\0') + behind);
+        // The copies are the same.
+        QCOMPARE(taken.count(), arguments.size() + 1);
+        QCOMPARE(taken.list()[0], "wakaba");
+        QVERIFY(!taken.list()[taken.count()]);
+        for (qsizetype i = 0; i < arguments.size(); ++i)
+            QCOMPARE(QByteArray(taken.list()[i + 1]), arguments.at(i));
+
+        // As Qt does with its own options.
+        char *first = taken.list()[1];
+        if (taken.count() > 2) {
+            std::copy(taken.list() + 2, taken.list() + taken.count() + 1, taken.list() + 1);
+            --taken.count();
+        }
+        taken.wipe();
+        QCOMPARE(taken.count(), 1);
+        QCOMPARE(taken.list()[0], "wakaba");
+        QVERIFY(!taken.list()[1]);
+        if (first)
+            QCOMPARE(QByteArray(first, length), QByteArray(length, '\0'));
+    }
+
+    void activationAtTheStart()
+    {
+        for (const char *variable : {"XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"}) {
+            qputenv(variable, "a-token");
+            const char *given = std::getenv(variable);
+            platform::StartArguments taken(0, nullptr);
+            QCOMPARE(QByteArray(given, 7), QByteArray(7, '\0'));
+            // Qt still finds it, and nobody who is started now.
+            QCOMPARE(qgetenv(variable), "a-token");
+            QVERIFY(!platform::environmentForOthers().contains(QLatin1StringView(variable)));
+            const char *copy = std::getenv(variable);
+            taken.wipe();
+            QVERIFY(!qEnvironmentVariableIsSet(variable));
+            QCOMPARE(QByteArray(copy, 7), QByteArray(7, '\0'));
+        }
     }
 
     void desktopName()

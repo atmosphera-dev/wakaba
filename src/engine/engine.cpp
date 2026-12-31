@@ -178,9 +178,12 @@ struct Engine::Private
 
 std::optional<int> Engine::runHelperProcess(int argc, char **argv)
 {
+    // Alloy would copy the arguments of the program itself, too, and let go of them.
+    if (!isHelper(argc, argv))
+        return std::nullopt;
     // The program itself says so when it starts the engine.
     if (!libraryFits())
-        return isHelper(argc, argv) ? std::optional(1) : std::nullopt;
+        return 1;
     const int exitCode = CefExecuteProcess(CefMainArgs(argc, argv), new HelperApp, nullptr);
     return exitCode < 0 ? std::nullopt : std::optional(exitCode);
 }

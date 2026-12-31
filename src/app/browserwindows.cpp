@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -113,6 +114,7 @@ Answer BrowserWindows::openFromOutside(const StartAddress &start, const QByteArr
     if (!place && !start.place.isEmpty())
         return Answer::UnknownPlace;
     platform::setActivation(activation);
+    const auto unused = qScopeGuard([] { platform::setActivation({}); });
     if (m_closing.isBusy()) {
         m_closing.showQuestion();
         return Answer::Later;
