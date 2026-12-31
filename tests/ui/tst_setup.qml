@@ -142,7 +142,7 @@ Item {
                 mouseClick(named("Create profile"))
             verify(box.activeFocus)
             compare(setup.passwords, [])
-            compare(problems(), ["Please tick this first."])
+            compare(problems(), ["Please read this first"])
             compare(box.Accessible.description, problems()[0])
             mouseClick(box, box.width - 30, box.height / 2)
             verify(box.checked && box.Accessible.checked)

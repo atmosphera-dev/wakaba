@@ -304,7 +304,7 @@ LeafPane {
             ProblemText {
                 id: warningProblem
                 visible: false
-                text: qsTr("Please tick this first.")
+                text: qsTr("Please read this first")
                 Layout.topMargin: 8
             }
             Entry {

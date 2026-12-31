@@ -270,7 +270,7 @@ Item {
             }
         }
         function test_passwordWarning_data() {
-            return test_pageActions_data().concat(sizes())
+            return test_pageActions_data().concat(sizes(), { tag: "smallest-high", width: 480, height: 900 })
         }
         function test_passwordWarning(data) {
             open(profilesComponent, data, { creating: true })
@@ -292,6 +292,10 @@ Item {
             verify(box.activeFocus)
             const problem = all(item => item instanceof ProblemText)[0]
             tryVerify(() => shown(box) && shown(warning) && shown(problem), 5000, description(box))
+            compare(problem.text, "Please read this first")
+            verify(!problem.truncated)
+            verify(problem.contentWidth <= problem.width, "not cut off")
+            compare(problem.height, problem.lineCount * problem.lineHeight)
         }
 
         function theOne(type) { return all(item => item instanceof type)[0] }
@@ -376,7 +380,7 @@ Item {
             waitForPolish(root.Window.window)
             verify(box.activeFocus)
             verify(shown(box) && shown(problem()), description(box))
-            compare(problem().text, "Please tick this first.")
+            compare(problem().text, "Please read this first")
             keyClick(Qt.Key_Space)
             reach(all(item => item instanceof TextBox)[0])
             type("school")
