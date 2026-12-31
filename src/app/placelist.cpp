@@ -54,7 +54,7 @@ QUrl PlaceList::pictureOf(const Place &place, int size) const
         return {};
     // An icon counts before a picture, as in the bar.
     const QUrl icon = icons.picture(profile->iconId, size);
-    return !icon.isEmpty()             ? icon
+    return !icon.isEmpty()               ? icon
             : profile->picture.isEmpty() ? ProfileListModel::defaultPicture()
                                          : QUrl::fromLocalFile(profile->picture);
 }

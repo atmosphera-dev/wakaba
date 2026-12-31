@@ -20,8 +20,8 @@ namespace {
 
 // Changes when the messages do. Another version is treated like one that doesn't answer.
 constexpr quint32 messageMark = 0x57414b34;
-constexpr qsizetype longestMessage =
-        StartRequest::longestText + StartRequest::longestActivation + 4 * StartRequest::longestPlace;
+constexpr qsizetype longestMessage = StartRequest::longestText + StartRequest::longestActivation
+        + 4 * StartRequest::longestPlace;
 
 // The answers: that it is understood, that it is done, and that there is no such place.
 constexpr char here = 'h';
@@ -67,8 +67,7 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     }
     if (!stream.commitTransaction())
         return std::nullopt;
-    return StartRequest{QString::fromUtf8(text), activation,
-                        started,                 notAnAddress,
+    return StartRequest{QString::fromUtf8(text),  activation, started, notAnAddress,
                         QString::fromUtf8(place), newWindow};
 }
 
@@ -197,9 +196,8 @@ void OnlyProgram::goOn()
         if (given == Answer::Later)
             return;
         // Meanwhile somebody may have gone away.
-        const auto caller =
-                std::find_if(m_callers.begin(), m_callers.end(),
-                             [=](const Caller &one) { return one.number == number; });
+        const auto caller = std::find_if(m_callers.begin(), m_callers.end(),
+                                         [=](const Caller &one) { return one.number == number; });
         if (caller == m_callers.end())
             continue;
         const Caller next = *caller;

@@ -84,9 +84,8 @@ void WindowEntries::openLink(Kind kind, const QUuid &profile, const QUrl &addres
 void WindowEntries::addLink(const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
                             qint64 started)
 {
-    const StartAddress link{.address = {address, otherwise},
-                            .notAnAddress = notAnAddress,
-                            .started = started};
+    const StartAddress link{
+            .address = {address, otherwise}, .notAnAddress = notAnAddress, .started = started};
     if (link.isEmpty())
         return;
     m_links.append({selected(), link});

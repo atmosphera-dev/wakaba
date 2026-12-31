@@ -24,8 +24,8 @@ private slots:
             QCOMPARE(placeFrom(idOf(place)), std::optional(place));
         QCOMPARE(idOf({EntryKind::NoProfile}), u"none"_s);
         QCOMPARE(idOf({EntryKind::Guest}), u"guest"_s);
-        for (const QString &wrong : {QString(), u"Guest"_s, u"Volcano"_s,
-                                     profile.profile.toString(), QUuid().toString()})
+        for (const QString &wrong :
+             {QString(), u"Guest"_s, u"Volcano"_s, profile.profile.toString(), QUuid().toString()})
             QVERIFY(!placeFrom(wrong));
     }
 

@@ -70,14 +70,13 @@ BrowsingContext *contextOf(const WindowEntries &window)
 QList<StartAddress> opened(WindowEntries &window)
 {
     QList<StartAddress> links;
-    const auto noted = QObject::connect(
-            &window, &WindowEntries::linkOpened, &window,
-            [&](const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
-                qint64 started) {
-                links << StartAddress{.address = {address, otherwise},
-                                      .notAnAddress = notAnAddress,
-                                      .started = started};
-            });
+    const auto noted = QObject::connect(&window, &WindowEntries::linkOpened, &window,
+                                        [&](const QUrl &address, const QUrl &otherwise,
+                                            const QString &notAnAddress, qint64 started) {
+                                            links << StartAddress{.address = {address, otherwise},
+                                                                  .notAnAddress = notAnAddress,
+                                                                  .started = started};
+                                        });
     window.openLinks();
     QObject::disconnect(noted);
     return links;
@@ -205,8 +204,8 @@ private slots:
         window.addLink(at(u"c"_s));
         QVERIFY(window.isLinkWaiting());
         p.contexts.unlock(p.entries, p.home);
-        QCOMPARE(opened(window), QList<StartAddress>({{.address = {at(u"a"_s)}},
-                                                      {.address = {at(u"c"_s)}}}));
+        QCOMPARE(opened(window),
+                 QList<StartAddress>({{.address = {at(u"a"_s)}}, {.address = {at(u"c"_s)}}}));
         // The kid leaves the other one, and that is forgotten.
         window.selectProfile(p.school);
         QVERIFY(window.isLinkWaiting());

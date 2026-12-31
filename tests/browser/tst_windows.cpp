@@ -740,7 +740,8 @@ private slots:
         const QPointer<PageView> before = Program::pageOf(window);
         window->window()->showMinimized();
 
-        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})), Answer::Done);
+        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})),
+                 Answer::Done);
         QCOMPARE(p.windows->windows().size(), 2);
         QTRY_VERIFY(window->window()->isActive());
         const WindowTabs *tabs = Program::tabsOf(window);
@@ -983,14 +984,16 @@ private slots:
         Program &p = *m_program;
         BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
         QVERIFY(Program::isShown(window) && Program::use(window));
-        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"strict.html"_s)})), Answer::Done);
+        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"strict.html"_s)})),
+                 Answer::Done);
         QVERIFY(window->entries()->isLinkWaiting());
         QVERIFY(Program::press(window, u"Add profile"_s));
         QTRY_VERIFY(!window->entries()->isLinkWaiting());
         QQuickItem *handle = nullptr;
         QTRY_VERIFY((handle = handleField(window->window())));
         typeInto(handle, u"Krakatoa"_s);
-        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})), Answer::Done);
+        QCOMPARE(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})),
+                 Answer::Done);
         QCOMPARE(p.windows->windows().size(), 2);
         const BrowserWindow *opened = p.windows->windows().last();
         QCOMPARE(opened->entries()->kind(), WindowEntries::NoProfile);
@@ -1046,9 +1049,12 @@ private slots:
             QVERIFY(window->entries()->isLinkWaiting());
             QVERIFY(Program::unlock(window));
         }
-        QVERIFY(waitFor([&] { return Program::pageOf(window)
-                                      && Program::pageOf(window)->title() == u"Volcanoes"; },
-                        Program::profilePatience));
+        QVERIFY(waitFor(
+                [&] {
+                    return Program::pageOf(window)
+                            && Program::pageOf(window)->title() == u"Volcanoes";
+                },
+                Program::profilePatience));
         // It takes the first tab where that is unused.
         QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
         if (before)
@@ -1124,16 +1130,17 @@ private slots:
         QCOMPARE(p.windows->windows().size(), 3);
         const BrowserWindow *last = p.windows->windows().last();
         QCOMPARE(last->entries()->kind(), WindowEntries::NoProfile);
-        QVERIFY(waitFor([&] { return Program::pageOf(last)
-                                      && Program::pageOf(last)->title() == u"Volcanoes"; }));
+        QVERIFY(waitFor([&] {
+            return Program::pageOf(last) && Program::pageOf(last)->title() == u"Volcanoes";
+        }));
         // A form that is being filled in stays, and the link gets a window, too.
         QVERIFY(Program::press(window, u"Add profile"_s));
         QQuickItem *handle = nullptr;
         QTRY_VERIFY((handle = handleField(window->window())));
         typeInto(handle, u"Krakatoa"_s);
-        QCOMPARE(p.windows->openFromOutside(
-                         linkIn(idOf({EntryKind::NoProfile}), u"volcano.html"_s)),
-                 Answer::Done);
+        QCOMPARE(
+                p.windows->openFromOutside(linkIn(idOf({EntryKind::NoProfile}), u"volcano.html"_s)),
+                Answer::Done);
         QCOMPARE(p.windows->windows().size(), 4);
         QCOMPARE(window->entries()->kind(), WindowEntries::Guest);
         QCOMPARE(handle->property("text"), u"Krakatoa"_s);
@@ -1150,8 +1157,8 @@ private slots:
                  Answer::Done);
         QCOMPARE(p.windows->windows().size(), 1);
         QCOMPARE(window->entries()->kind(), WindowEntries::Guest);
-        QTRY_VERIFY(!Window(window->window())
-                             .itemWith("text", u"Settings for Guest and No profile"_s));
+        QTRY_VERIFY(
+                !Window(window->window()).itemWith("text", u"Settings for Guest and No profile"_s));
         QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
     }
 

@@ -12,8 +12,7 @@ using namespace Qt::StringLiterals;
 ProblemWindow::ProblemWindow(Problem problem, QObject *parent) : QObject(parent)
 {
     QQmlComponent component(&m_qml, "Wakaba", "ProblemWindow");
-    QObject *object = component.createWithInitialProperties(
-            {{u"problem"_s, int(problem)}});
+    QObject *object = component.createWithInitialProperties({{u"problem"_s, int(problem)}});
     m_window.reset(qobject_cast<QQuickWindow *>(object));
     if (!m_window) {
         qWarning("%s", qPrintable(component.errorString()));

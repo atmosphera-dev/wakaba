@@ -35,8 +35,7 @@ private slots:
         row("after the address", {a, u"--place"_s, u"guest"_s},
             {.text = a + u" --place guest"_s, .notAnAddress = true});
         row("place without an id", {u"--place"_s}, {.text = u"--place"_s, .notAnAddress = true});
-        row("other switch", {u"--no-sandbox"_s},
-            {.text = u"--no-sandbox"_s, .notAnAddress = true});
+        row("other switch", {u"--no-sandbox"_s}, {.text = u"--no-sandbox"_s, .notAnAddress = true});
     }
 
     void options()
@@ -62,8 +61,10 @@ private slots:
 
     void placeStaysWithTheAddress()
     {
-        const StartRequest request{.text = u"https://a.example"_s, .started = 5,
-                                   .place = u"guest"_s, .newWindow = true};
+        const StartRequest request{.text = u"https://a.example"_s,
+                                   .started = 5,
+                                   .place = u"guest"_s,
+                                   .newWindow = true};
         const StartAddress start = startAddressOf(request);
         QCOMPARE(start.place, u"guest"_s);
         QVERIFY(start.newWindow);
@@ -107,7 +108,8 @@ private slots:
         QTest::newRow("more than one line") << QStringList{u"a\nb\tc"_s} << u"a b c"_s;
         // What is left of it when it is shortened would be one.
         const QString address = u"https://example.org/"_s + QString(3000, u'a');
-        QTest::newRow("begins like an address") << QStringList{address + u" b"_s} << address.first(2000);
+        QTest::newRow("begins like an address")
+                << QStringList{address + u" b"_s} << address.first(2000);
         QTest::newRow("endless") << QStringList{QString(100000, u' ') + QString(100000, u'?')}
                                  << QString(2000, u'?');
     }

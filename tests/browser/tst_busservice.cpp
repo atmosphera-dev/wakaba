@@ -167,12 +167,11 @@ private slots:
         QVERIFY(running->hasName());
         const QUuid school = add(u"School"_s);
         QCOMPARE(listed(),
-                 (QList<QStringList>{{u"none"_s, u"none"_s, u"No profile"_s},
-                                     {u"guest"_s, u"guest"_s, u"Guest"_s},
-                                     {idOf({EntryKind::Profile, m_volcano}), u"profile"_s,
-                                      u"Volcano"_s},
-                                     {idOf({EntryKind::Profile, school}), u"profile"_s,
-                                      u"School"_s}}));
+                 (QList<QStringList>{
+                         {u"none"_s, u"none"_s, u"No profile"_s},
+                         {u"guest"_s, u"guest"_s, u"Guest"_s},
+                         {idOf({EntryKind::Profile, m_volcano}), u"profile"_s, u"Volcano"_s},
+                         {idOf({EntryKind::Profile, school}), u"profile"_s, u"School"_s}}));
     }
 
     void changesAreTold()
@@ -224,8 +223,8 @@ private slots:
         const QUuid red = add(u"Red"_s, own);
         const auto running = runningService();
         const auto picture = [](const QString &id, int size) {
-            return QImage::fromData(call(u"Picture"_s, {id, size}).arguments().value(0).toByteArray(),
-                                    "PNG");
+            return QImage::fromData(
+                    call(u"Picture"_s, {id, size}).arguments().value(0).toByteArray(), "PNG");
         };
         for (const QString &id : {u"none"_s, u"guest"_s, idOf({EntryKind::Profile, m_volcano})}) {
             QCOMPARE(picture(id, 48).size(), QSize(48, 48));
@@ -280,9 +279,8 @@ private slots:
         const QString own = u"app.atmosphera.Wakaba1.Error."_s;
         QTest::newRow("unknown place") << idToTextOfNobody() << u"https://a.example"_s
                                        << std::optional<Answer>() << own + u"UnknownPlace"_s;
-        QTest::newRow("a name is no id")
-                << u"Volcano"_s << u"https://a.example"_s << std::optional<Answer>()
-                << own + u"UnknownPlace"_s;
+        QTest::newRow("a name is no id") << u"Volcano"_s << u"https://a.example"_s
+                                         << std::optional<Answer>() << own + u"UnknownPlace"_s;
         QTest::newRow("gone meanwhile")
                 << u"guest"_s << u"https://a.example"_s
                 << std::optional<Answer>(Answer::UnknownPlace) << own + u"UnknownPlace"_s;
@@ -312,8 +310,8 @@ private slots:
 
     void startWithABusThatIsBusy()
     {
-        const uint bus = QDBusConnection::sessionBus().interface()->servicePid(
-                u"org.freedesktop.DBus"_s);
+        const uint bus =
+                QDBusConnection::sessionBus().interface()->servicePid(u"org.freedesktop.DBus"_s);
         QVERIFY(bus > 0);
         const auto isStopped = [bus] {
             QFile file(u"/proc/%1/stat"_s.arg(bus));
@@ -409,10 +407,7 @@ private slots:
     }
 
 private:
-    static QString idToTextOfNobody()
-    {
-        return idOf({EntryKind::Profile, QUuid::createUuid()});
-    }
+    static QString idToTextOfNobody() { return idOf({EntryKind::Profile, QUuid::createUuid()}); }
 };
 
 QTEST_MAIN(TestBusService)

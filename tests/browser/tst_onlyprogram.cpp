@@ -102,7 +102,8 @@ private slots:
     {
         QFETCH(QString, text);
         QFETCH(QByteArray, activation);
-        const StartRequest request{text, activation, 1234567890123, text.isEmpty(), u"guest"_s, true};
+        const StartRequest request{text,           activation, 1234567890123,
+                                   text.isEmpty(), u"guest"_s, true};
         OnlyProgram running(m_folder->path(), name);
         QVERIFY(running.claim());
         running.serve(opens());
@@ -350,13 +351,12 @@ private slots:
         running.serve(opens());
         const QFileInfo socket(running.address());
         QVERIFY(!(socket.permissions()
-                  & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther
-                     | QFile::WriteOther)));
+                  & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)));
         Start start(m_folder->path(), {u"https://volcano.example"_s, {}});
         start.handing.start();
         QTRY_COMPARE(start.taken.size(), 1);
-        const auto entries = QDir(m_folder->path())
-                                     .entryInfoList(QDir::Files | QDir::Hidden | QDir::System);
+        const auto entries =
+                QDir(m_folder->path()).entryInfoList(QDir::Files | QDir::Hidden | QDir::System);
         QCOMPARE(entries.size(), 2);
         QFile lock(running.address() + u".lock"_s);
         QVERIFY(lock.open(QIODevice::ReadOnly));

@@ -109,11 +109,10 @@ bool BrowserWindow::openIn(const Place &place, const StartAddress &start)
 bool BrowserWindow::openFromOutside(const StartAddress &start)
 {
     bool opened = false;
-    return QMetaObject::invokeMethod(m_window, "openFromOutside", Q_RETURN_ARG(bool, opened),
-                                     Q_ARG(QUrl, start.address.first),
-                                     Q_ARG(QUrl, start.address.otherwise),
-                                     Q_ARG(QString, start.notAnAddress),
-                                     Q_ARG(qreal, qreal(start.started)))
+    return QMetaObject::invokeMethod(
+                   m_window, "openFromOutside", Q_RETURN_ARG(bool, opened),
+                   Q_ARG(QUrl, start.address.first), Q_ARG(QUrl, start.address.otherwise),
+                   Q_ARG(QString, start.notAnAddress), Q_ARG(qreal, qreal(start.started)))
             && opened;
 }
 
