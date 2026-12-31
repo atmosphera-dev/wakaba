@@ -19,6 +19,11 @@ namespace wakaba {
 // The site that somebody typed or pasted, also as a whole address. Nothing if there is none.
 std::optional<QString> siteFromText(QStringView text);
 
+// Whether such a site belongs to somebody. A single word like "google" would never fit, and one
+// like "com" or "github.io" is only what the names of many end with. What is in a list already
+// counts as it is.
+bool isWholeSite(const QString &site);
+
 // The way people read it.
 QString siteToShow(const QString &site);
 

@@ -156,6 +156,8 @@ QVariantMap ProfileSettingsEditor::previewSite(const QString &text, bool allowin
     const std::optional<QString> site = siteFromText(text);
     if (!site)
         return problem(tr("That is not a site. Try classroom.google.com."));
+    if (!isWholeSite(*site))
+        return problem(tr("Type the whole address, like classroom.google.com."));
     const SiteLists &sites = m_settings.sites;
     if ((allowing ? sites.allowed : sites.blocked).contains(*site)) {
         return problem((allowing ? tr("%1 is on the list already.") : tr("%1 is blocked already."))
@@ -167,7 +169,7 @@ QVariantMap ProfileSettingsEditor::previewSite(const QString &text, bool allowin
 bool ProfileSettingsEditor::addSite(const QString &text, bool allowing)
 {
     const std::optional<QString> site = siteFromText(text);
-    if (!site)
+    if (!site || !isWholeSite(*site))
         return false;
     SiteLists next = m_settings.sites;
     if (allowing)

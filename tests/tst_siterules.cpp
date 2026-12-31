@@ -171,6 +171,40 @@ private slots:
         QTEST(socketFilters(lists), "filters");
     }
 
+    void wholeSites_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("isWhole");
+        const auto row = [](const QString &text, bool isWhole) {
+            QTest::newRow(qPrintable(text)) << text << isWhole;
+        };
+        for (const QString &text :
+             {u"google.com"_s, u"classroom.google.com"_s, u"bbc.co.uk"_s, u"kid.github.io"_s,
+              u"b\u00fccher.de"_s, u"localhost"_s, u"school.localhost"_s, u"search.home"_s,
+              u"192.168.1.20"_s, u"[2001:db8::1]"_s, u"::1"_s, u"http://localhost:3000/"_s})
+            row(text, true);
+        for (const QString &text :
+             {u"google"_s, u"com"_s, u"https://google/"_s, u"co.uk"_s, u"CO.UK."_s, u"github.io"_s,
+              u"\u0440\u0444"_s, u"\u516c\u53f8.cn"_s})
+            row(text, false);
+    }
+    void wholeSites()
+    {
+        QFETCH(QString, text);
+        const auto site = siteFromText(text);
+        QVERIFY(site);
+        QTEST(isWholeSite(*site), "isWhole");
+    }
+
+    // From before single words were refused.
+    void singleWordsInAListStillCount()
+    {
+        const SiteLists lists = siteListsFromText(uR"({"allowed":["google"],"blocked":["com"]})"_s);
+        QVERIFY(lists.areReadable());
+        QCOMPARE(answerForPage(lists, engineAddress("https://google/")), SiteAnswer::Opens);
+        QCOMPARE(answerForPage(lists, engineAddress("https://google.com/")), SiteAnswer::Blocked);
+    }
+
     void unreadable()
     {
         const SiteLists lists = siteListsFromText(u"nonsense"_s);

@@ -433,6 +433,14 @@ private slots:
         QCOMPARE(preview(u"math homework"_s, true),
                  QVariantMap({{u"problem"_s, u"That is not a site. Try classroom.google.com."_s}}));
         QVERIFY(!editor.addSite(u"math homework"_s, true));
+        const QVariantMap wholeAddress{
+                {u"problem"_s, u"Type the whole address, like classroom.google.com."_s}};
+        for (const QString &part : {u"google"_s, u"com"_s, u"github.io"_s}) {
+            for (const bool allowing : {true, false}) {
+                QCOMPARE(preview(part, allowing), wholeAddress);
+                QVERIFY(!editor.addSite(part, allowing));
+            }
+        }
         QVERIFY(store.id.isNull());
 
         QVERIFY(editor.addSite(u"b\u00fccher.de"_s, true));
@@ -492,6 +500,20 @@ private slots:
         editor.retire();
         QCOMPARE(editor.removedSite(), QString());
         QCOMPARE(editor.allowedSites(), QStringList());
+    }
+
+    // From before that was refused.
+    void singleWordCanBeRemovedAndPutBack()
+    {
+        Settings store;
+        store.value->sites.allow(u"google"_s);
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QCOMPARE(editor.allowedSites(), QStringList({u"google"_s}));
+        QVERIFY(editor.addSite(u"google.com"_s, true));
+        editor.removeSite(u"google"_s, true);
+        QCOMPARE(editor.allowedSites(), QStringList({u"google.com"_s}));
+        editor.putBackSite();
+        QCOMPARE(editor.allowedSites(), QStringList({u"google"_s, u"google.com"_s}));
     }
 
     void sitesThatCannotBeSaved()

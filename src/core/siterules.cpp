@@ -5,9 +5,12 @@
 
 #include "addressinput.h"
 
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkCookie>
+#include <QNetworkCookieJar>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -81,6 +84,22 @@ std::optional<QStringList> sitesIn(const QJsonValue &value)
     return sites;
 }
 
+// Whether anybody can register a name below this one. Qt has the list of these for cookies: they
+// can't be for all sites with such an ending.
+bool isPublicEnding(const QString &site)
+{
+    class Rules : public QNetworkCookieJar
+    {
+    public:
+        using QNetworkCookieJar::validateCookie;
+    };
+    // Qt compares names the way it shows them.
+    const QUrl below(u"https://below.%1/"_s.arg(site));
+    QNetworkCookie forAll("a", "b");
+    forAll.setDomain(below.host().mid(u"below"_s.size()));
+    return !Rules().validateCookie(forAll, below);
+}
+
 } // namespace
 
 std::optional<QString> siteFromText(QStringView text)
@@ -100,6 +119,14 @@ std::optional<QString> siteFromText(QStringView text)
         return std::nullopt;
     const QString host = hostOf(address->url);
     return host.isEmpty() ? std::nullopt : std::optional(host);
+}
+
+bool isWholeSite(const QString &site)
+{
+    // An address by number means itself.
+    if (site == "localhost"_L1 || !QHostAddress(site).isNull())
+        return true;
+    return site.contains(u'.') && !isPublicEnding(site);
 }
 
 QString siteToShow(const QString &site)
