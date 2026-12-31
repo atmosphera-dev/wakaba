@@ -494,9 +494,12 @@ private slots:
         // The list has become shorter than it was.
         editor.removeSite(three, true);
         store.value->sites.allowed.clear();
+        editor.reload();
+        QCOMPARE(editor.allowedSites(), QStringList());
         editor.putBackSite();
-        QCOMPARE(editor.allowedSites(), QStringList({one, three}));
-        editor.removeSite(one, true);
+        QCOMPARE(editor.allowedSites(), QStringList({three}));
+        editor.removeSite(three, true);
+        QCOMPARE(editor.removedSite(), three);
         editor.retire();
         QCOMPARE(editor.removedSite(), QString());
         QCOMPARE(editor.allowedSites(), QStringList());
