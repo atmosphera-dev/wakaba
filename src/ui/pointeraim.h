@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "pointing.h"
+
 #include <QList>
 #include <QObject>
 #include <QPointF>
@@ -113,8 +115,9 @@ public:
     Q_INVOKABLE void moveOnSource(QPointF place) { moveTo(place, PointerSide::Source); }
     Q_INVOKABLE void reset();
 
-    // While aimingChanged() is told: whether that is because the pointer rests.
-    Q_INVOKABLE bool hasJustRested() const { return m_justRested; }
+    // While aimingChanged() is told because the pointer rests: for how many milliseconds it
+    // has. Otherwise 0.
+    Q_INVOKABLE int rested() const { return int(m_rested.count()); }
 
 signals:
     void placesChanged();
@@ -142,7 +145,7 @@ private:
     // When m_rest should end.
     std::chrono::milliseconds m_restEnd{0};
     bool m_aiming = false;
-    bool m_justRested = false;
+    std::chrono::milliseconds m_rested{0};
 };
 
 // Lets an element be pointed at only once the pointer has stayed on it for a moment, so that
@@ -151,12 +154,16 @@ class SettlingNode : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
+    // How long that moment is, in milliseconds.
+    Q_PROPERTY(int time READ time CONSTANT)
 
 public:
     explicit SettlingNode(QObject *parent = nullptr);
 
-    // The pointer is on this element now.
-    Q_INVOKABLE void offer(int nodeId);
+    int time() const { return int(pointing::settleAfter.count()); }
+
+    // The pointer is on this element now, and has rested there for so many milliseconds.
+    Q_INVOKABLE void offer(int nodeId, int rested = 0);
     // This one counts at once.
     Q_INVOKABLE void choose(int nodeId);
     // The pointer means nothing here any more.

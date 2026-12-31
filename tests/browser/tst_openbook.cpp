@@ -1005,7 +1005,7 @@ private slots:
         // Slowly upwards, away from the CSS.
         for (int index = row - 1; index > row - 4; --index) {
             QTest::mouseMove(book->window, book->rowPoint(index));
-            QTest::qWait(300);
+            QTest::qWait(2 * pointing::settleAfter);
             QCOMPARE(book->live()->pointedNode(), heading);
         }
         QVERIFY(book->pointAtPage({100, 110}, [&] { return book->styles()->label() == u"h1"_s; }));
@@ -1033,7 +1033,7 @@ private slots:
             QTest::mousePress(book->window, Qt::LeftButton, {}, number);
             // If the computer was slow, the line counted before the press.
             const int pressed = book->live()->pointedNode();
-            QTest::qWait(400);
+            QTest::qWait(2 * pointing::settleAfter);
             QCOMPARE(book->live()->pointedNode(), pressed);
             QTest::mouseRelease(book->window, Qt::LeftButton, {}, number);
             // A click on the number starts to type it.
@@ -1054,7 +1054,7 @@ private slots:
         QCOMPARE(pixel(*book, plain.x(), plain.y()), QColor(0xff, 0xd0, 0xd0));
 
         // Whatever moves under the mouse is not what the kid points at.
-        QTest::qWait(300);
+        QTest::qWait(2 * pointing::settleAfter);
         QCOMPARE(book->live()->pointedNode(), heading);
         QQuickItem *row = book->itemWith("name", u"background-color"_s);
         QVERIFY(row);
@@ -1075,11 +1075,11 @@ private slots:
         // On the way to the page and back, the element stays.
         for (int step = 0; step < 10; ++step) {
             QTest::mouseMove(book->window, paragraph + QPoint(step, 0));
-            QTest::qWait(30);
+            QTest::qWait(pointing::settleAfter / 5);
         }
         QCOMPARE(book->live()->pointedNode(), heading);
         QTest::mouseMove(book->window, book->rowPoint(book->rowWith(u"<p>"_s)));
-        QTest::qWait(300);
+        QTest::qWait(2 * pointing::settleAfter);
         QCOMPARE(book->live()->pointedNode(), heading);
 
         QTest::keyClick(book->window, Qt::Key_Escape);
@@ -1177,7 +1177,7 @@ private slots:
             QTest::mouseMove(book->window, place - QPoint(0, step * 3));
             QTest::qWait(50);
         }
-        QTest::qWait(300);
+        QTest::qWait(2 * pointing::settleAfter);
         QCOMPARE(book->live()->pointedNode(), heading);
         QVERIFY(book->undoOf(u"background-color"_s));
     }

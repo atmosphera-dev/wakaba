@@ -3,8 +3,6 @@
 
 #include "pointeraim.h"
 
-#include "pointing.h"
-
 #include <QLineF>
 
 #include <algorithm>
@@ -296,7 +294,7 @@ void PointerAim::reset()
     m_from = PointerSide::Page;
     m_toStyles.reset();
     m_catchingUp = false;
-    m_justRested = false;
+    m_rested = {};
     setWay(PointerWay::None);
 }
 
@@ -337,9 +335,9 @@ void PointerAim::rest()
         return;
     }
     m_toStyles.reset();
-    m_justRested = true;
+    m_rested = now - m_steps.last().time;
     setWay(PointerWay::None);
-    m_justRested = false;
+    m_rested = {};
 }
 
 void PointerAim::setWay(PointerWay way)
@@ -355,17 +353,20 @@ void PointerAim::setWay(PointerWay way)
 SettlingNode::SettlingNode(QObject *parent) : QObject(parent)
 {
     m_wait.setSingleShot(true);
-    m_wait.setInterval(pointing::settleAfter);
     connect(&m_wait, &QTimer::timeout, this, [this] { emit settled(m_nodeId); });
 }
 
-void SettlingNode::offer(int nodeId)
+void SettlingNode::offer(int nodeId, int rested)
 {
     // Moving on the same element is staying there.
     if (m_wait.isActive() && nodeId == m_nodeId)
         return;
+    if (rested >= time()) {
+        choose(nodeId);
+        return;
+    }
     m_nodeId = nodeId;
-    m_wait.start();
+    m_wait.start(time() - rested);
 }
 
 void SettlingNode::choose(int nodeId)
