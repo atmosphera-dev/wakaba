@@ -314,24 +314,25 @@ class Wakaba:
         return found
 
     def memories(self, unread):
-        """The kind, the mappings and the memory of each process."""
+        """The kind, the mappings, the memory and its pagemap of each process."""
         for pid in self.processes():
             try:
                 kind = process_kind(pathlib.Path(f"/proc/{pid}/cmdline").read_bytes())
                 maps = pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines()
                 memory = open(f"/proc/{pid}/mem", "rb", 0)
+                pagemap = open(f"/proc/{pid}/pagemap", "rb", 0)
             except OSError as error:
                 unread.append(f"{pid}: {error.strerror}")
                 continue
-            with memory:
-                yield pid, kind, maps, memory
+            with memory, pagemap:
+                yield pid, kind, maps, memory, pagemap
 
     def search(self, text):
         """Where the text is in the memory of all processes."""
         places = []
         unread = []
-        for pid, kind, maps, memory in self.memories(unread):
-            found, missing = scan_memory(memory, maps, forms(text), kind)
+        for pid, kind, maps, memory, pagemap in self.memories(unread):
+            found, missing = scan_memory(memory, maps, forms(text), kind, pagemap)
             places.extend(found)
             unread.extend(f"{pid}: {failure}" for failure in missing)
         return places, unread
@@ -340,9 +341,9 @@ class Wakaba:
         """The copies of each text in the memory of all processes, and whose they are."""
         copies = {text: [] for text in texts}
         unread = []
-        for pid, kind, maps, memory in self.memories(unread):
+        for pid, kind, maps, memory, pagemap in self.memories(unread):
             missing = []
-            for start, content, region in read_memory(memory, maps, missing):
+            for start, content, region in read_memory(memory, maps, missing, pagemap):
                 for text in texts:
                     copies[text] += copies_in(content, start, region, text, kind)
             unread.extend(f"{pid}: {failure}" for failure in missing)

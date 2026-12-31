@@ -2,13 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Shared checks that must not turn incomplete browser evidence into a pass."""
 
+import struct
 import time
 import unittest
 
+PAGE = 4096
+# In /proc/PID/pagemap, since Linux 6.15: there is no memory behind this page. The C library puts
+# such pages before the stack of each thread.
+GUARD = 1 << 58
 
-def read_memory(memory, maps, unread):
+
+def read_memory(memory, maps, unread, pagemap=None):
     """The readable mappings one after the other, as start, content and name. What could not be
-    read is added to unread."""
+    read is added to unread. With the pagemap of the process a mapping that can't be read as a
+    whole is read page by page."""
     for line in maps:
         parts = line.split(maxsplit=5)
         if "r" not in parts[1]:
@@ -24,17 +31,49 @@ def read_memory(memory, maps, unread):
             memory.seek(start)
             content = memory.read(end - start)
         except (OSError, ValueError, OverflowError) as error:
-            unread.append(f"{description}: {error}")
+            if pagemap:
+                yield from read_pages(memory, start, end, where, unread, pagemap)
+            else:
+                unread.append(f"{description}: {error}")
+            continue
+        if len(content) != end - start and pagemap:
+            yield from read_pages(memory, start, end, where, unread, pagemap)
             continue
         if len(content) != end - start:
             unread.append(f"{description}: read {len(content)} of {end - start} bytes")
         yield start, content, where
 
 
-def scan_memory(memory, maps, patterns, process):
+def read_pages(memory, start, end, where, unread, pagemap):
+    """The same for one mapping: what lies together in one piece, so that nothing is missed that
+    goes from one page to the next. Only pages with nothing behind them may be left out."""
+    piece, missing = [], 0
+    for at in range(start, end, PAGE):
+        try:
+            memory.seek(at)
+            page = memory.read(PAGE)
+        except (OSError, ValueError, OverflowError):
+            page = b""
+        if len(page) == PAGE:
+            piece.append(page)
+            continue
+        if piece:
+            yield at - len(piece) * PAGE, b"".join(piece), where
+            piece = []
+        pagemap.seek(at // PAGE * 8)
+        entry = pagemap.read(8)
+        if len(entry) != 8 or not struct.unpack("<Q", entry)[0] & GUARD:
+            missing += 1
+    if piece:
+        yield end - len(piece) * PAGE, b"".join(piece), where
+    if missing:
+        unread.append(f"{start:x}-{end:x} {where}: {missing} pages")
+
+
+def scan_memory(memory, maps, patterns, process, pagemap=None):
     """Search readable mappings and account for every attempted read."""
     places, unread = [], []
-    for start, content, where in read_memory(memory, maps, unread):
+    for start, content, where in read_memory(memory, maps, unread, pagemap):
         for form, pattern in patterns.items():
             at = content.find(pattern)
             while at >= 0:

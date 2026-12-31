@@ -62,11 +62,31 @@ class SiteHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir={folder}</listen>
+  <servicedir>{folder}/services</servicedir>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+
+
 @contextlib.contextmanager
-def session_bus(environment=None):
-    """The address of a session bus of our own. What it starts gets this environment."""
+def session_bus(folder, environment=None):
+    """The address of a session bus of our own. It starts only what is in the services of this
+    folder, with this environment. The usual ones of the computer would be started, too, and the
+    one for documents puts a file system into the folder that can't be removed."""
+    (folder / "services").mkdir(exist_ok=True)
+    (folder / "bus.conf").write_text(BUS.format(folder=folder))
     process = subprocess.Popen(
-        ["dbus-daemon", "--session", "--nofork", "--print-address", "--nopidfile"],
+        ["dbus-daemon", f"--config-file={folder / 'bus.conf'}", "--nofork", "--print-address",
+         "--nopidfile"],
         env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         yield process.stdout.readline().strip()
@@ -169,7 +189,7 @@ class LinksOverTheBus(MemorySearch):
         folder = tempfile.TemporaryDirectory(prefix="busmemory-")
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
-        self.bus = self.enterContext(session_bus())
+        self.bus = self.enterContext(session_bus(self.folder))
         self.app = support.Wakaba(self.folder, BUS_PROBE,
                                   more={"DBUS_SESSION_BUS_ADDRESS": self.bus}).ready()
         self.addCleanup(self.end)
@@ -316,8 +336,8 @@ class StartedWithALink(MemorySearch):
         (data / "profiles" / PROFILE).mkdir(parents=True)
         (data / "profiles.json").write_text(json.dumps(
             {"version": 1, "profiles": [{"id": PROFILE, "handle": "Volcano"}]}))
-        services = self.folder / "share/dbus-1/services"
-        services.mkdir(parents=True)
+        services = self.folder / "services"
+        services.mkdir()
         (services / f"{NAME}.service").write_text(
             f"[D-BUS Service]\nName={NAME}\nExec={PROGRAM} --dbus-service\n")
         for name in ("tmp", "run"):
@@ -329,7 +349,7 @@ class StartedWithALink(MemorySearch):
             "XDG_RUNTIME_DIR": str(self.folder / "run"), "XDG_SESSION_TYPE": "x11",
             "XDG_DATA_DIRS": f"{self.folder / 'share'}:/usr/local/share:/usr/share"}
         environment.pop("DBUS_SESSION_BUS_ADDRESS", None)
-        self.bus = self.enterContext(session_bus(environment))
+        self.bus = self.enterContext(session_bus(self.folder, environment))
         self.environment = environment | {"DBUS_SESSION_BUS_ADDRESS": self.bus}
         self.started = []
         self.addCleanup(self.end)

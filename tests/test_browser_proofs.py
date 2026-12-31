@@ -324,6 +324,40 @@ with mock.patch("unittest.main", return_value=SimpleNamespace(result=result)):
                 with self.assertRaises(unittest.SkipTest):
                     require_complete_scan(unread)
 
+    def test_pages_that_cannot_be_read(self):
+        """Behind a guard page is nothing. Any other page that can't be read is missing."""
+        page, guard = 4096, 1 << 58
+        content = {0: b"lava".rjust(page), page: b"stone".ljust(page),
+                   4 * page: b"lava".ljust(page)}
+        for name, entries, missing in (("guards", [0, 0, guard, guard, 0], 0),
+                                       ("one is none", [0, 0, guard, 1 << 63, 0], 1)):
+            for whole in (OSError("cannot read"), b"short"):
+                with self.subTest(name, whole=whole):
+                    memory = mock.Mock()
+                    memory.at = 0
+
+                    def read(size, memory=memory, whole=whole):
+                        if size > page:
+                            if isinstance(whole, OSError):
+                                raise whole
+                            return whole
+                        if memory.at not in content:
+                            raise OSError("cannot read")
+                        return content[memory.at]
+
+                    memory.seek.side_effect = lambda at, memory=memory: setattr(memory, "at", at)
+                    memory.read.side_effect = read
+                    pagemap = io.BytesIO(b"".join(entry.to_bytes(8, "little") for entry in entries))
+                    places, unread = scan_memory(
+                        memory, [f"0-{5 * page:x} rw-p 0 00:00 0"],
+                        {"over two pages": b"lavastone", "alone": b"lava"}, "browser", pagemap)
+                    self.assertEqual([(place["form"], place["at"]) for place in places],
+                                     [("over two pages", "0xffc"), ("alone", "0xffc"),
+                                      ("alone", "0x4000")])
+                    self.assertEqual(len(unread), missing)
+                    if missing:
+                        self.assertIn("1 pages", unread[0])
+
     def test_only_named_kernel_mappings_are_excluded(self):
         memory = mock.Mock()
         memory.read.return_value = b"lavalava"
