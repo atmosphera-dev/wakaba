@@ -457,6 +457,34 @@ private slots:
         QVERIFY(settings()->popupNotice());
     }
 
+    // From the settings to the page, and back again.
+    void blockedSiteClosesItsPage()
+    {
+        const QString site = u"127.0.0.1"_s;
+        QVERIFY(openCookies(u"before"_s));
+        QVERIFY(!view()->isOwnPage());
+        QVERIFY(click(u"Settings"_s));
+        const auto field = [&] {
+            return findItem(m_window->contentItem(), [](QQuickItem *item) {
+                return item->property("label") == u"Site to block"_s;
+            });
+        };
+        QVERIFY(waitFor([&] { return field() != nullptr; }));
+        QVERIFY(clickWhenStill(field()));
+        typeInto(field(), m_server.address(u"cookies.html"_s).toString());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(settings()->blockedSites(), QStringList({site}));
+        QVERIFY(waitFor([&] { return view()->isOwnPage() && !view()->isLoading(); },
+                        profilePatience));
+
+        QVERIFY(click(u"Remove %1 from blocked sites"_s.arg(site)));
+        QTRY_COMPARE(settings()->blockedSites(), QStringList());
+        QCOMPARE(settings()->removedSite(), site);
+        QVERIFY(backToBrowsing());
+        QVERIFY(openCookies(u"after"_s));
+        QTRY_VERIFY(!view()->isOwnPage());
+    }
+
     // The settings and the records lie over the pages. What acts on those goes back first.
     void keysGoBackToThePages()
     {

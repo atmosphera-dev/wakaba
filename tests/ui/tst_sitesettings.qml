@@ -81,12 +81,14 @@ Item {
             root.height = height
             root.Window.window.width = width
             root.Window.window.height = height
-            window = createTemporaryObject(browser, root, filled ? {
-                allowed: ["accounts.google.com", "classroom.google.com"],
-                blocked: ["youtube.com", "tiktok.com", "facebook.com"],
-                sentence: "Only these two sites open in school. Everything else stays closed."
-            } : {})
+            window = createTemporaryObject(browser, root)
             verify(window)
+            // Qt 6.8 ignores lists among the initial properties.
+            if (filled) {
+                window.allowed = ["accounts.google.com", "classroom.google.com"]
+                window.blocked = ["youtube.com", "tiktok.com", "facebook.com"]
+                window.sentence = "Only these two sites open in school. Everything else stays closed."
+            }
             window.settle()
             waitForPolish(root.Window.window)
             area = Finder.all(window.settingsPage, item => item instanceof ScrollArea)[0]

@@ -421,6 +421,195 @@ private slots:
         QVERIFY(store.value->showSource);
     }
 
+    void sitesAreAddedAndMoved()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        const auto preview = [&](const QString &text, bool allowing) {
+            return editor.previewSite(text, allowing);
+        };
+        QCOMPARE(preview(u"https://WWW.B\u00fccher.de:8080/a?b"_s, true),
+                 QVariantMap({{u"site"_s, u"www.b\u00fccher.de"_s}}));
+        QCOMPARE(preview(u"math homework"_s, true),
+                 QVariantMap({{u"problem"_s, u"That is not a site. Try classroom.google.com."_s}}));
+        QVERIFY(!editor.addSite(u"math homework"_s, true));
+        QVERIFY(store.id.isNull());
+
+        QVERIFY(editor.addSite(u"b\u00fccher.de"_s, true));
+        QCOMPARE(store.value->sites.allowed, QStringList({u"xn--bcher-kva.de"_s}));
+        QCOMPARE(editor.allowedSites(), QStringList({u"b\u00fccher.de"_s}));
+        QCOMPARE(preview(u"B\u00dcCHER.de"_s, true).value(u"problem"_s),
+                 u"b\u00fccher.de is on the list already."_s);
+        QCOMPARE(preview(u"b\u00fccher.de"_s, false).value(u"site"_s), u"b\u00fccher.de"_s);
+        QVERIFY(editor.addSite(u"b\u00fccher.de"_s, false));
+        QCOMPARE(editor.allowedSites(), QStringList());
+        QCOMPARE(editor.blockedSites(), QStringList({u"b\u00fccher.de"_s}));
+        QCOMPARE(preview(u"b\u00fccher.de"_s, false).value(u"problem"_s),
+                 u"b\u00fccher.de is blocked already."_s);
+        // The other settings are as before.
+        QCOMPARE(editor.lockMinutes(), 15);
+    }
+
+    void removedSiteCanBePutBack()
+    {
+        Settings store;
+        const QString one = u"one.example"_s;
+        const QString two = u"b\u00fccher.de"_s;
+        const QString three = u"three.example"_s;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        for (const QString &site : {one, two, three})
+            QVERIFY(editor.addSite(site, true));
+        editor.removeSite(u"unknown.example"_s, true);
+        editor.removeSite(two, false);
+        QCOMPARE(editor.allowedSites(), QStringList({one, two, three}));
+        QCOMPARE(editor.removedSite(), QString());
+
+        editor.removeSite(two, true);
+        QCOMPARE(editor.allowedSites(), QStringList({one, three}));
+        QCOMPARE(editor.removedSite(), two);
+        QVERIFY(editor.removedFromAllowed());
+        editor.putBackSite();
+        QCOMPARE(editor.allowedSites(), QStringList({one, two, three}));
+        QCOMPARE(editor.removedSite(), QString());
+        editor.putBackSite();
+        QCOMPARE(editor.allowedSites(), QStringList({one, two, three}));
+
+        // Added by hand meanwhile, so there is nothing to put back.
+        editor.removeSite(two, true);
+        QVERIFY(editor.addSite(two, false));
+        QCOMPARE(editor.removedSite(), QString());
+        editor.removeSite(two, false);
+        QVERIFY(!editor.removedFromAllowed());
+        editor.putBackSite();
+        QCOMPARE(editor.blockedSites(), QStringList({two}));
+
+        // The list has become shorter than it was.
+        editor.removeSite(three, true);
+        store.value->sites.allowed.clear();
+        editor.putBackSite();
+        QCOMPARE(editor.allowedSites(), QStringList({one, three}));
+        editor.removeSite(one, true);
+        editor.retire();
+        QCOMPARE(editor.removedSite(), QString());
+        QCOMPARE(editor.allowedSites(), QStringList());
+    }
+
+    void sitesThatCannotBeSaved()
+    {
+        Settings store;
+        const QString site = u"one.example"_s;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(editor.addSite(site, true));
+        store.works = false;
+        QVERIFY(!editor.addSite(u"two.example"_s, true));
+        const QString problem = u"This list could not be saved. Try again."_s;
+        QCOMPARE(editor.sitesProblem(), problem);
+        editor.removeSite(site, true);
+        QCOMPARE(editor.allowedSites(), QStringList({site}));
+        QCOMPARE(editor.removedSite(), QString());
+        store.works = true;
+        editor.removeSite(site, true);
+        QCOMPARE(editor.sitesProblem(), QString());
+        store.works = false;
+        editor.putBackSite();
+        // To try again.
+        QCOMPARE(editor.removedSite(), site);
+        QCOMPARE(editor.sitesProblem(), problem);
+    }
+
+    void unreadableSitesAreLeftAlone()
+    {
+        Settings store;
+        const SiteLists later{.unreadable = u"from a later Wakaba"_s};
+        store.value->sites = later;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(!editor.sitesProblem().isEmpty());
+        QCOMPARE(editor.sitesSentence(u"school"_s, {}, {}),
+                 u"No site opens in school until Wakaba can read its lists."_s);
+        QVERIFY(!editor.addSite(u"one.example"_s, true));
+        QVERIFY(!editor.sitesProblem().isEmpty());
+        // Other settings can be changed.
+        editor.setLockMinutes(30);
+        QCOMPARE(editor.lockMinutes(), 30);
+        QCOMPARE(store.value->sites, later);
+    }
+
+    void sitesSentence_data()
+    {
+        QTest::addColumn<int>("allowed");
+        QTest::addColumn<int>("blocked");
+        QTest::addColumn<QString>("sentence");
+        QTest::newRow("none") << 0 << 0 << u"Any site can open in school."_s;
+        QTest::newRow("blocked") << 0 << 1
+                                 << u"Any site can open in school except the blocked sites."_s;
+        QTest::newRow("one") << 1 << 0
+                             << u"Only this site opens in school. Everything else stays closed."_s;
+        const QString several =
+                u"Only these %1 sites open in school. Everything else stays closed."_s;
+        QTest::newRow("two") << 2 << 3 << several.arg(u"two");
+        QTest::newRow("nine") << 9 << 0 << several.arg(u"nine");
+        QTest::newRow("ten") << 10 << 0 << several.arg(10);
+    }
+    void sitesSentence()
+    {
+        QFETCH(int, allowed);
+        QFETCH(int, blocked);
+        Settings store;
+        const ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QTEST(editor.sitesSentence(u"school"_s, QStringList(allowed, u"a"_s),
+                                   QStringList(blocked, u"b"_s)),
+              "sentence");
+    }
+
+    void settingsPageShowsTheSitesOfItsProfile()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import Wakaba.Window; "
+                          "ProfileSettingsPage { width: 900; height: 600; handle: 'school' }",
+                          QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        const std::unique_ptr<QObject> page(component.createWithInitialProperties(
+                {{u"controller"_s, QVariant::fromValue(&editor)}}));
+        QVERIFY(page);
+        const auto lists = [&]() -> QObject * {
+            for (QObject *child : page->findChildren<QObject *>()) {
+                if (child->property("removedFromAllowed").isValid())
+                    return child;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(lists());
+        const auto value = [&](const char *name) { return lists()->property(name); };
+        QCOMPARE(value("summary").toString(), u"Any site can open in school."_s);
+
+        QVERIFY(editor.addSite(u"one.example"_s, true));
+        QCOMPARE(value("allowed").toStringList(), QStringList({u"one.example"_s}));
+        QCOMPARE(value("summary").toString(),
+                 u"Only this site opens in school. Everything else stays closed."_s);
+        QVERIFY(QMetaObject::invokeMethod(lists(), "removeRequested",
+                                          Q_ARG(QString, u"one.example"_s), Q_ARG(bool, true)));
+        QCOMPARE(store.value->sites.allowed, QStringList());
+        QCOMPARE(value("removedSite").toString(), u"one.example"_s);
+        QVERIFY(value("removedFromAllowed").toBool());
+        QVERIFY(QMetaObject::invokeMethod(lists(), "undoRequested"));
+        QCOMPARE(store.value->sites.allowed, QStringList({u"one.example"_s}));
+        QCOMPARE(value("removedSite").toString(), QString());
+
+        // Another profile has its own.
+        Settings otherStore;
+        otherStore.value->sites.block(u"two.example"_s);
+        ProfileSettingsEditor other(otherStore, QUuid::createUuid());
+        QVERIFY(page->setProperty("controller", QVariant::fromValue(&other)));
+        QCOMPARE(value("allowed").toStringList(), QStringList());
+        QCOMPARE(value("blocked").toStringList(), QStringList({u"two.example"_s}));
+        QVERIFY(page->setProperty(
+                "controller", QVariant::fromValue(static_cast<ProfileSettingsEditor *>(nullptr))));
+        QCOMPARE(value("blocked").toStringList(), QStringList());
+    }
+
     void unavailableSettingsAreNotEditable()
     {
         Settings store;
@@ -429,6 +618,7 @@ private slots:
         QVERIFY(!editor.available());
         editor.setLockMinutes(30);
         editor.setLockWithComputer(false);
+        QVERIFY(!editor.addSite(u"one.example"_s, true));
         QVERIFY(store.id.isNull());
     }
 };

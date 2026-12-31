@@ -5,6 +5,8 @@ import QtQuick
 import Wakaba.Ui
 
 SettingsPage {
+    id: page
+
     required property ProfileSettingsEditor controller
 
     lockChoices: controller?.lockChoices ?? []
@@ -17,6 +19,24 @@ SettingsPage {
     sourceProblem: controller?.sourceProblem ?? ""
     enabled: controller?.available ?? false
     groups: []
+    siteLists: SiteSettings {
+        handle: page.handle
+        allowed: page.controller?.allowedSites ?? []
+        blocked: page.controller?.blockedSites ?? []
+        summary: page.controller?.sitesSentence(page.handle, allowed, blocked) ?? ""
+        problem: page.controller?.sitesProblem ?? ""
+        removedSite: page.controller?.removedSite ?? ""
+        removedFromAllowed: page.controller?.removedFromAllowed ?? false
+        // For another answer when the lists have changed.
+        preview: {
+            void allowed.length
+            void blocked.length
+            return (text, allowing) => page.controller?.previewSite(text, allowing) ?? {}
+        }
+        add: (text, allowing) => page.controller?.addSite(text, allowing) ?? false
+        onRemoveRequested: (site, allowing) => page.controller?.removeSite(site, allowing)
+        onUndoRequested: page.controller?.putBackSite()
+    }
     onLockMinutesRequested: (minutes) => { if (controller) controller.setLockMinutes(minutes) }
     onLockWithComputerRequested: (on) => { if (controller) controller.setLockWithComputer(on) }
     onSourceRequested: (shown) => { if (controller) controller.setShowSource(shown) }
