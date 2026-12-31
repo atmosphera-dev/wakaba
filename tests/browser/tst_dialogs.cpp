@@ -518,6 +518,8 @@ private slots:
         } else if (choice == u"line") {
             window->click(line);
         } else {
+            // On a machine that is held up the page can be further already.
+            QVERIFY(number);
             const QPoint place = number->mapToScene(number->boundingRect().center()).toPoint();
             QTest::mousePress(window->window, Qt::LeftButton, {}, place);
         }
