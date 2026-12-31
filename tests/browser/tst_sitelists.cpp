@@ -260,8 +260,9 @@ private slots:
         }
 
         QVERIFY(refuses(games, allowlist ? notAllowedWords : blockedWords));
-        // The site knows nothing of it. Only a redirected file is found out when it comes.
-        if (way != u"redirected file")
+        // The site knows nothing of it. Only a redirected file is found out when it comes, unless
+        // nothing at all may come from there.
+        if (way != u"redirected file" || !allowlist)
             QCOMPARE(m_sites.askedAt(games), QStringList());
         QCOMPARE(view()->pendingAddress(), QString());
         QVERIFY(m_windows->sessions()->session(m_id)->state() == ProfileSession::State::Unlocked);
@@ -789,7 +790,8 @@ private slots:
         QVERIFY(waitFor([&] { return m_opened->entries()->profile() == home; }));
         QVERIFY(waitFor([&] { return passwordInputs(m_opened->window()).size() == 1; }));
         QVERIFY(m_opened->entries()->isLinkWaiting());
-        QCOMPARE(m_sites.askedAt(games), QStringList());
+        // The page in Guest can still ask for its icon.
+        QVERIFY(!m_sites.asked.contains(games + u"/page"_s));
         QVERIFY(submitUnlock(m_opened->window(), u"site lists test password"_s));
         QVERIFY(waitFor([&] { return view() && view()->title() == games && !view()->isOwnPage(); },
                         4 * patience));
