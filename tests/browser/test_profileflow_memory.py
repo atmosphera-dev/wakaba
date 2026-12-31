@@ -243,7 +243,40 @@ class RefusedPage(SecretPage):
                  **{name: support.scrambled(site) for name, site in self.sites.items()})
 
 
-class PageMemory(unittest.TestCase):
+class MemorySearch(unittest.TestCase):
+    """How to look for words in the memory of all processes, and whose the copies are."""
+
+    def assert_not_ours(self, app, words):
+        """What is found counts, also when not everything could be read. Returns what couldn't."""
+        left, unread = self.search(app, words)
+        case = self.id().rsplit(".", 1)[1]
+        for name, copies in left.items():
+            print(f"{case}: {name}: {dict(copies) or 'nothing'}", flush=True)
+        if not unread and not any(left.values()):
+            print("Nothing is left in Alloy's memory either: this can be required now.")
+        for name, copies in left.items():
+            self.assertNotIn(memoryowners.OURS, copies, f"Wakaba keeps the {name}: {self.kept}")
+        return unread
+
+    def search(self, app, words):
+        """How many copies of each word there are, by their owners, and what could not be read.
+        Searches again as long as there is any of that. What one of the searches has found
+        counts: the most copies that were there at once."""
+        most = {name: collections.Counter() for name in words}
+        self.kept = []
+        for attempt in range(SCANS):
+            if attempt:
+                time.sleep(1)
+            copies, unread = app.search_owners(words.values())
+            for name, word in words.items():
+                most[name] |= collections.Counter(copy.owner for copy in copies[word])
+                self.kept += [copy for copy in copies[word] if copy.owner == memoryowners.OURS]
+            if not unread:
+                break
+        return most, unread
+
+
+class PageMemory(MemorySearch):
     """Nothing of a page that was used in every way stays in what is Wakaba's, however its place
     ends. What stays in what is Alloy's is only told, with whose it is."""
 
@@ -324,35 +357,6 @@ class PageMemory(unittest.TestCase):
                 app.close()
                 server.shutdown()
                 server.server_close()
-
-    def assert_not_ours(self, app, words):
-        """What is found counts, also when not everything could be read. Returns what couldn't."""
-        left, unread = self.search(app, words)
-        case = self.id().rsplit(".", 1)[1]
-        for name, copies in left.items():
-            print(f"{case}: {name}: {dict(copies) or 'nothing'}", flush=True)
-        if not unread and not any(left.values()):
-            print("Nothing is left in Alloy's memory either: this can be required now.")
-        for name, copies in left.items():
-            self.assertNotIn(memoryowners.OURS, copies, f"Wakaba keeps the {name}: {self.kept}")
-        return unread
-
-    def search(self, app, words):
-        """How many copies of each word there are, by their owners, and what could not be read.
-        Searches again as long as there is any of that. What one of the searches has found
-        counts: the most copies that were there at once."""
-        most = {name: collections.Counter() for name in words}
-        self.kept = []
-        for attempt in range(SCANS):
-            if attempt:
-                time.sleep(1)
-            copies, unread = app.search_owners(words.values())
-            for name, word in words.items():
-                most[name] |= collections.Counter(copy.owner for copy in copies[word])
-                self.kept += [copy for copy in copies[word] if copy.owner == memoryowners.OURS]
-            if not unread:
-                break
-        return most, unread
 
 
 if __name__ == "__main__":

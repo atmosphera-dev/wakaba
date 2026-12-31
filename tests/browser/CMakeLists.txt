@@ -273,6 +273,17 @@ add_test(NAME bus
 )
 set_tests_properties(bus PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# What is left of a link that came that way.
+qt_add_executable(busprobe busprobe.cpp programfortests.h)
+target_include_directories(busprobe PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(busprobe PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(busprobe)
+add_test(NAME busmemory COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox
+    ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/test_busmemory.py
+        $<TARGET_FILE:wakaba> $<TARGET_FILE:busprobe>)
+set_tests_properties(busmemory PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 1800)
+
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
 target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)
