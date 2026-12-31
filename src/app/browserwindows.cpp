@@ -94,6 +94,12 @@ BrowserWindow *BrowserWindows::openAs(const BrowserWindow &other)
     return add(std::move(window), other.isWelcoming());
 }
 
+BrowserWindow *BrowserWindows::openAnother()
+{
+    const BrowserWindow *used = lastUsed();
+    return used ? openAs(*used) : openInitial();
+}
+
 std::unique_ptr<BrowserWindow> BrowserWindows::make()
 {
     return std::make_unique<BrowserWindow>(BrowserWindow::Shared{
@@ -136,10 +142,19 @@ void BrowserWindows::remove(BrowserWindow *window)
 
 void BrowserWindows::noteUsed(const QWindow *used)
 {
-    for (const BrowserWindow *window : std::as_const(m_windows)) {
-        if (used && window->window() == used)
+    for (BrowserWindow *window : std::as_const(m_windows)) {
+        if (used && window->window() == used) {
+            m_used = window;
             m_closing.noteUsed(window->entries()->window());
+        }
     }
+}
+
+BrowserWindow *BrowserWindows::lastUsed() const
+{
+    if (m_windows.contains(m_used))
+        return m_used;
+    return m_windows.isEmpty() ? nullptr : m_windows.last();
 }
 
 } // namespace wakaba

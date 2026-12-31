@@ -37,7 +37,8 @@ touchpad stop what still scrolls; without them everything else works.
 The `browserwindow`, `dialogs`, `downloads`, `openbook`, `pageedits`, `quitting`, `stopmessages`, `tabs`,
 `tabquestions` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` and `tabquestions` the `openssl`
-command; `program` needs the niri desktop and is skipped elsewhere.
+command; `program` needs the niri desktop and is skipped elsewhere. There is one Wakaba for each
+session, so tests that run several programs give each a runtime folder of its own.
 `clipboardbridge` is skipped without a Wayland desktop with an X server,
 `wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
 of their own with `Xvfb`, one of them with `openbox`, and are skipped without

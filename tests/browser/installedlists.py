@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from ownnetwork import as_user
-from test_program import niri, wait_for
+from test_program import niri, wait_for, with_own_runtime_folder
 
 
 def skip_reason():
@@ -57,6 +57,8 @@ class InstalledWakaba:
         }
         environment |= {'HOME': str(self.home), 'TMPDIR': str(temporary),
                         'QT_QPA_PLATFORM': 'wayland', 'QT_ACCESSIBILITY': '1'}
+        # Otherwise a Wakaba that is open already would take the address.
+        environment = with_own_runtime_folder(environment, self.home / 'run')
         self.environment = environment
         self.output = (self.home / 'stderr.txt').open('w')
         # Deliberately do not resolve program: its symlink is part of the installation.

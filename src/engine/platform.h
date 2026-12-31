@@ -26,6 +26,14 @@ enum class KeySide {
 // The windowing system the engine talks to. Nothing it draws is shown there.
 QByteArray displayBackend(const QProcessEnvironment &environment);
 
+// A folder for this user alone and only until the computer is turned off, for what several
+// programs of the user need to find each other. Empty when there is none.
+QString runtimeFolder();
+
+// Tells the screens apart on which this user may be working at the same time: which one this
+// is, given the name of Qt's platform. Never empty, and fit for a file name.
+QString desktopName(const QProcessEnvironment &environment, const QString &platform);
+
 // To be called before the application object is made. Keeps the system from storing
 // the memory of this process and its children after a crash. Stops graphics drivers
 // from storing compiled shaders in the user's cache directory, keeps Qt's event

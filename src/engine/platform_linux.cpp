@@ -3,9 +3,14 @@
 
 #include "platform.h"
 
+#include "privatedirectory.h"
+
+#include <QCryptographicHash>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSocketNotifier>
 #include <QXmlStreamReader>
 
@@ -53,6 +58,31 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
     // Not "wayland": there the engine can't reach the system clipboard, because
     // it has no window of its own that could have the focus.
     return environment.value(QStringLiteral("DISPLAY")).isEmpty() ? "headless" : "x11";
+}
+
+QString runtimeFolder()
+{
+    // Not every program that starts others hands this on.
+    const QString usual = qEnvironmentVariable("XDG_RUNTIME_DIR", u"/run/user/%1"_s.arg(getuid()));
+    return QFileInfo(usual).isDir() ? privateDirectory(QDir(usual).filePath(u"wakaba/running"_s))
+                                    : QString();
+}
+
+QString desktopName(const QProcessEnvironment &environment, const QString &platform)
+{
+    QString screen;
+    if (platform.startsWith("wayland"_L1)) {
+        // Also given with its path, or not at all.
+        const QString socket = environment.value(u"WAYLAND_DISPLAY"_s, u"wayland-0"_s);
+        screen = QDir(environment.value(u"XDG_RUNTIME_DIR"_s)).filePath(socket);
+    } else if (platform == "xcb"_L1) {
+        // Without the number of the monitor after the dot.
+        screen = environment.value(u"DISPLAY"_s).section(u'.', 0, 0);
+    }
+    const QByteArray name = (platform + u' ' + screen).toUtf8();
+    const auto hash = QCryptographicHash::hash(name, QCryptographicHash::Sha256);
+    // The path of a socket can't be long.
+    return QString::fromLatin1(hash.first(8).toHex());
 }
 
 void prepareProcess()

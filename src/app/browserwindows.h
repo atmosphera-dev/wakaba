@@ -10,6 +10,7 @@
 #include "profileholders.h"
 #include "profilesessions.h"
 
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QShortcut>
@@ -44,6 +45,9 @@ public:
     // One with the same place as in another window.
     BrowserWindow *openAs(const BrowserWindow &other);
 
+    // What "New window" does in the window that was used last.
+    BrowserWindow *openAnother();
+
     // In the order in which they were opened.
     const QList<BrowserWindow *> &windows() const { return m_windows; }
 
@@ -66,6 +70,7 @@ private:
     void close(WindowId window);
     void remove(BrowserWindow *window);
     void noteUsed(const QWindow *window);
+    BrowserWindow *lastUsed() const;
 
     ProfileRegistry m_registry;
     ProfileSessions m_sessions;
@@ -77,6 +82,7 @@ private:
     QQmlComponent m_component;
     ProfileSettingsStore &m_settings;
     QList<BrowserWindow *> m_windows;
+    QPointer<BrowserWindow> m_used;
     // Of the whole program: that of a window doesn't work while a menu is open.
     QShortcut m_quit;
 };

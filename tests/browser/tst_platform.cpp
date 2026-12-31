@@ -66,6 +66,30 @@ private slots:
         QCOMPARE(platform::displayBackend(QProcessEnvironment()), "headless");
     }
 
+    void desktopName()
+    {
+        const auto named = [](const QString &platform, const QString &wayland, const QString &x) {
+            QProcessEnvironment environment;
+            environment.insert(QStringLiteral("XDG_RUNTIME_DIR"), QStringLiteral("/run/user/7"));
+            if (!wayland.isEmpty())
+                environment.insert(QStringLiteral("WAYLAND_DISPLAY"), wayland);
+            environment.insert(QStringLiteral("DISPLAY"), x);
+            return platform::desktopName(environment, platform);
+        };
+        const QString wayland = QStringLiteral("wayland");
+        const QString one = QStringLiteral("wayland-1");
+        const QString x = QStringLiteral("xcb");
+        const QString name = named(wayland, one, QStringLiteral(":0"));
+        QCOMPARE(name.size(), 16);
+        // The same screen, however it is named, and whatever X server is there beside it.
+        QCOMPARE(named(wayland, QStringLiteral("/run/user/7/wayland-1"), {}), name);
+        QVERIFY(named(wayland, QStringLiteral("wayland-2"), QStringLiteral(":0")) != name);
+        QCOMPARE(named(wayland, {}, {}), named(wayland, QStringLiteral("wayland-0"), {}));
+        QCOMPARE(named(x, one, QStringLiteral(":1")), named(x, {}, QStringLiteral(":1.0")));
+        QVERIFY(named(x, {}, QStringLiteral(":1")) != named(x, {}, QStringLiteral(":10")));
+        QVERIFY(named(x, one, QStringLiteral(":0")) != name);
+    }
+
     void keyPlaces_data()
     {
         QTest::addColumn<quint32>("scanCode");
