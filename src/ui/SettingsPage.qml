@@ -23,6 +23,8 @@ LeafPane {
     // The profile. Without one these are the settings of No profile and Guest, or the global
     // ones if there are any.
     property string handle
+    // A SiteSettings supplied by the owner of the unlocked profile.
+    property Component siteLists
     property int scope: SettingsPage.Scope.Profile
     property bool timesOpen: false
     property bool showSource: true
@@ -219,6 +221,13 @@ LeafPane {
                     text: page.popupProblem
                     Layout.fillWidth: true
                     onTextChanged: if (text !== "") announce()
+                }
+                Loader {
+                    active: page.hasProfile && page.siteLists !== null
+                    visible: active
+                    sourceComponent: page.siteLists
+                    Layout.fillWidth: true
+                    Layout.topMargin: 34
                 }
             }
 
