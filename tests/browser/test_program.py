@@ -28,11 +28,11 @@ PAGE = b'''<!doctype html><meta charset="utf-8"><body style="background: #ffff00
 <script>
 document.cookie = 'a=b';
 try { localStorage.setItem('a', 'b') } catch {}
-fetch('/loaded');
+fetch('/loaded' + location.pathname);
 </script>'''
 STUCK_PAGE = b'''<!doctype html><meta charset="utf-8">
 <script>
-fetch('/loaded').then(() => { for (;;); });
+fetch('/loaded' + location.pathname).then(() => { for (;;); });
 </script>'''
 
 program = None
@@ -43,16 +43,25 @@ class Pages(http.server.ThreadingHTTPServer):
 
     def __init__(self):
         super().__init__(('127.0.0.1', 0), Handler)
+        # Only the page that is waited for sets it. An earlier one can say so late, when its
+        # Wakaba is gone already.
         self.loaded = threading.Event()
+        self.awaited = None
         # The pages that were asked for, in this order.
         self.asked = []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
+    def expect(self, path):
+        """From now on wait for the page with this path."""
+        self.awaited = path
+        self.loaded.clear()
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == '/loaded':
-            self.server.loaded.set()
+        if self.path.startswith('/loaded/'):
+            if self.path == f'/loaded{self.server.awaited}':
+                self.server.loaded.set()
         elif self.path != '/favicon.ico':
             self.server.asked.append(self.path)
         page = STUCK_PAGE if self.path == '/stuck' else PAGE
@@ -190,7 +199,7 @@ class TestProgram(unittest.TestCase):
         self.addCleanup(self.pages.shutdown)
 
     def start(self, name, path=''):
-        self.pages.loaded.clear()
+        self.pages.expect(f'/{path}')
         run = self.start_again(name, path)
         self.assertTrue(self.pages.loaded.wait(30), 'the page did not load')
         wait_for(run.window, 'the window')
