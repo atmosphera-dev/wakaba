@@ -70,7 +70,7 @@ Item {
         function test_facts() {
             const logo = shown(item => item instanceof Brand)[0]
             compare(logo.status, Image.Ready)
-            verify(!logo.nameOnly)
+            compare(logo.source.toString(), "qrc:/logo/wakaba_lockup.svg")
             for (const text of ["Commit", "9ec46c4", "Alloy", "0.2.0"])
                 verify(texts().includes(text), text)
             const names = shown((item) => item.Accessible.role === Accessible.StaticText)

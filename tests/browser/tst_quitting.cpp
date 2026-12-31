@@ -526,6 +526,32 @@ private slots:
         QTRY_VERIFY(isShown());
     }
 
+    void aboutFromMark()
+    {
+        const Open open = openWindow();
+        QVERIFY2(open, qPrintable(m_missing));
+        const Window window(open);
+        auto *mark = window.itemWith("label", u"About Wakaba"_s);
+        QVERIFY(mark);
+        window.click(mark);
+        QTRY_VERIFY(question(open, u"Chromium"_s));
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(mark->hasActiveFocus());
+        press(open, Qt::Key_Return);
+        QTRY_VERIFY(question(open, u"Chromium"_s));
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(mark->hasActiveFocus());
+        run(window.view, u"alert('still here')"_s);
+        QTRY_VERIFY(isAsked(open));
+        window.click(mark);
+        QTRY_VERIFY(question(open, u"Chromium"_s));
+        press(open, Qt::Key_Escape);
+        QTRY_VERIFY(mark->hasActiveFocus());
+        QVERIFY(isAsked(open));
+        window.view->dialogs()->dismiss();
+        QTRY_VERIFY(!isAsked(open));
+    }
+
     void about()
     {
         const Open open = openWindow();

@@ -75,7 +75,7 @@ Item {
         }
         function test_firstStart(data) {
             open(false)
-            const logo = all(item => item instanceof Brand && !item.nameOnly)[0]
+            const logo = all(item => item instanceof Brand)[0]
             compare(logo.status, Image.Ready)
             compare(logo.Accessible.name, "Wakaba")
             verify(named("Create a profile").visualFocus)

@@ -44,11 +44,6 @@ Rectangle {
         anchors { fill: parent; leftMargin: 14; rightMargin: 14; topMargin: 6; bottomMargin: 7 }
         spacing: row.compact ? 0 : 5
 
-        Brand {
-            visible: row.width >= 520
-            nameOnly: true
-            Layout.rightMargin: 11
-        }
         TabStrip {
             id: strip
 

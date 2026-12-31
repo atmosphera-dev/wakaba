@@ -17,6 +17,7 @@ Rectangle {
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal chosen(int kind, string name)
+    signal markPressed(bool byKeyboard)
     signal addRequested()
     signal lockAllRequested()
 
@@ -36,6 +37,7 @@ Rectangle {
         BrandMark {
             Layout.preferredHeight: 49
             Layout.alignment: Qt.AlignHCenter
+            onClicked: column.markPressed(visualFocus)
         }
 
         ScrollArea {
