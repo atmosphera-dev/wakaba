@@ -109,7 +109,12 @@ Item {
             // Nothing was kept.
             keyClick(Qt.Key_Return)
             compare(handle.text, "")
+            verify(!handle.canUndo)
             verify(!warning().checked)
+            verify(fields()[0].isEmpty())
+            // The password fields have no Undo at all.
+            fields()[0].forceActiveFocus()
+            keyClick(Qt.Key_Z, Qt.ControlModifier)
             verify(fields()[0].isEmpty())
             compare(problems(), [])
         }

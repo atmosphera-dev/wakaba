@@ -5,6 +5,8 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
+import "Fields.js" as Fields
+
 // Asks for what a new profile needs: a handle, a picture and a password. Which
 // handles and pictures are possible is decided outside.
 LeafPane {
@@ -69,7 +71,7 @@ LeafPane {
 
     // Nothing of the last profile is left.
     function startOver() {
-        handleBox.clear()
+        Fields.replaceText(handleBox, "")
         password.startOver()
         again.startOver()
         warning.checked = false

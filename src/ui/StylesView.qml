@@ -32,8 +32,11 @@ Item {
     }
 
     onMixedRowChanged: mixedRow ? mixer.open() : mixer.close()
-    // Another page has other colors.
-    onModelChanged: mixedRow = null
+    // Another page has other colors, and other words in the new line.
+    onModelChanged: {
+        mixedRow = null
+        Qt.callLater(newLine.startOver)
+    }
     // The mixer is above the window and would stay.
     onVisibleChanged: if (!visible)
         mixedRow = null
@@ -137,6 +140,8 @@ Item {
                 }
             }
             NewStyleLine {
+                id: newLine
+
                 x: 20
                 width: content.width - x
                 visible: view.model?.hasLine ?? false

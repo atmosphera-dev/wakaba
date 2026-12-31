@@ -6,6 +6,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
+import "Fields.js" as Fields
+
 ColumnLayout {
     id: editor
 
@@ -23,7 +25,7 @@ ColumnLayout {
     spacing: 0
 
     function startOver() {
-        address.clear()
+        Fields.replaceText(address, "")
         current = 0
     }
     function submit() {

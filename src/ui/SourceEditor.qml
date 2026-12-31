@@ -3,6 +3,8 @@
 
 import QtQuick
 
+import "Fields.js" as Fields
+
 // Takes what is typed into a piece of the source. It has the keyboard, the text and the cursor,
 // but can't be seen: the line of the piece shows them; see SourceRow. The model has the methods
 // startEdit(), edit(), endEdit() and cancelEdit() and the property editing of a SourceModel.
@@ -61,7 +63,7 @@ TextInput {
     onModelChanged: node = 0
     // The text belongs to the piece. Nothing of a page stays here after it.
     onNodeChanged: if (node === 0)
-        clear()
+        Fields.replaceText(editor, "")
     // Whoever does something else is done here.
     onActiveFocusChanged: if (!activeFocus && active)
         model.endEdit()

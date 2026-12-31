@@ -5,6 +5,7 @@ import QtQuick
 import QtTest
 
 import "qrc:/qt/qml/Wakaba/Ui/Colors.js" as Colors
+import "qrc:/qt/qml/Wakaba/Ui/Fields.js" as Fields
 import "qrc:/qt/qml/Wakaba/Ui/Geometry.js" as Geometry
 import "qrc:/qt/qml/Wakaba/Ui/Numbers.js" as Numbers
 import "qrc:/qt/qml/Wakaba/Ui/SourceMarkup.js" as SourceMarkup
@@ -16,6 +17,34 @@ TestCase {
         compare(Geometry.outlineAround(Qt.rect(34, 89, 586.83, 50.39), 9),
                 Qt.rect(25, 80, 605, 68))
         compare(Geometry.outlineAround(Qt.rect(10, 10, 0, 5), 9), Qt.rect(0, 0, 0, 0))
+    }
+
+    // Neither Undo nor Redo brings back what was there.
+    function test_replaceText_data() {
+        return [
+            { tag: "something else", left: "lava", words: "moon" },
+            { tag: "nothing", left: "lava", words: "" },
+            { tag: "the same", left: "lava", words: "lava" },
+            { tag: "typed and deleted", left: "", words: "" },
+            { tag: "taken back", left: "lava", words: "", undone: true },
+            { tag: "read only", left: "", words: "", readOnly: true },
+        ]
+    }
+    function test_replaceText(data) {
+        const field = createTemporaryQmlObject("import QtQuick; TextInput {}", this)
+        field.insert(0, "volcano")
+        field.remove(0, 7)
+        field.insert(0, data.left)
+        if (data.undone)
+            field.undo()
+        else
+            compare(field.text, data.left)
+        verify(field.canUndo || field.canRedo)
+        field.readOnly = data.readOnly ?? false
+        Fields.replaceText(field, data.words)
+        field.readOnly = false
+        compare(field.text, data.words)
+        verify(!field.canUndo && !field.canRedo)
     }
 
     function test_placed() {
