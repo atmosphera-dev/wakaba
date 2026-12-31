@@ -78,8 +78,13 @@ void say(ProblemWindow::Problem what)
     QGuiApplication::exec();
 }
 
-int sayThatPlaceIsUnknown()
+int sayThatPlaceIsUnknown(HandedRequest *handed)
 {
+    // Whoever has handed it says so.
+    if (handed) {
+        handed->answer(Answer::UnknownPlace);
+        return 4;
+    }
     std::fputs("Wakaba has no such profile.\n", stderr);
     say(ProblemWindow::Problem::UnknownPlace);
     return 4;
@@ -100,6 +105,17 @@ int main(int argc, char **argv)
     // First of all: from here on nobody else can read what this one was started with.
     platform::StartArguments arguments(argc, argv);
 
+    // Early, because the other one may be waiting to end.
+    StartRequest request;
+    std::unique_ptr<HandedRequest> handed;
+    if (arguments.count() == 2 && qstrcmp(arguments.list()[1], handedRequestOption) == 0) {
+        handed = std::make_unique<HandedRequest>();
+        auto taken = handed->take();
+        if (!taken)
+            return 3;
+        request = *std::move(taken);
+    }
+
     // For a Wakaba that this one starts. Some of it changes from here on.
     const auto usualEnvironment = platform::environmentForOthers();
 
@@ -117,15 +133,19 @@ int main(int argc, char **argv)
             platform::runtimeFolder(),
             platform::desktopName(QProcessEnvironment::systemEnvironment(),
                                   QGuiApplication::platformName()));
-    StartRequest request = startRequest(QCoreApplication::arguments().sliced(1));
-    request.activation = platform::activation();
-    request.started = platform::startMoment();
+    if (!handed) {
+        request = startRequest(QCoreApplication::arguments().sliced(1));
+        request.activation = platform::activation();
+        request.started = platform::startMoment();
+    }
     // Qt has taken its own options by now, and the engine needs none.
     arguments.wipe();
     if (!program->claim()) {
         const Outcome outcome = handOver(*program, request);
         if (outcome == Outcome::Refused)
-            return sayThatPlaceIsUnknown();
+            return sayThatPlaceIsUnknown(handed.get());
+        if (outcome == Outcome::Taken && handed)
+            handed->answer(Answer::Done);
         if (outcome != Outcome::OwnTurn)
             return outcome == Outcome::Taken ? 0 : 3;
     }
@@ -133,7 +153,7 @@ int main(int argc, char **argv)
         && !placeIn(ProfileRegistry(BrowserWindows::usualFolder()), request.place)) {
         // Others don't have to wait until this is read.
         program.reset();
-        return sayThatPlaceIsUnknown();
+        return sayThatPlaceIsUnknown(handed.get());
     }
 
     Engine engine;
@@ -141,6 +161,7 @@ int main(int argc, char **argv)
         std::fputs("Wakaba can't start: the Alloy engine didn't start.\n", stderr);
         // The next start may try it again while this one still says so.
         program.reset();
+        handed.reset();
         say(ProblemWindow::Problem::CannotStart);
         return 1;
     }
@@ -153,6 +174,9 @@ int main(int argc, char **argv)
     request = {};
     if (!isOpen)
         return 1;
+    if (handed)
+        handed->answer(Answer::Done);
+    handed.reset();
     program->serve([opened = windows.get()](const StartRequest &wanted) {
         // It would end with this one. The next one opens it.
         if (platform::isAskedToEnd())
@@ -168,7 +192,7 @@ int main(int argc, char **argv)
             [&](const StartRequest &wanted, const BusService::Answered &answered) {
                 program->ask(wanted, [=, &usualEnvironment](std::optional<Answer> answer) {
                     // This one is ending. The next one waits for that.
-                    if (!answer && startWakaba(wanted, usualEnvironment))
+                    if (!answer && WakabaStart(wanted, usualEnvironment).waitUntilTaken())
                         answer = Answer::Done;
                     answered(answer);
                 });

@@ -7,6 +7,7 @@
 #include "busservice.h"
 #include "computersettings.h"
 #include "placelist.h"
+#include "platform.h"
 #include "profileregistry.h"
 #include "startwakaba.h"
 
@@ -30,7 +31,7 @@ constexpr auto patience = 10s;
 
 int answerInstead(int argc, char **argv)
 {
-    const auto environment = QProcessEnvironment::systemEnvironment();
+    const auto environment = platform::environmentForOthers();
     QCoreApplication app(argc, argv);
     // It decides where the profiles are.
     QCoreApplication::setApplicationName(u"wakaba"_s);
@@ -38,21 +39,40 @@ int answerInstead(int argc, char **argv)
     const ProfileRegistry registry(folder);
     const ComputerSettings computer(folder);
     const PlaceList places(registry, computer);
+    QTimer silence;
+    silence.setSingleShot(true);
+    silence.setInterval(patience);
+    // Those who asked for something to be opened and have no answer yet. The Wakaba that was
+    // started for the first of them takes the name before it has answered all.
+    int waiting = 0;
+    bool isReplaced = false;
+    const auto endWhenDone = [&] {
+        if (waiting == 0 && (isReplaced || !silence.isActive()))
+            QCoreApplication::quit();
+    };
     BusService service(
             places,
             [&](const StartRequest &request, const BusService::Answered &answered) {
-                answered(startWakaba(request, environment) ? std::optional(Answer::Done)
-                                                           : std::nullopt);
+                ++waiting;
+                auto *start = new WakabaStart(request, environment, &app);
+                QObject::connect(start, &WakabaStart::answered, &app,
+                                 [&, start, answered](std::optional<Answer> answer) {
+                                     answered(answer);
+                                     start->deleteLater();
+                                     --waiting;
+                                     silence.start();
+                                     endWhenDone();
+                                 });
             },
             BusService::Role::StandIn);
     if (!service.hasName())
         return 0;
-    QTimer silence;
-    silence.setSingleShot(true);
-    silence.setInterval(patience);
-    QObject::connect(&silence, &QTimer::timeout, &app, &QCoreApplication::quit);
+    QObject::connect(&silence, &QTimer::timeout, &app, endWhenDone);
     QObject::connect(&service, &BusService::asked, &silence, qOverload<>(&QTimer::start));
-    QObject::connect(&service, &BusService::replaced, &app, &QCoreApplication::quit);
+    QObject::connect(&service, &BusService::replaced, &app, [&] {
+        isReplaced = true;
+        endWhenDone();
+    });
     silence.start();
     return QCoreApplication::exec();
 }

@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -190,6 +191,69 @@ class TestBus(unittest.TestCase):
         self.assertIn("can't be started", refused.stderr)
         # Only the one that answers. Whoever asked can start Wakaba now.
         self.assertEqual(list(main_processes()), [self.owner()])
+        self.assertEqual(self.pages.asked, [])
+
+    def test_the_address_is_on_no_command_line(self):
+        """Not even for a moment, and neither is the id of the profile."""
+        secret = 'an-address-7351'
+        seen = set()
+        stop = threading.Event()
+
+        def look():
+            while not stop.is_set():
+                for entry in Path('/proc').iterdir():
+                    if not entry.name.isdigit():
+                        continue
+                    try:
+                        command = (entry / 'cmdline').read_bytes()
+                        # Whoever asks has them there. That is no program of ours.
+                        if not command.startswith(test_program.program.encode()):
+                            continue
+                        seen.add('looked')
+                        for kind in ('cmdline', 'environ'):
+                            content = (entry / kind).read_bytes().decode(errors='replace')
+                            seen.update(
+                                f'{text} in {kind}' for text in (secret, VOLCANO, 'a-token')
+                                if text in content
+                            )
+                    except OSError:
+                        pass
+
+        looking = threading.Thread(target=look)
+        looking.start()
+        try:
+            for place in (VOLCANO, 'guest'):
+                result = self.call('Open', 'ssa{sv}', place, self.page(secret), '1',
+                                   'activation-token', 's', 'a-token')
+                self.assertEqual(result.returncode, 0, result.stderr)
+            wait_for(lambda: self.pages.asked == [f'/{secret}'], 'the page', 60)
+        finally:
+            stop.set()
+            looking.join()
+        self.assertEqual(seen, {'looked'})
+
+    def test_one_that_dies_while_starting(self):
+        self.assertEqual(len(self.places()), 3)
+        call = subprocess.Popen(
+            ['busctl', f'--address={self.address}', '--timeout=60', 'call', NAME,
+             '/app/atmosphera/Wakaba', f'{NAME}1', 'Open', 'ssa{sv}', 'guest', self.page('lost'),
+             '0'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        )
+        started = wait_for(
+            lambda: [pid for pid, command in main_processes().items()
+                     if '--dbus-service' not in command],
+            'Wakaba',
+        )
+        os.kill(started[0], signal.SIGKILL)
+        refused = call.communicate(timeout=60)[1]
+        self.assertNotEqual(call.returncode, 0)
+        self.assertIn("can't be started", refused)
+        # And one whose engine doesn't start says so to the user, too.
+        self.start_bus(self.environment | {'TMPDIR': '/nowhere'})
+        refused = self.call('Open', 'ssa{sv}', 'guest', self.page('lost'), '0')
+        self.assertIn("can't be started", refused.stderr)
+        wait_for(lambda: len(self.windows()) == 1, 'the window that says what is wrong')
         self.assertEqual(self.pages.asked, [])
 
     def test_opening_while_it_ends(self):

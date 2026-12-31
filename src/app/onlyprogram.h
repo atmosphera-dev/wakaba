@@ -55,6 +55,14 @@ enum class Answer {
     UnknownPlace,
 };
 
+// What the one who takes a request says about it, each with one letter.
+namespace reply {
+// It is understood, and will be opened if nothing goes wrong.
+inline constexpr char here = 'h';
+inline constexpr char done = 'd';
+inline constexpr char unknownPlace = 'u';
+} // namespace reply
+
 // How a request travels.
 QByteArray packed(const StartRequest &request);
 // Takes one that is complete from the device, and leaves it alone otherwise.

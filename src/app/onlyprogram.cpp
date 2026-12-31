@@ -23,11 +23,6 @@ constexpr quint32 messageMark = 0x57414b34;
 constexpr qsizetype longestMessage = StartRequest::longestText + StartRequest::longestActivation
         + 4 * StartRequest::longestPlace;
 
-// The answers: that it is understood, that it is done, and that there is no such place.
-constexpr char here = 'h';
-constexpr char done = 'd';
-constexpr char unknownPlace = 'u';
-
 // Whoever calls says at once what they want.
 constexpr auto callerPatience = 5s;
 constexpr auto pause = 50ms;
@@ -142,7 +137,7 @@ void OnlyProgram::read(QLocalSocket *socket)
     if (!caller->request)
         return;
     // Only now: one that doesn't understand the other is as good as silent.
-    socket->write(&here, 1);
+    socket->write(&reply::here, 1);
     socket->flush();
     goOn();
 }
@@ -178,7 +173,7 @@ void OnlyProgram::answer(const Caller &caller, Answer answer)
         caller.answered(answer);
         return;
     }
-    caller.socket->write(answer == Answer::Done ? &done : &unknownPlace, 1);
+    caller.socket->write(answer == Answer::Done ? &reply::done : &reply::unknownPlace, 1);
     caller.socket->flush();
     caller.socket->disconnectFromServer();
     caller.socket->deleteLater();
@@ -273,8 +268,8 @@ void HandingOver::read()
     // It is there, and may only have to wait for an answer of the kid itself.
     m_patience.stop();
     const QByteArray answers = m_socket.readAll();
-    const bool isDone = answers.contains(done);
-    if (m_done || (!isDone && !answers.contains(unknownPlace)))
+    const bool isDone = answers.contains(reply::done);
+    if (m_done || (!isDone && !answers.contains(reply::unknownPlace)))
         return;
     m_done = true;
     m_socket.disconnectFromServer();

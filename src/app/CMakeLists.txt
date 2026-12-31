@@ -30,7 +30,7 @@ qt_add_qml_module(wakaba_app
         profileholders.cpp profileholders.h
         standin.cpp standin.h
         startaddress.cpp startaddress.h
-        startwakaba.cpp startwakaba.h
+        startwakaba.h startwakaba_linux.cpp
         untiltheend.cpp untiltheend.h
         windowentries.cpp windowentries.h
         windowtabs.cpp windowtabs.h

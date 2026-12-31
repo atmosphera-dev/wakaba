@@ -32,10 +32,9 @@ something changes that a caller has to know; new options can come without that.
 **`Picture(s id, i size) -> ay`**: the picture of a place, as a square PNG of `size` pixels, 256 at
 most. Wakaba shows it with round corners; the PNG has none.
 
-**`Open(s id, s address, a{sv} options)`**: opens the address there. While Wakaba runs, the answer
-comes when Wakaba has the address. While it doesn't, the answer comes when Wakaba was started with
-it, before there is a window. On the error `CannotStart`, start `wakaba --place ID ADDRESS`
-yourself.
+**`Open(s id, s address, a{sv} options)`**: opens the address there. The answer comes when Wakaba
+has the address. If Wakaba doesn't run, it is started first. On the error `CannotStart`, start
+`wakaba --place ID ADDRESS` yourself.
 
 - A locked profile shows the page to unlock it, and the address opens after that. If the user leaves
   that page, the address is forgotten.
@@ -57,7 +56,7 @@ runs. Nothing changes while it doesn't.
 | Error | When |
 |---|---|
 | `app.atmosphera.Wakaba1.Error.UnknownPlace` | There is no place with this id, perhaps not any more. Nothing was opened, and nothing opens in another place instead |
-| `app.atmosphera.Wakaba1.Error.CannotStart` | Wakaba doesn't run and couldn't be started from the bus, for example because the bus knows neither `WAYLAND_DISPLAY` nor `DISPLAY`. Nothing was opened. A program with a window of its own knows the screen: it can start `wakaba --place ID ADDRESS` |
+| `app.atmosphera.Wakaba1.Error.CannotStart` | Wakaba doesn't run and couldn't be started from the bus, for example because the bus knows neither `WAYLAND_DISPLAY` nor `DISPLAY`. Nothing was opened, and nothing opens later. A program with a window of its own knows the screen: it can start `wakaba --place ID ADDRESS` |
 | `org.freedesktop.DBus.Error.InvalidArgs` | The size isn't more than 0, or the address is longer than 128 KiB |
 
 ## Try it
@@ -79,10 +78,13 @@ Every program that runs as the same user can read the names and the pictures of 
 Wakaba's bar shows both without a password, too. Nothing else is on the bus: not which profile is
 unlocked or open, no tabs, no addresses, no list of sites, and no folder.
 
-An address given to `Open` passes over the user's own bus. If Wakaba has to be started for it, it is
-in the command line of the new process. Every user of the computer can read that for a moment, until
-Wakaba overwrites it as the first thing it does. The same goes for the id of the place. Wakaba writes
-neither to a file or a log.
+An address given to `Open` passes over the user's own bus. If Wakaba has to be started for it, it
+gets the address and the id of the place in a way that only the two programs can see. They are in no
+command line.
+
+A program that starts `wakaba` with an address itself puts it, and the id, in the command line of
+the new process. Every user of the computer can read that for a moment, until Wakaba overwrites it
+as the first thing it does. Wakaba writes neither to a file or a log.
 
 ## Installing
 

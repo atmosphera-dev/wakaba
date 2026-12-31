@@ -19,12 +19,15 @@
 #include <QDBusReply>
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QImage>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
+#include <chrono>
 #include <csignal>
 #include <memory>
 
@@ -354,9 +357,62 @@ private slots:
         QCOMPARE(listed().size(), 3);
     }
 
+    // A program that is started for a request; see startedForTheTest().
+    void handedRequest_data()
+    {
+        QTest::addColumn<QString>("does");
+        QTest::addColumn<std::optional<Answer>>("answer");
+        QTest::addColumn<bool>("takes");
+        QTest::newRow("opens it") << u"open"_s << std::optional(Answer::Done) << true;
+        QTest::newRow("has no such place")
+                << u"refuse"_s << std::optional(Answer::UnknownPlace) << true;
+        QTest::newRow("ends before it opens") << u"end"_s << std::optional<Answer>() << true;
+        QTest::newRow("ends at once") << u"end at once"_s << std::optional<Answer>() << false;
+    }
+
+    void handedRequest()
+    {
+        QFETCH(QString, does);
+        QFETCH(bool, takes);
+        const StartRequest request{.text = QString(StartRequest::longestText, u'a'),
+                                   .activation = "a-token",
+                                   .started = 5,
+                                   .place = u"guest"_s,
+                                   .newWindow = true};
+        WakabaStart start(request, environmentFor(does));
+        QSignalSpy answered(&start, &WakabaStart::answered);
+        QTRY_COMPARE_WITH_TIMEOUT(answered.size(), 1, 20000);
+        QTEST(answered.first().first().value<std::optional<Answer>>(), "answer");
+        QCOMPARE(taken(), takes ? packed(request) : QByteArray());
+        QCOMPARE(answered.size(), 1);
+    }
+
+    void handedByAProgramThatEnds()
+    {
+        const StartRequest request{.text = u"https://a.example"_s};
+        QVERIFY(WakabaStart(request, environmentFor(u"open"_s)).waitUntilTaken());
+        QTRY_COMPARE(taken(), packed(request));
+        QVERIFY(!WakabaStart(request, environmentFor(u"end at once"_s)).waitUntilTaken());
+    }
+
+    // Whoever asked has been told that nothing was opened. That has to stay true.
+    void takenTooLate()
+    {
+        const StartRequest request{.text = u"https://a.example"_s};
+        QVERIFY(!WakabaStart(request, environmentFor(u"wait and open"_s)).waitUntilTaken());
+        QTRY_COMPARE_WITH_TIMEOUT(taken(), "nothing", 20000);
+    }
+
     void noStartWithoutAScreen()
     {
-        QVERIFY(!startWakaba({.text = u"https://a.example"_s}, QProcessEnvironment()));
+        QProcessEnvironment environment = environmentFor(u"open"_s);
+        environment.remove(u"WAYLAND_DISPLAY"_s);
+        environment.remove(u"DISPLAY"_s);
+        WakabaStart start({.text = u"https://a.example"_s}, environment);
+        QSignalSpy answered(&start, &WakabaStart::answered);
+        QTRY_COMPARE(answered.size(), 1);
+        QCOMPARE(answered.first().first().value<std::optional<Answer>>(), std::nullopt);
+        QCOMPARE(taken(), QByteArray());
     }
 
     // What arrives at the last moment would end with this program if it still opened it.
@@ -407,8 +463,53 @@ private slots:
     }
 
 private:
+    QProcessEnvironment environmentFor(const QString &does) const
+    {
+        QFile::remove(m_folder->filePath(u"taken"_s));
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"WAYLAND_DISPLAY"_s, u"wayland-1"_s);
+        environment.insert(u"WAKABA_TEST_DOES"_s, does);
+        environment.insert(u"WAKABA_TEST_FILE"_s, m_folder->filePath(u"taken"_s));
+        return environment;
+    }
+    QByteArray taken() const
+    {
+        QFile file(m_folder->filePath(u"taken"_s));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
     static QString idToTextOfNobody() { return idOf({EntryKind::Profile, QUuid::createUuid()}); }
 };
 
-QTEST_MAIN(TestBusService)
+// What the test starts instead of Wakaba: notes what it was given.
+int startedForTheTest()
+{
+    const QString does = qEnvironmentVariable("WAKABA_TEST_DOES");
+    if (does == u"end at once")
+        return 0;
+    if (does == u"wait and open")
+        QThread::sleep(std::chrono::seconds(12));
+    HandedRequest handed;
+    const auto request = handed.take();
+    const QString path = qEnvironmentVariable("WAKABA_TEST_FILE");
+    QFile file(path + u".new");
+    if (!file.open(QIODevice::WriteOnly))
+        return 1;
+    file.write(request ? packed(*request) : QByteArray("nothing"));
+    file.close();
+    file.rename(path);
+    if (request && does != u"end")
+        handed.answer(does == u"refuse" ? Answer::UnknownPlace : Answer::Done);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && qstrcmp(argv[1], handedRequestOption) == 0)
+        return startedForTheTest();
+    QGuiApplication app(argc, argv);
+    TestBusService test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "tst_busservice.moc"

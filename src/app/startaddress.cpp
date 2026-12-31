@@ -53,19 +53,6 @@ StartRequest requestFor(const QString &text)
     return {.text = shownText(trimmed), .notAnAddress = true};
 }
 
-QStringList argumentsFor(const StartRequest &request)
-{
-    QStringList arguments;
-    if (!request.place.isEmpty())
-        arguments << u"--place"_s << request.place;
-    if (request.newWindow)
-        arguments << u"--new-window"_s;
-    // The space keeps a text from being an option. It is taken away again.
-    if (!request.text.isEmpty())
-        arguments << (request.text.startsWith(u'-') ? u' ' + request.text : request.text);
-    return arguments;
-}
-
 StartAddress startAddressOf(const StartRequest &request)
 {
     StartAddress start{
