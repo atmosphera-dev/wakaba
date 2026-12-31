@@ -55,9 +55,13 @@ TextInput {
     maximumLength: 2000000000
     Accessible.name: attribute === "" ? qsTr("Text") : attribute
 
-    onShownTextChanged: if (active)
+    // Not "active", which can still be true when the piece is gone.
+    onShownTextChanged: if (node !== 0)
         model.edit(shownText)
     onModelChanged: node = 0
+    // The text belongs to the piece. Nothing of a page stays here after it.
+    onNodeChanged: if (node === 0)
+        clear()
     // Whoever does something else is done here.
     onActiveFocusChanged: if (!activeFocus && active)
         model.endEdit()

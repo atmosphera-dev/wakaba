@@ -6,6 +6,7 @@
 #include "browserwindow.h"
 #include "computersettings.h"
 #include "entryclosing.h"
+#include "forgetting.h"
 #include "openentries.h"
 #include "profileholders.h"
 #include "profilesessions.h"
@@ -64,6 +65,7 @@ public:
     OpenEntries *entries() { return &m_entries; }
     ProfileHolders *holders() { return &m_holders; }
     EntryClosing *closing() { return &m_closing; }
+    Forgetting *forgetting() { return &m_forgetting; }
     // Kept beside the list of the profiles.
     ComputerSettings *computer() { return &m_computer; }
 
@@ -90,6 +92,7 @@ private:
     EntryClosing m_closing;
     ComputerSettings m_computer;
     QQmlEngine m_qml;
+    Forgetting m_forgetting;
     QQmlComponent m_component;
     ProfileSettingsStore &m_settings;
     QList<BrowserWindow *> m_windows;

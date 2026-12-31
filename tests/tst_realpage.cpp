@@ -176,6 +176,15 @@ private:
         m_browser->run(u"new Promise(done => { let left = %1; const tick = () =>"
                        " left-- ? requestAnimationFrame(tick) : done(); tick(); })"_s.arg(count));
     }
+    // Until the page has done everything that the inspector sent so far, in this order.
+    void waitForInspector()
+    {
+        bool isDone = false;
+        const QObject asking;
+        m_inspector->client()->request(u"Runtime.evaluate"_s, {{u"expression"_s, u"0"_s}}, &asking,
+                                       [&](const ProtocolReply &reply) { isDone = reply.ok(); });
+        QTRY_VERIFY(isDone);
+    }
     // Longer than the mouse has to stay on something until that counts.
     void waitToSettle()
     {
@@ -908,12 +917,14 @@ private slots:
         // Nor does it count while the mouse turns out to be only passing by.
         m_browser->moveMouse(100, 125);
         m_inspector->passBy();
+        waitForInspector();
         // Also when the page hears of it later.
         m_browser->moveMouse(100, 75, 1s);
         waitToSettle();
         QCOMPARE(m_styles->label(), u"h4"_s);
         // Leaving the page in time chooses nothing.
         cross({{100, 125}, {-10, -10}});
+        waitForInspector();
         waitToSettle();
         QCOMPARE(m_styles->label(), u"h4"_s);
     }
@@ -1033,6 +1044,7 @@ private slots:
                  "wakaba.passBy();"_s},
                 {u"contextId"_s, world()}};
         m_inspector->client()->send(u"Runtime.evaluate"_s, script);
+        waitForInspector();
         waitToSettle();
         QCOMPARE(m_styles->label(), u"h1"_s);
         m_browser->moveMouse(65, 225);

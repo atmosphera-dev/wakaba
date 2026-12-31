@@ -1,24 +1,30 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Actual profile-window password path, searched externally after submission.
+"""Actual profile-window password path, searched externally after submission, and what stays of
+a page when its place has ended.
 
 This entry point consumes its own probe argument and passes it explicitly to
 the test_profiles process wrapper and scanner. No profile/cookie/forget case is run.
 """
 
+import collections
+import http.server
 import os
 import pathlib
 import secrets
 import signal
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import unittest
 
+import memoryowners
 import test_profiles as support
-from proofchecks import proof_exit_code, require_complete_scan, scan_until_complete
+import test_systemlocks as systemlocks
+from proofchecks import SCANS, proof_exit_code, require_complete_scan, scan_until_complete
 
 
 class ProfileFlowMemory(unittest.TestCase):
@@ -174,6 +180,128 @@ class ProfileFlowMemory(unittest.TestCase):
         self.assertFalse(found, f"{stage}: {len(found)} retained copies")
         require_complete_scan(unread)
         print(f"{stage}: no submitted password found in process tree", flush=True)
+
+
+class SecretPage(http.server.ThreadingHTTPServer):
+    """A page with words that nobody else has, and a way in that doesn't tell them."""
+
+    def __init__(self):
+        self.words = {name: f"{name}-{secrets.token_hex(16)}"
+                      for name in ("address", "title", "text")}
+        super().__init__(("127.0.0.1", 0), SecretPageHandler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+        self.way_in = f"http://127.0.0.1:{self.server_port}/"
+
+    def page(self):
+        return f"""<!doctype html><title>{self.words["title"]}</title>
+<link rel="icon" href="data:,">
+<style>a {{ position: absolute; left: 20px; top: 80px; width: 160px; height: 30px }}</style>
+<a href="/{self.words["address"]}/link">{self.words["text"]}</a>"""
+
+
+class SecretPageHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        address = "/" + self.server.words["address"]
+        self.send_response(302 if self.path == "/go" else 200)
+        if self.path == "/go":
+            self.send_header("Location", address)
+        body = self.server.page() if self.path == address else \
+            "<!doctype html><title>Way in</title><a href=/go>in</a>"
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *_):
+        pass
+
+
+class PageMemory(unittest.TestCase):
+    """Nothing of a page that was used in every way stays in what is Wakaba's, however its place
+    ends. What stays in what is Alloy's is only told, with whose it is."""
+
+    def test_closing_the_profile(self):
+        self.end_and_search("close profile")
+
+    def test_lock_all(self):
+        self.end_and_search("lock")
+
+    def test_closing_guest(self):
+        self.end_and_search("close guest", guest=True)
+
+    def test_closing_one_of_two_windows(self):
+        self.end_and_search("close window", windows=2, locks=False)
+
+    def test_screen_lock(self):
+        if name := systemlocks.missing():
+            self.skipTest(f"needs {name}")
+        with systemlocks.private_logind() as env:
+            names = ("DBUS_SYSTEM_BUS_ADDRESS", "DBUS_SESSION_BUS_ADDRESS")
+            self.end_and_search(lambda: systemlocks.trigger(env, "logind-lock"),
+                                more={name: env[name] for name in names})
+
+    def end_and_search(self, end, guest=False, windows=1, locks=True, more=None):
+        password = "profile-" + secrets.token_hex(16)
+        server = SecretPage()
+        with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:
+            app = support.Wakaba(pathlib.Path(directory), PROBE, more=more).ready()
+            try:
+                app.create("school", password)
+                if guest:
+                    app.send("guest")
+                    app.wait("guest")
+                if windows == 2:
+                    app.send("another window")
+                    self.assertEqual(app.wait("windows")["open"], 2)
+                app.send("use page", address=server.way_in)
+                self.assertEqual(app.wait("used")["problem"], "")
+                # Positive control: the same search finds all of it while it is shown.
+                for name, copies in self.search(app, server.words).items():
+                    self.assertIn(memoryowners.OURS, copies, f"{name} is not found in use")
+                app.send(end) if isinstance(end, str) else end()
+                if windows == 2:
+                    app.wait("window closed")
+                # In any order.
+                wanted = {"forgotten", "locked"} if locks and not guest else {"forgotten"}
+                app.seen.clear()
+                while not wanted <= {event["event"] for event in app.seen}:
+                    app.wait_any()
+                left = self.search(app, server.words)
+                case = self.id().rsplit(".", 1)[1]
+                for name, copies in left.items():
+                    print(f"{case}: {name}: {dict(copies) or 'nothing'}", flush=True)
+                if not any(left.values()):
+                    print("Nothing is left in Alloy's memory either: this can be required now.")
+                for name, copies in left.items():
+                    self.assertNotIn(memoryowners.OURS, copies,
+                                     f"Wakaba keeps the {name}: {self.kept}")
+                found, unread = scan_until_complete(lambda: app.search(password))
+                self.assertFalse(found, f"{len(found)} retained copies of the password")
+                require_complete_scan(unread)
+                app.send("stop")
+                app.wait("stopped")
+                self.assertEqual(app.process.wait(support.PATIENCE), 0)
+            finally:
+                if app.process.poll() is None:
+                    app.process.kill()
+                    app.process.wait()
+                app.process.stdout.close()
+                app.close()
+                server.shutdown()
+                server.server_close()
+
+    def search(self, app, words):
+        """How many copies of each word there are, by their owners."""
+        for _ in range(SCANS):
+            copies, unread = app.search_owners(words.values())
+            if not unread:
+                break
+            time.sleep(1)
+        require_complete_scan(unread)
+        self.kept = [copy for word in words.values() for copy in copies[word]
+                     if copy.owner == memoryowners.OURS]
+        return {name: collections.Counter(copy.owner for copy in copies[word])
+                for name, word in words.items()}
 
 
 if __name__ == "__main__":

@@ -87,6 +87,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/form.html
     pages/input.html
     pages/insisting.html
+    pages/kolibri.html
     pages/links.html
     pages/long.html
     pages/looping.html
@@ -242,7 +243,7 @@ add_test(NAME profileflow_memory
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profileflow_memory.py
         $<TARGET_FILE:profileflowprobe>
 )
-set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600 SKIP_RETURN_CODE 77)
+set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
 # Closing file dialogs. With a bus of its own, where it can be the portal.
 add_executable(tst_dialogkeeper tst_dialogkeeper.cpp)
@@ -364,7 +365,7 @@ foreach(name IN ITEMS contexts lists)
 endforeach()
 
 # What is open in the windows, and when it closes, with everything but the encryption.
-foreach(name IN ITEMS entryclosing profileholders)
+foreach(name IN ITEMS entryclosing forgetting profileholders)
     add_executable(tst_${name} tst_${name}.cpp fakeprogram.h)
     target_link_libraries(tst_${name}
         PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::Test wakaba_fakes wakaba_fakesplugin

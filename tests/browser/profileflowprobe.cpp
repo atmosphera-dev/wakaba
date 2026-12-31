@@ -3,7 +3,7 @@
 
 // Test-only external-memory target: drives the actual profiles window. Only
 // scrambled password input and non-secret event names cross the pipe.
-#include "profilewindowfortests.h"
+#include "pageinuse.h"
 
 #include "browserwindows.h"
 #include "platform.h"
@@ -58,6 +58,8 @@ public:
                 [](const QUuid &) { tell({{u"event"_s, u"refused"_s}}); });
         connect(m_windows.closing(), &EntryClosing::windowClosed, this,
                 [] { tell({{u"event"_s, u"window closed"_s}}); });
+        connect(m_windows.forgetting(), &Forgetting::forgotten, this,
+                [] { tell({{u"event"_s, u"forgotten"_s}}); });
         connect(&m_windows, &BrowserWindows::allClosed, this, [] { QCoreApplication::exit(); });
     }
 
@@ -85,6 +87,13 @@ public:
         } else if (action == u"close profile") {
             m_shown->entries()->select(EntryKind::Profile, m_profile);
             m_windows.closing()->closeEntry(m_shown->entries()->selectedEntry());
+        } else if (action == u"guest") {
+            m_shown->entries()->selectGuest();
+            tell({{u"event"_s, u"guest"_s}});
+        } else if (action == u"close guest") {
+            m_windows.closing()->closeEntry(m_shown->entries()->selectedEntry());
+        } else if (action == u"use page") {
+            usePageBehind(QUrl(command.value(u"address"_s).toString()));
         } else if (action == u"choose") {
             m_shown->entries()->select(EntryKind::Profile, m_profile);
             tell({{u"event"_s, u"windows"_s}, {u"open"_s, openIn()}});
@@ -114,6 +123,28 @@ public:
     }
 
 private:
+    // The page at this address has a link to the one that is meant, so nobody says here what
+    // is searched for later.
+    void usePageBehind(const QUrl &address)
+    {
+        const PageView *view = nullptr;
+        QString problem = u"opening"_s;
+        const auto isThere = [&](bool behind) {
+            return waitFor([&] {
+                view = Program::pageOf(m_shown);
+                return view && !view->title().isEmpty() && !view->isLoading()
+                        && (view->title() == u"Way in") != behind;
+            });
+        };
+        if (waitFor([&] { return Program::pageOf(m_shown); }))
+            Program::pageOf(m_shown)->open(address);
+        if (isThere(false)) {
+            wakaba::run(view, u"location = document.querySelector('a').href"_s);
+            problem = isThere(true) ? usePage(m_shown) : u"following"_s;
+        }
+        tell({{u"event"_s, u"used"_s}, {u"problem"_s, problem}});
+    }
+
     // In how many windows the profile is open.
     int openIn() { return int(m_windows.entries()->ofProfile(m_profile).size()); }
 

@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Real Alloy system events over an owned bus; never suspend or lock the desktop."""
+import contextlib
 import os
 from pathlib import Path
 import select
@@ -87,15 +88,18 @@ def ready_line(process):
     return process.stdout.readline().decode().strip()
 
 
-def run(program, cases=None):
+def missing():
+    """What isn't there for the private bus, or nothing."""
     for name in ('dbus-daemon', 'dbus-send', 'Xvfb'):
         if not shutil.which(name):
-            print(f'Skipped: needs {name}')
-            return 77
+            return name
     check = subprocess.run([sys.executable, '-c', 'import dbus; from gi.repository import GLib'])
-    if check.returncode:
-        print('Skipped: needs python dbus and gi')
-        return 77
+    return 'python dbus and gi' if check.returncode else None
+
+
+@contextlib.contextmanager
+def private_logind():
+    """A system bus of our own with a login service on it. Gives the environment for it."""
     with tempfile.TemporaryDirectory(prefix='systemlocks-', dir=os.environ['TMPDIR']) as folder:
         env = dict(os.environ)
         address = 'unix:path=' + str(Path(folder) / 'system.bus')
@@ -110,18 +114,35 @@ def run(program, cases=None):
             fixture = subprocess.Popen([sys.executable, '-B', __file__, '--service'],
                                        env=env, stdout=subprocess.PIPE)
             assert ready_line(fixture) == 'READY_PRIVATE_LOGIND'
-            result = subprocess.run(
-                [sys.executable, '-B', str(Path(__file__).with_name('on_xserver.py')), program,
-                 *(cases or ['nativeSystemLocksRespectTheProfileChoice',
-                             'systemEventDuringOpeningShowsItsReason'])], env=env)
-            return result.returncode
+            yield env
         finally:
             for process in (fixture, bus):
                 if process is not None:
                     process.terminate()
                     process.wait(timeout=30)
-            if fixture is not None:
-                print(fixture.stdout.read().decode(), end='')
+                    # What it said, too.
+                    print(process.stdout.read().decode(), end='')
+                    process.stdout.close()
+
+
+def trigger(env, what):
+    """Has the login service say this; see Control."""
+    subprocess.run(['dbus-send', '--system', '--type=method_call', '--print-reply',
+                    '--dest=org.alloy.AutoLockFixture', '/org/alloy/Test',
+                    'org.alloy.AutoLockFixture.Trigger', 'string:' + what],
+                   env=env, check=True, stdout=subprocess.DEVNULL)
+
+
+def run(program, cases=None):
+    if name := missing():
+        print(f'Skipped: needs {name}')
+        return 77
+    with private_logind() as env:
+        result = subprocess.run(
+            [sys.executable, '-B', str(Path(__file__).with_name('on_xserver.py')), program,
+             *(cases or ['nativeSystemLocksRespectTheProfileChoice',
+                         'systemEventDuringOpeningShowsItsReason'])], env=env)
+        return result.returncode
 
 
 if __name__ == '__main__':

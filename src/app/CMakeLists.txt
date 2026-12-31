@@ -18,6 +18,7 @@ qt_add_qml_module(wakaba_app
         dialogkeeper.cpp dialogkeeper.h
         entryclosing.cpp entryclosing.h
         entrycontexts.cpp entrycontexts.h
+        forgetting.cpp forgetting.h
         frameaction.cpp frameaction.h
         onlyprogram.cpp onlyprogram.h
         openentries.cpp openentries.h

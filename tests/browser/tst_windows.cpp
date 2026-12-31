@@ -4,6 +4,7 @@
 // What a kid can count on when several places are open in several windows, with all of it
 // real: windows, pages and profiles.
 
+#include "pageinuse.h"
 #include "programfortests.h"
 
 #include "profilesettingseditor.h"
@@ -521,6 +522,58 @@ private slots:
         QVERIFY(p.becomesLocked(m_home));
         for (const BrowserWindow *window : {first, second})
             QVERIFY(hasText(window, u"Locked when the computer went to sleep"_s));
+    }
+
+    // However a place ends, nothing in the windows still has a text, a title or an address of
+    // its page.
+    void nothingOfAPlaceStays_data()
+    {
+        QTest::addColumn<QString>("how");
+        QTest::newRow("profile closed") << u"close"_s;
+        QTest::newRow("all locked") << u"lock all"_s;
+        QTest::newRow("locked by the screen") << u"screen"_s;
+        QTest::newRow("locked while a page asks") << u"asking"_s;
+        QTest::newRow("Guest closed") << u"guest"_s;
+        QTest::newRow("one of two windows closed") << u"window"_s;
+    }
+    void nothingOfAPlaceStays()
+    {
+        QFETCH(QString, how);
+        Program &p = *m_program;
+        BrowserWindow *window = how == u"guest" ? openPlace(EntryKind::Guest) : openProfile(m_home);
+        QVERIFY(window);
+        BrowserWindow *other = how == u"window" ? openAnother(window) : nullptr;
+        QCOMPARE(other != nullptr, how == u"window");
+        if (how == u"asking") {
+            // In a tab that is not shown.
+            QVERIFY(p.open(window, u"kolibri.html"_s, u"Kolibri"_s));
+            const PageView *asking = Program::pageOf(window);
+            run(asking, u"setTimeout(() => confirm('kolibri?'))"_s);
+            QTRY_VERIFY(asking->dialogs()->kind() != Kind::None);
+            Program::tabsOf(window)->add();
+        }
+        QVERIFY(p.open(window, u"kolibri.html"_s, u"Kolibri"_s));
+        QCOMPARE(usePage(window), QString());
+        Holders holders(u"kolibri"_s);
+        QVERIFY(holders.in(*p.windows).size() > 10);
+
+        QSignalSpy forgotten(p.windows->forgetting(), &Forgetting::forgotten);
+        const auto *session = p.windows->sessions()->session(m_home);
+        if (how == u"lock all")
+            p.windows->closing()->lockAll();
+        else if (how == u"screen" || how == u"asking")
+            QVERIFY(p.windows->sessions()->session(m_home)->lock(
+                    ProfileSession::LockReason::ScreenLock));
+        else if (how == u"window")
+            window->window()->close();
+        else
+            p.windows->closing()->closeEntry(window->entries()->selectedEntry());
+        QTRY_COMPARE_WITH_TIMEOUT(p.windows->windows().size(), 1, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!forgotten.isEmpty(), patience);
+        const QStringList left = holders.in(*p.windows);
+        QVERIFY2(left.isEmpty(), qPrintable(left.join(u'\n')));
+        if (other)
+            QVERIFY(session->state() == State::Unlocked);
     }
 
     // Line 8, with the shortest time that a kid can choose.
@@ -1130,10 +1183,11 @@ private slots:
         QVERIFY(Program::isShown(opened));
         QTRY_COMPARE(passwordInputs(opened->window()).size(), 1);
         QCOMPARE(opened->entries()->profile(), m_school);
+        // Nobody else does that where there is no window manager.
+        QVERIFY(Program::use(opened));
         QTRY_VERIFY(passwordInputs(opened->window()).first()->hasActiveFocus());
         QVERIFY(areLinksThere(page));
         // A wrong password changes nothing, and nothing was asked for yet.
-        QVERIFY(Program::use(opened));
         QVERIFY(submitUnlock(opened->window(), u"wrong"_s));
         QVERIFY(hasText(opened, u"Wrong password. You can try as often as you like."_s));
         QCOMPARE(p.server.requests(), QStringList());

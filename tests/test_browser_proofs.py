@@ -4,6 +4,7 @@
 import io
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 
+from memoryowners import OURS, RELEASED, copies_in, process_kind
 from proofchecks import (SCANS, at_rest, proof_exit_code, require_complete_scan,
                          require_stored_outcome, retry_click, scan_memory, scan_until_complete,
                          windows_owned_by)
@@ -133,6 +135,54 @@ print("argv unchanged")
         require_complete_scan([])
         with self.assertRaises(unittest.SkipTest):
             require_complete_scan(["renderer: Permission denied"])
+
+    def test_process_kinds_with_and_without_zero_bytes(self):
+        for command, kind in (
+                (b"/usr/bin/wakaba\0--lang=en", "browser"),
+                (b"wakaba\0--type=renderer\0--lang=en", "renderer"),
+                (b"wakaba --type=renderer --lang=en", "renderer"),
+                (b"wakaba\0--type=utility\0--utility-sub-type=network.mojom.NetworkService",
+                 "utility network")):
+            with self.subTest(command=command):
+                self.assertEqual(process_kind(command), kind)
+
+    def test_owners_of_copies_in_memory(self):
+        def header(holders, room):
+            return struct.pack("<iIq", holders, 0, room)
+
+        def free(following):
+            return struct.pack("<QQ", following, ~following & (2 ** 64 - 1))
+
+        wide = "the lava diary".encode("utf-16-le")
+        plain = b"the lava diary"
+        heap, network = "", "utility network"
+        for content, region, process, owners in (
+                # Held by Qt, alone and in the middle of something longer.
+                (header(1, 40) + wide, heap, "browser", [OURS]),
+                (header(3, 60) + b"x\0" * 21 + wide, heap, "browser", [OURS]),
+                (header(1, 40) + plain, heap, "browser", [OURS]),
+                # Given back, also as the last one in the list of the free blocks.
+                (free(0x7f00) + wide, heap, "browser", [RELEASED]),
+                (free(0) + wide, heap, "browser", [RELEASED]),
+                # A header of something that ends before the text, or that nobody holds.
+                (header(1, 4) + wide, heap, "browser", ["Alloy's own"]),
+                (header(0, 40) + wide, heap, "browser", ["Alloy's own"]),
+                # A message of Alloy, with two numbers that look like a header.
+                (header(16, 56) + struct.pack("<II", 46, 38) + plain, heap, "browser",
+                 ["Alloy's own"]),
+                (bytes(16) + plain, heap, "browser", ["Alloy's own"]),
+                (header(1, 40) + wide, "/memfd:JSGCHeap:QtQml (deleted)", "browser", [OURS]),
+                (plain, "/memfd:shared-memory-region (deleted)", "browser",
+                 ["Alloy's memfd:shared-memory-region"]),
+                (plain, "[stack]", "browser", ["left on the stack"]),
+                (header(1, 40) + wide, heap, network, ["Alloy's utility network"]),
+                (header(1, 40) + wide.ljust(80) + free(0) + plain, heap, "browser",
+                 [RELEASED, OURS]),
+                (b"nothing of it", heap, "browser", [])):
+            with self.subTest(content=content, region=region, process=process):
+                found = copies_in(content.ljust(200, b"\0"), 0x1000, region, "lava diary", process)
+                self.assertEqual([copy.owner for copy in found], owners)
+                self.assertTrue(all(copy.process == process for copy in found))
 
     def test_profileflow_absence_classifies_incomplete_scans_after_findings(self):
         for found, unread, expected in (

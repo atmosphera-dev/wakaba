@@ -364,8 +364,12 @@ Item {
             keyClick(Qt.Key_End)
             type("!")
             compare(text(2), "<h1>How hotvolcanoes form!</h1>")
+            const editor = Finder.all(view, (item) => item.shownText !== undefined)[0]
+            compare(editor.text, "How hotvolcanoes form!")
             keyClick(Qt.Key_Return)
             verify(!view.editing)
+            // Nor kept.
+            compare(editor.text, "")
             // Nothing is typed any more, and the next letters go nowhere else.
             verify(view.activeFocus)
             type("x")
