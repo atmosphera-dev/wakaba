@@ -66,7 +66,49 @@ QString wayBack(const QUrl &address)
 {
     if (address.isEmpty())
         return {};
-    return u"<a href=\"%1\">Go back</a>"_s.arg(linkTarget(address).toHtmlEscaped());
+    return u"<a class=\"back\" href=\"%1\"><svg viewBox=\"0 0 20 20\" aria-hidden=\"true\">"
+           "<path d=\"M17 10H3M9 4l-6 6 6 6\"/></svg>Go back</a>"_s.arg(
+                   linkTarget(address).toHtmlEscaped());
+}
+
+QString sentence(const QString &words, const QString &profile)
+{
+    return words.toHtmlEscaped().replace(u"%1"_s, u"<b>%1</b>"_s.arg(profile.toHtmlEscaped()));
+}
+
+// One link, so that it is one stop for the keyboard and one name for a screen reader.
+QString choice(const LocalPagePlace &place)
+{
+    // The lock of ProfileLock.qml.
+    static const QString lock =
+            u"<span class=\"lock\"><svg viewBox=\"0 0 22 26\" aria-hidden=\"true\"><path d=\""
+            "M5 11V8a6 6 0 0 1 12 0v3Q20 11 20 14V21Q20 24 17 24H5Q2 24 2 21V14Q2 11 5 11Z"
+            "M8 11V8a3 3 0 0 1 6 0v3ZM10 18a2.2 2.2 0 1 1 2 0v2a1 1 0 0 1 -2 0Z\"/></svg>"
+            "Locked</span>"_s;
+    const QString picture = place.picture.scheme() == u"data"_s
+            ? u"<img alt=\"\" src=\"%1\">"_s.arg(
+                      place.picture.toString(QUrl::FullyEncoded).toHtmlEscaped())
+            : QString();
+    // Not with arg(): a name can look like a place for the next value.
+    return filledTemplate(u"<a{{class}} href=\"{{link}}\">{{picture}}<span>{{name}}</span> "
+                          "{{lock}}</a>\n"_s,
+                          {
+                                  {u"class"_s, place.locked ? u" class=\"locked\""_s : QString()},
+                                  {u"link"_s, linkTarget(place.link).toHtmlEscaped()},
+                                  {u"picture"_s, picture},
+                                  {u"name"_s, place.name.toHtmlEscaped()},
+                                  {u"lock"_s, place.locked ? lock : QString()},
+                          });
+}
+
+QString choices(const QList<LocalPagePlace> &places)
+{
+    if (places.isEmpty())
+        return {};
+    QString list;
+    for (const LocalPagePlace &place : places)
+        list += choice(place);
+    return u"<h2>Open in another profile</h2>\n<nav>\n"_s + list + u"</nav>"_s;
 }
 
 } // namespace
@@ -98,15 +140,17 @@ QString localPage(LocalPage page, const LocalPageDetails &details)
                                   {u"style"_s, style()},
                                   {u"host"_s, details.address.host().toHtmlEscaped()},
                                   {u"link"_s, linkTarget(details.address).toHtmlEscaped()},
-                                  {u"reason"_s, details.reason.toHtmlEscaped()},
+                                  {u"reason"_s, sentence(details.reason, details.profile)},
                                   {u"back"_s, wayBack(details.back)},
+                                  {u"places"_s, choices(details.places)},
                           });
 }
 
-QString localPageTitle(LocalPage page)
+QString localPageTitle(LocalPage page, const LocalPageDetails &details)
 {
     static const QRegularExpression title(u"<title>(.*)</title>"_s);
-    return title.match(pageTemplate(page)).captured(1);
+    return filledTemplate(title.match(pageTemplate(page)).captured(1),
+                          {{u"host"_s, details.address.host()}});
 }
 
 } // namespace wakaba

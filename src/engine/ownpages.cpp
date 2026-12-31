@@ -88,26 +88,49 @@ private:
     IMPLEMENT_REFCOUNTING(Refusal);
 };
 
-QString reasonFor(SiteAnswer refusal, const QUrl &address)
+QString reasonFor(SiteAnswer refusal)
 {
-    const QString site = siteToShow(address.host(QUrl::FullyEncoded));
     switch (refusal) {
     case SiteAnswer::Blocked:
-        return u"%1 is on this profile's list of blocked sites."_s.arg(site);
+        return u"This site is on the list of blocked sites for %1."_s;
     case SiteAnswer::NotAllowed:
-        return u"%1 is not on this profile's list of allowed sites."_s.arg(site);
+        return u"This site is not on the list of allowed sites for %1."_s;
     case SiteAnswer::Unknown:
-        return u"Wakaba can't read this profile's lists of sites. Until it can, no pages open here."_s;
+        return u"Wakaba can't read the lists of sites for %1. No site opens there until it can."_s;
     case SiteAnswer::Opens:
         break;
     }
     Q_UNREACHABLE_RETURN({});
 }
 
-// Names that end like this belong to nobody.
+// Names that end like these belong to nobody.
+constexpr auto backHost = "go-back.invalid"_L1;
+constexpr auto placeHost = "open-there.invalid"_L1;
+
 QUrl wayBack(const QString &mark)
 {
-    return QUrl(u"https://go-back.invalid/?"_s + mark);
+    return QUrl(u"https://%1/?%2"_s.arg(backHost, mark));
+}
+
+QUrl wayTo(qsizetype place, const QString &mark)
+{
+    return QUrl(u"https://%1/%2?%3"_s.arg(placeHost).arg(place).arg(mark));
+}
+
+QString closedPage(const QUrl &site, SiteAnswer refusal, const OwnPageAnswers::Offer &offer)
+{
+    LocalPageDetails details{.address = site,
+                             .reason = reasonFor(refusal),
+                             .profile = offer.profile.isEmpty() ? u"this profile"_s : offer.profile,
+                             .back = offer.wayBack ? wayBack(offer.mark) : QUrl()};
+    for (qsizetype i = 0; i < offer.places.size(); ++i) {
+        const OtherPlaces::Place &place = offer.places.at(i);
+        details.places.append({.name = place.name,
+                               .picture = place.picture,
+                               .locked = place.locked,
+                               .link = wayTo(i, offer.mark)});
+    }
+    return localPage(LocalPage::Blocked, details);
 }
 
 constexpr auto scheme = "wakaba"_L1;
@@ -167,11 +190,10 @@ SiteAnswer OwnPageAnswers::mayShow(const QUrl &address) const
             : m_sites->page(address);
 }
 
-void OwnPageAnswers::setLinks(bool wayBack, const QString &mark)
+void OwnPageAnswers::setOffer(const Offer &offer)
 {
     const QMutexLocker lock(&m_mutex);
-    m_wayBack = wayBack;
-    m_mark = mark;
+    m_offer = offer;
 }
 
 SiteAnswer OwnPageAnswers::lastRefusal() const
@@ -215,11 +237,7 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
     m_refusal = refusal;
     if (site) {
         m_answered = true;
-        return new Answer(localPage(LocalPage::Blocked,
-                                    {.address = *site,
-                                     .reason = reasonFor(refusal, *site),
-                                     .back = m_wayBack ? wayBack(m_mark) : QUrl()})
-                                  .toUtf8());
+        return new Answer(closedPage(*site, refusal, m_offer).toUtf8());
     }
     if (!m_redirect.isEmpty())
         return new Redirect(std::exchange(m_redirect, {}));
@@ -250,9 +268,9 @@ QUrl OwnPages::closedAddress(const QUrl &site)
     QUrl address;
     address.setScheme(scheme);
     address.setPath(closed);
-    address.setQuery(QString::fromLatin1(QUrl::toPercentEncoding(
-                             QString::fromLatin1(site.toEncoded(QUrl::RemoveFragment)))),
-                     QUrl::StrictMode);
+    address.setQuery(
+            QString::fromLatin1(QUrl::toPercentEncoding(QString::fromLatin1(site.toEncoded()))),
+            QUrl::StrictMode);
     return address;
 }
 
@@ -272,7 +290,8 @@ void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
 
 bool OwnPages::isForSites(const QUrl &address)
 {
-    return !isSameDocument(address, notAnAddress()) && !closedSite(address);
+    return !isSameDocument(address, notAnAddress()) && !closedSite(address)
+            && address.host() != backHost && address.host() != placeHost;
 }
 
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
@@ -313,11 +332,33 @@ void OwnPages::reset()
     m_newest.reset();
     setAttempts({}, {});
     m_underWay = false;
+    m_offer = {};
+    m_answers->setOffer({});
+    m_closedSite.clear();
     setShown(false, false);
+}
+
+bool OwnPages::useLink(const QUrl &address)
+{
+    if (!m_shown || m_coming || m_refusal == SiteAnswer::Opens)
+        return false;
+    if (address == wayBack(m_offer.mark)) {
+        m_callbacks.wentBack();
+        return true;
+    }
+    for (qsizetype i = 0; i < m_offer.places.size(); ++i) {
+        if (address == wayTo(i, m_offer.mark)) {
+            m_callbacks.placeChosen(m_offer.places.at(i), m_closedSite);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool OwnPages::allows(const QUrl &address, Source source)
 {
+    if (source == Source::Page && useLink(address))
+        return false;
     if (source != Source::Wakaba && !isForSites(address))
         return false;
     const std::optional<QUrl> site = closedSite(address);
@@ -328,9 +369,15 @@ bool OwnPages::allows(const QUrl &address, Source source)
     }
     const bool isRefused = m_answers->mayShow(address) != SiteAnswer::Opens;
     if (site) {
-        m_mark = QString::number(QRandomGenerator::system()->generate64(), 36)
-                + QString::number(QRandomGenerator::system()->generate64(), 36);
-        m_answers->setLinks(m_wayBack, m_mark);
+        OtherPlaces others;
+        m_callbacks.placesAsked(others);
+        m_offer = {.wayBack = m_wayBack,
+                   .mark = QString::number(QRandomGenerator::system()->generate64(), 36)
+                           + QString::number(QRandomGenerator::system()->generate64(), 36),
+                   .profile = others.profile,
+                   .places = others.list};
+        m_closedSite = *site;
+        m_answers->setOffer(m_offer);
     }
     if (source == Source::Redirect) {
         if (isRefused) {
@@ -348,9 +395,7 @@ bool OwnPages::allows(const QUrl &address, Source source)
         // The only way out of these pages is the address they name. Wakaba goes there by
         // itself: to the site this is a visit and not a link from somewhere.
         if (m_shown) {
-            if (m_refusal != SiteAnswer::Opens && address == wayBack(m_mark))
-                m_callbacks.wentBack();
-            else if (isSameDocument(address, m_address))
+            if (isSameDocument(address, m_address))
                 m_callbacks.followed(m_address);
             return false;
         }

@@ -7,6 +7,7 @@
 #include "browserwindows.h"
 #include "profilepagepatience.h"
 #include "profilesessions.h"
+#include "profilewindowfortests.h"
 #include "siteserver.h"
 #include "windowtabs.h"
 
@@ -22,8 +23,8 @@ const QString accounts = u"accounts.school.localhost"_s;
 const QString docs = u"docs.school.localhost"_s;
 const QString games = u"games.localhost"_s;
 
-const QString blockedWords = u" is on this profile's list of blocked sites."_s;
-const QString notAllowedWords = u" is not on this profile's list of allowed sites."_s;
+const QString blockedWords = u"This site is on the list of blocked sites for"_s;
+const QString notAllowedWords = u"This site is not on the list of allowed sites for"_s;
 
 Password testPassword()
 {
@@ -95,11 +96,14 @@ private:
     {
         const bool is = waitFor([&] {
             return view() && view()->isOwnPage() && !view()->isLoading()
-                    && QUrl(view()->shownAddress()).host() == site && text().contains(site + words);
+                    && QUrl(view()->shownAddress()).host() == site && text().contains(site)
+                    && text().contains(words);
         });
         if (!is)
             report("refusal of " + site.toUtf8());
-        return is;
+        else if (view()->title() != site)
+            qWarning() << "The tab says" << view()->title() << "instead of" << site;
+        return is && view()->title() == site;
     }
     void report(const QByteArray &waited) const
     {
@@ -294,7 +298,7 @@ private slots:
         QCOMPARE(text().contains(u"Go back"_s), exists);
         QCOMPARE(view()->canGoBack(), exists);
         if (exists) {
-            run(view(), u"document.querySelector('a').click()"_s);
+            run(view(), u"document.querySelector('.back').click()"_s);
             QVERIFY(shows(classroom));
             QVERIFY(view()->canGoForward());
         }
@@ -410,12 +414,10 @@ private slots:
     void listsThatCantBeRead()
     {
         QVERIFY(setLists({.unreadable = u"from a later version"_s}));
-        const QString words = u"Wakaba can't read this profile's lists of sites."_s;
-        QVERIFY(waitFor([&] { return view()->isOwnPage() && text().contains(words); }));
+        const QString words = u"Wakaba can't read the lists of sites for"_s;
+        QVERIFY(refuses(classroom, words));
         QVERIFY(open(m_sites.address(docs)));
-        QVERIFY(waitFor([&] {
-            return QUrl(view()->shownAddress()).host() == docs && text().contains(words);
-        }));
+        QVERIFY(refuses(docs, words));
         QCOMPARE(m_sites.asked, QStringList());
         QVERIFY(setLists({}));
         QVERIFY(shows(docs));
@@ -663,6 +665,76 @@ private slots:
                     closed.address(games, u"/a.png"_s).toString(),
                     closed.address(games, {}).authority()));
         QVERIFY(!waitFor([&] { return closed.connections > 0; }, 1500));
+    }
+
+    // What the page offers is the list of the page menu, and leads the same way.
+    void openInAnotherPlace()
+    {
+        const QUuid school = m_id;
+        ProfileSessions &sessions = *m_windows->sessions();
+        QSignalSpy created(&sessions, &ProfileSessions::createFinished);
+        m_windows->holders()->expectNew(m_opened->entries()->window());
+        QCOMPARE(sessions.create(u"Home"_s, {}, testPassword()),
+                 ProfileSessions::CreateResult::Created);
+        QVERIFY(waitFor([&] { return created.size() == 1; }, 4 * patience));
+        const QUuid home = std::exchange(m_id, school);
+        QVERIFY(sessions.session(home)->lock(ProfileSession::LockReason::Closing));
+        QVERIFY(waitFor(
+                [&] { return sessions.session(home)->state() == ProfileSession::State::Locked; },
+                4 * patience));
+        const auto choose = [&](const QString &name) {
+            run(view(),
+                u"[...document.querySelectorAll('nav a')].find("
+                "a => a.querySelector('span').innerText === '%1').click()"_s.arg(name));
+        };
+        const auto comeBack = [&] {
+            m_opened->entries()->select(EntryKind::Profile, school);
+            return refuses(games, notAllowedWords);
+        };
+
+        m_opened->entries()->select(EntryKind::Profile, school);
+        QVERIFY(waitFor([&] { return view() != nullptr; }));
+        QVERIFY(setLists(allowing({classroom})));
+        QUrl target = m_sites.address(games);
+        target.setFragment(u"here"_s);
+        QVERIFY(open(target));
+        QVERIFY(refuses(games, notAllowedWords));
+        run(view(),
+            u"document.title = [...document.querySelectorAll('nav a')].map(a => a.innerText"
+            ".trim().replace(/\\s+/g, ' ') + (a.querySelector('img')?.naturalWidth)).join()"_s);
+        QVERIFY(waitFor([&] { return view()->title().contains(u','); }));
+        QCOMPARE(view()->title(), u"No profile84,Guest84,Home Locked84"_s);
+        run(view(), u"document.title = '%1'"_s.arg(games));
+        QVERIFY(text().contains(u"School"_s));
+
+        for (const QString &name : {u"No profile"_s, u"Guest"_s}) {
+            choose(name);
+            QVERIFY(waitFor([&] { return m_opened->entries()->profile().isNull(); }));
+            QVERIFY(waitFor(
+                    [&] { return view() && view()->title() == games && !view()->isOwnPage(); },
+                    4 * patience));
+            QCOMPARE(QUrl(view()->shownAddress()), target);
+            QVERIFY(comeBack());
+        }
+
+        // A locked one is unlocked first, and nothing is asked for until then.
+        m_sites.asked.clear();
+        choose(u"Home"_s);
+        QVERIFY(waitFor([&] { return m_opened->entries()->profile() == home; }));
+        QVERIFY(waitFor([&] { return passwordInputs(m_opened->window()).size() == 1; }));
+        QVERIFY(m_opened->entries()->isLinkWaiting());
+        QCOMPARE(m_sites.askedAt(games), QStringList());
+        QVERIFY(submitUnlock(m_opened->window(), u"site lists test password"_s));
+        QVERIFY(waitFor([&] { return view() && view()->title() == games && !view()->isOwnPage(); },
+                        4 * patience));
+        QCOMPARE(QUrl(view()->shownAddress()), target);
+
+        // The page may be older than a change. Then nothing opens, and the page is made again.
+        QVERIFY(comeBack());
+        QCOMPARE(sessions.registry().setHandle(home, u"Casa"_s), RegistryResult::Done);
+        choose(u"Home"_s);
+        QVERIFY(waitFor([&] { return text().contains(u"Casa"_s); }));
+        QCOMPARE(m_opened->entries()->profile(), school);
     }
 
     // Guest and No profile have none.

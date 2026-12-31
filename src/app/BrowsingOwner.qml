@@ -54,6 +54,9 @@ FocusScope {
     signal pagesReady(string round)
     signal downloadsReady(string round)
     signal stayed(string round)
+    // See PageView.
+    signal placesAsked(OtherPlaces places)
+    signal placeChosen(int kind, string name, url address)
 
     // The admission boundary. Today's context readiness stays behind this
     // interface until filters-first supplies the stronger browsing contract.
@@ -303,6 +306,14 @@ FocusScope {
             onAskingChanged: if (asking && shown)
                 owner.surface.showPage()
 
+            Connections {
+                target: page.view
+
+                function onPlacesAsked(places: OtherPlaces) { owner.placesAsked(places) }
+                function onPlaceChosen(kind: int, name: string, address: url) {
+                    owner.placeChosen(kind, name, address)
+                }
+            }
             Binding {
                 target: page.view
                 property: "awake"

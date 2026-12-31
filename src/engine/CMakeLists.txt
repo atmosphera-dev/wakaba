@@ -28,6 +28,7 @@ qt_add_qml_module(wakaba_engine
         listswatcher.cpp listswatcher.h
         messagepump.cpp messagepump.h
         openpages.cpp openpages.h
+        otherplaces.h
         ownpages.cpp ownpages.h
         pageclient.cpp pageclient.h
         pagedialogs.cpp pagedialogs.h

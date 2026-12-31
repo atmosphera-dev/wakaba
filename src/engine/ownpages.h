@@ -4,6 +4,7 @@
 #pragma once
 
 #include "localpage.h"
+#include "otherplaces.h"
 #include "sitegate.h"
 
 #include "include/cef_request_handler.h"
@@ -40,9 +41,18 @@ public:
 
     // Whether this page may be shown. Wakaba's own always may.
     SiteAnswer mayShow(const QUrl &address) const;
-    // For the page about a site that may not be shown: whether there is something to go back
-    // to, and the mark that makes its links work.
-    void setLinks(bool wayBack, const QString &mark);
+    // What the page about a site that may not be shown has besides the reason.
+    struct Offer
+    {
+        // Whether there is something to go back to.
+        bool wayBack = false;
+        // Makes the links work.
+        QString mark;
+        // The handle, and where else the site can be opened.
+        QString profile;
+        QList<OtherPlaces::Place> places;
+    };
+    void setOffer(const Offer &offer);
     // What everything else in the page is asked about; see partHandler().
     const std::shared_ptr<const SiteGate> &sites() const { return m_sites; }
     // Why the last answer was that page.
@@ -62,8 +72,7 @@ public:
 private:
     const std::shared_ptr<const SiteGate> m_sites;
     mutable QMutex m_mutex;
-    bool m_wayBack = false;
-    QString m_mark;
+    Offer m_offer;
     SiteAnswer m_refusal = SiteAnswer::Opens;
     QByteArray m_html;
     QUrl m_redirect;
@@ -100,6 +109,10 @@ public:
         std::function<void(const QUrl &)> refused;
         // The kid wants to go back from that page; the same.
         std::function<void()> wentBack;
+        // What that page is to offer. Asked each time, because it changes.
+        std::function<void(OtherPlaces &)> placesAsked;
+        // The kid chose one of them for this site; the same as with followed.
+        std::function<void(const OtherPlaces::Place &, const QUrl &)> placeChosen;
         // isShown() or isEngineMessage() has changed.
         std::function<void()> changed;
     };
@@ -116,7 +129,7 @@ public:
 
     // The lists of sites that count, before the view goes anywhere.
     void setSites(std::shared_ptr<const SiteGate> sites);
-    // Whether the page of a site may lead there.
+    // Whether that is the address of a site, and not one that only means something to Wakaba.
     static bool isForSites(const QUrl &address);
 
     // Whether the page in the view is one of Wakaba's.
@@ -161,6 +174,8 @@ public:
 
 private:
     void giveUp();
+    // Whether this is a link of the page about a site that may not be shown.
+    bool useLink(const QUrl &address);
     void show(LocalPage page, const QUrl &address);
     bool isOtherAttempt(const QUrl &address) const;
     void setShown(bool ownPage, bool engineMessage);
@@ -188,9 +203,10 @@ private:
     // Whether the page asked for before that one is Wakaba's.
     bool m_earlierIsOwn = false;
     bool m_wayBack = false;
-    // Only in the page about a site that may not be shown. Whoever has a hold on its window, like
-    // the page that opened it, can send it to an address, but doesn't know this.
-    QString m_mark;
+    // The page about a site that may not be shown, and that site. Whoever has a hold on its
+    // window, like the page that opened it, can send it to an address, but doesn't know the mark.
+    OwnPageAnswers::Offer m_offer;
+    QUrl m_closedSite;
 };
 
 } // namespace wakaba

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "idtext.h"
 #include "fakeprofiles.h"
 #include "passwordinput.h"
 
@@ -94,6 +95,11 @@ private slots:
         QVERIFY(second.selected().isNull());
         second.show(first.selected());
         QCOMPARE(second.handle(), u"school"_s);
+        const QUuid personal = first.idOf(u"personal"_s);
+        QVERIFY(first.isHandleOf(u"personal"_s, idToText(personal)));
+        QVERIFY(!first.isHandleOf(u"school"_s, idToText(personal)));
+        QVERIFY(!first.isHandleOf(u"personal"_s, {}));
+        QVERIFY(!first.isHandleOf(u"nobody"_s, {}));
 
         const auto unlock = [](ProfilesController &controller, const QString &text) {
             type(text, [&](PasswordHandover *password) { controller.unlock(password); });

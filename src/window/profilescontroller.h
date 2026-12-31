@@ -91,6 +91,8 @@ public:
     Q_INVOKABLE void show(const QUuid &id) { selectId(id); }
     // Null if there is no profile with this handle.
     Q_INVOKABLE QUuid idOf(const QString &handle) const;
+    // Whether this handle is that of the profile with this id, as a text.
+    Q_INVOKABLE bool isHandleOf(const QString &handle, const QString &id) const;
     QString handle() const;
     QUrl picture() const;
     QString iconId() const;

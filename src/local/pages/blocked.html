@@ -7,17 +7,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:">
-<title>Blocked</title>
+<title>{{host}}</title>
 <style>
 {{style}}
+h1 { margin-bottom: 16px; }
+p { margin-bottom: 21px; }
+svg { flex: none; width: 19px; height: 19px; }
+.back { gap: 10px; min-height: 44px; padding: 0 22px; }
+.back path { fill: none; stroke: currentColor; stroke-width: 1.6; }
+h2 { margin: 34px 0 14px; font: 750 27px/35px "Wakaba Serif", serif; letter-spacing: -.035em; color: #263653; }
+nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; max-width: 620px; }
+nav a { gap: 12px; min-height: 66px; padding: 11px 12px; border: 1px solid #afc4b7; background: white; color: #17372f; font-size: 17px; }
+nav span { min-width: 0; }
+img { flex: none; width: 42px; height: 42px; border-radius: 9px; }
+.locked img { opacity: .58; }
+.lock { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-left: auto; font-size: 14px; font-weight: 550; }
+.lock path { fill: currentColor; fill-rule: evenodd; }
 </style>
 </head>
 <body>
 <article>
 <header>Wakaba</header>
-<h1>Wakaba did not open this page</h1>
+<h1>{{host}}</h1>
 <p>{{reason}}</p>
 {{back}}
+{{places}}
 </article>
 </body>
 </html>

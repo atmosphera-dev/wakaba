@@ -4,6 +4,7 @@
 #include "profileicons.h"
 #include "roundedpicture.h"
 
+#include <QBuffer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -123,6 +124,14 @@ const ProfileIcons::Icon &ProfileIcons::find(const QString &id) const
             return icon;
     static const Icon missing;
     return missing;
+}
+
+QUrl ProfileIcons::embedded(const QUrl &picture, int pixels) const
+{
+    QByteArray png;
+    QBuffer buffer(&png);
+    return loadPicture(picture, {pixels, pixels}).save(&buffer, "PNG") ? pictureAddress(png)
+                                                                       : QUrl();
 }
 
 QUrl ProfileIcons::picture(const QString &id, int pixels) const

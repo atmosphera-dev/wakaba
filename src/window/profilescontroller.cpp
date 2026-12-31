@@ -3,6 +3,7 @@
 
 #include "profilescontroller.h"
 
+#include "idtext.h"
 #include "profileicons.h"
 #include "roundedpicture.h"
 
@@ -153,6 +154,12 @@ QUuid ProfilesController::idOf(const QString &handle) const
         return profile.handle == handle;
     });
     return found == profiles.end() ? QUuid() : found->id;
+}
+
+bool ProfilesController::isHandleOf(const QString &handle, const QString &id) const
+{
+    const QUuid found = idOf(handle);
+    return !found.isNull() && found == idFromText(id);
 }
 
 void ProfilesController::unlock(PasswordHandover *password)

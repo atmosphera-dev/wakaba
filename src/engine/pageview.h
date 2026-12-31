@@ -6,6 +6,7 @@
 #include "contexts.h"
 #include "downloadlist.h"
 #include "filerequest.h"
+#include "otherplaces.h"
 #include "pagedialogs.h"
 #include "pagetarget.h"
 #include "popuprequest.h"
@@ -152,6 +153,10 @@ signals:
     void closed(bool requested = true);
     // Another page took the place of the last one.
     void arrived();
+    // Wakaba's page about a site that may not be shown is about to come. To be filled in at once.
+    void placesAsked(wakaba::OtherPlaces *places);
+    // The kid wants to open that site in one of them.
+    void placeChosen(int kind, const QString &name, const QUrl &address);
     // The page wants to open another one. It isn't opened unless a view adopts it at once.
     void popupAsked(wakaba::PopupRequest *request);
     void mayClose(const QString &question);

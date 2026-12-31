@@ -19,7 +19,8 @@ const QList<LocalPage> AllPages{
 
 const LocalPageDetails Details{
         .address = QUrl(u"https://fieldbook.example/earth/volcanoes?a=1&b=2"_s),
-        .reason = u"A parent blocked it."_s,
+        .reason = u"Not for %1."_s,
+        .profile = u"school"_s,
 };
 
 QString articleOf(const QString &page)
@@ -42,6 +43,7 @@ private slots:
     void needsNothingFromOutside();
     void saysWhatItIsAbout();
     void escapes();
+    void offersOtherPlaces();
     void hasNoWayAroundABadCertificate();
 };
 
@@ -71,9 +73,11 @@ void TestLocalPage::isComplete()
         QCOMPARE(html.count(u"<h1>"_s), 1);
         // Each font once.
         QCOMPARE(html.count(u"base64,AAEAAA"_s), 3);
-        titles << localPageTitle(page);
+        titles << localPageTitle(page, Details);
+        QVERIFY(html.contains(u"<title>%1</title>"_s.arg(titles.last())));
     }
     QVERIFY(!titles.contains(QString()));
+    QCOMPARE(localPageTitle(LocalPage::Blocked, Details), u"fieldbook.example"_s);
     QCOMPARE(titles.removeDuplicates(), 0);
 }
 
@@ -103,11 +107,13 @@ void TestLocalPage::saysWhatItIsAbout()
     // Where there is nothing to go back to, there is no link.
     LocalPageDetails blocked = Details;
     QVERIFY(articleOf(localPage(LocalPage::Blocked, blocked))
-                    .contains(u"<p>A parent blocked it.</p>"_s));
+                    .contains(u"<h1>fieldbook.example</h1>\n<p>Not for <b>school</b>.</p>"_s));
     QVERIFY(!articleOf(localPage(LocalPage::Blocked, blocked)).contains(u"<a "_s));
+    QVERIFY(!articleOf(localPage(LocalPage::Blocked, blocked)).contains(u"another profile"_s));
     blocked.back = QUrl(u"https://go-back.invalid/"_s);
-    QVERIFY(articleOf(localPage(LocalPage::Blocked, blocked))
-                    .contains(u"<a href=\"https://go-back.invalid/\">Go back</a>"_s));
+    const QString withWayBack = articleOf(localPage(LocalPage::Blocked, blocked));
+    QVERIFY(withWayBack.contains(u"<a class=\"back\" href=\"https://go-back.invalid/\">"_s));
+    QVERIFY(withWayBack.contains(u"Go back</a>"_s));
     for (const LocalPage page : {LocalPage::Stopped, LocalPage::NoAnswer}) {
         QVERIFY(localPage(page, Details)
                         .contains(u"<a href=\"https://fieldbook.example/earth/volcanoes"
@@ -119,7 +125,14 @@ void TestLocalPage::escapes()
 {
     const LocalPageDetails nasty{
             .address = QUrl(u"https://a.example/\"><script>x</script>"_s),
-            .reason = u"</p><script>\"{{style}}'"_s,
+            .reason = u"</p><script>\"{{style}}'%1"_s,
+            .profile = u"<script>%1{{style}}"_s,
+            .places = {{.name = u"</a><script>%1{{style}}"_s,
+                        .picture = QUrl(u"data:image/png;base64,\"><script>"_s),
+                        .link = QUrl(u"https://a.example/\"><script>"_s)},
+                       {.name = u"x"_s,
+                        .picture = QUrl(u"https://a.example/a.png"_s),
+                        .link = QUrl(u"javascript:alert(1)"_s)}},
     };
     for (const LocalPage page : AllPages) {
         const QString article = articleOf(localPage(page, nasty));
@@ -128,7 +141,34 @@ void TestLocalPage::escapes()
         QVERIFY(!article.contains(u"@font-face"_s));
     }
     QVERIFY(localPage(LocalPage::Blocked, nasty)
-                    .contains(u"<p>&lt;/p&gt;&lt;script&gt;&quot;{{style}}"_s));
+                    .contains(u"<p>&lt;/p&gt;&lt;script&gt;&quot;{{style}}'"
+                              "<b>&lt;script&gt;%1{{style}}</b></p>"_s));
+    const QString article = articleOf(localPage(LocalPage::Blocked, nasty));
+    QVERIFY(article.contains(u"<span>&lt;/a&gt;&lt;script&gt;%1{{style}}</span>"_s));
+    // Only pictures that are in the page, and only links to sites.
+    QCOMPARE(article.count(u"<img"_s), 1);
+    QVERIFY(article.contains(u"<a href=\"\"><span>x</span>"_s));
+}
+
+void TestLocalPage::offersOtherPlaces()
+{
+    LocalPageDetails details = Details;
+    const QUrl picture(u"data:image/png;base64,AAAA"_s);
+    details.places = {
+            {.name = u"Guest"_s, .picture = picture, .link = QUrl(u"https://a.example/0"_s)},
+            {.name = u"home"_s,
+             .picture = picture,
+             .locked = true,
+             .link = QUrl(u"https://a.example/1"_s)}};
+    const QString article = articleOf(localPage(LocalPage::Blocked, details));
+    QVERIFY(article.contains(u"<h2>Open in another profile</h2>"_s));
+    const qsizetype guest = article.indexOf(
+            u"<a href=\"https://a.example/0\"><img alt=\"\" src=\"data:image/png;base64,AAAA\">"
+            "<span>Guest</span>"_s);
+    const qsizetype home = article.indexOf(u"<a class=\"locked\" href=\"https://a.example/1\">"_s);
+    QVERIFY(guest > 0 && home > guest);
+    QCOMPARE(article.count(u"Locked"_s), 1);
+    QVERIFY(article.indexOf(u"Locked</span></a>"_s) > home);
 }
 
 void TestLocalPage::hasNoWayAroundABadCertificate()

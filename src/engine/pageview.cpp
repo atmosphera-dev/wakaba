@@ -164,6 +164,15 @@ struct PageView::Private
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
                     },
+            .placesAsked = [this](OtherPlaces &places) { emit q->placesAsked(&places); },
+            .placeChosen =
+                    [this](const OtherPlaces::Place &place, const QUrl &site) {
+                        const auto go = [this, place, site, choice = navigation] {
+                            if (choice == navigation)
+                                emit q->placeChosen(place.kind, place.name, site);
+                        };
+                        QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
+                    },
             .changed =
                     [this] {
                         emit q->ownPageChanged();
@@ -413,6 +422,12 @@ PageClient::Callbacks PageView::Private::callbacks()
         QMetaObject::invokeMethod(q, [this] { checkSites(); }, Qt::QueuedConnection);
     };
     result.popupAsked = [this](PopupRequest &request) {
+        // With Ctrl, too, these are only links to Wakaba.
+        if (!OwnPages::isForSites(request.address)) {
+            if (request.byUser)
+                ownPages.allows(request.address, OwnPages::Source::Page);
+            return;
+        }
         // One for each click: for Alloy, a click counts for as many as the page likes.
         request.byUser = request.byUser && std::exchange(mayOpenAnother, false);
         emit q->popupAsked(&request);

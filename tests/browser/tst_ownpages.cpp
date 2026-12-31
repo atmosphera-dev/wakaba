@@ -25,12 +25,17 @@ private:
         QList<QUrl> followed;
         QList<QUrl> refused;
         int wentBack = 0;
+        QList<OtherPlaces::Place> places;
+        QList<std::pair<QString, QUrl>> chosen;
         int changes = 0;
         OwnPages pages{{
                 .load = [this](const QUrl &address) { loaded << address; },
                 .followed = [this](const QUrl &address) { followed << address; },
                 .refused = [this](const QUrl &address) { refused << address; },
                 .wentBack = [this] { ++wentBack; },
+                .placesAsked = [this](OtherPlaces &others) { others.list = places; },
+                .placeChosen = [this](const OtherPlaces::Place &place,
+                                      const QUrl &site) { chosen.append({place.name, site}); },
                 .changed = [this] { ++changes; },
         }};
 
@@ -269,6 +274,9 @@ private slots:
         const QUrl address = OwnPages::notAnAddress();
         QVERIFY(!OwnPages::isForSites(address));
         QVERIFY(!OwnPages::isForSites(QUrl(address.toString() + u"#here"_s)));
+        for (const char *link : {"https://go-back.invalid/?a", "https://open-there.invalid/0?a",
+                                 "wakaba:closed?https%3A%2F%2Fsite.example%2F"})
+            QVERIFY(!OwnPages::isForSites(QUrl::fromEncoded(link)));
         QVERIFY(OwnPages::isForSites(QUrl(u"https://example.org/"_s)));
         setup.showProblem(m_other);
         // Also a second time, for Back and Reload.
@@ -375,8 +383,8 @@ private slots:
         const QUrl closed = OwnPages::closedAddress(m_site);
         QCOMPARE(closed.host(), QString());
         QCOMPARE(QUrl::fromEncoded(closed.toEncoded()), closed);
-        // Without the place in the page.
-        QCOMPARE(OwnPages::closedSite(closed), std::optional(QUrl(u"https://site.example/a?b"_s)));
+        // With the place in the page, for opening it elsewhere.
+        QCOMPARE(OwnPages::closedSite(closed), std::optional(m_site));
         const QUrl nasty = QUrl::fromEncoded("https://site.example/a%2Fb?c=%26d&e=f%20g");
         QCOMPARE(OwnPages::closedSite(OwnPages::closedAddress(nasty)), std::optional(nasty));
         for (const char *other :
@@ -422,14 +430,18 @@ private slots:
         const auto sites = std::make_shared<SiteGate>();
         sites->setLists({.blocked = {u"site.example"_s}});
         setup.pages.setSites(sites);
+        setup.places = {{.name = u"Guest"_s}};
         const QUrl closed = OwnPages::closedAddress(m_site);
         setup.request(closed);
         setup.pages.arrived(closed);
         for (const char *address :
              {"https://go-back.invalid/", "https://go-back.invalid/?", "https://go-back.invalid/?1",
-              "https://site.example/a?b", "https://other.example/"})
+              "https://open-there.invalid/0", "https://open-there.invalid/0?",
+              "https://open-there.invalid/0?1", "https://site.example/a?b",
+              "https://other.example/"})
             QVERIFY(!setup.pages.allows(QUrl::fromEncoded(address), Source::Page));
         QCOMPARE(setup.wentBack, 0);
+        QVERIFY(setup.chosen.isEmpty());
         QCOMPARE(setup.followed, QList<QUrl>());
         QCOMPARE(setup.refused, QList<QUrl>());
 
@@ -444,7 +456,7 @@ private slots:
     {
         Setup setup;
         QVERIFY(!setup.pages.allows(OwnPages::closedAddress(m_site), Source::Wakaba));
-        QCOMPARE(setup.followed, QList<QUrl>{QUrl(u"https://site.example/a?b"_s)});
+        QCOMPARE(setup.followed, QList<QUrl>{m_site});
         QVERIFY(setup.pages.answers()->handlerFor(OwnPages::closedAddress(m_site)));
     }
 

@@ -92,6 +92,25 @@ Window {
         else
             entries.openLink(place, profile, address)
     }
+    // For the page about a site that a profile doesn't open: the places of the page menu.
+    function offerPlaces(places: OtherPlaces, profile: string) {
+        // Twice as large as in the page, for fine screens.
+        const pictureSize = 84
+        for (const place of shell.profileEntries) {
+            if (place.kind === Theme.WindowKind.Profiles && controller.isHandleOf(place.name, profile))
+                places.profile = place.name
+            else
+                places.add(place.kind, place.name, ProfileIcons.embedded(place.picture, pictureSize),
+                           place.locked && place.lockProgress === ProfileButton.LockProgress.Done)
+        }
+    }
+    // The page may be older than a change of the profiles. Then it is made again.
+    function openInOffered(address: url, kind: int, name: string, owner: BrowsingOwner) {
+        if (shell.profileEntries.some((place) => place.kind === kind && place.name === name))
+            openLinkIn(address, kind, name, false)
+        else
+            owner.view.reload()
+    }
     // Its first tab can come a little later than the place.
     onCurrentChanged: Qt.callLater(openWaiting)
     // What waits for this place, now that it is open.
@@ -285,6 +304,9 @@ Window {
                 onPagesReady: (round) => window.closing.pagesReady(entryId, round)
                 onDownloadsReady: (round) => window.closing.downloadsReady(entryId, round)
                 onStayed: (round) => window.closing.refused(entryId, round)
+                onPlacesAsked: (places) => window.offerPlaces(places, model.profileId)
+                onPlaceChosen: (kind, name, address) =>
+                    window.openInOffered(address, kind, name, owner)
             }
         }
     }

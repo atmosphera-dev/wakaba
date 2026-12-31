@@ -42,6 +42,16 @@ private slots:
         QCOMPARE(icons.nextIcon(used), u"rocket"_s);
     }
 
+    void embedded()
+    {
+        const ProfileIcons icons;
+        const QUrl picture = icons.embedded(icons.picture(u"rocket"_s, 128), 84);
+        QVERIFY(picture.toString().startsWith(u"data:image/png;base64,"_s));
+        QCOMPARE(loadPicture(picture, {84, 84}),
+                 loadPicture(icons.picture(u"rocket"_s, 128), {84, 84}));
+        QCOMPARE(icons.embedded(QUrl(u"file:///no/such/picture.png"_s), 84), QUrl());
+    }
+
     void ownPicture()
     {
         QImage image(8, 8, QImage::Format_ARGB32);

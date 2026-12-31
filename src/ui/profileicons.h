@@ -31,6 +31,8 @@ public:
     QString nextIcon(const QSet<QString> &used) const;
 
     Q_INVOKABLE QUrl picture(const QString &id, int pixels) const;
+    // Any picture as an address that holds it all, for a page. Empty when it can't be read.
+    Q_INVOKABLE QUrl embedded(const QUrl &picture, int pixels) const;
     Q_INVOKABLE QColor base(const QString &id) const;
     Q_INVOKABLE QColor deep(const QString &id) const;
     Q_INVOKABLE QVariantMap chrome(const QString &fallback, const QUrl &picture) const;
