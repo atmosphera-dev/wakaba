@@ -239,8 +239,6 @@ private slots:
     // A window that goes takes nothing from the one where a profile is being made.
     void anotherWindowCannotCancelCreation()
     {
-        BrowserWindow *other = m_windows->openInitial();
-        QVERIFY(other && QTest::qWaitForWindowExposed(other->window()));
         std::function<void()> work;
         controller()->setCreateDispatch([&](std::function<void()> next) {
             QVERIFY(!work);
@@ -248,6 +246,9 @@ private slots:
         });
         QVERIFY(beginProfile(m_window, u"Volcano"_s, u"new-window-profile-test"_s));
         QVERIFY(work);
+        // Only now: on Wayland, keys go to the newest window until the kid clicks another one.
+        BrowserWindow *other = m_windows->openInitial();
+        QVERIFY(other && QTest::qWaitForWindowExposed(other->window()));
         const QPointer<QQuickWindow> closing = other->window();
         closing->close();
         QTRY_VERIFY(closing.isNull());

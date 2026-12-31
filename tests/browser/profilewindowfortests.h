@@ -42,13 +42,18 @@ inline QQuickItem *handleField(QQuickWindow *window)
     });
 }
 
+// Keys go to the active window. On Wayland, qWaitForWindowActive() only waits until it is shown.
+inline bool makeActive(QQuickWindow *window)
+{
+    if (!window->isActive())
+        window->requestActivate();
+    return waitFor([&] { return window->isActive(); });
+}
+
 inline bool confirmPasswordWarning(QQuickWindow *window)
 {
-    if (!window->isActive()) {
-        window->requestActivate();
-        if (!QTest::qWaitForWindowActive(window))
-            return false;
-    }
+    if (!makeActive(window))
+        return false;
     auto *box = findItem(window->contentItem(), [](QQuickItem *item) {
         return item->inherits("QQuickCheckBox");
     });
