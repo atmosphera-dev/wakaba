@@ -49,11 +49,13 @@ bool xServerAnswers(const QByteArray &display)
 
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
 int endPipe[2] = {-1, -1};
+volatile std::sig_atomic_t endAsked = 0;
 
 // Almost nothing is allowed in here.
 void noteEnd(int)
 {
     const int error = errno;
+    endAsked = 1;
     [[maybe_unused]] const ssize_t written = write(endPipe[1], "", 1);
     errno = error;
 }
@@ -155,6 +157,7 @@ void whenAskedToEnd(QObject *context, const std::function<void()> &asked)
     // What was for an earlier context.
     char old[16];
     while (read(endPipe[0], old, sizeof(old)) > 0) { }
+    endAsked = 0;
     auto *notifier = new QSocketNotifier(endPipe[0], QSocketNotifier::Read, context);
     QObject::connect(notifier, &QSocketNotifier::activated, context, [notifier, asked] {
         notifier->setEnabled(false);
@@ -165,6 +168,11 @@ void whenAskedToEnd(QObject *context, const std::function<void()> &asked)
     action.sa_flags = SA_RESTART;
     for (const int signal : endSignals)
         sigaction(signal, &action, nullptr);
+}
+
+bool isAskedToEnd()
+{
+    return endAsked;
 }
 
 void leaveEndToProgram()

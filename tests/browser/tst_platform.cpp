@@ -130,9 +130,11 @@ private slots:
         int asked = 0;
         auto context = std::make_unique<QObject>();
         platform::whenAskedToEnd(context.get(), [&] { ++asked; });
+        QVERIFY(!platform::isAskedToEnd());
         raise(signal);
-        // Not from inside of the signal.
+        // Not from inside of the signal. But who asks knows it at once.
         QCOMPARE(asked, 0);
+        QVERIFY(platform::isAskedToEnd());
         QTRY_COMPARE(asked, 1);
         // Whoever insists changes nothing, also when the program is ending already.
         raise(signal);

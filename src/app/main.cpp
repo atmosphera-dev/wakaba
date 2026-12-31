@@ -113,6 +113,9 @@ int main(int argc, char **argv)
     if (!windows->openInitial(startAddressOf(request)))
         return 1;
     program->serve([opened = windows.get()](const StartRequest &wanted) {
+        // It would end with this one. The next one opens it.
+        if (platform::isAskedToEnd())
+            return false;
         return opened->openFromOutside(startAddressOf(wanted), wanted.activation);
     });
     QObject::connect(windows.get(), &BrowserWindows::settled, program.get(), &OnlyProgram::goOn);

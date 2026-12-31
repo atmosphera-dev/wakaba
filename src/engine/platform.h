@@ -56,6 +56,8 @@ void prepareProcess();
 // Calls asked, once, when the system tells the program to end, as at the end of the user's
 // session. As long as context exists; afterwards the program is ending anyway.
 void whenAskedToEnd(QObject *context, const std::function<void()> &asked);
+// Whether that has happened, also when nothing was called yet because the program is busy.
+bool isAskedToEnd();
 
 // The same signals reach the engine's processes. They have to stay until the program has
 // saved everything, and end with it.
