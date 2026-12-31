@@ -10,10 +10,12 @@ libqt6dbus6
 libqt6gui6
 libqt6qml6
 libqt6quick6
-libqt6svg6
 qml6-module-qtcore
 qml6-module-qtqml
 qml6-module-qtquick
+# Qt only finds these while it runs. Pictures as SVG, also the logo, and as WebP.
+qt6-image-formats-plugins
+qt6-svg-plugins
 # Where the desktop has no file dialog of its own for Qt.
 qml6-module-qtquick-dialogs
 qml6-module-qtquick-effects

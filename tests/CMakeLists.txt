@@ -82,6 +82,10 @@ add_test(NAME browser_proofs
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_browser_proofs.py
 )
 
+add_test(NAME packages
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_packages.py
+)
+
 add_test(NAME commit
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_commit.py ${CMAKE_COMMAND}
 )
