@@ -137,7 +137,6 @@ FocusScope {
 
             width: area.width
             height: content.implicitHeight + (again.visible ? again.height : 0)
-            onHeightChanged: Qt.callLater(area.revealFocus)
             Accessible.role: Accessible.Dialog
             Accessible.name: heading.text
 

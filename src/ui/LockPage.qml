@@ -59,6 +59,7 @@ Rectangle {
     Component.onCompleted: startOver()
     onRefusedChanged: if (refused && visible) {
         password.focusInput()
+        form.showFocus()
         refusal.announce()
     }
 

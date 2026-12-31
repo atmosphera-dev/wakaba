@@ -85,6 +85,7 @@ Item {
             function goTo(row: int, reason: int) {
                 if (count === 0)
                     return
+                scrolling.stopWheel()
                 const to = Math.max(0, Math.min(count - 1, row))
                 if (to === 0)
                     positionViewAtBeginning()
@@ -113,6 +114,8 @@ Item {
             onOriginYChanged: Qt.callLater(stayAtStart)
             onMovementEnded: scrolled = !atYBeginning
             Scrolling {
+                id: scrolling
+
                 target: list
                 onUsed: list.scrolled = moving || !list.atYBeginning
                 onMovingChanged: if (!moving)

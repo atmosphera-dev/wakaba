@@ -81,12 +81,18 @@ LeafPane {
             handleBox.forceActiveFocus(Qt.OtherFocusReason)
     }
 
+    // The kid goes on where the focus is now, and reads why.
+    function goOn(problem: ProblemText) {
+        form.showFocus()
+        problem.announce()
+    }
+
     function confirmedPasswordWarning(): bool {
         if (warning.checked)
             return true
         warningProblem.visible = true
         warning.forceActiveFocus(Qt.TabFocusReason)
-        warningProblem.announce()
+        goOn(warningProblem)
         return false
     }
 
@@ -97,15 +103,15 @@ LeafPane {
         tried = true
         if (handleProblem !== CreateProfilePage.HandleProblem.None) {
             handleBox.forceActiveFocus(Qt.OtherFocusReason)
-            handleText.announce()
+            goOn(handleText)
         } else if (password.isEmpty()) {
             passwordProblem = CreateProfilePage.PasswordProblem.Empty
             password.focusInput()
-            passwordText.announce()
+            goOn(passwordText)
         } else if (!again.hasSameText(password)) {
             passwordProblem = CreateProfilePage.PasswordProblem.Different
             again.focusInput()
-            againText.announce()
+            goOn(againText)
         } else {
             passwordProblem = CreateProfilePage.PasswordProblem.None
             again.startOver()
@@ -118,7 +124,7 @@ LeafPane {
     Component.onCompleted: startOver()
     onFailedChanged: if (failed && visible) {
         password.focusInput()
-        failure.announce()
+        goOn(failure)
     }
 
     component Entry: GridLayout {
@@ -139,6 +145,8 @@ LeafPane {
     }
 
     LeafColumn {
+        id: form
+
         anchors.fill: parent
         widest: Theme.sheetWidth
 

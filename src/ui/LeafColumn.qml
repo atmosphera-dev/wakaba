@@ -25,6 +25,11 @@ Item {
     readonly property real naturalWidth: column.implicitWidth
     implicitHeight: column.implicitHeight + 2 * margin
 
+    // Where the kid goes on, also when they have scrolled away from it.
+    function showFocus() {
+        area.showFocus()
+    }
+
     ScrollArea {
         id: area
 
@@ -50,7 +55,6 @@ Item {
             y: Geometry.columnTop(leaf.height, implicitHeight, leaf.margin, leaf.centered) - area.room
             width: leaf.widest > 0 ? Math.min(leaf.widest, available) : available
             spacing: 0
-            onHeightChanged: Qt.callLater(area.revealFocus)
         }
     }
     Row {

@@ -23,6 +23,16 @@ Item {
     // Room to show beside what has the focus.
     property int focusMargin: 0
     readonly property Item focused: Window.activeFocusItem
+    // The same if it is in the content, and where: this changes whatever moves it.
+    readonly property var followed: focused && Geometry.isInside(focused, holder)
+                                    ? { item: focused, place: Geometry.focusRectangle(focused, holder) }
+                                    : null
+    property Item lastFollowed: null
+    // Whether it stays in sight when the content moves: not after the kid has scrolled away
+    // from it.
+    property bool followsFocus: true
+    property bool movedWhilePressed: false
+    readonly property bool scrolledByHand: scrolling.moving || upright.pressed || lying.pressed
 
     // Scrolls as little as needed to show this part of the content.
     function show(start: real, length: real) {
@@ -30,42 +40,62 @@ Item {
     }
     // The same for something in the content.
     function reveal(item: Item) {
-        const place = Geometry.focusRectangle(item, holder)
-        show((vertical ? place.y : place.x) - focusMargin,
-             (vertical ? place.height : place.width) + 2 * focusMargin)
-    }
-    // And for what has the focus. Not while the mouse is pressed, which only gets to what is
-    // shown: it would let go of something else than it pressed.
-    function revealFocus() {
-        if (focused && !mouse.pressed && Geometry.isInside(focused, holder))
-            reveal(focused)
+        scrollTo(offsetToShow(Geometry.focusRectangle(item, holder)))
     }
     function scrollTo(wanted: real) {
-        const to = Math.max(0, Math.min(contentLength - shownLength, wanted))
+        moveTo(within(wanted))
+        noteFocus()
+    }
+    // The same for what has the focus, also when the kid has scrolled away from it.
+    function showFocus() {
+        scrolling.stopWheel()
+        followsFocus = true
+        keepFocusShown()
+    }
+    // Not while the mouse is pressed, which only gets to what is shown: it would let go of
+    // something else than it pressed.
+    function keepFocusShown() {
+        movedWhilePressed = mouse.pressed
+        if (followed && followsFocus && !mouse.pressed)
+            moveTo(offsetToShow(followed.place))
+    }
+    function noteFocus() {
+        followsFocus = !followed || offsetToShow(followed.place) === offset
+    }
+    function offsetToShow(place: rect): real {
+        return within(Geometry.scrolledToShow(offset, shownLength,
+                                              (vertical ? place.y : place.x) - focusMargin,
+                                              (vertical ? place.height : place.width)
+                                              + 2 * focusMargin))
+    }
+    function within(wanted: real): real {
+        return Math.max(0, Math.min(contentLength - shownLength, wanted))
+    }
+    function moveTo(place: real) {
         if (vertical)
-            flickable.contentY = to
+            flickable.contentY = place
         else
-            flickable.contentX = to
+            flickable.contentX = place
     }
 
     // Room around the content for a focus ring and the scroll bar.
     readonly property int room: 5
 
-    // Again when everything has its place, which can be after it got the focus.
-    onFocusedChanged: {
-        revealFocus()
-        Qt.callLater(revealFocus)
+    onFollowedChanged: {
+        const item = followed?.item ?? null
+        const isNew = item !== lastFollowed
+        lastFollowed = item
+        if (!isNew)
+            keepFocusShown()
+        else if (item && !mouse.pressed)
+            showFocus()
+        else
+            followsFocus = true
     }
-    onShownLengthChanged: Qt.callLater(revealFocus)
-
-    Connections {
-        target: area.focused
-        ignoreUnknownSignals: true
-
-        function onRevealRectangleChanged() {
-            Qt.callLater(area.revealFocus)
-        }
-    }
+    onContentLengthChanged: keepFocusShown()
+    onShownLengthChanged: keepFocusShown()
+    onOffsetChanged: if (scrolledByHand)
+        noteFocus()
 
     Flickable {
         id: flickable
@@ -78,9 +108,13 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         pixelAligned: true
         T.ScrollBar.vertical: ThinScrollBar {
+            id: upright
+
             thickness: area.room
         }
         T.ScrollBar.horizontal: ThinScrollBar {
+            id: lying
+
             thickness: area.room
         }
 
@@ -98,9 +132,16 @@ Item {
         id: mouse
 
         anchors.fill: parent
+        // Not before what was pressed has got the release.
+        onPressedChanged: if (!pressed && area.movedWhilePressed)
+            Qt.callLater(area.keepFocusShown)
     }
     Scrolling {
+        id: scrolling
+
         target: flickable
         sideways: !area.vertical
+        // Small steps are there at once, without a movement.
+        onUsed: area.noteFocus()
     }
 }

@@ -21,6 +21,11 @@ QtObject {
     // The user turned the wheel or moved fingers on the touchpad here.
     signal used()
 
+    // For who goes somewhere else in the meantime, even if that is in sight already.
+    function stopWheel() {
+        steps.stop()
+    }
+
     readonly property WheelSteps wheel: WheelSteps {
         id: steps
 

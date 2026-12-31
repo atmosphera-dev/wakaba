@@ -105,16 +105,19 @@ TestCase {
                 Qt.rect(-10, -20, 60, 70))
     }
     function test_focusRectangle() {
-        const item = {
-            width: 30, height: 40,
-            mapToItem: (other, x, y, width, height) =>
-                Qt.rect(other.x + x, other.y + y, width, height)
-        }
-        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(10, 20, 30, 40))
+        const page = { x: 1000, y: 1000, parent: null }
+        const item = { x: 3, y: 4, width: 30, height: 40, parent: { x: 7, y: 16, parent: page } }
+        compare(Geometry.focusRectangle(item, page), Qt.rect(10, 20, 30, 40))
         item.revealRectangle = Qt.rect(-5, -6, 100, 80)
-        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(5, 14, 100, 80))
+        compare(Geometry.focusRectangle(item, page), Qt.rect(5, 14, 100, 80))
         item.revealAtStart = true
-        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(0, 0, 0, 0))
+        compare(Geometry.focusRectangle(item, page), Qt.rect(0, 0, 0, 0))
+    }
+    function test_placeIn() {
+        const page = { x: 1000, y: 1000, parent: null }
+        const item = { x: 3, y: 4, parent: { x: 7, y: 16, parent: page } }
+        compare(Geometry.placeIn(item, page, Qt.rect(1, 2, 30, 40)), Qt.rect(11, 22, 30, 40))
+        compare(Geometry.placeIn(page, page, Qt.rect(1, 2, 30, 40)), Qt.rect(1, 2, 30, 40))
     }
 
     function test_tabWidth_data() {

@@ -160,7 +160,19 @@ function focusRectangle(item, other) {
     if (item.revealAtStart)
         return Qt.rect(0, 0, 0, 0)
     const box = item.revealRectangle ?? Qt.rect(0, 0, item.width, item.height)
-    return item.mapToItem(other, box.x, box.y, box.width, box.height)
+    return placeIn(item, other, box)
+}
+
+// A box of an item, in the coordinates of one around it. Unlike with mapToItem, a binding
+// follows it when anything on the way is moved.
+function placeIn(item, other, box) {
+    let x = box.x
+    let y = box.y
+    for (let place = item; place && place !== other; place = place.parent) {
+        x += place.x
+        y += place.y
+    }
+    return Qt.rect(x, y, box.width, box.height)
 }
 
 function united(first, second) {

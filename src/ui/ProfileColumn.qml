@@ -43,12 +43,16 @@ Rectangle {
             id: area
 
             function revealSelection() {
+                const follows = followsFocus
                 for (let i = 0; i < list.count; ++i) {
                     const tile = list.itemAt(i) as ProfileButton
                     if (tile?.selected)
                         reveal(tile)
                 }
-                revealFocus()
+                if (follows) {
+                    followsFocus = true
+                    keepFocusShown()
+                }
             }
             onHeightChanged: Qt.callLater(revealSelection)
             onFocusedChanged: if (!focused || !Geometry.isInside(focused, rows))

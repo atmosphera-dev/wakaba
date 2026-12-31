@@ -163,6 +163,8 @@ Item {
                 keyClick(letter)
         }
         function walk() {
+            // What is new has its place only then.
+            waitForPolish(root.Window.window)
             const wanted = all(item => item.activeFocusOnTab && item.enabled)
             verify(wanted.length > 0)
             for (const item of wanted)
@@ -173,6 +175,7 @@ Item {
             verifySiblings()
         }
         function verifySiblings() {
+            waitForPolish(root.Window.window)
             for (const layout of all(item => item instanceof RowLayout || item instanceof ColumnLayout
                                             || item instanceof GridLayout)) {
                 const children = [...layout.children].filter(item => item.visible
@@ -289,6 +292,104 @@ Item {
             verify(box.activeFocus)
             const problem = all(item => item instanceof ProblemText)[0]
             tryVerify(() => shown(box) && shown(warning) && shown(problem), 5000, description(box))
+        }
+
+        function theOne(type) { return all(item => item instanceof type)[0] }
+        // Each message of each form, and how it comes and goes.
+        function test_messagesKeepTheFocusInSight_data() {
+            const forms = {
+                create: () => theOne(CreateProfilePage), picker: () => theOne(IconPicker),
+                window: () => surface, settings: () => surface.settingsPage
+            }
+            const row = (form, name, on, off, properties) => ({
+                tag: form + "-" + name, page: forms[form], name: name, on: on, off: off,
+                properties: properties
+            })
+            const creating = { creating: true }
+            return [
+                row("create", "handleProblem", CreateProfilePage.HandleProblem.TooLong,
+                    CreateProfilePage.HandleProblem.None, creating),
+                row("create", "pictureProblem", CreateProfilePage.PictureProblem.TooLarge,
+                    CreateProfilePage.PictureProblem.None, creating),
+                row("create", "passwordProblem", CreateProfilePage.PasswordProblem.Empty,
+                    CreateProfilePage.PasswordProblem.Different, creating),
+                row("picker", "problem", "This icon can't be saved.", "", creating),
+                row("window", "changesLost", true, false, { frame: 4 }),
+                row("window", "unlockAttempt", LockPage.Attempt.Refused, LockPage.Attempt.Idle,
+                    { frame: 4 }),
+                row("settings", "sourceProblem", "This can't be saved.", "", { screen: "settings" }),
+                row("settings", "lockProblem", "This can't be saved.", "", { screen: "settings" }),
+                row("settings", "popupProblem", "This can't be saved.", "", { screen: "settings" })
+            ]
+        }
+        function test_messagesKeepTheFocusInSight(data) {
+            open(data.properties.creating ? profilesComponent : browserComponent, sizes()[0],
+                 data.properties)
+            if (data.properties.screen)
+                surface.settle()
+            if (data.tag.startsWith("picker"))
+                click("Pick an icon")
+            const page = data.page()
+            const column = Finder.all(data.properties.frame ? theOne(LockPage) : page,
+                                      item => item instanceof LeafColumn)[0]
+            const area = Finder.all(column, item => item instanceof ScrollArea)[0]
+            const controls = Finder.all(area, item => item.activeFocusOnTab && item.enabled)
+            verify(controls.length > 0)
+            const messages = () => Finder.all(area, item => item instanceof ProblemText).length
+            for (const control of controls) {
+                control.forceActiveFocus(Qt.TabFocusReason)
+                waitForPolish(root.Window.window)
+                verify(shown(control), description(control))
+                const before = messages()
+                page[data.name] = data.on
+                waitForPolish(root.Window.window)
+                verify(messages() > before || data.name === "passwordProblem")
+                const now = root.Window.activeFocusItem
+                verify(shown(now), "with the message: " + description(now))
+                page[data.name] = data.off
+                waitForPolish(root.Window.window)
+                verify(shown(now), "without it: " + description(now))
+            }
+        }
+        function test_enterAfterScrollingAway() {
+            open(profilesComponent, sizes()[0], { creating: true })
+            const form = theOne(CreateProfilePage)
+            const area = Finder.all(form, item => item instanceof ScrollArea)[0]
+            const passwords = all(item => item instanceof PasswordInput)
+            const problem = () => Finder.all(form, item => item instanceof ProblemText)[0]
+            const scrollAway = () => {
+                mouseWheel(area, area.width / 2, area.height / 2, 0, 120 * 30)
+                tryCompare(area, "scrolledByHand", false)
+                compare(area.offset, 0)
+            }
+            reach(passwords[1])
+            verify(area.offset > 0)
+            scrollAway()
+            // What changes by itself leaves it there.
+            form.pictureProblem = CreateProfilePage.PictureProblem.TooLarge
+            waitForPolish(root.Window.window)
+            compare(area.offset, 0)
+            form.pictureProblem = CreateProfilePage.PictureProblem.None
+
+            const box = theOne(T.CheckBox)
+            keyClick(Qt.Key_Return)
+            waitForPolish(root.Window.window)
+            verify(box.activeFocus)
+            verify(shown(box) && shown(problem()), description(box))
+            compare(problem().text, "Please tick this first.")
+            keyClick(Qt.Key_Space)
+            reach(all(item => item instanceof TextBox)[0])
+            type("school")
+            reach(passwords[0])
+            type("abc")
+            reach(passwords[1])
+            type("different")
+            scrollAway()
+            keyClick(Qt.Key_Return)
+            waitForPolish(root.Window.window)
+            verify(passwords[1].activeFocus)
+            verify(shown(passwords[1]), description(passwords[1]))
+            compare(problem().text, "The passwords are not the same.")
         }
 
         function test_pageActions_data() {
@@ -533,6 +634,12 @@ Item {
             tryVerify(() => viewport.contentY < before)
             keyClick(Qt.Key_End)
             visibleControl(root.Window.activeFocusItem)
+            // The row is in sight when the wheel begins to turn, and stays there.
+            const end = viewport.contentY
+            mouseWheel(viewport, viewport.width / 2, viewport.height / 2, 0, 1200)
+            keyClick(Qt.Key_End)
+            wait(200)
+            compare(viewport.contentY, end)
             keyClick(Qt.Key_Delete)
             tryCompare(surface.recordsPage, "question", SiteRecordsPage.Question.ForgetSite)
             reach(named("Keep site"))
