@@ -1,0 +1,35 @@
+License of the Wakaba profile icons
+===================================
+
+These terms cover the image files in this folder, and only them. The license of Wakaba's
+source code, GPL-3.0-or-later, does NOT cover these images.
+
+Where they come from
+--------------------
+
+The 50 icons were generated for Wakaba in December 2026 with Qwen-Image-2.1-Turbo
+(qwen_image_2.1_turbo_bf16), and then cut, scaled and sharpened. The model is distributed
+under the Qwen RESEARCH LICENSE AGREEMENT, release date September 20, 2026:
+
+  https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE
+
+A copy is in LICENSES/LicenseRef-Qwen-Research.txt.
+
+  Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) 2026 Hangzhou
+  Tongyi Laboratory Technology Co., Ltd. All Rights Reserved.
+
+What you may do
+---------------
+
+Use them, and pass them on, with Wakaba and for non-commercial purposes only, as that
+agreement allows.
+
+What you may not do
+-------------------
+
+- Use them commercially.
+- Put them under the GPL, MIT, Apache-2.0 or any other license that allows commercial use.
+
+If you want to distribute Wakaba under open licenses only, or commercially, replace the
+images with your own. The names of the files and manifest.json can stay as they are.
+manifest.json itself is part of the source code and under GPL-3.0-or-later.
