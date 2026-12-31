@@ -11,6 +11,7 @@ import http.server
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -152,7 +153,7 @@ class Run:
     In the same directory it is another start in the same session.
     """
 
-    def __init__(self, directory, address=None):
+    def __init__(self, directory, address=None, changes=None):
         self.home = Path(directory) / 'home'
         self.temporary = Path(directory) / 'tmp'
         self.home.mkdir(exist_ok=True)
@@ -165,6 +166,7 @@ class Run:
             'TMPDIR': str(self.temporary),
         }
         environment = with_own_runtime_folder(environment, Path(directory) / 'run')
+        environment |= changes or {}
         arguments = [program] if address is None else [program, address]
         self.process = subprocess.Popen(arguments, env=environment, cwd=self.home)
 
@@ -194,12 +196,12 @@ class TestProgram(unittest.TestCase):
         wait_for(run.window, 'the window')
         return run
 
-    def start_again(self, name, path=None):
+    def start_again(self, name, path=None, changes=None):
         """Another start in that session, perhaps the first one."""
         directory = Path(self.directory) / name
         directory.mkdir(exist_ok=True)
         address = None if path is None else f'http://127.0.0.1:{self.pages.server_port}/{path}'
-        run = Run(directory, address)
+        run = Run(directory, address, changes)
         self.addCleanup(run.process.wait)
         self.addCleanup(run.process.kill)
         return run
@@ -296,6 +298,42 @@ class TestProgram(unittest.TestCase):
                 time.sleep(2)
                 self.assertIsNone(run.process.poll())
                 self.assertEqual(run.close(), 0)
+
+    def dismiss(self, run):
+        """Close the small window of a start that shows nothing else."""
+        wait_for(run.window, 'the window that says what is wrong', 60)
+        self.assertEqual(len(run.windows()), 1)
+        self.assertIsNone(run.process.poll())
+        return run.close()
+
+    def test_cannot_start(self):
+        for path in ('1', '2'):
+            run = self.start_again('one', path, {'TMPDIR': '/nowhere'})
+            self.assertEqual(self.dismiss(run), 1)
+        self.assertEqual(self.pages.asked, [])
+
+    def test_silent_program(self):
+        run = self.start('one', 'first')
+        run.process.send_signal(signal.SIGSTOP)
+        given_up = self.start_again('one', 'given-up')
+        self.assertEqual(self.dismiss(given_up), 3)
+        waiting = self.start_again('one', 'waiting')
+        wait_for(waiting.window, 'the window that says what is wrong', 60)
+        run.process.send_signal(signal.SIGCONT)
+        self.assertEqual(waiting.process.wait(timeout=30), 0)
+        wait_for(lambda: '/waiting' in self.pages.asked, 'the page')
+        self.assertNotIn('/given-up', self.pages.asked)
+
+    def test_leftovers_of_the_starting_program(self):
+        for name, value in (
+            ('DISPLAY', ':7777'),
+            ('QT_WAYLAND_SHELL_INTEGRATION', 'layer-shell'),
+        ):
+            with self.subTest(variable=name):
+                self.pages.asked.clear()
+                run = self.start_again(name, name, {name: value})
+                wait_for(run.window, 'the window')
+                self.wait_for_pages(name)
 
     def test_many_links_quickly(self):
         run = self.start('one', 'first')

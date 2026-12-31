@@ -22,6 +22,7 @@ qt_add_qml_module(wakaba_app
         onlyprogram.cpp onlyprogram.h
         openentries.cpp openentries.h
         pagereader.cpp pagereader.h
+        problemwindow.cpp problemwindow.h
         profileholders.cpp profileholders.h
         startaddress.cpp startaddress.h
         untiltheend.cpp untiltheend.h
@@ -36,6 +37,7 @@ qt_add_qml_module(wakaba_app
         EntryTabs.qml
         FileChooser.qml
         Page.qml
+        ProblemWindow.qml
         ProfilePictureChooser.qml
         PlacePages.qml
         TabPage.qml

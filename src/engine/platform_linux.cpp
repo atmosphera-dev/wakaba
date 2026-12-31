@@ -18,6 +18,7 @@
 #include <glib.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <xcb/xcb.h>
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,15 @@ QDBusMessage portalCall(const QString &path, const QString &interface, const QSt
     return call;
 }
 
+// The name can be left over from an earlier session. The engine wouldn't start with that.
+bool xServerAnswers(const QByteArray &display)
+{
+    xcb_connection_t *connection = xcb_connect(display.constData(), nullptr);
+    const bool answers = !xcb_connection_has_error(connection);
+    xcb_disconnect(connection);
+    return answers;
+}
+
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
 int endPipe[2] = {-1, -1};
 
@@ -57,7 +67,8 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
 {
     // Not "wayland": there the engine can't reach the system clipboard, because
     // it has no window of its own that could have the focus.
-    return environment.value(QStringLiteral("DISPLAY")).isEmpty() ? "headless" : "x11";
+    const QByteArray display = environment.value(u"DISPLAY"_s).toLocal8Bit();
+    return !display.isEmpty() && xServerAnswers(display) ? "x11" : "headless";
 }
 
 QString runtimeFolder()
@@ -132,6 +143,10 @@ void prepareProcess()
     // tells about these while no window of ours has the focus. Qt falls back to
     // the usual way where the compositor doesn't offer this one.
     qputenv("QT_WAYLAND_USE_DATA_CONTROL", "1");
+    // Panels and pickers set this for themselves. A window that isn't one of them is never
+    // shown with it.
+    if (qgetenv("QT_WAYLAND_SHELL_INTEGRATION") == "layer-shell")
+        qunsetenv("QT_WAYLAND_SHELL_INTEGRATION");
 }
 
 void whenAskedToEnd(QObject *context, const std::function<void()> &asked)

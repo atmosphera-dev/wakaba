@@ -51,6 +51,12 @@ wakaba_add_browser_test(startaddress)
 wakaba_add_browser_test(windowentries)
 wakaba_add_browser_test(windowtabs)
 
+qt_add_executable(tst_problemwindow tst_problemwindow.cpp)
+target_link_libraries(tst_problemwindow PRIVATE wakaba_app wakaba_appplugin Qt6::Test)
+wakaba_use_alloy_runtime(tst_problemwindow)
+add_test(NAME problemwindow COMMAND tst_problemwindow)
+set_tests_properties(problemwindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Real pages in real windows. These need a desktop session.
 qt_add_library(wakaba_browserfortests STATIC
     browserfortests.h clipboardfortests.h windowfortests.h

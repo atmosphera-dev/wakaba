@@ -23,7 +23,8 @@ private slots:
         QTest::addColumn<QString>("display");
         QTest::addColumn<QByteArray>("backend");
 
-        QTest::newRow("X server") << QStringLiteral(":0") << QByteArray("x11");
+        // Of an earlier session, for example.
+        QTest::newRow("X server that is gone") << QStringLiteral(":7777") << QByteArray("headless");
         QTest::newRow("empty") << QString() << QByteArray("headless");
     }
 
@@ -62,6 +63,24 @@ private slots:
         raise(signal);
         QCoreApplication::processEvents();
         QCOMPARE(asked, 1);
+    }
+
+    void displayBackendWithAnXServer()
+    {
+        const auto environment = QProcessEnvironment::systemEnvironment();
+        if (environment.value(QStringLiteral("DISPLAY")).isEmpty())
+            QSKIP("There is no X server");
+        QCOMPARE(platform::displayBackend(environment), "x11");
+    }
+
+    void leftoversOfTheStartingProgram()
+    {
+        qputenv("QT_WAYLAND_SHELL_INTEGRATION", "xdg-shell");
+        platform::prepareProcess();
+        QCOMPARE(qgetenv("QT_WAYLAND_SHELL_INTEGRATION"), "xdg-shell");
+        qputenv("QT_WAYLAND_SHELL_INTEGRATION", "layer-shell");
+        platform::prepareProcess();
+        QVERIFY(!qEnvironmentVariableIsSet("QT_WAYLAND_SHELL_INTEGRATION"));
     }
 
     void displayBackendWithoutVariable()

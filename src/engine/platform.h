@@ -23,7 +23,8 @@ enum class KeySide {
     Right,
 };
 
-// The windowing system the engine talks to. Nothing it draws is shown there.
+// The windowing system the engine talks to. Nothing it draws is shown there. It is none when
+// the one that is named doesn't answer: then only the clipboard is missing.
 QByteArray displayBackend(const QProcessEnvironment &environment);
 
 // A folder for this user alone and only until the computer is turned off, for what several
@@ -48,7 +49,8 @@ void setActivation(const QByteArray &activation);
 // the memory of this process and its children after a crash. Stops graphics drivers
 // from storing compiled shaders in the user's cache directory, keeps Qt's event
 // loop apart from the one the engine expects, and chooses how Qt reaches the
-// clipboard.
+// clipboard. Forgets settings of the program that started this one with which no window
+// would be seen.
 void prepareProcess();
 
 // Calls asked, once, when the system tells the program to end, as at the end of the user's
