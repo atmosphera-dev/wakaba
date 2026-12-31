@@ -28,6 +28,8 @@ Item {
 
     // A link should be opened in the same place, but in a window of its own.
     signal linkWindowRequested(url address)
+    // Or in another place of the bar, here or in a new window; see ProfileEntries.
+    signal linkPlaceRequested(url address, int kind, string name, bool inNewWindow)
 
     function showOwner() {
         displayedOwner?.leaveSurface()
@@ -252,6 +254,9 @@ Item {
                 browser.focusPage()
         }
         onShowSourceRequested: browser.displayedOwner?.showInSource()
+        places: browser.surface.profileEntries.filter((place) => !place.selected)
+        onOpenInPlaceRequested: (kind, name, inNewWindow) =>
+            browser.linkPlaceRequested(browser.target.link, kind, name, inNewWindow)
         onOpenLinkRequested: (inNewWindow) => {
             if (inNewWindow)
                 browser.linkWindowRequested(browser.target.link)

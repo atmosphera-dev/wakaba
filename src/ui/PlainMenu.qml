@@ -14,6 +14,8 @@ T.Menu {
     padding: 6
     margins: 6
     overlap: 0
+    // A menu inside of it opens beside it.
+    cascade: true
 
     background: CardPlate {}
     contentItem: ListView {

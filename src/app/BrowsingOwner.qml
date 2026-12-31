@@ -136,6 +136,14 @@ FocusScope {
         openingPending = true
         openPending()
     }
+    // Something from elsewhere. It gets a tab of its own, unless there is only an unused one.
+    function openLink(address: url) {
+        if (retired)
+            return
+        if (current && !(tabList.rowCount() === 1 && view.empty && !current.draft))
+            tabList.add()
+        open(address, "")
+    }
     function openPending() {
         if (!view || !openingPending)
             return

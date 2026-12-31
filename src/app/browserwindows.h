@@ -41,6 +41,9 @@ public:
     // A window with one of its places selected, and with this address there unless it is empty.
     BrowserWindow *open(EntryKind kind = EntryKind::NoProfile, const QUuid &profile = {},
                         const QUrl &address = {}, const QUrl &otherAddress = {});
+    // One with this place selected, and a link that opens there. If that is a locked profile,
+    // it waits there until the kid has unlocked it.
+    BrowserWindow *openLink(EntryKind kind, const QUuid &profile, const QUrl &address);
     // One with the same place as in another window.
     BrowserWindow *openAs(const BrowserWindow &other);
 

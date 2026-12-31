@@ -7,6 +7,7 @@
 #include "openentries.h"
 
 #include <QAbstractListModel>
+#include <QUrl>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace wakaba {
@@ -27,6 +28,10 @@ class WindowEntries : public QAbstractListModel
     // The entry that is shown. Zero for a locked profile.
     Q_PROPERTY(qint64 selectedEntry READ selectedEntry NOTIFY selectionChanged)
     Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
+    // Whether a link is to be opened in what is selected. For a locked profile it waits until
+    // that is unlocked, and is forgotten when something else is selected instead. It is kept
+    // nowhere else.
+    Q_PROPERTY(bool linkWaiting READ isLinkWaiting NOTIFY linkWaitingChanged)
 
 public:
     // In the order of EntryKind.
@@ -54,6 +59,12 @@ public:
     void select(EntryKind kind, const QUuid &profile = {});
     // The same place as in another window, with tabs of its own.
     void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
+    // Selects this place and has a link for it.
+    Q_INVOKABLE void openLink(Kind kind, const QUuid &profile, const QUrl &address);
+    bool isLinkWaiting() const { return !m_link.isEmpty(); }
+    // For whoever opens it. It doesn't wait any more.
+    Q_INVOKABLE QUrl takeLink();
+    Q_INVOKABLE void forgetLink() { takeLink(); }
     // Shows an entry of this window, because it has a question.
     Q_INVOKABLE void show(qint64 entry);
     // Opens an unlocked profile, and goes on with what is selected.
@@ -70,6 +81,7 @@ public:
 
 signals:
     void selectionChanged();
+    void linkWaitingChanged();
     // The entry is still there, but its pages have to go now.
     void retiring(qint64 entry);
 
@@ -84,6 +96,7 @@ private:
     QList<Entry> m_rows;
     EntryKind m_kind = EntryKind::NoProfile;
     QUuid m_profile;
+    QUrl m_link;
     WindowId m_window = 0;
 };
 

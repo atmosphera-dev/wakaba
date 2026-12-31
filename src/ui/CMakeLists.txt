@@ -89,6 +89,8 @@ qt_add_qml_module(wakaba_ui
         PaneLabel.qml
         PasswordField.qml
         PlaceButtons.qml
+        PlaceEntry.qml
+        PlacesMenu.qml
         PlaceRow.qml
         PlainMenu.qml
         PopupNotice.qml

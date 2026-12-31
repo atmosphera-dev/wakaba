@@ -183,9 +183,22 @@ public:
         window->grabWindow();
         return true;
     }
-    QQuickItem *menuEntry(const QString &text) const
+    QQuickItem *menuEntry(const QString &text) const { return entryIn(u"pageMenu"_s, text); }
+    // Opens the list in the page menu, and finds a place there.
+    QQuickItem *placeEntry(const QString &list, const QString &name) const
     {
-        QObject *menu = window->findChild<QObject *>(u"pageMenu"_s);
+        const QQuickItem *entry = menuEntry(list);
+        if (!entry)
+            return nullptr;
+        click(entry);
+        if (!QTest::qWaitFor([&] { return entryIn(u"placesMenu"_s, name); }))
+            return nullptr;
+        window->grabWindow();
+        return entryIn(u"placesMenu"_s, name);
+    }
+    QQuickItem *entryIn(const QString &name, const QString &text) const
+    {
+        QObject *menu = window->findChild<QObject *>(name);
         if (!menu || !menu->property("opened").toBool())
             return nullptr;
         auto *content = menu->property("contentItem").value<QQuickItem *>();

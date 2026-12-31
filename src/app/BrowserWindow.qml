@@ -34,7 +34,7 @@ Window {
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
     signal newWindowRequested()
-    // A window with this place, one of WindowEntries.Kind, and this address there.
+    // A window with this place, one of WindowEntries.Kind, and a link that opens there.
     signal linkWindowRequested(int kind, var profile, url address)
     // The kid has to see this window.
     signal attentionWanted()
@@ -54,6 +54,24 @@ Window {
         return kind === WindowEntries.Profile ? Theme.WindowKind.Profiles
              : kind === WindowEntries.Guest ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile
     }
+    function entryKindOf(kind: int): int {
+        return kind === Theme.WindowKind.Profiles ? WindowEntries.Profile
+             : kind === Theme.WindowKind.Guest ? WindowEntries.Guest : WindowEntries.NoProfile
+    }
+    function openLinkIn(address: url, kind: int, name: string, inNewWindow: bool) {
+        const place = entryKindOf(kind)
+        // Null for the others.
+        const profile = controller.idOf(place === WindowEntries.Profile ? name : "")
+        if (inNewWindow)
+            linkWindowRequested(place, profile, address)
+        else
+            entries.openLink(place, profile, address)
+    }
+    // What waits for this place, now that it is open.
+    function openWaiting() {
+        if (currentOwner && entries.linkWaiting)
+            currentOwner.openLink(entries.takeLink())
+    }
     // In an order in which the page of another profile, or one to unlock, is never there for
     // a moment.
     function showSelection() {
@@ -64,6 +82,7 @@ Window {
         currentOwner = owners.itemAt(entries.selectedRow) as BrowsingOwner
         if (!ofProfile)
             controller.show(entries.profile)
+        openWaiting()
     }
     function retire(entry: real) {
         const owner = ownerOf(entry)
@@ -98,6 +117,7 @@ Window {
         target: window.entries
 
         function onSelectionChanged() { window.showSelection() }
+        function onLinkWaitingChanged() { window.openWaiting() }
         function onRetiring(entry: real) { window.retire(entry) }
     }
     Connections {
@@ -183,6 +203,9 @@ Window {
         Keys.onEscapePressed: if (!shell.placeShown)
             window.currentOwner?.stop()
 
+        // The page for a new profile, or the welcome page, takes the place of a lock page.
+        onCoveredChanged: if (covered)
+            window.entries.forgetLink()
         onNoProfileChosen: window.entries.selectNoProfile()
         onGuestChosen: window.entries.selectGuest()
         onProfileChosen: (handle) => window.entries.selectProfile(window.controller.idOf(handle))
@@ -208,6 +231,8 @@ Window {
             hasSettings: !shell.withProfiles || (window.settings?.available ?? false)
             onLinkWindowRequested: (address) =>
                 window.linkWindowRequested(window.entries.kind, window.entries.profile, address)
+            onLinkPlaceRequested: (address, kind, name, inNewWindow) =>
+                window.openLinkIn(address, kind, name, inNewWindow)
         }
         Repeater {
             id: owners

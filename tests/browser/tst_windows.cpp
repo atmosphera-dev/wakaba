@@ -9,6 +9,7 @@
 #include "profilesettingseditor.h"
 #include "testfiles.h"
 
+#include <QDirIterator>
 #include <QJsonDocument>
 
 using namespace wakaba;
@@ -159,6 +160,35 @@ private:
         if (!isRight)
             qWarning() << view->shownAddress() << asked << m_program->server.referrers();
         return isRight;
+    }
+    // In the list of the menu that is open.
+    static bool openInPlace(const BrowserWindow *window, const QString &name, bool inNewWindow)
+    {
+        const Window shown(window->window());
+        const QQuickItem *entry = shown.placeEntry(u"Open in profile..."_s, name);
+        if (!entry)
+            return false;
+        if (inNewWindow)
+            QTest::keyPress(window->window(), Qt::Key_Alt);
+        const bool isTold = shown.menuEntry(inNewWindow ? u"New window in profile..."_s
+                                                        : u"Open in profile..."_s);
+        QTest::mouseClick(window->window(), Qt::LeftButton,
+                          inNewWindow ? Qt::AltModifier : Qt::NoModifier,
+                          entry->mapToScene(entry->boundingRect().center()).toPoint());
+        if (inNewWindow)
+            QTest::keyRelease(window->window(), Qt::Key_Alt);
+        return isTold;
+    }
+    // Whether a file of the program has this in it.
+    bool isWrittenDown(const QByteArray &text) const
+    {
+        QDirIterator files(m_program->folder.path(), QDir::Files | QDir::Hidden,
+                           QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            if (readFile(files.next()).contains(text))
+                return true;
+        }
+        return false;
     }
     BrowserWindow *openPlace(EntryKind kind)
     {
@@ -727,6 +757,146 @@ private slots:
         QVERIFY(!page->target()->isActive());
         const bool isShared = Program::pageOf(opened)->context() == page->context();
         QCOMPARE(isShared, kind == EntryKind::Profile);
+    }
+
+    // Between the places of one window, and from it to a new one. The one that is shown first
+    // has been used already, or not.
+    void linkInAnotherPlace_data()
+    {
+        QTest::addColumn<EntryKind>("from");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("used");
+        QTest::addColumn<bool>("inNewWindow");
+        for (const bool inNewWindow : {false, true}) {
+            const char *where = inNewWindow ? "new" : "same";
+            QTest::addRow("No profile to Guest, %s window", where)
+                    << EntryKind::NoProfile << u"Guest"_s << false << inNewWindow;
+            QTest::addRow("Guest to No profile, %s window", where)
+                    << EntryKind::Guest << u"No profile"_s << false << inNewWindow;
+            QTest::addRow("profile to Guest, %s window", where)
+                    << EntryKind::Profile << u"Guest"_s << false << inNewWindow;
+            QTest::addRow("No profile to an unlocked profile, %s window", where)
+                    << EntryKind::NoProfile << u"home"_s << true << inNewWindow;
+        }
+        QTest::newRow("profile to No profile with a page")
+                << EntryKind::Profile << u"No profile"_s << true << false;
+    }
+    void linkInAnotherPlace()
+    {
+        QFETCH(EntryKind, from);
+        QFETCH(QString, name);
+        QFETCH(bool, used);
+        QFETCH(bool, inNewWindow);
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(from);
+        QVERIFY(window);
+        const QString back = from == EntryKind::NoProfile ? u"No profile"_s
+                : from == EntryKind::Guest                ? u"Guest"_s
+                                                          : u"home"_s;
+        if (used) {
+            QVERIFY(Program::choose(window, name));
+            if (name == u"home")
+                QVERIFY(Program::unlock(window));
+            QVERIFY(p.open(window, u"volcano.html"_s, u"Volcanoes"_s));
+            QVERIFY(Program::choose(window, back));
+        }
+        QVERIFY(showLinks(window));
+        const QPointer<PageView> page = Program::pageOf(window);
+        QVERIFY(openLinkMenu(window));
+        QVERIFY(openInPlace(window, name, inNewWindow));
+        BrowserWindow *opened = window;
+        if (inNewWindow) {
+            QTRY_COMPARE(p.windows->windows().size(), 2);
+            opened = p.windows->windows().last();
+            QVERIFY(Program::isShown(opened));
+            QCOMPARE(Program::pageOf(window), page.data());
+        }
+        QTRY_VERIFY(Program::pageOf(opened) && Program::pageOf(opened) != page);
+        // Of the other profile's cookies there is nothing, only what the server set itself.
+        QVERIFY(hasArrived(Program::pageOf(opened),
+                           used && name != u"No profile" ? u"fromserver=1"_s : QString()));
+        QVERIFY(Program::pageOf(opened)->context() != page->context());
+        // The first tab was still unused, or its page is still there.
+        QCOMPARE(Program::tabsOf(opened)->rowCount(), used && !inNewWindow ? 2 : 1);
+        QVERIFY(areLinksThere(page));
+        if (!inNewWindow) {
+            QTRY_VERIFY(Program::pageOf(window)->hasActiveFocus());
+            QVERIFY(Program::choose(window, back));
+            QTRY_COMPARE(Program::pageOf(window), page.data());
+            QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
+        }
+    }
+
+    void linkForALockedProfile_data()
+    {
+        QTest::addColumn<bool>("inNewWindow");
+        QTest::newRow("same window") << false;
+        QTest::newRow("new window") << true;
+    }
+    void linkForALockedProfile()
+    {
+        QFETCH(bool, inNewWindow);
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(EntryKind::Guest);
+        QVERIFY(window && showLinks(window));
+        const QPointer<PageView> page = Program::pageOf(window);
+        QVERIFY(openLinkMenu(window));
+        QVERIFY(openInPlace(window, u"school"_s, inNewWindow));
+        QTRY_COMPARE(p.windows->windows().size(), inNewWindow ? 2 : 1);
+        BrowserWindow *opened = p.windows->windows().last();
+        QVERIFY(Program::isShown(opened));
+        QTRY_COMPARE(passwordInputs(opened->window()).size(), 1);
+        QCOMPARE(opened->entries()->profile(), m_school);
+        QTRY_VERIFY(passwordInputs(opened->window()).first()->hasActiveFocus());
+        QVERIFY(areLinksThere(page));
+        // A wrong password changes nothing, and nothing was asked for yet.
+        QVERIFY(Program::use(opened));
+        QVERIFY(submitUnlock(opened->window(), u"wrong"_s));
+        QVERIFY(hasText(opened, u"Wrong password. You can try as often as you like."_s));
+        QCOMPARE(p.server.requests(), QStringList());
+        QVERIFY(!isWrittenDown(QByteArrayLiteral("by=link")));
+        QVERIFY(Program::unlock(opened));
+        QVERIFY(hasArrived(Program::pageOf(opened)));
+        QCOMPARE(Program::tabsOf(opened)->rowCount(), 1);
+        QVERIFY(areLinksThere(page));
+        // It was opened once.
+        QVERIFY(Program::choose(opened, u"No profile"_s));
+        QVERIFY(Program::choose(opened, u"school"_s));
+        QTRY_VERIFY(Program::pageOf(opened));
+        QCOMPARE(Program::tabsOf(opened)->rowCount(), 1);
+        QCOMPARE(p.server.requests().size(), 1);
+        // Nobody wrote down where it leads.
+        QVERIFY(!isWrittenDown(QByteArrayLiteral("by=link")));
+    }
+
+    void leavingTheLockPageForgetsTheLink_data()
+    {
+        QTest::addColumn<QString>("way");
+        QTest::newRow("another place") << u"Guest"_s;
+        QTest::newRow("a new profile") << u"Add profile"_s;
+    }
+    void leavingTheLockPageForgetsTheLink()
+    {
+        QFETCH(QString, way);
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(EntryKind::Guest);
+        QVERIFY(window && showLinks(window));
+        QVERIFY(openLinkMenu(window));
+        QVERIFY(openInPlace(window, u"school"_s, false));
+        QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
+        if (way == u"Guest") {
+            QVERIFY(Program::choose(window, way));
+            QTRY_VERIFY(areLinksThere(Program::pageOf(window)));
+        } else {
+            QVERIFY(Program::press(window, way));
+            QTRY_COMPARE(passwordInputs(window->window()).size(), 2);
+        }
+        QVERIFY(Program::choose(window, u"school"_s));
+        QVERIFY(Program::unlock(window));
+        QVERIFY(Program::pageOf(window)->isEmpty());
+        QTest::qWait(500);
+        QVERIFY(Program::pageOf(window)->isEmpty());
+        QCOMPARE(p.server.requests(), QStringList());
     }
 
     // What a click wouldn't follow can't be opened from the menu either.

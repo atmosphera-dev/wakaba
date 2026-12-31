@@ -87,6 +87,13 @@ BrowserWindow *BrowserWindows::open(EntryKind kind, const QUuid &profile, const 
     return opened;
 }
 
+BrowserWindow *BrowserWindows::openLink(EntryKind kind, const QUuid &profile, const QUrl &address)
+{
+    auto window = make();
+    window->entries()->openLink(WindowEntries::Kind(kind), profile, address);
+    return add(std::move(window), false);
+}
+
 BrowserWindow *BrowserWindows::openAs(const BrowserWindow &other)
 {
     auto window = make();
@@ -110,7 +117,7 @@ BrowserWindow *BrowserWindows::add(std::unique_ptr<BrowserWindow> window, bool w
     connect(added, &BrowserWindow::newWindowRequested, this, [this, added] { openAs(*added); });
     connect(added, &BrowserWindow::linkWindowRequested, this,
             [this](int kind, const QVariant &profile, const QUrl &address) {
-                open(EntryKind(kind), profile.toUuid(), address);
+                openLink(EntryKind(kind), profile.toUuid(), address);
             });
     connect(added, &BrowserWindow::lost, this, [this, added] { remove(added); });
     noteUsed(QGuiApplication::focusWindow());

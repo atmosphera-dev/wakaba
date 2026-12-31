@@ -21,10 +21,13 @@ PlainMenu {
     property bool canPaste: false
 
     signal showSourceRequested()
+    // The places of the bar where it can be opened as well; see ProfileEntries.
+    property var places: []
     // While Alt is held, what opens a link does it in a new window.
     readonly property alias inNewWindow: alt.held
 
     signal openLinkRequested(bool inNewWindow)
+    signal openInPlaceRequested(int kind, string name, bool inNewWindow)
     signal copyLinkRequested()
     signal copyPictureRequested()
     signal copyRequested()
@@ -51,6 +54,14 @@ PlainMenu {
             action()
     }
 
+    // The entry of the list.
+    delegate: MenuEntry {
+        readonly property PlacesMenu opens: subMenu as PlacesMenu
+
+        offered: opens?.offered ?? true
+        glyph: opens?.glyph ?? ""
+    }
+
     AltKey {
         id: alt
 
@@ -74,6 +85,18 @@ PlainMenu {
         onTriggered: {
             const inNewWindow = menu.inNewWindow
             menu.choose(() => menu.openLinkRequested(inNewWindow))
+        }
+    }
+    PlacesMenu {
+        objectName: "placesMenu"
+        offered: menu.hasLink && menu.canOpenLink && places.length > 0
+        title: menu.inNewWindow ? qsTr("New window in profile...") : qsTr("Open in profile...")
+        glyph: "profile"
+        places: menu.places
+        inNewWindow: menu.inNewWindow
+        onChosen: (kind, name) => {
+            const inNewWindow = menu.inNewWindow
+            menu.choose(() => menu.openInPlaceRequested(kind, name, inNewWindow))
         }
     }
     MenuEntry {

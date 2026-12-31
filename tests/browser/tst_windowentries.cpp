@@ -112,6 +112,95 @@ private slots:
         QCOMPARE(selected.size(), 3);
     }
 
+    // A link for a place that is open, or can be opened at once.
+    void linkForAnOpenPlace()
+    {
+        Program p;
+        p.contexts.unlock(p.entries, p.home);
+        WindowEntries window(p.entries);
+        const QUrl link(u"https://example.org/rocks"_s);
+        QList<EntryId> told;
+        connect(&window, &WindowEntries::linkWaitingChanged, this, [&] {
+            if (window.isLinkWaiting())
+                told << window.selectedEntry();
+        });
+        window.openLink(WindowEntries::Profile, p.home, link);
+        QCOMPARE(window.profile(), p.home);
+        // The place is there when somebody hears of the link, and it is given only once.
+        QCOMPARE(told, QList<EntryId>{window.selectedEntry()});
+        QVERIFY(told.first());
+        QCOMPARE(window.takeLink(), link);
+        QVERIFY(!window.isLinkWaiting());
+        QCOMPARE(window.takeLink(), QUrl());
+        window.openLink(WindowEntries::Guest, {}, link);
+        QCOMPARE(window.kind(), WindowEntries::Guest);
+        QCOMPARE(window.takeLink(), link);
+        QCOMPARE(told.size(), 2);
+    }
+
+    void linkWaitsForAProfile()
+    {
+        Program p;
+        WindowEntries window(p.entries);
+        WindowEntries other(p.entries);
+        const QUrl link(u"https://example.org/rocks"_s);
+        window.openLink(WindowEntries::Profile, p.home, link);
+        QCOMPARE(window.profile(), p.home);
+        QCOMPARE(window.selectedEntry(), 0);
+        QVERIFY(window.isLinkWaiting());
+        // The lock page is chosen again, and another window shows it, too.
+        window.selectProfile(p.home);
+        other.selectAs(window);
+        QVERIFY(!other.isLinkWaiting());
+        // Another profile is unlocked, and then this one.
+        p.contexts.unlock(p.entries, p.school);
+        QVERIFY(window.isLinkWaiting() && !window.selectedEntry());
+        p.contexts.unlock(p.entries, p.home);
+        QVERIFY(window.selectedEntry());
+        QCOMPARE(window.takeLink(), link);
+    }
+
+    void leavingForgetsTheLink_data()
+    {
+        QTest::addColumn<int>("way");
+        QTest::newRow("No profile") << 0;
+        QTest::newRow("Guest") << 1;
+        QTest::newRow("another profile") << 2;
+        QTest::newRow("something in front") << 3;
+        QTest::newRow("an entry with a question") << 4;
+    }
+    void leavingForgetsTheLink()
+    {
+        QFETCH(int, way);
+        Program p;
+        WindowEntries window(p.entries);
+        const EntryId first = window.selectedEntry();
+        window.openLink(WindowEntries::Profile, p.home, QUrl(u"https://example.org/"_s));
+        QVERIFY(window.isLinkWaiting());
+        switch (way) {
+        case 0:
+            window.selectNoProfile();
+            break;
+        case 1:
+            window.selectGuest();
+            break;
+        case 2:
+            window.selectProfile(p.school);
+            break;
+        case 3:
+            window.forgetLink();
+            break;
+        case 4:
+            window.show(first);
+            break;
+        }
+        QVERIFY(!window.isLinkWaiting());
+        window.selectProfile(p.home);
+        p.contexts.unlock(p.entries, p.home);
+        QVERIFY(window.selectedEntry());
+        QCOMPARE(window.takeLink(), QUrl());
+    }
+
     // Line 2: another window has an entry of its own in the same context.
     void openProfileOpensInAnotherWindow()
     {

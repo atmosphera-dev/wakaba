@@ -5,6 +5,8 @@ import QtQuick
 import QtTest
 import Wakaba.Ui
 
+import "Finder.js" as Finder
+
 Item {
     id: root
 
@@ -19,6 +21,7 @@ Item {
         parent: root
         onShowSourceRequested: wanted.push("source")
         onOpenLinkRequested: (inNewWindow) => wanted.push(inNewWindow ? "window" : "tab")
+        onOpenInPlaceRequested: (kind, name, inNewWindow) => wanted.push([kind, name, inNewWindow])
         onCopyLinkRequested: wanted.push("copy link")
         onCopyPictureRequested: wanted.push("copy picture")
         onCopyRequested: wanted.push("copy")
@@ -48,6 +51,9 @@ Item {
         function nameOf(item) {
             return item.Accessible.name
         }
+        function descriptionOf(item) {
+            return item.Accessible.description
+        }
         function open(x = 100, y = 100) {
             menu.popup(root, x, y)
             tryVerify(() => menu.opened)
@@ -60,6 +66,7 @@ Item {
                                 "hasPicture", "canCopy", "takesText", "canPaste"])
                 menu[name] = false
             menu.canReload = true
+            menu.places = []
             menu.wanted = []
         }
         function cleanup() {
@@ -105,6 +112,134 @@ Item {
                 compare(menu.wanted, [wanted])
                 menu.wanted = []
             }
+        }
+
+        function place(kind, name, icon, locked = false) {
+            return { kind, name, locked, picture: ProfileIcons.picture(icon, Theme.profilePicture),
+                     lockProgress: ProfileButton.LockProgress.Done, selected: false }
+        }
+        function offerPlaces() {
+            menu.hasLink = menu.canOpenLink = true
+            menu.places = [place(Theme.WindowKind.Guest, "Guest", "waving-hand"),
+                           place(Theme.WindowKind.Profiles, "home", "home"),
+                           place(Theme.WindowKind.Profiles, "school", "open-book", true)]
+        }
+        function placesEntry() {
+            return entries().find((item) => item.subMenu)
+        }
+        function openPlaces() {
+            const list = placesEntry().subMenu
+            mouseClick(placesEntry())
+            tryVerify(() => list.opened)
+            waitForPolish(root.Window.window)
+            return list
+        }
+        function placesIn(list) {
+            const found = []
+            for (let i = 0; i < list.count; ++i)
+                found.push(list.itemAt(i))
+            return found
+        }
+        function test_places() {
+            offerPlaces()
+            open()
+            compare(texts().slice(0, 4), ["Show in source", "Open in new tab", "Open in profile...",
+                                          "Copy link"])
+            const list = openPlaces()
+            verify(menu.opened)
+            const shown = placesIn(list)
+            compare(shown.map((item) => item.text), ["Guest", "home", "school"])
+            compare(shown.map((item) => item.locked), [false, false, true])
+            compare(shown.map((item) => Finder.all(item, (one) => one instanceof ProfileLock && one.visible).length),
+                    [0, 0, 1])
+            tryCompare(list, "height", 3 * Theme.control + 2 * list.padding)
+            // Beside the menu, inside the window.
+            waitForPolish(root.Window.window)
+            const entry = Finder.placeIn(placesEntry(), root)
+            const first = Finder.placeIn(shown[0], root)
+            verify(first.x >= entry.x + entry.width, "at " + first.x + ", the entry ends at " + (entry.x + entry.width))
+            verify(first.x + first.width <= root.width)
+            fuzzyCompare(first.y, entry.y, list.padding)
+            mouseClick(shown[2])
+            tryVerify(() => !menu.visible && !list.visible)
+            compare(menu.wanted, [[Theme.WindowKind.Profiles, "school", false]])
+        }
+        function test_placesWithTheKeyboard() {
+            offerPlaces()
+            open()
+            const list = placesEntry().subMenu
+            for (let i = 0; i < 3; ++i)
+                keyClick(Qt.Key_Down)
+            verify(placesEntry().activeFocus)
+            for (const [opens, closes] of [[Qt.Key_Right, Qt.Key_Left], [Qt.Key_Return, Qt.Key_Escape]]) {
+                keyClick(opens)
+                tryVerify(() => list.opened)
+                verify(list.itemAt(0).activeFocus)
+                keyClick(closes)
+                tryVerify(() => !list.visible)
+                verify(menu.opened)
+                verify(placesEntry().activeFocus)
+            }
+            keyClick(Qt.Key_Right)
+            tryVerify(() => list.opened)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => !menu.visible)
+            compare(menu.wanted, [[Theme.WindowKind.Profiles, "home", false]])
+        }
+        // What a screen reader says changes, too.
+        function test_altOpensAPlaceInAWindow() {
+            offerPlaces()
+            open()
+            const entry = placesEntry()
+            const list = openPlaces()
+            const said = (item) => [nameOf(item), descriptionOf(item)]
+            compare(said(entry), ["Open in profile...", ""])
+            compare(said(list.itemAt(1)), ["home", ""])
+            compare(said(list.itemAt(2)), ["school", "Locked"])
+            keyPress(Qt.Key_Alt)
+            verify(list.opened)
+            compare(said(entry), ["New window in profile...", ""])
+            verify(!Finder.all(entry, (item) => item.truncated === true).length)
+            compare(said(list.itemAt(1)), ["home", "New window"])
+            compare(said(list.itemAt(2)), ["school", "Locked, New window"])
+            keyRelease(Qt.Key_Alt)
+            compare(said(entry), ["Open in profile...", ""])
+            keyPress(Qt.Key_Alt)
+            mouseClick(list.itemAt(1), 20, 10, Qt.LeftButton, Qt.AltModifier)
+            tryVerify(() => !menu.visible)
+            keyRelease(Qt.Key_Alt)
+            compare(menu.wanted, [[Theme.WindowKind.Profiles, "home", true]])
+        }
+        function test_noOtherPlace() {
+            offerPlaces()
+            menu.places = []
+            open()
+            compare(texts().slice(0, 3), ["Show in source", "Open in new tab", "Copy link"])
+        }
+        // A profile was made or locked by itself since the menu was used last.
+        function test_placesChange() {
+            offerPlaces()
+            open()
+            menu.close()
+            menu.places = [place(Theme.WindowKind.NoProfile, "No profile", "rainbow"), ...menu.places.slice(1)]
+            open()
+            const list = openPlaces()
+            compare(placesIn(list).map((item) => item.text), ["No profile", "home", "school"])
+        }
+        function test_manyPlaces() {
+            menu.hasLink = menu.canOpenLink = true
+            menu.places = Array.from({ length: 40 }, (_, i) => place(Theme.WindowKind.Profiles, "p" + i, "home"))
+            open()
+            const list = openPlaces()
+            const top = list.contentItem.mapToItem(root, 0, 0).y
+            verify(top >= 0 && top + list.contentItem.height <= root.height)
+            keyClick(Qt.Key_Up)
+            for (let i = 0; i < 39; ++i)
+                keyClick(Qt.Key_Down)
+            const last = list.itemAt(39)
+            verify(last.activeFocus)
+            tryVerify(() => last.mapToItem(root, 0, last.height).y <= top + list.contentItem.height + 1)
         }
 
         // The menu stays open while Alt changes what the entry says and does.
