@@ -36,6 +36,8 @@ const QList<Part> &parts()
             {"DM Sans", "OFL-1.1", {u"fonts/WakabaSans-LICENSE.txt"_s}},
             {"Source Serif 4", "OFL-1.1", {u"fonts/WakabaSerif-LICENSE.txt"_s}},
             {"JetBrains Mono", "OFL-1.1", {u"fonts/WakabaMono-LICENSE.txt"_s}},
+            {"Logo", "Non-commercial use only", {u"artwork/logo/LICENSE"_s}},
+            {"Profile icons", "Non-commercial use only", {u"artwork/profile-icons/LICENSE"_s}},
     };
     return all;
 }

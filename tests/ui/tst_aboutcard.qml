@@ -76,6 +76,8 @@ Item {
             const names = shown((item) => item.Accessible.role === Accessible.StaticText)
                           .map((item) => item.Accessible.name)
             verify(names.includes("Wakaba"), names.join())
+            const notice = "The logo and the profile icons have their own license: non-commercial use only."
+            verify(names.some(name => name.includes(notice)))
             verify(names.includes("Commit: 9ec46c4"), names.join())
             verify(!scroller())
         }

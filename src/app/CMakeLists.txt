@@ -72,6 +72,12 @@ qt_add_resources(wakaba_app license_wakaba PREFIX "/licenses/wakaba"
     BASE "${PROJECT_SOURCE_DIR}/LICENSES"
     FILES "${PROJECT_SOURCE_DIR}/LICENSES/GPL-3.0-or-later.txt"
 )
+qt_add_resources(wakaba_app license_artwork PREFIX "/licenses/artwork"
+    BASE "${PROJECT_SOURCE_DIR}/assets"
+    FILES
+        "${PROJECT_SOURCE_DIR}/assets/logo/LICENSE"
+        "${PROJECT_SOURCE_DIR}/assets/profile-icons/LICENSE"
+)
 qt_add_resources(wakaba_app license_fonts PREFIX "/licenses/fonts"
     BASE "${PROJECT_SOURCE_DIR}/src/ui/fonts"
     FILES

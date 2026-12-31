@@ -115,7 +115,7 @@ T.Popup {
                 }
             }
             UiText {
-                text: qsTr("Copyright 2026 Alex Indigo. Wakaba is free software: you may share and change it under the GNU General Public License, version 3 or later. It comes without any warranty.")
+                text: qsTr("Copyright 2026 Alex Indigo. Wakaba is free software: you may share and change it under the GNU General Public License, version 3 or later. It comes without any warranty. The logo and the profile icons have their own license: non-commercial use only.")
                 font: Theme.leafNoteFont
                 color: Theme.noteInk
                 wrapMode: Text.Wrap
