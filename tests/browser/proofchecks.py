@@ -6,9 +6,9 @@ import time
 import unittest
 
 
-def scan_memory(memory, maps, patterns, process):
-    """Search readable mappings and account for every attempted read."""
-    places, unread = [], []
+def read_memory(memory, maps, unread):
+    """The readable mappings one after the other, as start, content and name. What could not be
+    read is added to unread."""
     for line in maps:
         parts = line.split(maxsplit=5)
         if "r" not in parts[1]:
@@ -28,6 +28,13 @@ def scan_memory(memory, maps, patterns, process):
             continue
         if len(content) != end - start:
             unread.append(f"{description}: read {len(content)} of {end - start} bytes")
+        yield start, content, where
+
+
+def scan_memory(memory, maps, patterns, process):
+    """Search readable mappings and account for every attempted read."""
+    places, unread = [], []
+    for start, content, where in read_memory(memory, maps, unread):
         for form, pattern in patterns.items():
             at = content.find(pattern)
             while at >= 0:

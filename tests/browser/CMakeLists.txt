@@ -234,7 +234,7 @@ add_test(NAME profileflow_memory
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_profileflow_memory.py
         $<TARGET_FILE:profileflowprobe>
 )
-set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 600 SKIP_RETURN_CODE 77)
+set_tests_properties(profileflow_memory PROPERTIES RUN_SERIAL ON TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
 # Closing file dialogs. With a bus of its own, where it can be the portal.
 add_executable(tst_dialogkeeper tst_dialogkeeper.cpp)

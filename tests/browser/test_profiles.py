@@ -23,8 +23,9 @@ import time
 import unittest
 import urllib.parse
 
+from memoryowners import copies_in, process_kind
 from proofchecks import (at_rest, proof_exit_code, require_complete_scan, require_stored_outcome,
-                         scan_memory, scan_until_complete)
+                         read_memory, scan_memory, scan_until_complete)
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
@@ -194,7 +195,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Wakaba:
     """The program, running."""
 
-    def __init__(self, home, probe, seconds=0, idle=0, cores=None):
+    def __init__(self, home, probe, seconds=0, idle=0, cores=None, more=None):
         environment = {
             "PATH": os.environ["PATH"],
             "HOME": str(home / "home"),
@@ -202,6 +203,7 @@ class Wakaba:
             "XDG_RUNTIME_DIR": str(home / "run"),
             "QT_QPA_PLATFORM": "offscreen",
             "LC_ALL": "C.UTF-8",
+            **(more or {}),
         }
         for name in ("home", "tmp", "run"):
             (home / name).mkdir(mode=0o700, exist_ok=True)
@@ -237,6 +239,16 @@ class Wakaba:
                 return found
             if found["event"] == "end":
                 raise AssertionError(f"it ended before {event} {values}: {self.seen[-8:]}")
+
+    def wait_any(self, patience=PATIENCE):
+        """The next event, whatever it is."""
+        try:
+            self.seen.append(self.events.get(timeout=patience))
+        except queue.Empty:
+            raise AssertionError(f"nothing more happens; last: {self.seen[-8:]}") from None
+        if self.seen[-1]["event"] == "end":
+            raise AssertionError(f"it ended: {self.seen[-8:]}")
+        return self.seen[-1]
 
     def ready(self):
         self.pid = self.wait("ready")["pid"]
@@ -293,26 +305,40 @@ class Wakaba:
             waiting += children.get(found[-1], [])
         return found
 
-    def search(self, text):
-        """Where the text is in the memory of all processes."""
-        places = []
-        unread = []
+    def memories(self, unread):
+        """The kind, the mappings and the memory of each process."""
         for pid in self.processes():
             try:
-                kind = "browser"
-                for argument in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0"):
-                    if argument.startswith(b"--type="):
-                        kind = argument[7:].decode()
+                kind = process_kind(pathlib.Path(f"/proc/{pid}/cmdline").read_bytes())
                 maps = pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines()
                 memory = open(f"/proc/{pid}/mem", "rb", 0)
             except OSError as error:
                 unread.append(f"{pid}: {error.strerror}")
                 continue
             with memory:
-                found, missing = scan_memory(memory, maps, forms(text), kind)
-                places.extend(found)
-                unread.extend(f"{pid}: {failure}" for failure in missing)
+                yield pid, kind, maps, memory
+
+    def search(self, text):
+        """Where the text is in the memory of all processes."""
+        places = []
+        unread = []
+        for pid, kind, maps, memory in self.memories(unread):
+            found, missing = scan_memory(memory, maps, forms(text), kind)
+            places.extend(found)
+            unread.extend(f"{pid}: {failure}" for failure in missing)
         return places, unread
+
+    def search_owners(self, texts):
+        """The copies of each text in the memory of all processes, and whose they are."""
+        copies = {text: [] for text in texts}
+        unread = []
+        for pid, kind, maps, memory in self.memories(unread):
+            missing = []
+            for start, content, region in read_memory(memory, maps, missing):
+                for text in texts:
+                    copies[text] += copies_in(content, start, region, text, kind)
+            unread.extend(f"{pid}: {failure}" for failure in missing)
+        return copies, unread
 
 
 def files_in(folder):
