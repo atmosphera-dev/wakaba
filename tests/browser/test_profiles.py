@@ -961,10 +961,13 @@ class Profiles(unittest.TestCase):
         return command
 
     def test_forget_requests_collide(self):
-        orders = [("one", "one", SITE), ("one", "one", OTHER), ("one", "all", SITE),
-                  ("all", "one", SITE), ("all", "all", SITE)]
+        # And what Alloy answers to the second one, if nobody asks again.
+        ok, cancelled, conflict = 0, 1, 3
+        orders = [("one", "one", SITE, cancelled), ("one", "one", OTHER, ok),
+                  ("one", "all", SITE, ok), ("all", "one", SITE, cancelled),
+                  ("all", "all", SITE, conflict)]
         for raw in (True, False):
-            for index, (first, second, site) in enumerate(orders):
+            for index, (first, second, site, answer) in enumerate(orders):
                 with self.subTest(raw=raw, first=first, second=second, site=site):
                     wakaba = self.collision_profile(f"ordered-{raw}-{index}")
                     wakaba.send("all", commands=[
@@ -976,13 +979,12 @@ class Profiles(unittest.TestCase):
                     if raw:
                         self.assertTrue(self.receipt(wakaba, "raw accepted", token="first")["ok"])
                         self.assertTrue(self.receipt(wakaba, "raw accepted", token="second")["ok"])
-                        self.assertEqual(a["result"], 0)  # ALLOY_SETTINGS_OK
-                        self.assertEqual(b["result"], 3 if first == second == "all" else 1)
-                        left = [OTHER] if first == "one" else []
+                        self.assertEqual(a["result"], ok)
+                        self.assertEqual(b["result"], answer)
                     else:
                         self.assertTrue(a["ok"])
                         self.assertTrue(b["ok"])
-                        left = [OTHER] if first == second == "one" and site == SITE else []
+                    left = [OTHER] if first == second == "one" and site == SITE else []
                     self.assertEqual(list(self.records(wakaba, "school")), left)
                     if left:
                         self.assertEqual(self.visit(wakaba, "school", OTHER), FOUND)

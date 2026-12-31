@@ -27,7 +27,8 @@ constexpr auto closingPatience = std::chrono::seconds(3);
 // staying for ever.
 constexpr auto lockingPatience = std::chrono::seconds(20);
 
-// While Alloy forgets a site it refuses to list the others, which takes a moment.
+// While Alloy forgets a site it doesn't tell what others hold, and while it forgets all of
+// them it doesn't list them either. Both take a moment.
 constexpr int recordTries = 40;
 constexpr auto recordRetry = std::chrono::milliseconds(50);
 
@@ -139,8 +140,8 @@ bool transientAdmission(alloy_site_settings_result_t result)
     return result == ALLOY_SETTINGS_CANCELLED || result == ALLOY_SETTINGS_CONFLICT;
 }
 
-// One request belongs to one unlock, not just a profile ID. A native retirement
-// cancels requests admitted before it, including deletions of other records.
+// One request belongs to one unlock, not just a profile ID. When Alloy forgets the same
+// site or all of them, it cancels the requests that wait, and they have to be made again.
 class RecordDeletion : public QObject
 {
 public:
