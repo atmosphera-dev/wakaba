@@ -296,6 +296,7 @@ FocusScope {
             color: view.base
             selectedFill: view.deep
             canLockAll: view.canLockAll
+            onMarkPressed: (byKeyboard) => view.aboutRequested(byKeyboard)
             Layout.rowSpan: 2
             Layout.fillHeight: true
             Layout.preferredWidth: implicitWidth

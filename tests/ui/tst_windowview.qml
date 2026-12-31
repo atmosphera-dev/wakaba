@@ -107,7 +107,7 @@ Item {
         }
         function test_controls(data) {
             open(data.frame)
-            compare(names().sort(), data.controls.sort())
+            compare(names().sort(), ["About Wakaba", ...data.controls].sort())
         }
 
         // Tab reaches every control that is on, and comes back to the first.
@@ -225,6 +225,7 @@ Item {
         function test_lockedProfile() {
             open(4)
             compare(names().sort(), [
+                "About Wakaba",
                 "Add profile", "school", "personal", "general", "Lock all", "Guest",
                 "No profile", "Menu", "Password for personal", "Show password",
                 "Unlock personal"].sort())
@@ -720,23 +721,61 @@ Item {
             }
         }
 
-        // The mark is above the profiles and the name is beside the tabs.
-        function test_brand() {
-            open(1)
-            const mark = part(BrandMark)
-            compare(mark.status, Image.Ready)
-            compare(mark.Accessible.name, "Wakaba")
-            verify(Finder.placeIn(mark, window).right <= 68)
-            const word = () => Finder.all(part(TopRow), item => item instanceof Brand)[0]
-            verify(word().nameOnly)
-            compare(word().status, Image.Ready)
-            compare(word().Accessible.name, "Wakaba")
-            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("Volcanoes"), window).x)
+        function test_brand_data() {
+            return [1440, 900, 480].map(width => ({ tag: String(width), width }))
+        }
+        function test_brand(data) {
+            root.width = data.width
             open(6)
-            const logo = Finder.all(window, item => item instanceof Brand && !item.nameOnly)[0]
+            compare(window.width, data.width)
+            const mark = part(BrandMark)
+            compare(mark.contentItem.status, Image.Ready)
+            compare(mark.contentItem.paintedWidth, 32)
+            verify(Finder.placeIn(mark, window).right <= 68)
+            const row = part(TopRow)
+            const words = Finder.all(row, item => item instanceof Brand
+                                     || item.text === "Wakaba" || item.Accessible.name === "Wakaba"
+                                     || (item instanceof Image && /wordmark|lockup/.test(item.source)))
+            compare(words.length, 0)
+            const first = Finder.placeIn(part(TabItem), row)
+            const menu = Finder.placeIn(named("Menu"), row)
+            fuzzyCompare(first.x, row.width - menu.right, 0.51)
+            const logo = part(Brand)
             compare(logo.status, Image.Ready)
             compare(logo.Accessible.name, "Wakaba")
-            verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("New tab"), window).x)
+        }
+
+        function test_mark_data() {
+            return [{ tag: "page", frame: 1 }, { tag: "locked", frame: 4 }]
+        }
+        function test_mark(data) {
+            open(data.frame)
+            const mark = named("About Wakaba")
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "aboutRequested" })
+            compare(mark.Accessible.role, Accessible.Button)
+            compare(mark.tip, "About Wakaba")
+            mouseMove(mark, mark.width / 2, mark.height / 2)
+            tryCompare(mark, "hovered", true)
+            compare(mark.fill, Theme.card)
+            tryVerify(() => Finder.all(root.Window.window.contentItem,
+                                       item => item instanceof UiText && item.text === mark.tip).length === 1)
+            mouseClick(mark)
+            compare(spy.signalArguments[0][0], false)
+            const controls = Finder.all(part(ProfileColumn), item => item.activeFocusOnTab)
+            compare(controls[0], mark)
+            controls[1].forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Backtab)
+            verify(mark.activeFocus)
+            keyClick(Qt.Key_Tab)
+            verify(controls[1].activeFocus)
+            keyClick(Qt.Key_Backtab)
+            compare(Finder.all(mark, item => item instanceof FocusRing).length, 1)
+            for (const key of [Qt.Key_Enter, Qt.Key_Return, Qt.Key_Space])
+                keyClick(key)
+            compare(spy.count, 4)
+            for (let i = 1; i < spy.count; ++i)
+                compare(spy.signalArguments[i][0], true)
         }
 
         function test_noText_isCutOff() {

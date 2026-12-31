@@ -12,7 +12,6 @@ set(logo_dir "${PROJECT_SOURCE_DIR}/assets/logo")
 qt_add_resources(wakaba_ui logo
     PREFIX "/logo" BASE "${logo_dir}"
     FILES "${logo_dir}/wakaba_mark.svg"
-          "${logo_dir}/wakaba_wordmark.svg"
           "${logo_dir}/wakaba_lockup.svg"
 )
 set(icon_dir "${PROJECT_SOURCE_DIR}/assets/profile-icons")

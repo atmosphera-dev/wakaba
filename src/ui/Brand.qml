@@ -3,12 +3,10 @@
 
 import QtQuick
 
-// The complete logo, or the name alone when the mark is already on the rail.
+// The complete logo.
 Image {
-    property bool nameOnly: false
-
-    source: nameOnly ? "qrc:/logo/wakaba_wordmark.svg" : "qrc:/logo/wakaba_lockup.svg"
-    sourceSize.width: nameOnly ? 84 : 196
+    source: "qrc:/logo/wakaba_lockup.svg"
+    sourceSize.width: 196
     fillMode: Image.PreserveAspectFit
     Accessible.role: Accessible.StaticText
     Accessible.name: "Wakaba"
