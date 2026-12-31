@@ -4,15 +4,72 @@
 #include "platform.h"
 
 #include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <csignal>
 #include <memory>
+#include <thread>
 
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <xcb/xcb.h>
 
 using namespace wakaba;
+
+// An X server that greets whoever connects, or takes connections and never says anything.
+class SmallXServer
+{
+public:
+    SmallXServer(const QByteArray &path, bool greets) : m_socket(socket(AF_UNIX, SOCK_STREAM, 0))
+    {
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        qstrncpy(address.sun_path, path.constData(), sizeof address.sun_path);
+        m_listens = bind(m_socket, reinterpret_cast<sockaddr *>(&address), sizeof address) == 0
+                && listen(m_socket, 8) == 0;
+        if (m_listens && greets)
+            m_thread = std::thread([this] { greet(); });
+    }
+
+    ~SmallXServer()
+    {
+        // Ends accept() as well.
+        shutdown(m_socket, SHUT_RDWR);
+        if (m_thread.joinable())
+            m_thread.join();
+        close(m_socket);
+    }
+
+    bool listens() const { return m_listens; }
+
+private:
+    void greet()
+    {
+        for (int client; (client = accept(m_socket, nullptr, nullptr)) >= 0; close(client)) {
+            char request[256];
+            if (read(client, request, sizeof request) <= 0)
+                continue;
+            struct
+            {
+                xcb_setup_t setup;
+                xcb_screen_t screen;
+            } greeting{};
+            greeting.setup.status = 1;
+            greeting.setup.protocol_major_version = 11;
+            greeting.setup.length = (sizeof greeting - 8) / 4;
+            greeting.setup.roots_len = 1;
+            if (write(client, &greeting, sizeof greeting) < 0)
+                continue;
+            while (read(client, request, sizeof request) > 0) { }
+        }
+    }
+
+    int m_socket;
+    bool m_listens = false;
+    std::thread m_thread;
+};
 
 class TestPlatform : public QObject
 {
@@ -35,6 +92,27 @@ private slots:
         QProcessEnvironment environment;
         environment.insert(QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("wayland-1"));
         environment.insert(QStringLiteral("DISPLAY"), display);
+        QTEST(platform::displayBackend(environment), "backend");
+    }
+
+    void displayBackendAndTheAnswer_data()
+    {
+        QTest::addColumn<bool>("greets");
+        QTest::addColumn<QByteArray>("backend");
+        QTest::newRow("greets") << true << QByteArray("x11");
+        // Wakaba has to start without it.
+        QTest::newRow("says nothing") << false << QByteArray("headless");
+    }
+
+    void displayBackendAndTheAnswer()
+    {
+        QFETCH(bool, greets);
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("x"));
+        const SmallXServer server(QFile::encodeName(path), greets);
+        QVERIFY(server.listens());
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("DISPLAY"), path);
         QTEST(platform::displayBackend(environment), "backend");
     }
 

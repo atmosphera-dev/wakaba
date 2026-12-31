@@ -4,6 +4,7 @@
 #include "clipboardwait.h"
 
 #include "platform.h"
+#include "xserver.h"
 
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
@@ -22,12 +23,7 @@ namespace wakaba {
 
 namespace {
 
-struct Disconnect
-{
-    void operator()(xcb_connection_t *connection) const { xcb_disconnect(connection); }
-};
-
-using Connection = std::unique_ptr<xcb_connection_t, Disconnect>;
+using xserver::Connection;
 
 // While Qt waits for the content of the clipboard, it still handles what others ask of its
 // own clipboard, and shows these requests to event filters like all events. So a second
@@ -156,8 +152,8 @@ std::unique_ptr<ClipboardWait> ClipboardWait::create(const std::vector<int> &eng
     xcb_connection_t *qt = x11 ? x11->connection() : nullptr;
     if (!qt || engineSources.empty())
         return nullptr;
-    Connection connection(xcb_connect(nullptr, nullptr));
-    if (xcb_connection_has_error(connection.get()))
+    Connection connection = xserver::connectTo(qgetenv("DISPLAY")).connection;
+    if (!connection)
         return nullptr;
     const xcb_window_t window = createWindow(qt);
     if (!window)

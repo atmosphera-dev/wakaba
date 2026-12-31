@@ -37,6 +37,7 @@ qt_add_qml_module(wakaba_engine
         pagetarget.cpp pagetarget.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp
+        xserver.h xserver_linux.cpp
         pointingdevices.cpp pointingdevices.h
         popuprequest.h popuprequest_p.h
         profilepreferences.cpp profilepreferences.h
