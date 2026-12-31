@@ -57,7 +57,7 @@ Window {
         if (!currentOwner && shell.creating)
             return false
         // What the kid fills in or is asked over the pages stays there.
-        if (!shell.creating && !placeAsks) {
+        if (!shell.creating && !shell.picking && !pictureChooser.choosing && !placeAsks) {
             presentation.closeTransient()
             shell.leavePages()
         }
