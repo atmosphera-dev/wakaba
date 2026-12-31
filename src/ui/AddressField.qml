@@ -4,6 +4,8 @@
 import QtQuick
 import QtQuick.Templates as T
 
+import "Fields.js" as Fields
+
 // Shows the address of the page and takes a new one, unless it only shows it. Escape
 // brings the page's address back. What is being typed stays, whatever the page does.
 T.TextField {
@@ -25,7 +27,7 @@ T.TextField {
     // Puts it back, or shows the address of the page.
     function putDraft(draft: var) {
         edited = draft !== undefined
-        text = edited ? draft : address
+        Fields.replaceText(field, edited ? draft : address)
     }
     // The page has not gone to what was entered. Its address counts again.
     function showAddress() {

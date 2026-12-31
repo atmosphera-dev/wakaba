@@ -81,6 +81,9 @@ public:
     // default queued dispatch. The controller never knows its window.
     void setCreateDispatch(CreateDispatch dispatch);
     void cancelPendingCreate();
+    // Icons that something else in the bar has. A new profile gets another one by itself, as long
+    // as there is any.
+    void setOtherIcons(const QSet<QString> &icons);
 
     QAbstractItemModel *profiles() { return &m_model; }
     bool hasProfiles() const { return m_model.rowCount() > 0; }
@@ -173,6 +176,7 @@ private:
     QSet<QUuid> m_unlocking;
     QSet<QUuid> m_refused;
 
+    QSet<QString> m_otherIcons;
     std::optional<ProfilePicture> m_newPicture;
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;

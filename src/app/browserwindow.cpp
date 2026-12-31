@@ -32,6 +32,12 @@ BrowserWindow::BrowserWindow(const Shared &shared, QObject *parent)
             [this](const QUuid &profile) { m_shared.holders.expect(m_entries.window(), profile); });
     connect(&m_controller, &ProfilesController::createStarted, this,
             [this] { m_shared.holders.expectNew(m_entries.window()); });
+    const auto tellIcons = [this] {
+        const ComputerSettings &computer = m_shared.computer;
+        m_controller.setOtherIcons({computer.noProfileIcon(), computer.guestIcon()});
+    };
+    connect(&m_shared.computer, &ComputerSettings::changed, this, tellIcons);
+    tellIcons();
 }
 
 BrowserWindow::~BrowserWindow()

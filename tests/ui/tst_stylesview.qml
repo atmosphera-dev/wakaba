@@ -233,6 +233,27 @@ Item {
             verify(add().activeFocus)
         }
 
+        // The line stays in the window when the page and its profile go.
+        function test_lineForAnotherPage() {
+            waitForPolish(root.Window.window)
+            mouseClick(withName("+ Add a line"))
+            const line = field()
+            type("abc")
+            for (let i = 0; i < 3; ++i)
+                keyClick(Qt.Key_Backspace)
+            compare(line.text, "")
+            verify(line.canUndo)
+            keyClick(Qt.Key_Return)
+            view.model = null
+            wait(0)
+            view.model = styles
+            waitForPolish(root.Window.window)
+            mouseClick(withName("+ Add a line"))
+            compare(field(), line)
+            verify(!line.canUndo)
+            keyClick(Qt.Key_Escape)
+        }
+
         function test_undo_data() {
             return [{ tag: "mouse" }, { tag: "keyboard" }]
         }

@@ -119,7 +119,18 @@ QString ProfilesController::newIconId() const
     const auto profiles = m_sessions.registry().profiles();
     for (const auto &profile : profiles)
         used.insert(profile.iconId);
-    return ProfileIcons().nextIcon(used);
+    const ProfileIcons icons;
+    const QSet<QString> all = used + m_otherIcons;
+    const QString next = icons.nextIcon(all);
+    return all.contains(next) ? icons.nextIcon(used) : next;
+}
+
+void ProfilesController::setOtherIcons(const QSet<QString> &icons)
+{
+    if (m_otherIcons == icons)
+        return;
+    m_otherIcons = icons;
+    emit newProfileChanged();
 }
 
 void ProfilesController::chooseIcon(const QString &id)

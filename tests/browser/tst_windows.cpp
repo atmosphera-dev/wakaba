@@ -7,9 +7,12 @@
 #include "pageinuse.h"
 #include "programfortests.h"
 
+#include "idtext.h"
 #include "profilesettingseditor.h"
 #include "testfiles.h"
 
+#include <QAccessible>
+#include <QAccessibleAnnouncementEvent>
 #include <QDirIterator>
 #include <QJsonDocument>
 
@@ -533,6 +536,7 @@ private slots:
         QTest::newRow("all locked") << u"lock all"_s;
         QTest::newRow("locked by the screen") << u"screen"_s;
         QTest::newRow("locked while a page asks") << u"asking"_s;
+        QTest::newRow("locked behind a lock page") << u"behind"_s;
         QTest::newRow("Guest closed") << u"guest"_s;
         QTest::newRow("one of two windows closed") << u"window"_s;
     }
@@ -557,11 +561,18 @@ private slots:
         Holders holders(u"kolibri"_s);
         QVERIFY(holders.in(*p.windows).size() > 10);
 
+        if (how == u"behind") {
+            // What was typed in the address row belongs to the other place.
+            QTest::keyClick(window->window(), Qt::Key_Escape);
+            QVERIFY(Program::choose(window, u"school"_s));
+            QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
+        }
+
         QSignalSpy forgotten(p.windows->forgetting(), &Forgetting::forgotten);
         const auto *session = p.windows->sessions()->session(m_home);
         if (how == u"lock all")
             p.windows->closing()->lockAll();
-        else if (how == u"screen" || how == u"asking")
+        else if (how == u"screen" || how == u"asking" || how == u"behind")
             QVERIFY(p.windows->sessions()->session(m_home)->lock(
                     ProfileSession::LockReason::ScreenLock));
         else if (how == u"window")
@@ -574,6 +585,45 @@ private slots:
         QVERIFY2(left.isEmpty(), qPrintable(left.join(u'\n')));
         if (other)
             QVERIFY(session->state() == State::Unlocked);
+    }
+
+    // The settings are emptied when their profile is locked. A screen reader doesn't say then
+    // that any site can open.
+    void lockingSaysNothingAboutTheSites()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        QVERIFY(Program::press(window, u"Settings"_s));
+        const auto field = [&] {
+            return Window(window->window()).itemWith("label", u"Site to allow"_s);
+        };
+        QTRY_VERIFY(field());
+        static QStringList said;
+        said.clear();
+        QAccessible::setActive(true);
+        const auto before = QAccessible::installUpdateHandler([](QAccessibleEvent *event) {
+            if (event->type() == QAccessible::Announcement)
+                said << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+        });
+        const auto leave = qScopeGuard([&] {
+            QAccessible::installUpdateHandler(before);
+            QAccessible::setActive(false);
+        });
+        QVERIFY(p.windows->holders()
+                        ->settingsOf(idToText(m_home))
+                        ->addSite(u"lava.example"_s, true));
+        QTRY_VERIFY(
+                said.contains(u"Only this site opens in home. Everything else stays closed."_s));
+        // Another one is being typed.
+        said.clear();
+        typeInto(field(), u"moon.example"_s);
+        QTRY_COMPARE(said, QStringList{u"Allow moon.example."_s});
+        said.clear();
+        QVERIFY(p.windows->sessions()->session(m_home)->lock(ProfileSession::LockReason::Idle));
+        QVERIFY(p.becomesLocked(m_home));
+        QTest::qWait(300);
+        QCOMPARE(said, QStringList());
     }
 
     // Line 8, with the shortest time that a kid can choose.
@@ -1004,6 +1054,25 @@ private slots:
         QTRY_VERIFY(isSourceShown(next));
         QVERIFY(Program::choose(next, u"Guest"_s));
         QTRY_VERIFY(!isSourceShown(next));
+    }
+
+    // The one it gets by itself, whatever No profile and Guest show at that moment.
+    void iconOfANewProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(EntryKind::NoProfile);
+        QVERIFY(window);
+        ComputerSettings &computer = *p.windows->computer();
+        for (int i = 0; i < 4; ++i) {
+            const QString next = window->controller()->newIconId();
+            QVERIFY(!next.isEmpty());
+            QVERIFY(next != computer.noProfileIcon() && next != computer.guestIcon());
+            if (i % 2)
+                computer.pickGuestIcon(next);
+            else
+                computer.pickNoProfileIcon(next);
+            QVERIFY(window->controller()->newIconId() != next);
+        }
     }
 
     void sourceSettingOfAProfile()

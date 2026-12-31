@@ -26,6 +26,12 @@ ColumnLayout {
 
     spacing: 0
 
+    // See SiteListEditor. A profile that is not available has no sentence.
+    function saySummary() {
+        if (summary !== "" && sentence.visible)
+            sentence.Accessible.announce(summary, Accessible.Polite)
+    }
+
     LeafHeading {
         text: qsTr("Sites for %1").arg(settings.handle)
     }
@@ -42,7 +48,7 @@ ColumnLayout {
             anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
             words: "%1"
             values: [settings.summary]
-            onValuesChanged: if (visible) Accessible.announce(settings.summary, Accessible.Polite)
+            onValuesChanged: Qt.callLater(settings.saySummary)
         }
     }
     ProblemText {

@@ -533,6 +533,15 @@ Item {
             compare(field.text, "half an addr")
             window.putAddressDraft(undefined)
             compare(field.text, "https://fieldbook.example/")
+
+            // Undo brings nothing back from the tab before, also if the text is the same there.
+            keyClick(Qt.Key_End)
+            keyClick("c")
+            keyClick(Qt.Key_Backspace)
+            compare(field.text, "https://fieldbook.example/")
+            verify(field.canUndo)
+            window.putAddressDraft(undefined)
+            verify(!field.canUndo)
         }
 
         function test_stop() {

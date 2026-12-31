@@ -138,11 +138,26 @@ Item {
         function test_profileChange() {
             open(720, 900, false)
             named("Site to allow").text = "classroom.google.com"
-            named("Site to block").text = "youtube.com"
+            const typed = named("Site to block")
+            typed.forceActiveFocus()
+            for (const letter of "youtube.com")
+                keyClick(letter)
+            compare(typed.text, "youtube.com")
+            verify(typed.canUndo)
+            // Also what was deleted again.
+            const deleted = named("Site to allow")
+            deleted.forceActiveFocus()
+            deleted.selectAll()
+            keyClick("x")
+            keyClick(Qt.Key_Backspace)
+            compare(deleted.text, "")
             window.settingsPage.handle = "personal"
             named("Sites for personal")
             compare(named("Site to allow").text, "")
             compare(named("Site to block").text, "")
+            // Nor with Undo.
+            verify(!named("Site to block").canUndo)
+            verify(!named("Site to allow").canUndo)
         }
 
         function test_submit() {

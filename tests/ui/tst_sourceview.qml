@@ -370,6 +370,7 @@ Item {
             verify(!view.editing)
             // Nor kept.
             compare(editor.text, "")
+            verify(!editor.canUndo)
             // Nothing is typed any more, and the next letters go nowhere else.
             verify(view.activeFocus)
             type("x")

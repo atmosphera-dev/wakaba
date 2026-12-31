@@ -3,6 +3,7 @@
 
 import QtQuick
 
+import "Fields.js" as Fields
 import "StyleProblems.js" as Problems
 
 // The field for a new line of CSS, like "letter-spacing: 3px".
@@ -19,6 +20,11 @@ Flow {
     signal ended(bool byKey)
     signal cancelled()
     signal undoRequested()
+
+    // For another page.
+    function startOver() {
+        Fields.replaceText(field, words)
+    }
 
     // As far as it is written, the property.
     readonly property string styleName: words.split(":")[0].trim()

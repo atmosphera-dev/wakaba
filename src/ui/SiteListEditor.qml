@@ -6,6 +6,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
+import "Fields.js" as Fields
+
 ColumnLayout {
     id: editor
 
@@ -23,8 +25,14 @@ ColumnLayout {
     spacing: 0
 
     function startOver() {
-        address.clear()
+        Fields.replaceText(address, "")
         current = 0
+    }
+    // Once all has changed that belongs together. Otherwise it could say something about lists
+    // that are only empty because the profile was locked.
+    function sayPreview() {
+        if (ready && previewText.visible)
+            previewText.Accessible.announce(previewText.Accessible.name, Accessible.Polite)
     }
     function submit() {
         if (ready && add(address.text, allowing))
@@ -219,7 +227,7 @@ ColumnLayout {
             words: !editor.ready ? "" : !editor.allowing ? qsTr("Block %1.")
                  : editor.sites.length ? qsTr("Allow %1.") : qsTr("Only %1 will open.")
             values: [editor.result?.site ?? ""]
-            Accessible.onNameChanged: if (Accessible.name) Accessible.announce(Accessible.name, Accessible.Polite)
+            Accessible.onNameChanged: Qt.callLater(editor.sayPreview)
         }
         ProblemText {
             id: error

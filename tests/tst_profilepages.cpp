@@ -559,6 +559,32 @@ private slots:
         QCOMPARE(store.value->sites, later);
     }
 
+    // Its lists are empty then, and that is not to be taken for lists without a site.
+    void lockedProfileSaysNothing_data()
+    {
+        QTest::addColumn<bool>("retired");
+        QTest::newRow("the profile is gone") << false;
+        QTest::newRow("nobody uses it any more") << true;
+    }
+    void lockedProfileSaysNothing()
+    {
+        QFETCH(bool, retired);
+        Settings store;
+        store.value->sites.allow(u"one.example"_s);
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(!editor.sitesSentence(u"school"_s, editor.allowedSites(), {}).isEmpty());
+        QCOMPARE(editor.previewSite(u"two.example"_s, true).value(u"site"_s), u"two.example"_s);
+        if (retired) {
+            editor.retire();
+        } else {
+            store.value.reset();
+            editor.reload();
+        }
+        QCOMPARE(editor.sitesSentence(u"school"_s, {}, {}), QString());
+        QVERIFY(editor.previewSite(u"two.example"_s, true).isEmpty());
+        QCOMPARE(editor.sitesProblem(), QString());
+    }
+
     void sitesSentence_data()
     {
         QTest::addColumn<int>("allowed");

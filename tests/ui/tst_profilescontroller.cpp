@@ -4,6 +4,7 @@
 #include "idtext.h"
 #include "fakeprofiles.h"
 #include "passwordinput.h"
+#include "profileicons.h"
 
 #include <QInputMethodEvent>
 #include <QSignalSpy>
@@ -155,6 +156,33 @@ private slots:
         QVERIFY(controller.iconId().isEmpty());
         fake.sessions().lockAll(ProfileSession::LockReason::Closing);
         QTRY_VERIFY(fake.sessions().allLocked());
+    }
+
+    void newIconIsNoneThatIsShownElsewhere()
+    {
+        FakeProfiles fake;
+        ProfilesController &controller = *fake.controller();
+        QSignalSpy changed(&controller, &ProfilesController::newProfileChanged);
+        const QString first = controller.newIconId();
+        controller.setOtherIcons({first});
+        QCOMPARE(changed.size(), 1);
+        const QString second = controller.newIconId();
+        QVERIFY(!second.isEmpty() && second != first);
+        controller.setOtherIcons({first, second});
+        QVERIFY(!QSet<QString>({first, second}).contains(controller.newIconId()));
+        // What the kid has picked stays.
+        controller.chooseIcon(first);
+        QCOMPARE(controller.newIconId(), first);
+        controller.forgetNewProfile();
+
+        // When there is no free one, only the other profiles count.
+        QSet<QString> all;
+        const ProfileIcons icons;
+        for (QString next = icons.nextIcon(all); !all.contains(next); next = icons.nextIcon(all))
+            all.insert(next);
+        QCOMPARE(all.size(), icons.rowCount({}));
+        controller.setOtherIcons(all);
+        QCOMPARE(controller.newIconId(), first);
     }
 
     void newProfileOpensWhereItWasMade()

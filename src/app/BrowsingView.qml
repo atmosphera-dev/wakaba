@@ -35,7 +35,16 @@ Item {
         displayedOwner?.leaveSurface()
         menu.close()
         displayedOwner = owner
-        displayedOwner?.showOn(surface)
+        if (displayedOwner)
+            displayedOwner.showOn(surface)
+        else
+            emptySurface()
+    }
+    // Nothing that was typed or chosen stays there without an owner, as with a locked profile.
+    function emptySurface() {
+        surface.putAddressDraft(undefined)
+        surface.goToSourcePlace(undefined)
+        surface.resetPointer()
     }
     function closeTransient() {
         about.close()
@@ -49,10 +58,7 @@ Item {
         closeTransient()
         displayedOwner.leaveSurface()
         displayedOwner = null
-        // Do not retain an edited address when there is no longer an owner.
-        surface.putAddressDraft(undefined)
-        surface.goToSourcePlace(undefined)
-        surface.resetPointer()
+        emptySurface()
     }
     function stop() {
         displayedOwner?.stop()
