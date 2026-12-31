@@ -533,6 +533,7 @@ private slots:
         QTest::newRow("all locked") << u"lock all"_s;
         QTest::newRow("locked by the screen") << u"screen"_s;
         QTest::newRow("locked while a page asks") << u"asking"_s;
+        QTest::newRow("locked behind a lock page") << u"behind"_s;
         QTest::newRow("Guest closed") << u"guest"_s;
         QTest::newRow("one of two windows closed") << u"window"_s;
     }
@@ -557,11 +558,18 @@ private slots:
         Holders holders(u"kolibri"_s);
         QVERIFY(holders.in(*p.windows).size() > 10);
 
+        if (how == u"behind") {
+            // What was typed in the address row belongs to the other place.
+            QTest::keyClick(window->window(), Qt::Key_Escape);
+            QVERIFY(Program::choose(window, u"school"_s));
+            QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
+        }
+
         QSignalSpy forgotten(p.windows->forgetting(), &Forgetting::forgotten);
         const auto *session = p.windows->sessions()->session(m_home);
         if (how == u"lock all")
             p.windows->closing()->lockAll();
-        else if (how == u"screen" || how == u"asking")
+        else if (how == u"screen" || how == u"asking" || how == u"behind")
             QVERIFY(p.windows->sessions()->session(m_home)->lock(
                     ProfileSession::LockReason::ScreenLock));
         else if (how == u"window")
