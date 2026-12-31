@@ -17,9 +17,14 @@ Item {
     required property bool ofProfile
     required property int place
     required property string handle
+    // Whether the kid is asked something here.
+    readonly property bool asking: siteRecords.visible
+                                   && siteRecords.question !== SiteRecordsPage.Question.None
     signal pickerRequested()
 
     ProfileRecordsPage {
+        id: siteRecords
+
         anchors.fill: parent
         visible: places.place === PlaceButtons.Place.Records
         controller: places.records

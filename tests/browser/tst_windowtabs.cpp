@@ -84,6 +84,29 @@ private slots:
         QCOMPARE(s.tabs.rowCount(), 3);
     }
 
+    // Programs that were started one after the other don't get ready in that order.
+    void startedInThisOrder()
+    {
+        Setup s;
+        s.tabs.noteStarted(s.first, 100);
+        const TabId third = s.tabs.addStarted(300);
+        QCOMPARE(s.tabs.activeTab(), s.first);
+        QVERIFY(!s.tabs.activeStartedAfter(300));
+        s.tabs.choose(third);
+        const TabId second = s.tabs.addStarted(200);
+        QVERIFY(s.tabs.activeStartedAfter(200));
+        QCOMPARE(s.ids(), QList<TabId>({s.first, second, third}));
+        // Not known when: it comes last, as whatever is opened in the window.
+        const TabId unknown = s.tabs.addStarted(0);
+        QVERIFY(!s.tabs.activeStartedAfter(0));
+        QCOMPARE(s.ids(), QList<TabId>({s.first, second, third, unknown}));
+        // Nothing gets in between what the kid has opened since then.
+        const TabId late = s.tabs.addStarted(150);
+        QCOMPARE(s.ids(), QList<TabId>({s.first, second, third, unknown, late}));
+        s.tabs.choose(unknown);
+        QVERIFY(!s.tabs.activeStartedAfter(150));
+    }
+
     void interruptedCloseQuestion_data()
     {
         QTest::addColumn<bool>("asking");
