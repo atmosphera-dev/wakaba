@@ -320,8 +320,11 @@ bool EncryptedProfile::setSettings(const ProfileSettings &settings)
     if (!before || !profilepreferences::write(m_context->native().context, settings)) {
         return false;
     }
-    if (applyAutoLock(settings.autoLock))
+    if (applyAutoLock(settings.autoLock)) {
+        if (settings.sites != before->sites)
+            m_context->setSites(settings.sites);
         return true;
+    }
     // A saved choice is not applied if Alloy refuses its runtime policy.
     profilepreferences::write(m_context->native().context, *before);
     applyAutoLock(before->autoLock);
@@ -460,6 +463,8 @@ void EncryptedProfile::finishContext(int opening, bool creating,
         if (self && self->m_opening == opening)
             self->saveCookiesSoon();
     };
+    // Before any page can be opened.
+    native->sites->setLists(stored->sites);
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;
     emit contextChanged();

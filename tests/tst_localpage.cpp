@@ -92,10 +92,16 @@ void TestLocalPage::needsNothingFromOutside()
 void TestLocalPage::saysWhatItIsAbout()
 {
     QVERIFY(localPage(LocalPage::NotAnAddress).contains(u"<h1>That is not an address</h1>"_s));
-    for (const LocalPage page :
-         {LocalPage::NoSuchPlace, LocalPage::NoAnswer, LocalPage::NotSafe, LocalPage::Blocked})
+    for (const LocalPage page : {LocalPage::NoSuchPlace, LocalPage::NoAnswer, LocalPage::NotSafe})
         QVERIFY(articleOf(localPage(page, Details)).contains(u"fieldbook.example"_s));
-    QVERIFY(localPage(LocalPage::Blocked, Details).contains(u"<p>A parent blocked it.</p>"_s));
+    // Where there is nothing to go back to, there is no link.
+    LocalPageDetails blocked = Details;
+    QVERIFY(articleOf(localPage(LocalPage::Blocked, blocked))
+                    .contains(u"<p>A parent blocked it.</p>"_s));
+    QVERIFY(!articleOf(localPage(LocalPage::Blocked, blocked)).contains(u"<a "_s));
+    blocked.back = QUrl(u"https://go-back.invalid/"_s);
+    QVERIFY(articleOf(localPage(LocalPage::Blocked, blocked))
+                    .contains(u"<a href=\"https://go-back.invalid/\">Go back</a>"_s));
     for (const LocalPage page : {LocalPage::Stopped, LocalPage::NoAnswer}) {
         QVERIFY(localPage(page, Details)
                         .contains(u"<a href=\"https://fieldbook.example/earth/volcanoes"

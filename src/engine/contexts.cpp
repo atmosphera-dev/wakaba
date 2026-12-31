@@ -92,6 +92,12 @@ void BrowsingContext::noteActivity()
         d->activity();
 }
 
+void BrowsingContext::setSites(const SiteLists &sites)
+{
+    d->sites->setLists(sites);
+    emit sitesChanged();
+}
+
 bool BrowsingContext::isReady() const
 {
     return d->context != nullptr;

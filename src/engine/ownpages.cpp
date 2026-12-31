@@ -7,6 +7,7 @@
 #include "include/wrapper/cef_stream_resource_handler.h"
 
 #include <QMutexLocker>
+#include <QRandomGenerator>
 
 #include <utility>
 
@@ -73,6 +74,45 @@ private:
     IMPLEMENT_REFCOUNTING(Redirect);
 };
 
+// Nothing is asked for, and nothing arrives.
+class Refusal : public CefResourceRequestHandler
+{
+public:
+    ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                     CefRefPtr<CefRequest>, CefRefPtr<CefCallback>) override
+    {
+        return RV_CANCEL;
+    }
+
+private:
+    IMPLEMENT_REFCOUNTING(Refusal);
+};
+
+QString reasonFor(SiteAnswer refusal, const QUrl &address)
+{
+    const QString site = siteToShow(address.host(QUrl::FullyEncoded));
+    switch (refusal) {
+    case SiteAnswer::Blocked:
+        return u"%1 is on this profile's list of blocked sites."_s.arg(site);
+    case SiteAnswer::NotAllowed:
+        return u"%1 is not on this profile's list of allowed sites."_s.arg(site);
+    case SiteAnswer::Unknown:
+        return u"Wakaba can't read this profile's lists of sites. Until it can, no pages open here."_s;
+    case SiteAnswer::Opens:
+        break;
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// Names that end like this belong to nobody.
+QUrl wayBack(const QString &mark)
+{
+    return QUrl(u"https://go-back.invalid/?"_s + mark);
+}
+
+constexpr auto scheme = "wakaba"_L1;
+constexpr auto closed = "closed"_L1;
+
 } // namespace
 
 std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
@@ -120,6 +160,26 @@ bool isWorthAnotherScheme(cef_errorcode_t problem)
     }
 }
 
+SiteAnswer OwnPageAnswers::mayShow(const QUrl &address) const
+{
+    return isSameDocument(address, OwnPages::notAnAddress()) || OwnPages::closedSite(address)
+            ? SiteAnswer::Opens
+            : m_sites->page(address);
+}
+
+void OwnPageAnswers::setLinks(bool wayBack, const QString &mark)
+{
+    const QMutexLocker lock(&m_mutex);
+    m_wayBack = wayBack;
+    m_mark = mark;
+}
+
+SiteAnswer OwnPageAnswers::lastRefusal() const
+{
+    const QMutexLocker lock(&m_mutex);
+    return m_refusal;
+}
+
 void OwnPageAnswers::expect(const QString &html)
 {
     const QMutexLocker lock(&m_mutex);
@@ -144,7 +204,23 @@ bool OwnPageAnswers::wasAnswered() const
 
 CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &address)
 {
+    // The lists have changed since the view was asked about it.
+    if (mayShow(address) != SiteAnswer::Opens)
+        return new Refusal;
+    const std::optional<QUrl> site = OwnPages::closedSite(address);
+    const SiteAnswer refusal = site ? m_sites->page(*site) : SiteAnswer::Opens;
+    if (site && refusal == SiteAnswer::Opens)
+        return new Refusal;
     const QMutexLocker lock(&m_mutex);
+    m_refusal = refusal;
+    if (site) {
+        m_answered = true;
+        return new Answer(localPage(LocalPage::Blocked,
+                                    {.address = *site,
+                                     .reason = reasonFor(refusal, *site),
+                                     .back = m_wayBack ? wayBack(m_mark) : QUrl()})
+                                  .toUtf8());
+    }
     if (!m_redirect.isEmpty())
         return new Redirect(std::exchange(m_redirect, {}));
     // Always answered here, also when the kid comes back to it.
@@ -160,8 +236,38 @@ OwnPages::OwnPages(Callbacks callbacks) : m_callbacks(std::move(callbacks)) { }
 
 QUrl OwnPages::notAnAddress()
 {
-    // Names that end like this belong to nobody.
     return QUrl(u"https://not-an-address.invalid/"_s);
+}
+
+void OwnPages::registerScheme(CefRawPtr<CefSchemeRegistrar> registrar)
+{
+    // Without a host in it. No site may show or link to it.
+    registrar->AddCustomScheme(scheme.data(), CEF_SCHEME_OPTION_DISPLAY_ISOLATED);
+}
+
+QUrl OwnPages::closedAddress(const QUrl &site)
+{
+    QUrl address;
+    address.setScheme(scheme);
+    address.setPath(closed);
+    address.setQuery(QString::fromLatin1(QUrl::toPercentEncoding(
+                             QString::fromLatin1(site.toEncoded(QUrl::RemoveFragment)))),
+                     QUrl::StrictMode);
+    return address;
+}
+
+std::optional<QUrl> OwnPages::closedSite(const QUrl &address)
+{
+    if (address.scheme() != scheme || address.path() != closed)
+        return std::nullopt;
+    const QUrl site = QUrl::fromEncoded(
+            QByteArray::fromPercentEncoding(address.query(QUrl::FullyEncoded).toLatin1()));
+    return linkTarget(site).isEmpty() ? std::nullopt : std::optional(site);
+}
+
+void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
+{
+    m_answers = new OwnPageAnswers(std::move(sites));
 }
 
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
@@ -209,7 +315,25 @@ bool OwnPages::allows(const QUrl &address, Source source)
 {
     if (source != Source::Wakaba && isSameDocument(address, notAnAddress()))
         return false;
+    const std::optional<QUrl> site = closedSite(address);
+    if (site && source != Source::Wakaba)
+        return false;
+    // The kid came back to it, and by now the site opens.
+    if (site && m_answers->mayShow(*site) == SiteAnswer::Opens) {
+        m_callbacks.followed(*site);
+        return false;
+    }
+    const bool isRefused = m_answers->mayShow(address) != SiteAnswer::Opens;
+    if (site) {
+        m_mark = QString::number(QRandomGenerator::system()->generate64(), 36)
+                + QString::number(QRandomGenerator::system()->generate64(), 36);
+        m_answers->setLinks(m_wayBack, m_mark);
+    }
     if (source == Source::Redirect) {
+        if (isRefused) {
+            m_callbacks.refused(address);
+            return false;
+        }
         // Until Alloy has begun with the newest, this is still about an earlier one.
         if (!m_newest || !m_newest->isEmpty())
             m_newest = address;
@@ -221,13 +345,21 @@ bool OwnPages::allows(const QUrl &address, Source source)
         // The only way out of these pages is the address they name. Wakaba goes there by
         // itself: to the site this is a visit and not a link from somewhere.
         if (m_shown) {
-            if (isSameDocument(address, m_address))
+            if (m_refusal != SiteAnswer::Opens && address == wayBack(m_mark))
+                m_callbacks.wentBack();
+            else if (isSameDocument(address, m_address))
                 m_callbacks.followed(m_address);
             return false;
         }
     }
-    // That page names no address.
-    if (isSameDocument(address, notAnAddress()))
+    // The site isn't even asked for: what it has stored could answer.
+    if (isRefused) {
+        giveUp();
+        m_callbacks.refused(address);
+        return false;
+    }
+    // These pages have no link to an address.
+    if (site || isSameDocument(address, notAnAddress()))
         m_address.clear();
     m_newest = address;
     m_earlierIsOwn = m_answers->wasAnswered();
@@ -254,6 +386,13 @@ bool OwnPages::arrived(const QUrl &address)
     m_newest.reset();
     m_underWay = false;
     giveUp();
+    // Whoever has a hold on the window can empty it, and nobody is asked about that. Then
+    // nothing in it is Wakaba's any more.
+    if (address.scheme() == "about"_L1) {
+        setShown(false, false);
+        return true;
+    }
+    m_refusal = m_answers->lastRefusal();
     if (!m_answers->wasAnswered())
         setAttempts({}, {});
     setShown(m_answers->wasAnswered(), false);

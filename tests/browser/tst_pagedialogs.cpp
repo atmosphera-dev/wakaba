@@ -202,6 +202,34 @@ private slots:
         QCOMPARE(stayed.size(), 0);
     }
 
+    // Wakaba goes elsewhere instead of where the kid went.
+    void agreedToLeaveOnlyOnce()
+    {
+        PageDialogs dialogs;
+        // Nobody was asked yet.
+        dialogs.redirected();
+        dialogs.askToLeave(false, answer(u"leave: "_s));
+        QCOMPARE(dialogs.kind(), Kind::Leave);
+        dialogs.accept();
+        dialogs.redirected();
+        dialogs.askToLeave(false, answer(u"again: "_s));
+        QCOMPARE(dialogs.kind(), Kind::None);
+        QCOMPARE(m_answers, QStringList({u"leave: yes "_s, u"again: yes "_s}));
+
+        // For this once.
+        dialogs.askToLeave(false, answer(u"later: "_s));
+        QCOMPARE(dialogs.kind(), Kind::Leave);
+        dialogs.dismiss();
+        dialogs.redirected();
+        dialogs.askToLeave(false, answer(u"no: "_s));
+        QCOMPARE(dialogs.kind(), Kind::Leave);
+        dialogs.accept();
+        dialogs.redirected();
+        dialogs.pageStarted();
+        dialogs.askToLeave(false, answer(u"new page: "_s));
+        QCOMPARE(dialogs.kind(), Kind::Leave);
+    }
+
     void leaving_data()
     {
         QTest::addColumn<bool>("closing");

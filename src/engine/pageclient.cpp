@@ -133,9 +133,9 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser>, CefCursorHandle, cef_curs
     return true;
 }
 
-bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &)
+bool PageClient::CanDownload(CefRefPtr<CefBrowser>, const CefString &url, const CefString &)
 {
-    return mayDownload();
+    return mayDownload() && m_callbacks.mayFetch(QUrl(toQString(url)));
 }
 
 bool PageClient::mayDownload() const
@@ -147,6 +147,9 @@ bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadIt
                                   const CefString &suggestedName,
                                   CefRefPtr<CefBeforeDownloadCallback> callback)
 {
+    // It can come from somewhere else than the link said.
+    if (!m_released && !m_callbacks.mayFetch(QUrl(toQString(item->GetURL()))))
+        return false;
     return m_downloads.begin(item, toQString(suggestedName), callback);
 }
 

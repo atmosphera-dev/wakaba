@@ -70,6 +70,8 @@ public:
         std::function<void()> processGone;
         // Whether the user is on this page. Only then it may offer a download.
         std::function<bool()> inUse;
+        // Whether a file may come from this address. If not, the view says why.
+        std::function<bool(const QUrl &address)> mayFetch;
         // A requested close (including a script), or unrequested native retirement.
         std::function<void(bool requested)> closed;
     };

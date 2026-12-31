@@ -169,6 +169,14 @@ wakaba_use_alloy_runtime(tst_profiletabs)
 add_test(NAME profiletabs COMMAND tst_profiletabs)
 set_tests_properties(profiletabs PROPERTIES RUN_SERIAL ON TIMEOUT 1200)
 
+# The lists of sites of a profile, with every way to a page.
+qt_add_executable(tst_sitelists tst_sitelists.cpp siteserver.h)
+target_include_directories(tst_sitelists PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_sitelists PRIVATE wakaba_browserfortests)
+wakaba_use_alloy_runtime(tst_sitelists)
+add_test(NAME sitelists COMMAND tst_sitelists)
+set_tests_properties(sitelists PROPERTIES RUN_SERIAL ON TIMEOUT 1500)
+
 qt_add_executable(tst_profileflow tst_profileflow.cpp profilewindowfortests.h)
 target_include_directories(tst_profileflow PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(tst_profileflow PRIVATE wakaba_browserfortests Alloy::wrapper)

@@ -19,6 +19,7 @@ enum class LocalPage {
     NoAnswer,
     // The certificate is not good. There is no way around it.
     NotSafe,
+    // The profile's own lists don't let it open.
     Blocked,
     // The page's process is gone.
     Stopped,
@@ -31,6 +32,8 @@ struct LocalPageDetails
     QUrl address = {};
     // For Blocked: why, in a sentence for the kid.
     QString reason = {};
+    // For Blocked: where "Go back" leads. Without it there is nothing to go back to.
+    QUrl back = {};
 };
 
 // The whole page as HTML. It has no script and asks for nothing from outside.

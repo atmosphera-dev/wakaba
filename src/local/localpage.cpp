@@ -60,6 +60,13 @@ QString pageTemplate(LocalPage page)
     return QString::fromUtf8(resource(u"pages/%1.html"_s.arg(fileName(page))));
 }
 
+QString wayBack(const QUrl &address)
+{
+    if (address.isEmpty())
+        return {};
+    return u"<a href=\"%1\">Go back</a>"_s.arg(linkTarget(address).toHtmlEscaped());
+}
+
 } // namespace
 
 QString filledTemplate(const QString &text, const QHash<QString, QString> &values)
@@ -90,6 +97,7 @@ QString localPage(LocalPage page, const LocalPageDetails &details)
                                   {u"host"_s, details.address.host().toHtmlEscaped()},
                                   {u"link"_s, linkTarget(details.address).toHtmlEscaped()},
                                   {u"reason"_s, details.reason.toHtmlEscaped()},
+                                  {u"back"_s, wayBack(details.back)},
                           });
 }
 

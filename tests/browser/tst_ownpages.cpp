@@ -23,10 +23,14 @@ private:
     {
         QList<QUrl> loaded;
         QList<QUrl> followed;
+        QList<QUrl> refused;
+        int wentBack = 0;
         int changes = 0;
         OwnPages pages{{
                 .load = [this](const QUrl &address) { loaded << address; },
                 .followed = [this](const QUrl &address) { followed << address; },
+                .refused = [this](const QUrl &address) { refused << address; },
+                .wentBack = [this] { ++wentBack; },
                 .changed = [this] { ++changes; },
         }};
 
@@ -361,6 +365,98 @@ private slots:
         QVERIFY(setup.pages.isComing());
         QVERIFY(setup.pages.arrived(other));
         QVERIFY(!setup.pages.isComing());
+    }
+
+    void closedAddress()
+    {
+        const QUrl closed = OwnPages::closedAddress(m_site);
+        QCOMPARE(closed.host(), QString());
+        QCOMPARE(QUrl::fromEncoded(closed.toEncoded()), closed);
+        // Without the place in the page.
+        QCOMPARE(OwnPages::closedSite(closed), std::optional(QUrl(u"https://site.example/a?b"_s)));
+        const QUrl nasty = QUrl::fromEncoded("https://site.example/a%2Fb?c=%26d&e=f%20g");
+        QCOMPARE(OwnPages::closedSite(OwnPages::closedAddress(nasty)), std::optional(nasty));
+        for (const char *other :
+             {"https://site.example/", "wakaba:closed", "wakaba:closed?a",
+              "wakaba:other?https%3A%2F%2Fsite.example%2F", "wakaba:closed?javascript%3Aalert(1)",
+              "https:closed?https%3A%2F%2Fsite.example%2F"})
+            QCOMPARE(OwnPages::closedSite(QUrl::fromEncoded(other)), std::nullopt);
+    }
+
+    // The lists of a profile don't let the site open. It isn't asked for, not even through what
+    // it has stored; Wakaba's page is elsewhere.
+    void refusedSite()
+    {
+        Setup setup;
+        const auto sites = std::make_shared<SiteGate>();
+        sites->setLists({.blocked = {u"site.example"_s}});
+        setup.pages.setSites(sites);
+        setup.pages.setAttempts(m_site, QUrl(u"http://site.example/a"_s));
+        for (const Source source : {Source::Wakaba, Source::Page, Source::Redirect})
+            QVERIFY(!setup.pages.allows(m_site, source));
+        QCOMPARE(setup.refused, QList<QUrl>({m_site, m_site, m_site}));
+        QCOMPARE(setup.loaded, QList<QUrl>());
+
+        const QUrl closed = OwnPages::closedAddress(m_site);
+        // Only Wakaba can send the view there.
+        QVERIFY(!setup.pages.allows(closed, Source::Page));
+        QVERIFY(!setup.pages.allows(closed, Source::Redirect));
+        QVERIFY(setup.request(closed));
+        setup.pages.arrived(closed);
+        QVERIFY(setup.pages.isShown());
+        QCOMPARE(setup.pages.refusal(), SiteAnswer::Blocked);
+
+        QVERIFY(!setup.request(m_other));
+        setup.pages.arrived(m_other);
+        QVERIFY(!setup.pages.isShown());
+        QCOMPARE(setup.pages.refusal(), SiteAnswer::Opens);
+    }
+
+    // The page that opened this one has a hold on it, and can send it somewhere.
+    void othersCantUseTheLinks()
+    {
+        Setup setup;
+        const auto sites = std::make_shared<SiteGate>();
+        sites->setLists({.blocked = {u"site.example"_s}});
+        setup.pages.setSites(sites);
+        const QUrl closed = OwnPages::closedAddress(m_site);
+        setup.request(closed);
+        setup.pages.arrived(closed);
+        for (const char *address :
+             {"https://go-back.invalid/", "https://go-back.invalid/?", "https://go-back.invalid/?1",
+              "https://site.example/a?b", "https://other.example/"})
+            QVERIFY(!setup.pages.allows(QUrl::fromEncoded(address), Source::Page));
+        QCOMPARE(setup.wentBack, 0);
+        QCOMPARE(setup.followed, QList<QUrl>());
+        QCOMPARE(setup.refused, QList<QUrl>());
+
+        // It can empty the window, but then nothing there is Wakaba's.
+        setup.pages.arrived(QUrl(u"about:blank"_s));
+        QVERIFY(!setup.pages.isShown());
+        QCOMPARE(setup.pages.refusal(), SiteAnswer::Opens);
+    }
+
+    // The kid comes back to it when the site may be shown again.
+    void closedPageLeadsToTheSiteAgain()
+    {
+        Setup setup;
+        QVERIFY(!setup.pages.allows(OwnPages::closedAddress(m_site), Source::Wakaba));
+        QCOMPARE(setup.followed, QList<QUrl>{QUrl(u"https://site.example/a?b"_s)});
+        QVERIFY(setup.pages.answers()->handlerFor(OwnPages::closedAddress(m_site)));
+    }
+
+    // Alloy's request for an earlier page can come after a newer one was asked for.
+    void refusedSiteIsNeverAskedItself()
+    {
+        Setup setup;
+        const auto sites = std::make_shared<SiteGate>();
+        setup.pages.setSites(sites);
+        QVERIFY(setup.pages.allows(m_site, Source::Wakaba));
+        sites->setLists({.blocked = {u"site.example"_s}});
+        QVERIFY(setup.pages.allows(m_other, Source::Wakaba));
+        QVERIFY(!setup.pages.answers()->handlerFor(m_other));
+        QVERIFY(setup.pages.answers()->handlerFor(m_site));
+        QVERIFY(setup.pages.answers()->handlerFor(m_site));
     }
 
     void ownPageArrivesLate()

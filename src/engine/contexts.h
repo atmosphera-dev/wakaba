@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "siterules.h"
+
 #include <QObject>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -50,6 +52,9 @@ public:
     // A page is there, or went on. It may have stored something that is worth saving.
     void notePageChange();
 
+    // Which sites open here, from now on and in the pages that are open already.
+    void setSites(const SiteLists &sites);
+
     bool isReady() const;
     bool isUnprotected() const;
     const Native &native() const;
@@ -57,6 +62,7 @@ public:
 signals:
     void readyChanged();
     void unprotectedChanged();
+    void sitesChanged();
 
 private:
     void watchLists();

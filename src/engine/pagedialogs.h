@@ -95,6 +95,9 @@ public:
     // The page wants to be asked before it is left. Always shown, because it can't trap
     // anybody: leaving ends it. The engine doesn't tell which frame wants it.
     void askToLeave(bool isReload, Answer answer);
+    // The kid went somewhere, and Wakaba goes elsewhere instead. If they have agreed to leave
+    // the page for that, it can't ask a second time.
+    void redirected() { m_agreedBefore = m_agreed; }
     // The engine doesn't need an answer any more.
     void withdraw();
     // The page or its view is ending, not asking permission. Settle the callback before
@@ -150,6 +153,9 @@ private:
     int m_asked = 0;
     bool m_silenced = false;
     bool m_leaving = false;
+    // Whether the kid said yes to the last question about leaving, and whether that still counts.
+    bool m_agreed = false;
+    bool m_agreedBefore = false;
     bool m_closing = false;
     bool m_startsOver = false;
     bool m_isPageBusy = false;

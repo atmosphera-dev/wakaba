@@ -4,8 +4,10 @@
 #pragma once
 
 #include "localpage.h"
+#include "sitegate.h"
 
 #include "include/cef_request_handler.h"
+#include "include/cef_scheme.h"
 
 #include <QByteArray>
 #include <QMutex>
@@ -13,6 +15,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace wakaba {
@@ -29,6 +32,20 @@ bool isWorthAnotherScheme(cef_errorcode_t problem);
 class OwnPageAnswers : public CefBaseRefCounted
 {
 public:
+    // Without lists of sites everything opens.
+    explicit OwnPageAnswers(std::shared_ptr<const SiteGate> sites = std::make_shared<SiteGate>())
+        : m_sites(std::move(sites))
+    {
+    }
+
+    // Whether this page may be shown. Wakaba's own always may.
+    SiteAnswer mayShow(const QUrl &address) const;
+    // For the page about a site that may not be shown: whether there is something to go back
+    // to, and the mark that makes its links work.
+    void setLinks(bool wayBack, const QString &mark);
+    // Why the last answer was that page.
+    SiteAnswer lastRefusal() const;
+
     // A page is about to be requested. With html, the answer is that and not the site's.
     void expect(const QString &html = {});
     // A page is about to be requested, and the answer is to look at another address.
@@ -36,11 +53,16 @@ public:
     // Whether that request was answered here with a page.
     bool wasAnswered() const;
 
-    // Null when the site itself should answer. Called on Alloy's IO thread.
+    // Null when the site itself should answer. Called on Alloy's IO thread. A site that may not
+    // be shown never does, whatever was expected: requests can come out of order.
     CefRefPtr<CefResourceRequestHandler> handlerFor(const QUrl &address);
 
 private:
+    const std::shared_ptr<const SiteGate> m_sites;
     mutable QMutex m_mutex;
+    bool m_wayBack = false;
+    QString m_mark;
+    SiteAnswer m_refusal = SiteAnswer::Opens;
     QByteArray m_html;
     QUrl m_redirect;
     bool m_answered = false;
@@ -52,6 +74,11 @@ private:
 //
 // Such a page is loaded from the address it is about, so Back, Forward and Reload work as
 // for every page. It can't act for the site: it has an origin of its own.
+//
+// Only the page about a site that may not be shown is somewhere else, at an address that no
+// site can have; see closedAddress(). The site could have left something behind that answers
+// at its own address, and the page names the other profiles. It isn't on the web at all, or
+// Alloy would keep a record of it.
 class OwnPages
 {
 public:
@@ -66,6 +93,11 @@ public:
         // The kid followed the link of the shown page. Alloy is still asking about it, so
         // the address can only be opened later.
         std::function<void(const QUrl &)> followed;
+        // This site may not be shown. Wakaba's page about that is at closedAddress(), and can't
+        // be opened at once either.
+        std::function<void(const QUrl &)> refused;
+        // The kid wants to go back from that page; the same.
+        std::function<void()> wentBack;
         // isShown() or isEngineMessage() has changed.
         std::function<void()> changed;
     };
@@ -74,6 +106,14 @@ public:
 
     // The address of the page "not an address". It exists nowhere else.
     static QUrl notAnAddress();
+    // To be called in every process when Alloy asks for them.
+    static void registerScheme(CefRawPtr<CefSchemeRegistrar> registrar);
+    // Where the page about a site that may not be shown is, and which site one is about.
+    static QUrl closedAddress(const QUrl &site);
+    static std::optional<QUrl> closedSite(const QUrl &address);
+
+    // The lists of sites that count, before the view goes anywhere.
+    void setSites(std::shared_ptr<const SiteGate> sites);
 
     // Whether the page in the view is one of Wakaba's.
     bool isShown() const { return m_shown; }
@@ -91,6 +131,10 @@ public:
     bool showStopped(const QUrl &address);
     // The kid goes somewhere else.
     void cancel();
+    // Where the newest navigation leads by now, if Alloy has begun with it.
+    QUrl underWay() const { return m_newest.value_or(QUrl()); }
+    // Whether that page can offer to go back; before it is asked for.
+    void setWayBack(bool exists) { m_wayBack = exists; }
     // The page was closed.
     void reset();
 
@@ -106,6 +150,9 @@ public:
     // False when there is no own page left to try.
     bool failed(cef_errorcode_t problem, const QUrl &address);
 
+    // Why the view shows Wakaba's page instead of the site. Opens when it doesn't.
+    SiteAnswer refusal() const { return m_shown ? m_refusal : SiteAnswer::Opens; }
+
     CefRefPtr<OwnPageAnswers> answers() const { return m_answers; }
 
 private:
@@ -115,7 +162,8 @@ private:
     void setShown(bool ownPage, bool engineMessage);
 
     const Callbacks m_callbacks;
-    const CefRefPtr<OwnPageAnswers> m_answers = new OwnPageAnswers;
+    CefRefPtr<OwnPageAnswers> m_answers = new OwnPageAnswers;
+    SiteAnswer m_refusal = SiteAnswer::Opens;
     // What the shown page, or the one that is coming, is about.
     QUrl m_address;
     QString m_html;
@@ -135,6 +183,10 @@ private:
     std::optional<QUrl> m_newest;
     // Whether the page asked for before that one is Wakaba's.
     bool m_earlierIsOwn = false;
+    bool m_wayBack = false;
+    // Only in the page about a site that may not be shown. Whoever has a hold on its window, like
+    // the page that opened it, can send it to an address, but doesn't know this.
+    QString m_mark;
 };
 
 } // namespace wakaba

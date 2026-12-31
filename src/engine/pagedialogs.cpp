@@ -124,6 +124,10 @@ void PageDialogs::askToLeave(bool isReload, Answer answer)
 {
     // The page's own question would never be answered otherwise.
     dismiss();
+    if (std::exchange(m_agreedBefore, false) && !m_closing) {
+        answer(true, {});
+        return;
+    }
     const Kind kind = m_closing ? Kind::Close : isReload ? Kind::Reload : Kind::Leave;
     show({kind, {}, {}, {}, std::move(answer)});
 }
@@ -176,6 +180,8 @@ void PageDialogs::pageStarted()
     withdraw();
     m_leaving = false;
     m_closing = false;
+    m_agreed = false;
+    m_agreedBefore = false;
     if (std::exchange(m_startsOver, false)) {
         m_asked = 0;
         m_silenced = false;
@@ -211,6 +217,8 @@ void PageDialogs::finish(bool accepted, const QString &text)
             || question.kind == Kind::Close;
     if (isAboutLeaving && !accepted)
         stay();
+    if (isAboutLeaving)
+        m_agreed = accepted && question.kind != Kind::Close;
     emit changed();
     // Last: the page goes on, and may ask the next question at once.
     question.answer(accepted, text);

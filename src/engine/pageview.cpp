@@ -85,6 +85,8 @@ struct PageView::Private
             if (closeQuestion.asking())
                 endLoading();
             closeQuestion.cancel();
+            // Nobody was bothered with the lists of sites meanwhile.
+            QMetaObject::invokeMethod(q, [this] { checkSites(); }, Qt::QueuedConnection);
         });
         QObject::connect(&dialogs, &PageDialogs::startedOver, q, [this] {
             if (client)
@@ -149,6 +151,19 @@ struct PageView::Private
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
                     },
+            .refused =
+                    [this](const QUrl &site) {
+                        dialogs.redirected();
+                        showClosed(site);
+                    },
+            .wentBack =
+                    [this] {
+                        const auto go = [this, choice = navigation] {
+                            if (choice == navigation)
+                                goBack(Past::Refused);
+                        };
+                        QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
+                    },
             .changed =
                     [this] {
                         emit q->ownPageChanged();
@@ -208,6 +223,14 @@ struct PageView::Private
     void updateEmpty();
     void load();
     void navigate(const QUrl &destination);
+    enum class Past { Closed, Refused };
+    int stepsBack(Past what, bool fromHere = false) const;
+    void goBack(Past what);
+    void showClosed(const QUrl &site);
+    bool mayFetch(const QUrl &address);
+    bool isWrongPage() const;
+    void askAgain();
+    void checkSites();
     bool hasSentForm() const;
     void leave();
     void close();
@@ -266,6 +289,7 @@ void PageView::Private::openWhenPossible()
 
 void PageView::Private::makeClient()
 {
+    ownPages.setSites(context->native().sites);
     client = new PageClient(callbacks(),
                             {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
                             context->native().pages, ownPages.answers());
@@ -385,6 +409,8 @@ PageClient::Callbacks PageView::Private::callbacks()
         else if (wasClosing)
             closeAnyway();
         emit q->arrived();
+        // The lists of sites may have changed while it was on its way.
+        QMetaObject::invokeMethod(q, [this] { checkSites(); }, Qt::QueuedConnection);
     };
     result.popupAsked = [this](PopupRequest &request) {
         // One for each click: for Alloy, a click counts for as many as the page likes.
@@ -409,6 +435,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     };
     // A link that the user opened behind this tab can turn out to be a file.
     result.inUse = [this] { return isShown() || (expecting && !hasPage); };
+    result.mayFetch = [this](const QUrl &file) { return mayFetch(file); };
     result.closed = [this](bool requested) { forget(requested); };
     return result;
 }
@@ -441,7 +468,11 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 // Told for each page, also when its address is the same.
 void PageView::Private::setShownAddress(const QString &shown)
 {
-    shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString() : shown;
+    // The address row is about the site, and not about where Wakaba says that it doesn't open.
+    const std::optional<QUrl> closed = OwnPages::closedSite(QUrl(shown));
+    shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString()
+            : closed                                       ? closed->toString(QUrl::FullyEncoded)
+                                                           : shown;
     emit q->shownAddressChanged();
 }
 
@@ -494,11 +525,117 @@ void PageView::Private::navigate(const QUrl &destination)
 {
     // Going to where the view is would add a step to the history, and with a place in the
     // address it would only be a jump inside an own page.
-    const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment);
+    const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment)
+            && ownPages.refusal() == SiteAnswer::Opens;
     if (isHere && (processGone || ownPages.isShown()) && !hasSentForm())
         browser->Reload();
     else
         browser->GetMainFrame()->LoadURL(destination.toEncoded().toStdString());
+}
+
+// How far back the last page is that isn't Wakaba's about a closed site, or not at such a site
+// either; 0 if there is none. With fromHere, the page that is there counts, too.
+int PageView::Private::stepsBack(Past what, bool fromHere) const
+{
+    class Visitor : public CefNavigationEntryVisitor
+    {
+    public:
+        bool Visit(CefRefPtr<CefNavigationEntry> entry, bool isCurrent, int, int) override
+        {
+            before.append(QUrl::fromEncoded(entry->GetURL().ToString().c_str()));
+            return !isCurrent;
+        }
+        // Up to the page that is there.
+        QList<QUrl> before;
+
+    private:
+        IMPLEMENT_REFCOUNTING(Visitor);
+    };
+    const CefRefPtr<Visitor> visitor = new Visitor;
+    if (browser)
+        browser->GetHost()->GetNavigationEntries(visitor, false);
+    const QList<QUrl> &entries = visitor->before;
+    for (int steps = fromHere ? 0 : 1; steps < entries.size(); ++steps) {
+        const QUrl &address = entries.at(entries.size() - 1 - steps);
+        // A new tab begins with an empty page.
+        if (!address.isEmpty() && address.scheme() != u"about" && !OwnPages::closedSite(address)
+            && (what == Past::Closed || ownPages.answers()->mayShow(address) == SiteAnswer::Opens))
+            return fromHere ? steps + 1 : steps;
+    }
+    return 0;
+}
+
+void PageView::Private::goBack(Past what)
+{
+    const int steps = stepsBack(what);
+    if (steps == 0)
+        return;
+    leave();
+    setPendingAddress({});
+    if (steps == 1)
+        browser->GoBack();
+    else
+        browser->GetMainFrame()->ExecuteJavaScript("history.go(-" + std::to_string(steps) + ")", {},
+                                                   0);
+}
+
+// Not from inside of Alloy's own work on the page.
+void PageView::Private::showClosed(const QUrl &site)
+{
+    const auto go = [this, site, choice = navigation] {
+        if (!browser || choice != navigation)
+            return;
+        setPendingAddress(site);
+        setPage(true, hasPage);
+        ownPages.setWayBack(stepsBack(Past::Refused, true) > 0);
+        navigate(OwnPages::closedAddress(site));
+    };
+    QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
+}
+
+// A link to a file doesn't go to its address. When nothing may come from there, the view says
+// why.
+bool PageView::Private::mayFetch(const QUrl &file)
+{
+    if (ownPages.answers()->mayShow(file) == SiteAnswer::Opens)
+        return true;
+    showClosed(file);
+    return false;
+}
+
+// Whether the page that is there is not what the lists of sites say now. Only the page itself can
+// be the reason to stay: it is told that it is left.
+bool PageView::Private::isWrongPage() const
+{
+    return ownPages.answers()->mayShow(QUrl(shownAddress)) != ownPages.refusal();
+}
+
+// Goes to the same site again, or to Wakaba's page about it.
+void PageView::Private::askAgain()
+{
+    const QUrl site(shownAddress);
+    leave();
+    if (ownPages.answers()->mayShow(site) == SiteAnswer::Opens) {
+        setPendingAddress(site);
+        setPage(true, hasPage);
+        navigate(site);
+    } else {
+        showClosed(site);
+    }
+}
+
+// The lists of sites have changed, or this page was on its way when they did.
+void PageView::Private::checkSites()
+{
+    if (!browser || closeQuestion.asking() || closingTime.isActive())
+        return;
+    const QUrl next = ownPages.underWay();
+    if (ownPages.answers()->mayShow(next) != SiteAnswer::Opens) {
+        leave();
+        showClosed(next);
+    } else if (hasPage && !stopped && !shownAddress.isEmpty() && next.isEmpty() && isWrongPage()) {
+        askAgain();
+    }
 }
 
 // Whether the page is the answer to a form. Alloy doesn't send one again by itself.
@@ -788,6 +925,7 @@ void PageView::setContext(BrowsingContext *context)
     d->context = context;
     if (context) {
         connect(context, &BrowsingContext::readyChanged, this, [this] { d->openWhenPossible(); });
+        connect(context, &BrowsingContext::sitesChanged, this, [this] { d->checkSites(); });
         // Its pages are closed with it. One that Alloy was still opening never says so.
         connect(context, &QObject::destroyed, this, [this] { d->forget(); });
     }
@@ -877,7 +1015,10 @@ void PageView::reload()
     d->leave();
     d->setPendingAddress({});
     d->browser->GetHost()->SetFocus(hasActiveFocus());
-    d->browser->Reload();
+    if (d->isWrongPage() || d->ownPages.refusal() != SiteAnswer::Opens)
+        d->askAgain();
+    else
+        d->browser->Reload();
 }
 
 void PageView::stop()
@@ -909,9 +1050,9 @@ void PageView::goBack()
 {
     if (!d->browser || !canGoBack())
         return;
-    d->leave();
-    d->setPendingAddress({});
-    d->browser->GoBack();
+    // Before Wakaba's page can be the site itself, and before the site that page.
+    d->goBack(d->ownPages.refusal() == SiteAnswer::Opens ? Private::Past::Closed
+                                                         : Private::Past::Refused);
 }
 
 void PageView::goForward()

@@ -10,6 +10,7 @@
 #include "listfiles.h"
 #include "messagepump.h"
 #include "openpages.h"
+#include "ownpages.h"
 #include "platform.h"
 #include "privatefolder.h"
 #include "savetarget.h"
@@ -83,6 +84,11 @@ public:
         addTo(commandLine, "disable-features", "AdblockDATCache");
     }
 
+    void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override
+    {
+        OwnPages::registerScheme(registrar);
+    }
+
     void OnRegisterCustomPreferences(cef_preferences_type_t type,
                                      CefRawPtr<CefPreferenceRegistrar> registrar) override
     {
@@ -111,6 +117,12 @@ public:
     void OnBeforeCommandLineProcessing(const CefString &, CefRefPtr<CefCommandLine>) override
     {
         platform::leaveEndToProgram();
+    }
+
+    // The same ones as in the browser process.
+    void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override
+    {
+        OwnPages::registerScheme(registrar);
     }
 
 private:
