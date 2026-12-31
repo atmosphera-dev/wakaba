@@ -1120,10 +1120,11 @@ private slots:
         QVERIFY(Program::isShown(opened));
         QTRY_COMPARE(passwordInputs(opened->window()).size(), 1);
         QCOMPARE(opened->entries()->profile(), m_school);
+        // Nobody else does that where there is no window manager.
+        QVERIFY(Program::use(opened));
         QTRY_VERIFY(passwordInputs(opened->window()).first()->hasActiveFocus());
         QVERIFY(areLinksThere(page));
         // A wrong password changes nothing, and nothing was asked for yet.
-        QVERIFY(Program::use(opened));
         QVERIFY(submitUnlock(opened->window(), u"wrong"_s));
         QVERIFY(hasText(opened, u"Wrong password. You can try as often as you like."_s));
         QCOMPARE(p.server.requests(), QStringList());
