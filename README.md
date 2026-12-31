@@ -116,6 +116,6 @@ made them from DM Sans, Source Serif 4 and JetBrains Mono. The files in
 `src/thirdparty/interactive` are InterActive's, under LGPL-3.0-or-later; see the README
 there.
 
-The 50 profile icons in `assets/profile-icons` were generated for Wakaba with
-`qwen_image_2.1_turbo_bf16`. The supplied icon pack does not state a license
-or name a copyright holder.
+The GPL does not cover the 50 profile icons in `assets/profile-icons`. They were
+generated with Qwen-Image-2.1-Turbo and are for non-commercial use only, under terms of
+their own: [assets/profile-icons/LICENSE](assets/profile-icons/LICENSE).
