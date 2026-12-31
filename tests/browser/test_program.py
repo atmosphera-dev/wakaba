@@ -284,10 +284,33 @@ class TestProgram(unittest.TestCase):
         self.assertEqual(files(Path(program).parent), program_files)
 
     def test_wrong_arguments(self):
-        for argument in ('--no-sandbox', 'chrome://version', 'not an address'):
+        for number, argument in enumerate(('--no-sandbox', 'chrome://version', '/etc/hostname')):
             with self.subTest(argument=argument):
-                result = subprocess.run([program, argument], capture_output=True, timeout=30)
-                self.assertEqual(result.returncode, 2)
+                directory = Path(self.directory) / f'wrong{number}'
+                directory.mkdir()
+                run = Run(directory, argument)
+                self.addCleanup(run.process.wait)
+                self.addCleanup(run.process.kill)
+                # The page that says so, and nothing else.
+                wait_for(run.window, 'the window')
+                time.sleep(2)
+                self.assertIsNone(run.process.poll())
+                self.assertEqual(run.close(), 0)
+
+    def test_many_links_quickly(self):
+        run = self.start('one', 'first')
+        paths = [str(number) for number in range(20)]
+        starts = []
+        for path in paths:
+            starts.append(self.start_again('one', path))
+            # As fast as somebody can click.
+            time.sleep(0.15)
+        for start in starts:
+            self.assertEqual(start.process.wait(timeout=60), 0)
+        wait_for(lambda: len(self.pages.asked) == 21, 'all pages', 60)
+        # The pages load side by side; tst_windows looks at the order of the tabs.
+        self.assertEqual(sorted(self.pages.asked), sorted(['/first', *(f'/{p}' for p in paths)]))
+        self.assertEqual(len(run.windows()), 1)
 
 
 if __name__ == '__main__':

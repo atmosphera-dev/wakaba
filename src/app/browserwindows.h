@@ -9,6 +9,7 @@
 #include "openentries.h"
 #include "profileholders.h"
 #include "profilesessions.h"
+#include "startaddress.h"
 
 #include <QPointer>
 #include <QQmlComponent>
@@ -39,6 +40,11 @@ public:
     // first profile, or the welcome page while there is none. All of them return null when the
     // window can't be made.
     BrowserWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+    BrowserWindow *openInitial(const StartAddress &start);
+    // What another start of the program wants: a new tab where the kid was last, or a window
+    // if there is nothing to show, and in front of everything else. False while it is not sure
+    // that the windows stay. settled() follows, unless the program ends.
+    bool openFromOutside(const StartAddress &start, const QByteArray &activation = {});
     // A window with one of its places selected, and with this address there unless it is empty.
     BrowserWindow *open(EntryKind kind = EntryKind::NoProfile, const QUuid &profile = {},
                         const QUrl &address = {}, const QUrl &otherAddress = {});
@@ -63,6 +69,8 @@ public slots:
 
 signals:
     void allClosed();
+    // See openFromOutside().
+    void settled();
 
 private:
     BrowserWindow *add(std::unique_ptr<BrowserWindow> window, bool welcoming);

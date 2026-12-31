@@ -50,6 +50,10 @@ public:
     Q_INVOKABLE void stay();
 
     bool isAsking() const { return m_isAsking; }
+    // Also while windows that will close wait for their profiles.
+    bool isBusy() const { return m_isAsking || !m_leaving.isEmpty(); }
+    // Shows the question that waits, if there is one.
+    void showQuestion();
 
     // The kid is in this window now, so it is asked first.
     void noteUsed(WindowId window) { m_used = window; }
@@ -65,6 +69,8 @@ signals:
     void unfinished(qint64 window);
     void stayed();
     void windowClosed(qint64 window);
+    // It isn't busy any more, whatever came out of it.
+    void settled();
 
 private:
     struct Wish
@@ -97,6 +103,7 @@ private:
     void commit();
     void leaveWindowsLater();
     void leaveWindows();
+    void settleLater();
     void noteLocks(const QUuid &profile);
     bool isLeaving(WindowId window) const;
     // Also what has agreed in the same round: it closes together or not at all.

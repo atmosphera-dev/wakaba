@@ -34,6 +34,16 @@ QString runtimeFolder();
 // is, given the name of Qt's platform. Never empty, and fit for a file name.
 QString desktopName(const QProcessEnvironment &environment, const QString &platform);
 
+// When this process began, for putting several of them in order: they don't get ready in the
+// order in which they were started. Zero when that isn't known.
+qint64 startMoment();
+
+// What the program got from the one that started it, so that the desktop lets its window come
+// to the front. Empty when there is nothing like that.
+QByteArray activation();
+// Used up by the next window that comes to the front.
+void setActivation(const QByteArray &activation);
+
 // To be called before the application object is made. Keeps the system from storing
 // the memory of this process and its children after a crash. Stops graphics drivers
 // from storing compiled shaders in the user's cache directory, keeps Qt's event

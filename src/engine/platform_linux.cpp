@@ -85,6 +85,33 @@ QString desktopName(const QProcessEnvironment &environment, const QString &platf
     return QString::fromLatin1(hash.first(8).toHex());
 }
 
+qint64 startMoment()
+{
+    QFile file(u"/proc/self/stat"_s);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    // The name of the program comes second, in brackets, and can contain anything. The third
+    // field is the first one after it, and the moment is the 22nd.
+    const QByteArray line = file.readAll();
+    return line.sliced(line.lastIndexOf(')') + 1).simplified().split(' ').value(19).toLongLong();
+}
+
+QByteArray activation()
+{
+    return qgetenv("XDG_ACTIVATION_TOKEN");
+}
+
+// This is where Qt looks for it.
+void setActivation(const QByteArray &activation)
+{
+    const bool isToken = std::all_of(activation.begin(), activation.end(),
+                                     [](char c) { return c > ' ' && c <= '~'; });
+    if (activation.isEmpty() || !isToken)
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+    else
+        qputenv("XDG_ACTIVATION_TOKEN", activation);
+}
+
 void prepareProcess()
 {
     // After a crash the system would keep the memory, with pages and passwords in it. The

@@ -56,18 +56,16 @@ int main(int argc, char **argv)
     QCoreApplication::setApplicationName(QStringLiteral("wakaba"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Wakaba"));
 
-    const QStringList arguments = QCoreApplication::arguments().sliced(1);
-    const auto address = startAddress(arguments);
-    if (!address) {
-        std::fputs("Usage: wakaba [address of a web page]\n", stderr);
-        return 2;
-    }
-
     // Before the engine, which takes its time.
     OnlyProgram program(platform::runtimeFolder(),
                         platform::desktopName(QProcessEnvironment::systemEnvironment(),
                                               QGuiApplication::platformName()));
-    const StartRequest request{arguments.value(0), qgetenv("XDG_ACTIVATION_TOKEN")};
+    const QStringList arguments = QCoreApplication::arguments().sliced(1);
+    StartAddress start = startAddress(arguments);
+    start.started = platform::startMoment();
+    const StartRequest request{start.notAnAddress.isEmpty() ? arguments.join(u' ')
+                                                            : start.notAnAddress,
+                               platform::activation(), platform::startMoment()};
     if (!program.claim() && handOver(program, request))
         return 0;
 
@@ -78,18 +76,14 @@ int main(int argc, char **argv)
     }
 
     auto windows = std::make_unique<BrowserWindows>(&engine);
-    if (!windows->openInitial(address->first, address->otherwise))
+    if (!windows->openInitial(start))
         return 1;
     program.serve([opened = windows.get()](const StartRequest &wanted) {
-        // Never trust what comes from outside of the process.
-        const auto place = startAddress(wanted.text.isEmpty() ? QStringList()
-                                                              : QStringList(wanted.text));
-        if (place && !place->first.isEmpty())
-            opened->open(EntryKind::NoProfile, {}, place->first, place->otherwise);
-        else if (place)
-            opened->openAnother();
-        return true;
+        StartAddress asked = startAddress({wanted.text});
+        asked.started = wanted.started;
+        return opened->openFromOutside(asked, wanted.activation);
     });
+    QObject::connect(windows.get(), &BrowserWindows::settled, &program, &OnlyProgram::goOn);
     // From here on nobody opens anything any more.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &program, &OnlyProgram::leave);
     return runUntilTheEnd(engine, std::move(windows));

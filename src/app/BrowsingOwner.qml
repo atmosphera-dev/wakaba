@@ -43,6 +43,8 @@ FocusScope {
     property bool goingToSource: false
     property url pendingAddress
     property url pendingOtherAddress
+    // Instead of these, a text that is no address.
+    property string pendingText
     property bool openingPending: false
     property bool retired: false
 
@@ -133,16 +135,46 @@ FocusScope {
             return
         pendingAddress = address
         pendingOtherAddress = otherAddress
+        pendingText = ""
         openingPending = true
         openPending()
+    }
+    function openNotAnAddress(text: string) {
+        if (retired)
+            return
+        pendingText = text
+        openingPending = true
+        openPending()
+    }
+    function sayNotAnAddress(page: TabPage, text: string) {
+        page.typed = text
+        page.view.showNotAnAddress()
+    }
+    // In a new tab. The one that is shown stays while its page asks something, or if it was
+    // asked for later.
+    function openFromOutside(address: url, otherAddress: url, text: string, started: real) {
+        if (retired)
+            return
+        const tab = tabList.addStarted(started)
+        const page = pageOf(tab)
+        if (text !== "")
+            sayNotAnAddress(page, text)
+        else
+            page.view.open(address, otherAddress)
+        if (!tabList.activeAsks() && !tabList.activeStartedAfter(started))
+            tabList.choose(tab)
     }
     function openPending() {
         if (!view || !openingPending)
             return
         openingPending = false
-        view.open(pendingAddress, pendingOtherAddress)
+        if (pendingText !== "")
+            sayNotAnAddress(current, pendingText)
+        else
+            view.open(pendingAddress, pendingOtherAddress)
         pendingAddress = ""
         pendingOtherAddress = ""
+        pendingText = ""
         if (shown)
             current.takeFocus()
     }
@@ -152,8 +184,7 @@ FocusScope {
         if (AddressEntry.open(text, view)) {
             current.takeFocus()
         } else {
-            current.typed = text
-            view.showNotAnAddress()
+            sayNotAnAddress(current, text)
         }
     }
     function stop() {
@@ -186,6 +217,7 @@ FocusScope {
         openingPending = false
         pendingAddress = ""
         pendingOtherAddress = ""
+        pendingText = ""
         current = null
         tabList.retire()
         downloads.retire()

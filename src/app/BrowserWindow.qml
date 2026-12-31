@@ -33,12 +33,34 @@ Window {
     readonly property ProfileSettingsEditor settings: (currentOwner as EntryTabs)?.settings ?? null
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
+    // Whether the site records or the settings ask something.
+    property bool placeAsks: false
+
     signal newWindowRequested()
     // The kid has to see this window.
     signal attentionWanted()
 
     function open(address: url, otherAddress: url) {
         currentOwner?.open(address, otherAddress)
+    }
+    function openNotAnAddress(text: string) {
+        currentOwner?.openNotAnAddress(text)
+    }
+    function noteStarted(started: real) {
+        tabs?.noteStarted(tabs.activeTab, started)
+    }
+    // A new tab in the place that is selected, for another program. Whether there is one: a
+    // locked profile can't show anything.
+    function openFromOutside(address: url, otherAddress: url, text: string, started: real): bool {
+        if (!currentOwner)
+            return false
+        // What the kid fills in or is asked over the pages stays there.
+        if (!shell.creating && !placeAsks) {
+            presentation.closeTransient()
+            shell.leavePages()
+        }
+        currentOwner.openFromOutside(address, otherAddress, text, started)
+        return true
     }
     function ownerOf(entry: real): BrowsingOwner {
         for (let row = 0; row < owners.count; ++row) {
@@ -175,6 +197,7 @@ Window {
                 place: shell.place
                 handle: shell.withProfiles && !shell.locked ? window.controller.handle : ""
                 onPickerRequested: shell.pickIcon()
+                onAskingChanged: window.placeAsks = asking
             }
         }
         // Not a page behind the settings.

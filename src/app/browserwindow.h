@@ -4,6 +4,7 @@
 #pragma once
 
 #include "profilescontroller.h"
+#include "startaddress.h"
 #include "windowentries.h"
 
 #include <QObject>
@@ -48,6 +49,13 @@ public:
     bool show(bool welcoming);
     // Opens this in what is shown.
     void open(const QUrl &address, const QUrl &otherAddress);
+    // When what is shown there was asked for; see StartAddress.
+    void noteStarted(qint64 started);
+    // The page that says that this text is no address.
+    void openNotAnAddress(const QString &text);
+    // A new tab in what is shown, for another program. What the kid is asked or fills in there
+    // stays in front. False while a locked profile is selected.
+    bool openFromOutside(const StartAddress &start);
     // To the user, wherever it is, also when it was minimized.
     Q_SLOT void bringForward();
     // Ends everything in it. Nobody is asked.

@@ -28,6 +28,8 @@ struct StartRequest
     QString text;
     // With this the desktop lets a window come to the front.
     QByteArray activation;
+    // When the program was started; see platform::startMoment().
+    qint64 started = 0;
 
     bool operator==(const StartRequest &) const = default;
 

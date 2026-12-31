@@ -3,10 +3,13 @@
 
 #include "platform.h"
 
+#include <QFile>
 #include <QTest>
 
 #include <csignal>
 #include <memory>
+
+#include <unistd.h>
 
 using namespace wakaba;
 
@@ -64,6 +67,30 @@ private slots:
     void displayBackendWithoutVariable()
     {
         QCOMPARE(platform::displayBackend(QProcessEnvironment()), "headless");
+    }
+
+    void startMoment()
+    {
+        const qint64 moment = platform::startMoment();
+        QVERIFY(moment > 0);
+        QCOMPARE(platform::startMoment(), moment);
+        // In hundredths of a second since the computer was turned on, as everywhere in /proc.
+        QFile file(QStringLiteral("/proc/uptime"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const double now = file.readAll().split(' ').first().toDouble();
+        QVERIFY(double(moment) / double(sysconf(_SC_CLK_TCK)) <= now + 1);
+    }
+
+    void activation()
+    {
+        platform::setActivation("a-token_1");
+        QCOMPARE(platform::activation(), "a-token_1");
+        // It ends up in the environment.
+        platform::setActivation("a token\n");
+        QCOMPARE(platform::activation(), "");
+        platform::setActivation("another");
+        platform::setActivation({});
+        QCOMPARE(platform::activation(), "");
     }
 
     void desktopName()

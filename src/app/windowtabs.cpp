@@ -99,6 +99,39 @@ void WindowTabs::add()
     choose(append());
 }
 
+qint64 WindowTabs::addStarted(qint64 started)
+{
+    const TabId added = append();
+    noteStarted(added, started);
+    // Only the last ones in a row: what the kid opened since then stays where it is.
+    int row = rowOf(added);
+    while (started > 0 && row > 0 && startedAt(row - 1) > started)
+        --row;
+    moveTo(added, row);
+    return added;
+}
+
+void WindowTabs::noteStarted(qint64 tab, qint64 started)
+{
+    if (rowOf(tab) >= 0)
+        m_pages[tab].started = started;
+}
+
+qint64 WindowTabs::startedAt(int row) const
+{
+    return m_pages.value(index(row).data(IdRole).toLongLong()).started;
+}
+
+bool WindowTabs::activeStartedAfter(qint64 started) const
+{
+    return started > 0 && startedAt(rowOf(activeTab())) > started;
+}
+
+bool WindowTabs::activeAsks() const
+{
+    return index(rowOf(activeTab())).data(AskingRole).toBool();
+}
+
 void WindowTabs::choose(qint64 tab)
 {
     if (tab == activeTab() || !activate(tab))

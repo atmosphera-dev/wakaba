@@ -5,15 +5,25 @@
 
 #include "addressattempts.h"
 
+#include <QString>
 #include <QStringList>
-
-#include <optional>
 
 namespace wakaba {
 
-// The page to open first, from the program's arguments without its name. The
-// address is empty when none was given; nothing is returned when the arguments
-// can't be used.
-std::optional<AddressAttempts> startAddress(const QStringList &arguments);
+// What was given to the program to show.
+struct StartAddress
+{
+    AddressAttempts address = {};
+    // Instead of an address: a text that is none, like the path of a file.
+    QString notAnAddress = {};
+    // When it was given; see platform::startMoment(). Tabs are in this order.
+    qint64 started = 0;
+
+    bool isEmpty() const { return address.first.isEmpty() && notAnAddress.isEmpty(); }
+    bool operator==(const StartAddress &) const = default;
+};
+
+// From the arguments of the program without its name. Empty when there are none.
+StartAddress startAddress(const QStringList &arguments);
 
 } // namespace wakaba

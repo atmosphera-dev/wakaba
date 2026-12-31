@@ -19,7 +19,7 @@ using namespace std::chrono_literals;
 namespace {
 
 // Changes when the messages do. Another version is treated like one that doesn't answer.
-constexpr quint32 messageMark = 0x57414b31;
+constexpr quint32 messageMark = 0x57414b32;
 constexpr qsizetype longestMessage =
         StartRequest::longestText + StartRequest::longestActivation + 64;
 
@@ -38,7 +38,7 @@ QByteArray packed(const StartRequest &request)
     QByteArray message;
     QDataStream stream(&message, QIODevice::WriteOnly);
     stream.setVersion(QDataStream::Qt_6_5);
-    stream << messageMark << request.text.toUtf8() << request.activation;
+    stream << messageMark << request.text.toUtf8() << request.activation << request.started;
     return message;
 }
 
@@ -50,9 +50,10 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     quint32 mark = 0;
     QByteArray text;
     QByteArray activation;
+    qint64 started = 0;
     stream >> mark;
     if (mark == messageMark)
-        stream >> text >> activation;
+        stream >> text >> activation >> started;
     if (mark != messageMark || text.size() > StartRequest::longestText
         || activation.size() > StartRequest::longestActivation) {
         stream.rollbackTransaction();
@@ -60,7 +61,7 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     }
     if (!stream.commitTransaction())
         return std::nullopt;
-    return StartRequest{QString::fromUtf8(text), activation};
+    return StartRequest{QString::fromUtf8(text), activation, started};
 }
 
 OnlyProgram::OnlyProgram(const QString &folder, const QString &name, QObject *parent)

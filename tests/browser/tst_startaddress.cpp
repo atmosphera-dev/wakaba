@@ -15,34 +15,51 @@ class TestStartAddress : public QObject
 private slots:
     void noArguments()
     {
-        const auto address = startAddress({});
-        QVERIFY(address);
-        QCOMPARE(*address, AddressAttempts());
+        QVERIFY(startAddress({}).isEmpty());
+        QVERIFY(startAddress({QString()}).isEmpty());
+        QCOMPARE(startAddress({}), StartAddress());
     }
 
     void addresses()
     {
         const QUrl site(u"https://wikipedia.org"_s);
-        QCOMPARE(startAddress({u"wikipedia.org"_s}),
+        QCOMPARE(startAddress({u"wikipedia.org"_s}).address,
                  AddressAttempts(site, QUrl(u"http://wikipedia.org"_s)));
-        QCOMPARE(startAddress({u"https://wikipedia.org"_s}), AddressAttempts(site));
+        QCOMPARE(startAddress({u"https://wikipedia.org"_s}).address, AddressAttempts(site));
+        QVERIFY(startAddress({u"https://wikipedia.org"_s}).notAnAddress.isEmpty());
+        QVERIFY(!startAddress({u"https://wikipedia.org"_s}).isEmpty());
     }
 
-    void refused_data()
+    // They are shown on the page that says so, and nothing is done with them.
+    void notAnAddress_data()
     {
         QTest::addColumn<QStringList>("arguments");
+        QTest::addColumn<QString>("shown");
 
-        QTest::newRow("not an address") << QStringList{u"how do volcanoes work"_s};
-        QTest::newRow("engine switch") << QStringList{u"--no-sandbox"_s};
-        QTest::newRow("internal page") << QStringList{u"chrome://version"_s};
-        QTest::newRow("file on a host") << QStringList{u"file://localhost/etc/passwd"_s};
-        QTest::newRow("two") << QStringList{u"a.org"_s, u"b.org"_s};
+        const auto same = [](const char *row, const QString &text) {
+            QTest::newRow(row) << QStringList{text} << text;
+        };
+        same("words", u"how do volcanoes work"_s);
+        same("engine switch", u"--no-sandbox"_s);
+        same("internal page", u"chrome://version"_s);
+        same("page in a file", u"/home/kid/my page.html"_s);
+        same("the same as an address", u"file:///home/kid/page.html"_s);
+        same("mail", u"mailto:kid@example.org"_s);
+        QTest::newRow("two") << QStringList{u"a.org"_s, u"b.org"_s} << u"a.org b.org"_s;
+        QTest::newRow("more than one line") << QStringList{u"a\nb\tc"_s} << u"a b c"_s;
+        QTest::newRow("endless") << QStringList{QString(100000, u' ') + QString(100000, u'?')}
+                                 << QString(2000, u'?');
     }
 
-    void refused()
+    void notAnAddress()
     {
         QFETCH(QStringList, arguments);
-        QVERIFY(!startAddress(arguments));
+        const StartAddress start = startAddress(arguments);
+        QVERIFY(start.address.first.isEmpty());
+        QTEST(start.notAnAddress, "shown");
+        QVERIFY(!start.isEmpty());
+        // Handed to another program it is still the same.
+        QCOMPARE(startAddress({start.notAnAddress}), start);
     }
 };
 

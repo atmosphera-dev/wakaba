@@ -38,6 +38,13 @@ public:
 
     // Opens an empty tab at the end and makes it the active one.
     Q_INVOKABLE void add();
+    // The same without making it the active one, for what another program wanted at this moment.
+    // It goes before those that were wanted later, but came earlier. Its view is there at once.
+    Q_INVOKABLE qint64 addStarted(qint64 started);
+    Q_INVOKABLE void noteStarted(qint64 tab, qint64 started);
+    Q_INVOKABLE bool activeStartedAfter(qint64 started) const;
+    // Whether the page in the active tab waits for an answer.
+    Q_INVOKABLE bool activeAsks() const;
     Q_INVOKABLE void choose(qint64 tab);
     // Goes to the tab this many places further, in a circle.
     Q_INVOKABLE void chooseNext(int distance);
@@ -81,10 +88,13 @@ private:
         std::optional<Popup> blocked;
         // Whether the kid has answered that. Then this page isn't worth another word.
         bool answered = false;
+        // When another program wanted it. Zero for all other tabs.
+        qint64 started = 0;
         // Whether it has nothing against closing the window.
         bool mayClose = false;
     };
 
+    qint64 startedAt(int row) const;
     void answerPopup(TabId tab, const PopupRequest &request);
     TabId openPopup(TabId opener, const Popup &popup);
     void setBlocked(TabId tab, const std::optional<Popup> &popup, bool answered = false);
