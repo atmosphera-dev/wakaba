@@ -103,6 +103,23 @@ Item {
             compare(count(SettingsPage), 1)
         }
 
+        function test_pickerStartsAtTop() {
+            open({ screen: "settings", width: 720, height: 900 })
+            window.picking = true
+            const picker = Finder.all(window, item => item instanceof IconPicker)[0]
+            picker.profileIcon = "compass"
+            const heading = Finder.all(picker, item => item instanceof LeafHeading)[0]
+            const area = Finder.all(picker, item => item instanceof ScrollArea)[0]
+            const tiles = Finder.all(picker, item => item instanceof T.Button && item.iconId !== undefined)
+            tryVerify(() => tiles[49].activeFocus)
+            waitForPolish(root.Window.window)
+            compare(area.offset, 0)
+            verify(Finder.placeIn(heading, area).top >= 0)
+            keyClick(Qt.Key_Left)
+            verify(tiles[48].activeFocus)
+            tryVerify(() => Finder.placeIn(tiles[48], area).bottom <= area.height)
+        }
+
         function test_pickerRows() {
             open({ screen: "picker" })
             const picker = Finder.all(window, item => item instanceof IconPicker)[0]

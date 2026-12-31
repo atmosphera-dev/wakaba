@@ -113,6 +113,8 @@ TestCase {
         compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(10, 20, 30, 40))
         item.revealRectangle = Qt.rect(-5, -6, 100, 80)
         compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(5, 14, 100, 80))
+        item.revealAtStart = true
+        compare(Geometry.focusRectangle(item, Qt.point(10, 20)), Qt.rect(0, 0, 0, 0))
     }
 
     function test_tabWidth_data() {

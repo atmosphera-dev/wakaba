@@ -148,6 +148,9 @@ LeafPane {
                     required property string iconId
                     required property string label
                     required property int index
+                    // Opening settings keeps the heading in view. Keyboard moves
+                    // still start at the choice and reveal their destination.
+                    readonly property bool revealAtStart: !picker.creating && focusReason === Qt.OtherFocusReason
                     Layout.alignment: Qt.AlignCenter
                     Layout.preferredWidth: grid.tileSize
                     Layout.preferredHeight: grid.tileSize

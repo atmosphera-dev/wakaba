@@ -156,6 +156,9 @@ function leafMinimum(content) {
 
 // Scroll owners use the control's public reveal rectangle, if it supplies one.
 function focusRectangle(item, other) {
+    // Initial focus can mark a choice while the reader starts at the heading.
+    if (item.revealAtStart)
+        return Qt.rect(0, 0, 0, 0)
     const box = item.revealRectangle ?? Qt.rect(0, 0, item.width, item.height)
     return item.mapToItem(other, box.x, box.y, box.width, box.height)
 }
