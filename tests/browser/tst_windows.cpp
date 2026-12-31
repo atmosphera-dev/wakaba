@@ -1056,6 +1056,25 @@ private slots:
         QTRY_VERIFY(!isSourceShown(next));
     }
 
+    // The one it gets by itself, whatever No profile and Guest show at that moment.
+    void iconOfANewProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(EntryKind::NoProfile);
+        QVERIFY(window);
+        ComputerSettings &computer = *p.windows->computer();
+        for (int i = 0; i < 4; ++i) {
+            const QString next = window->controller()->newIconId();
+            QVERIFY(!next.isEmpty());
+            QVERIFY(next != computer.noProfileIcon() && next != computer.guestIcon());
+            if (i % 2)
+                computer.pickGuestIcon(next);
+            else
+                computer.pickNoProfileIcon(next);
+            QVERIFY(window->controller()->newIconId() != next);
+        }
+    }
+
     void sourceSettingOfAProfile()
     {
         Program &p = *m_program;
