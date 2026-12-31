@@ -495,6 +495,53 @@ private slots:
         QVERIFY(s.p.sessions.allLocked());
     }
 
+    // One of the windows is leaving already, and Guest was opened in it since.
+    void quittingAsksWhatWasOpenedMeanwhile_data()
+    {
+        QTest::addColumn<bool>("isAskedAlready");
+        QTest::addColumn<bool>("agrees");
+        QTest::newRow("before the question, agrees") << false << true;
+        QTest::newRow("before the question, stays") << false << false;
+        QTest::newRow("at the question, agrees") << true << true;
+        QTest::newRow("at the question, stays") << true << false;
+    }
+
+    void quittingAsksWhatWasOpenedMeanwhile()
+    {
+        QFETCH(bool, isAskedAlready);
+        QFETCH(bool, agrees);
+        Setup s;
+        s.p.backend.delay = 200;
+        QVERIFY(s.p.unlock(*s.first, s.home));
+        s.closing.closeWindow(s.first->window());
+        QTRY_COMPARE(s.p.state(s.home), State::Locking);
+        s.first->selectGuest();
+        const EntryId guest = s.first->selectedEntry();
+        const QString question = u"page %1"_s.arg(guest);
+        s.waiting = {guest};
+        if (isAskedAlready)
+            QTRY_VERIFY(s.asked.contains(question));
+        s.closing.quit();
+        QTRY_VERIFY(s.asked.contains(question));
+        QVERIFY(s.p.becomesLocked(s.home));
+        QSignalSpy stayed(&s.closing, &EntryClosing::stayed);
+        s.waiting.clear();
+        if (agrees)
+            s.closing.pagesReady(guest, s.rounds.last());
+        else
+            s.closing.refused(guest, s.rounds.last());
+        if (agrees) {
+            QTRY_COMPARE(s.closed.size(), 2);
+        } else {
+            QTest::qWait(50);
+            QCOMPARE(stayed.size(), 1);
+            QCOMPARE(s.closed, QList<WindowId>());
+            QCOMPARE(s.first->selectedEntry(), guest);
+        }
+        QVERIFY(!s.closing.isBusy());
+        QCOMPARE(s.asked.count(question), 1);
+    }
+
     // The window waits, says so once for each try, and the kid decides.
     void unfinishedLock_data()
     {
@@ -572,8 +619,7 @@ private slots:
         Setup s;
         QVERIFY(s.p.unlock(*s.first, s.home));
         QSignalSpy settled(&s.closing, &EntryClosing::settled);
-        connect(&s.closing, &EntryClosing::settled, this,
-                [&s] { QVERIFY(!s.closing.isBusy()); });
+        connect(&s.closing, &EntryClosing::settled, this, [&s] { QVERIFY(!s.closing.isBusy()); });
         QSignalSpy wanted(&s.closing, &EntryClosing::questionWanted);
         const EntryId entry = s.first->selectedEntry();
         s.waiting = {entry};

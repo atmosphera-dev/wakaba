@@ -62,8 +62,9 @@ void EntryClosing::want(const Wish &wish)
         return;
     }
     if (wish.allWindows) {
-        // All that has agreed stays agreed, and what is asked now is part of it.
-        m_wish = wish;
+        // All that has agreed stays agreed, and what is asked now is part of it, also in a window
+        // that is leaving already.
+        m_wish = {.entries = m_wish.entries, .allWindows = true};
         m_waiting.clear();
         if (!m_asked)
             nextLater();
@@ -112,10 +113,13 @@ QList<Entry> EntryClosing::concerned() const
     QList<Entry> result;
     const auto windows = windowsInOrder();
     const auto closing = windowsToClose();
+    // Windows that are leaving have agreed, but not what was opened in them since.
+    const auto opened = m_wish.allWindows ? openedSinceAgreeing() : QList<EntryId>();
     for (const WindowId window : windows) {
         const auto entries = m_entries.inWindow(window);
         for (const Entry &entry : entries) {
             if (closing.contains(window) || m_wish.entries.contains(entry.id)
+                || opened.contains(entry.id)
                 || (m_wish.allProfiles && entry.kind == EntryKind::Profile))
                 result.append(entry);
         }
