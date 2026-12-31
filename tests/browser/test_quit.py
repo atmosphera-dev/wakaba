@@ -16,7 +16,7 @@ import unittest
 
 import test_program
 from test_program import Pages, Run, files, processes, wait_for
-from uinputkeys import KernelKeyboard, input_skip_reason
+from uinputkeys import KernelKeyboard, has_wakaba_focus, input_skip_reason
 
 
 class TestQuit(unittest.TestCase):
@@ -45,8 +45,7 @@ class TestQuit(unittest.TestCase):
         self.run_pid = run.process.pid
         self.addCleanup(self.stop_run, run)
         self.assertTrue(self.pages.loaded.wait(30), 'the page did not load')
-        # The keyboard follows the new window a little later.
-        time.sleep(3)
+        self.wait_for_the_keyboard()
         self.assertGreater(len(processes()), 3)
         return run
 
@@ -55,6 +54,12 @@ class TestQuit(unittest.TestCase):
         if run.process.poll() is None:
             run.process.kill()
         run.process.wait(timeout=30)
+
+    def wait_for_the_keyboard(self):
+        """It follows the new window, which takes its time on a busy computer."""
+        wait_for(lambda: has_wakaba_focus(self.run_pid), 'the keyboard to follow the window')
+        # The program hears of that a little later than anybody can see it from outside.
+        time.sleep(1)
 
     def press(self, *keys):
         self.keyboard.press(self.run_pid, *keys)
@@ -70,8 +75,7 @@ class TestQuit(unittest.TestCase):
         run = Run(self.directory)
         self.run_pid = run.process.pid
         self.addCleanup(self.stop_run, run)
-        # As for a loaded page, let the keyboard follow the new window.
-        time.sleep(3)
+        self.wait_for_the_keyboard()
         self.assertIsNone(run.process.poll())
         return run
 

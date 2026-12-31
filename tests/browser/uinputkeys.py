@@ -23,9 +23,13 @@ def input_skip_reason():
     return None
 
 
-def require_wakaba_focus(pid):
+def has_wakaba_focus(pid):
     window = niri('focused-window')
-    if not window or window.get('pid') != pid:
+    return bool(window) and window.get('pid') == pid
+
+
+def require_wakaba_focus(pid):
+    if not has_wakaba_focus(pid):
         raise AssertionError('Wakaba does not have keyboard focus; keyboard input stopped.')
 
 
