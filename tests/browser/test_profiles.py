@@ -28,6 +28,8 @@ from proofchecks import (at_rest, proof_exit_code, require_complete_scan, requir
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
+BLOCKED = "obsidian-arcade.example"
+ALLOWED = "basalt-academy.example"
 SITE = "volcano-school.localhost"
 OTHER = "deep-ocean.localhost"
 COOKIE = "obsidiancookie"
@@ -440,7 +442,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(list(visited), [SITE])
         self.assertLess(abs(visited[SITE] / 1000 - time.time()), 60)
         wakaba.send("set", name="school", time="4h", withComputer=False, popupNotice=False,
-                    showSource=False)
+                    showSource=False, blocked=[BLOCKED], allowed=[ALLOWED, SITE])
         self.assertTrue(wakaba.wait("set")["ok"])
         self.search_everything("unlocked")
         self.assertEqual(wakaba.stop(), 0)
@@ -456,7 +458,8 @@ class Profiles(unittest.TestCase):
         wakaba.send("settings", name="school")
         self.assertEqual(wakaba.wait("settings"), {
             "event": "settings", "ok": True, "time": "4h", "withComputer": False,
-            "popupNotice": False, "showSource": False})
+            "popupNotice": False, "showSource": False, "blocked": [BLOCKED],
+            "allowed": [ALLOWED, SITE]})
         self.assertEqual(self.records(wakaba, "school"), visited)
         self.assertEqual(wakaba.stop(), 0)
 
@@ -662,6 +665,7 @@ class Profiles(unittest.TestCase):
         self.assertGreater(len(files), 5)
         searched = [SITE, "volcano-school", COOKIE, STORED, TEXT, "Lava diary", "pumice",
                     "auto_lock", "wakaba.", "popup_notice", "lock_with_computer", "hidden",
+                    "site_lists", BLOCKED, ALLOWED,
                     PASSWORD, WRONG]
         found = {text: places for text in searched if (places := self.search_files(text))}
         report(check=2, when=when, files=len(files), bytes=sum(map(len, files.values())),

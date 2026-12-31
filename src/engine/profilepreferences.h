@@ -18,7 +18,8 @@ namespace wakaba::profilepreferences {
 void add(cef_preferences_type_t type, CefRawPtr<CefPreferenceRegistrar> registrar);
 
 // Returns nothing if the preferences can't be read, for example after locking. An
-// unknown value counts as the default.
+// unknown value counts as the default, but not for the lists of sites: there it could open
+// what should stay closed; see SiteLists::unreadable.
 std::optional<ProfileSettings> read(CefRefPtr<CefPreferenceManager> preferences);
 
 // Returns false when nothing was changed.

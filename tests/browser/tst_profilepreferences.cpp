@@ -21,7 +21,8 @@ public:
         values = {{u"wakaba.auto_lock_time"_s, autoLockTimeToText(defaults.autoLock.time)},
                   {u"wakaba.lock_with_computer"_s, withComputerToText(true)},
                   {u"wakaba.popup_notice"_s, u"shown"_s},
-                  {u"wakaba.show_source"_s, u"shown"_s}};
+                  {u"wakaba.show_source"_s, u"shown"_s},
+                  {u"wakaba.site_lists"_s, siteListsToText({})}};
     }
 
     bool HasPreference(const CefString &name) override
@@ -71,6 +72,8 @@ ProfileSettings changed()
     settings.autoLock.withComputer = false;
     settings.popupNotice = false;
     settings.showSource = false;
+    settings.sites.block(u"youtube.com"_s);
+    settings.sites.allow(u"classroom.google.com"_s);
     return settings;
 }
 
@@ -109,6 +112,29 @@ private slots:
         QCOMPARE(profilepreferences::read(preferences), std::optional(settings));
         preferences->values[u"wakaba.show_source"_s] = u"from a later version"_s;
         QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
+    }
+
+    // The profile then opens nothing. Another setting can still be changed, and doesn't make
+    // empty lists of it.
+    void unknownListsOfSitesStay()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        const QString later = uR"({"allowed":[],"blocked":[],"times":["8:00"]})"_s;
+        preferences->values[u"wakaba.site_lists"_s] = later;
+        auto settings = profilepreferences::read(preferences);
+        QVERIFY(settings);
+        QVERIFY(!settings->sites.areReadable());
+        settings->popupNotice = false;
+        QVERIFY(profilepreferences::write(preferences, *settings));
+        QCOMPARE(preferences->values.value(u"wakaba.site_lists"_s), later);
+        QCOMPARE(preferences->values.value(u"wakaba.popup_notice"_s), u"hidden"_s);
+    }
+
+    void listsOfSitesThatAreGone()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->values.remove(u"wakaba.site_lists"_s);
+        QCOMPARE(profilepreferences::read(preferences), std::nullopt);
     }
 
     void unknownComputerLockUsesTheDefault()

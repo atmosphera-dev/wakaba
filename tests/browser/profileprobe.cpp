@@ -243,6 +243,10 @@ public:
             settings.autoLock.withComputer = command["withComputer"_L1].toBool();
             settings.popupNotice = command["popupNotice"_L1].toBool();
             settings.showSource = command["showSource"_L1].toBool(true);
+            for (const QJsonValue &site : command["blocked"_L1].toArray())
+                settings.sites.block(site.toString());
+            for (const QJsonValue &site : command["allowed"_L1].toArray())
+                settings.sites.allow(site.toString());
             tell({{"event"_L1, "set"_L1}, {"ok"_L1, backend->setSettings(id, settings)}});
         } else if (what == "records"_L1) {
             backend->list(id, [](const std::optional<QList<SiteRecord>> &records) {
@@ -378,7 +382,9 @@ private:
               {"time"_L1, autoLockTimeToText(settings->autoLock.time)},
               {"withComputer"_L1, settings->autoLock.withComputer},
               {"popupNotice"_L1, settings->popupNotice},
-              {"showSource"_L1, settings->showSource}});
+              {"showSource"_L1, settings->showSource},
+              {"blocked"_L1, QJsonArray::fromStringList(settings->sites.blocked)},
+              {"allowed"_L1, QJsonArray::fromStringList(settings->sites.allowed)}});
     }
 
     void open(const QUuid &id, const QUrl &address)
