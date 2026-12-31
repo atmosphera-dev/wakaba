@@ -40,7 +40,7 @@ class TestQuit(unittest.TestCase):
         self.addCleanup(self.pages.shutdown)
 
     def start(self, path=''):
-        self.pages.loaded.clear()
+        self.pages.expect(f'/{path}')
         run = Run(self.directory, f'127.0.0.1:{self.pages.server_port}/{path}')
         self.run_pid = run.process.pid
         self.addCleanup(self.stop_run, run)

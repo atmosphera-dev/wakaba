@@ -5,6 +5,7 @@
 
 #include "contexts.h"
 #include "openentries.h"
+#include "place.h"
 #include "startaddress.h"
 
 #include <QAbstractListModel>
@@ -57,14 +58,21 @@ public:
     Q_INVOKABLE void selectGuest() { select(EntryKind::Guest); }
     Q_INVOKABLE void selectProfile(const QUuid &id) { select(EntryKind::Profile, id); }
     void select(EntryKind kind, const QUuid &profile = {});
+    // The same for another program. What waits behind a lock page here goes on waiting: it was not
+    // the kid who left that.
+    void show(const Place &place);
     // The same place as in another window, with tabs of its own.
     void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
     // Selects this place and has a link for it.
     Q_INVOKABLE void openLink(Kind kind, const QUuid &profile, const QUrl &address);
+    // Links wait for their place, each for its own. When the kid leaves a lock page, those for it
+    // are forgotten.
+    //
     // One more for what is selected, or a text that is no address; see StartAddress.
     Q_INVOKABLE void addLink(const QUrl &address, const QUrl &otherwise = {},
                              const QString &notAnAddress = {}, qint64 started = 0);
-    bool isLinkWaiting() const { return !m_links.isEmpty(); }
+    // The same for what is selected.
+    bool isLinkWaiting() const;
     // For whoever can open them: linkOpened() follows for each, in their order. Nothing happens
     // while the place itself is not open.
     Q_INVOKABLE void openLinks();
@@ -97,12 +105,19 @@ private:
     void add(const Entry &entry);
     void remove(const Entry &entry, OpenEntries::End how);
     void openSelected();
+    void change(const Place &place);
+    Place selected() const { return {m_kind, m_profile}; }
 
     OpenEntries &m_entries;
     QList<Entry> m_rows;
     EntryKind m_kind = EntryKind::NoProfile;
     QUuid m_profile;
-    QList<StartAddress> m_links;
+    struct Waiting
+    {
+        Place place;
+        StartAddress link;
+    };
+    QList<Waiting> m_links;
     WindowId m_window = 0;
 };
 

@@ -19,13 +19,14 @@ using namespace std::chrono_literals;
 namespace {
 
 // Changes when the messages do. Another version is treated like one that doesn't answer.
-constexpr quint32 messageMark = 0x57414b33;
+constexpr quint32 messageMark = 0x57414b34;
 constexpr qsizetype longestMessage =
-        StartRequest::longestText + StartRequest::longestActivation + 64;
+        StartRequest::longestText + StartRequest::longestActivation + 4 * StartRequest::longestPlace;
 
-// The answers: that it is understood, and that it is done.
+// The answers: that it is understood, that it is done, and that there is no such place.
 constexpr char here = 'h';
 constexpr char done = 'd';
+constexpr char unknownPlace = 'u';
 
 // Whoever calls says at once what they want.
 constexpr auto callerPatience = 5s;
@@ -39,7 +40,7 @@ QByteArray packed(const StartRequest &request)
     QDataStream stream(&message, QIODevice::WriteOnly);
     stream.setVersion(QDataStream::Qt_6_5);
     stream << messageMark << request.text.toUtf8() << request.activation << request.started
-           << request.notAnAddress;
+           << request.notAnAddress << request.place.toUtf8() << request.newWindow;
     return message;
 }
 
@@ -53,17 +54,22 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     QByteArray activation;
     qint64 started = 0;
     bool notAnAddress = false;
+    QByteArray place;
+    bool newWindow = false;
     stream >> mark;
     if (mark == messageMark)
-        stream >> text >> activation >> started >> notAnAddress;
+        stream >> text >> activation >> started >> notAnAddress >> place >> newWindow;
     if (mark != messageMark || text.size() > StartRequest::longestText
-        || activation.size() > StartRequest::longestActivation) {
+        || activation.size() > StartRequest::longestActivation
+        || place.size() > StartRequest::longestPlace) {
         stream.rollbackTransaction();
         return std::nullopt;
     }
     if (!stream.commitTransaction())
         return std::nullopt;
-    return StartRequest{QString::fromUtf8(text), activation, started, notAnAddress};
+    return StartRequest{QString::fromUtf8(text), activation,
+                        started,                 notAnAddress,
+                        QString::fromUtf8(place), newWindow};
 }
 
 OnlyProgram::OnlyProgram(const QString &folder, const QString &name, QObject *parent)
@@ -110,7 +116,7 @@ void OnlyProgram::serve(Open open)
 void OnlyProgram::welcome()
 {
     while (QLocalSocket *socket = m_server.nextPendingConnection()) {
-        m_callers.append({.socket = socket});
+        m_callers.append({.number = ++m_lastNumber, .socket = socket});
         socket->setReadBufferSize(longestMessage);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { read(socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] { remove(socket); });
@@ -156,30 +162,65 @@ void OnlyProgram::remove(const QLocalSocket *socket)
     goOn();
 }
 
+void OnlyProgram::ask(const StartRequest &request, Answered answered)
+{
+    if (m_left) {
+        answered(std::nullopt);
+        return;
+    }
+    m_callers.append(
+            {.number = ++m_lastNumber, .answered = std::move(answered), .request = request});
+    goOn();
+}
+
+void OnlyProgram::answer(const Caller &caller, Answer answer)
+{
+    if (caller.answered) {
+        caller.answered(answer);
+        return;
+    }
+    caller.socket->write(answer == Answer::Done ? &done : &unknownPlace, 1);
+    caller.socket->flush();
+    caller.socket->disconnectFromServer();
+    caller.socket->deleteLater();
+}
+
 void OnlyProgram::goOn()
 {
     // Opening something can lead back here.
     if (!m_open || std::exchange(m_serving, true))
         return;
     const auto served = qScopeGuard([this] { m_serving = false; });
-    while (!m_callers.isEmpty() && m_callers.first().request) {
-        const QPointer<QLocalSocket> socket = m_callers.first().socket;
-        if (!m_open(*m_callers.first().request))
+    while (m_open && !m_callers.isEmpty() && m_callers.first().request) {
+        const qint64 number = m_callers.first().number;
+        const Answer given = m_open(*m_callers.first().request);
+        if (given == Answer::Later)
             return;
-        if (!socket)
+        // Meanwhile somebody may have gone away.
+        const auto caller =
+                std::find_if(m_callers.begin(), m_callers.end(),
+                             [=](const Caller &one) { return one.number == number; });
+        if (caller == m_callers.end())
             continue;
-        socket->write(&done, 1);
-        socket->flush();
-        remove(socket);
+        const Caller next = *caller;
+        m_callers.erase(caller);
+        if (next.socket)
+            next.socket->disconnect(this);
+        answer(next, given);
     }
 }
 
 void OnlyProgram::leave()
 {
+    m_left = true;
     m_open = nullptr;
     m_server.close();
     const auto callers = std::exchange(m_callers, {});
     for (const Caller &caller : callers) {
+        if (caller.answered) {
+            caller.answered(std::nullopt);
+            continue;
+        }
         caller.socket->disconnect(this);
         caller.socket->abort();
         caller.socket->deleteLater();
@@ -233,11 +274,16 @@ void HandingOver::read()
 {
     // It is there, and may only have to wait for an answer of the kid itself.
     m_patience.stop();
-    if (m_done || !m_socket.readAll().contains(done))
+    const QByteArray answers = m_socket.readAll();
+    const bool isDone = answers.contains(done);
+    if (m_done || (!isDone && !answers.contains(unknownPlace)))
         return;
     m_done = true;
     m_socket.disconnectFromServer();
-    emit taken();
+    if (isDone)
+        emit taken();
+    else
+        emit refused();
 }
 
 // It is ending, or not ready yet. Nothing was done with the request.

@@ -188,6 +188,36 @@ private slots:
                  QList<StartAddress>({StartAddress{.address = {link}}, second, third}));
     }
 
+    // Another program changes the place: then nobody has left the lock page.
+    void linksWaitForTheirOwnPlace()
+    {
+        Program p;
+        WindowEntries window(p.entries);
+        const auto at = [](const QString &name) { return QUrl(u"https://"_s + name); };
+        const Place home{EntryKind::Profile, p.home};
+        const Place school{EntryKind::Profile, p.school};
+        window.show(home);
+        window.addLink(at(u"a"_s));
+        window.show(school);
+        QVERIFY(!window.isLinkWaiting());
+        window.addLink(at(u"b"_s));
+        window.show(home);
+        window.addLink(at(u"c"_s));
+        QVERIFY(window.isLinkWaiting());
+        p.contexts.unlock(p.entries, p.home);
+        QCOMPARE(opened(window), QList<StartAddress>({{.address = {at(u"a"_s)}},
+                                                      {.address = {at(u"c"_s)}}}));
+        // The kid leaves the other one, and that is forgotten.
+        window.selectProfile(p.school);
+        QVERIFY(window.isLinkWaiting());
+        window.selectGuest();
+        window.selectProfile(p.school);
+        QVERIFY(!window.isLinkWaiting());
+        // Something that can't be a place changes nothing.
+        window.show(Place{EntryKind::Profile});
+        QCOMPARE(window.profile(), p.school);
+    }
+
     void leavingForgetsTheLink_data()
     {
         QTest::addColumn<int>("way");

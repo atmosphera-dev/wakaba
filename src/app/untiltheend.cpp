@@ -4,7 +4,9 @@
 #include "untiltheend.h"
 
 #include "browserwindows.h"
+#include "busservice.h"
 #include "engine.h"
+#include "onlyprogram.h"
 #include "platform.h"
 
 #include <QGuiApplication>
@@ -22,6 +24,13 @@ int runUntilTheEnd(Engine &engine, std::unique_ptr<BrowserWindows> windows)
     windows.reset();
     engine.stop();
     return exitCode;
+}
+
+void leaveToTheNext(OnlyProgram &program, BusService &service)
+{
+    // First, because the service still hands on what has arrived until then.
+    program.leave();
+    service.leave();
 }
 
 } // namespace wakaba

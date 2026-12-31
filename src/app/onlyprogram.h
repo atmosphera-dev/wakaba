@@ -33,12 +33,26 @@ struct StartRequest
     // Whether the text is known to be no address. It may be shortened then, and must not be taken
     // for one because of that.
     bool notAnAddress = false;
+    // The id of the place where to open it; see Place. Without one it is where the kid is.
+    QString place = {};
+    // In a window of its own.
+    bool newWindow = false;
 
     bool operator==(const StartRequest &) const = default;
 
     // No argument of a program can be longer on Linux, so nothing is ever cut off.
     static constexpr qsizetype longestText = 128 * 1024;
     static constexpr qsizetype longestActivation = 1024;
+    static constexpr qsizetype longestPlace = 64;
+};
+
+// What becomes of a request.
+enum class Answer {
+    Done,
+    // Not now; it is asked for again.
+    Later,
+    // There is no such place, perhaps not any more. Nothing was opened.
+    UnknownPlace,
 };
 
 // How a request travels.
@@ -64,10 +78,14 @@ public:
     // Where the one that is it can be reached.
     QString address() const { return m_address; }
 
-    // Does what a request asks for. False when that can't be now; then goOn() has to follow.
-    using Open = std::function<bool(const StartRequest &)>;
+    // Does what a request asks for. After Later, goOn() has to follow.
+    using Open = std::function<Answer(const StartRequest &)>;
     // Whoever came first is served first.
     void serve(Open open);
+    // The same for somebody who reached this program in another way, in the same line. Nothing
+    // is the answer when this program ends without having done it.
+    using Answered = std::function<void(std::optional<Answer>)>;
+    void ask(const StartRequest &request, Answered answered);
     // Tries again what was not possible before.
     void goOn();
     // This program is ending. Those who were not served yet, and all who come now, wait for
@@ -77,7 +95,10 @@ public:
 private:
     struct Caller
     {
+        qint64 number = 0;
+        // Either of them.
         QLocalSocket *socket = nullptr;
+        Answered answered = {};
         // Once it has arrived.
         std::optional<StartRequest> request = {};
     };
@@ -85,6 +106,7 @@ private:
     void welcome();
     void read(QLocalSocket *socket);
     void remove(const QLocalSocket *socket);
+    static void answer(const Caller &caller, Answer answer);
 
     std::unique_ptr<QLockFile> m_lock;
     QString m_address;
@@ -92,7 +114,9 @@ private:
     // In the order in which they came.
     QList<Caller> m_callers;
     Open m_open;
+    qint64 m_lastNumber = 0;
     bool m_serving = false;
+    bool m_left = false;
 };
 
 // Gives a request to the program that runs already. If that ends instead of taking it, this
@@ -111,6 +135,8 @@ public:
 signals:
     // The other one has done it.
     void taken();
+    // The other one knows no such place.
+    void refused();
     // There is no other one any more, and the program has claimed to be it.
     void ownTurn();
     // The other one has been silent for longer than the patience. This goes on trying.

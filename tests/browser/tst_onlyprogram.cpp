@@ -51,7 +51,7 @@ private:
     {
         return [this](const StartRequest &request) {
             m_opened.append(request);
-            return true;
+            return Answer::Done;
         };
     }
 
@@ -102,7 +102,7 @@ private slots:
     {
         QFETCH(QString, text);
         QFETCH(QByteArray, activation);
-        const StartRequest request{text, activation, 1234567890123, text.isEmpty()};
+        const StartRequest request{text, activation, 1234567890123, text.isEmpty(), u"guest"_s, true};
         OnlyProgram running(m_folder->path(), name);
         QVERIFY(running.claim());
         running.serve(opens());
@@ -111,6 +111,61 @@ private slots:
         QTRY_COMPARE(next.taken.size(), 1);
         QCOMPARE(m_opened, QList{request});
         QCOMPARE(next.ownTurn.size(), 0);
+    }
+
+    // From this process, in one line with those from others.
+    void askedInAnotherWay()
+    {
+        OnlyProgram running(m_folder->path(), name);
+        QVERIFY(running.claim());
+        bool possible = false;
+        running.serve([&](const StartRequest &request) {
+            if (!possible)
+                return Answer::Later;
+            m_opened.append(request);
+            return request.text == u"2" ? Answer::UnknownPlace : Answer::Done;
+        });
+        QList<std::optional<Answer>> answers;
+        const auto note = [&](std::optional<Answer> answer) { answers << answer; };
+        running.ask({.text = u"1"_s}, note);
+        Start start(m_folder->path(), {.text = u"3"_s});
+        running.ask({.text = u"2"_s}, note);
+        start.handing.start();
+        QTest::qWait(200);
+        QVERIFY(answers.isEmpty());
+        possible = true;
+        running.goOn();
+        QTRY_COMPARE(start.taken.size(), 1);
+        QCOMPARE(answers, (QList<std::optional<Answer>>{Answer::Done, Answer::UnknownPlace}));
+        QCOMPARE(m_opened.size(), 3);
+        QCOMPARE(m_opened.last().text, u"3"_s);
+
+        // Nothing is swallowed at the end.
+        possible = false;
+        running.ask({.text = u"4"_s}, note);
+        QCOMPARE(answers.size(), 2);
+        running.leave();
+        running.ask({.text = u"5"_s}, note);
+        QCOMPARE(answers.size(), 4);
+        QVERIFY(!answers.at(2) && !answers.at(3));
+        QCOMPARE(m_opened.size(), 3);
+    }
+
+    void unknownPlace()
+    {
+        OnlyProgram running(m_folder->path(), name);
+        QVERIFY(running.claim());
+        running.serve([](const StartRequest &request) {
+            return request.place == u"gone" ? Answer::UnknownPlace : Answer::Done;
+        });
+        Start gone(m_folder->path(), {.text = u"1"_s, .place = u"gone"_s});
+        QSignalSpy refused(&gone.handing, &HandingOver::refused);
+        gone.handing.start();
+        Start next(m_folder->path(), {.text = u"2"_s});
+        next.handing.start();
+        QTRY_COMPARE(refused.size(), 1);
+        QTRY_COMPARE(next.taken.size(), 1);
+        QCOMPARE(gone.taken.size() + gone.ownTurn.size(), 0);
     }
 
     void onlyWholeRequestsAreTaken()
@@ -168,7 +223,7 @@ private slots:
             ++asked;
             if (possible)
                 m_opened.append(request);
-            return possible;
+            return possible ? Answer::Done : Answer::Later;
         });
         Start first(m_folder->path(), {u"1"_s, {}}, 100ms);
         first.handing.start();
@@ -191,7 +246,7 @@ private slots:
     {
         auto running = std::make_unique<OnlyProgram>(m_folder->path(), name);
         QVERIFY(running->claim());
-        running->serve([](const StartRequest &) { return false; });
+        running->serve([](const StartRequest &) { return Answer::Later; });
         Start waiting(m_folder->path(), {u"1"_s, {}});
         waiting.handing.start();
         QTest::qWait(200);
@@ -221,7 +276,7 @@ private slots:
         int asked = 0;
         running.serve([&](const StartRequest &) {
             ++asked;
-            return false;
+            return Answer::Later;
         });
         for (int i = 1; i <= 20; ++i) {
             auto start = std::make_unique<Start>(m_folder->path(), StartRequest{u"1"_s, {}});

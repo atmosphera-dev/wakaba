@@ -24,6 +24,7 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <ctime>
 #include <utility>
 
 namespace wakaba::platform {
@@ -49,11 +50,13 @@ bool xServerAnswers(const QByteArray &display)
 
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
 int endPipe[2] = {-1, -1};
+volatile std::sig_atomic_t endAsked = 0;
 
 // Almost nothing is allowed in here.
 void noteEnd(int)
 {
     const int error = errno;
+    endAsked = 1;
     [[maybe_unused]] const ssize_t written = write(endPipe[1], "", 1);
     errno = error;
 }
@@ -66,6 +69,12 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
     // it has no window of its own that could have the focus.
     const QByteArray display = environment.value(u"DISPLAY"_s).toLocal8Bit();
     return !display.isEmpty() && xServerAnswers(display) ? "x11" : "headless";
+}
+
+bool namesScreen(const QProcessEnvironment &environment)
+{
+    return !environment.value(u"WAYLAND_DISPLAY"_s).isEmpty()
+            || !environment.value(u"DISPLAY"_s).isEmpty();
 }
 
 QString runtimeFolder()
@@ -104,6 +113,15 @@ qint64 startMoment()
     // field is the first one after it, and the moment is the 22nd.
     const QByteArray line = file.readAll();
     return line.sliced(line.lastIndexOf(')') + 1).simplified().split(' ').value(19).toLongLong();
+}
+
+qint64 presentMoment()
+{
+    timespec now{};
+    if (clock_gettime(CLOCK_BOOTTIME, &now) != 0)
+        return 0;
+    const qint64 ticks = sysconf(_SC_CLK_TCK);
+    return qint64(now.tv_sec) * ticks + qint64(now.tv_nsec) * ticks / 1'000'000'000;
 }
 
 QByteArray activation()
@@ -155,6 +173,7 @@ void whenAskedToEnd(QObject *context, const std::function<void()> &asked)
     // What was for an earlier context.
     char old[16];
     while (read(endPipe[0], old, sizeof(old)) > 0) { }
+    endAsked = 0;
     auto *notifier = new QSocketNotifier(endPipe[0], QSocketNotifier::Read, context);
     QObject::connect(notifier, &QSocketNotifier::activated, context, [notifier, asked] {
         notifier->setEnabled(false);
@@ -165,6 +184,11 @@ void whenAskedToEnd(QObject *context, const std::function<void()> &asked)
     action.sa_flags = SA_RESTART;
     for (const int signal : endSignals)
         sigaction(signal, &action, nullptr);
+}
+
+bool isAskedToEnd()
+{
+    return endAsked;
 }
 
 void leaveEndToProgram()

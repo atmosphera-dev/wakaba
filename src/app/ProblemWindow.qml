@@ -9,8 +9,15 @@ import Wakaba.Ui
 Window {
     id: window
 
-    // Whether another Wakaba is there and silent. Otherwise this one can't start.
-    required property bool waiting
+    // See wakaba::ProblemWindow.
+    enum Problem {
+        CannotStart,
+        NoAnswer,
+        UnknownPlace
+    }
+    required property int problem
+    readonly property bool waiting: problem === ProblemWindow.Problem.NoAnswer
+    readonly property bool unknown: problem === ProblemWindow.Problem.UnknownPlace
 
     // It is closed, or the kid has read it.
     signal dismissed()
@@ -36,13 +43,16 @@ Window {
             LeafHeading {
                 id: heading
 
-                text: window.waiting ? qsTr("Wakaba doesn't answer") : qsTr("Wakaba can't start")
+                text: window.waiting ? qsTr("Wakaba doesn't answer")
+                    : window.unknown ? qsTr("This profile is gone") : qsTr("Wakaba can't start")
             }
             LeafText {
                 id: explanation
 
                 words: window.waiting
                        ? qsTr("Wakaba is already open, but it seems to be stuck. As soon as it answers, it goes on by itself and this window closes. If that takes too long, close Wakaba and start it again.")
+                       : window.unknown
+                       ? qsTr("Another program wanted to open something in a profile that isn't here any more. Nothing was opened. Try it again with another profile.")
                        : qsTr("Something that Wakaba needs is missing or broken. Try it once more. If you see this again, ask somebody who takes care of this computer.")
             }
             LeafButton {

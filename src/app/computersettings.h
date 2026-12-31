@@ -36,6 +36,8 @@ public:
     using IsIcon = std::function<bool(const QString &id)>;
 
     ComputerSettings(const QString &path, IsIcon isIcon, QObject *parent = nullptr);
+    // Those beside the list of profiles in this folder, with the icons of the picture book.
+    explicit ComputerSettings(const QString &folder, QObject *parent = nullptr);
 
     QString noProfileIcon() const;
     QString guestIcon() const;

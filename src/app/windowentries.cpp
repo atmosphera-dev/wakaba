@@ -49,11 +49,23 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
 {
     if ((kind == EntryKind::Profile) == profile.isNull())
         return;
-    const bool isOther = m_kind != kind || m_profile != profile;
-    if (isOther)
+    const Place place{kind, profile};
+    if (place != selected())
         forgetLinks();
-    m_kind = kind;
-    m_profile = profile;
+    change(place);
+}
+
+void WindowEntries::show(const Place &place)
+{
+    if ((place.kind == EntryKind::Profile) != place.profile.isNull())
+        change(place);
+}
+
+void WindowEntries::change(const Place &place)
+{
+    const bool isOther = place != selected();
+    m_kind = place.kind;
+    m_profile = place.profile;
     const EntryId before = selectedEntry();
     openSelected();
     // Otherwise the new row has said it.
@@ -77,7 +89,7 @@ void WindowEntries::addLink(const QUrl &address, const QUrl &otherwise, const QS
                             .started = started};
     if (link.isEmpty())
         return;
-    m_links.append(link);
+    m_links.append({selected(), link});
     emit linkWaitingChanged();
 }
 
@@ -85,19 +97,26 @@ void WindowEntries::openLinks()
 {
     if (!selectedEntry())
         return;
-    const auto links = m_links;
+    const auto waiting = m_links;
+    const Place place = selected();
     forgetLinks();
-    for (const StartAddress &link : links)
-        emit linkOpened(link.address.first, link.address.otherwise, link.notAnAddress,
-                        link.started);
+    for (const auto &[wanted, link] : waiting) {
+        if (wanted == place)
+            emit linkOpened(link.address.first, link.address.otherwise, link.notAnAddress,
+                            link.started);
+    }
+}
+
+bool WindowEntries::isLinkWaiting() const
+{
+    return std::any_of(m_links.begin(), m_links.end(),
+                       [this](const Waiting &one) { return one.place == selected(); });
 }
 
 void WindowEntries::forgetLinks()
 {
-    if (m_links.isEmpty())
-        return;
-    m_links.clear();
-    emit linkWaitingChanged();
+    if (m_links.removeIf([this](const Waiting &one) { return one.place == selected(); }) > 0)
+        emit linkWaitingChanged();
 }
 
 void WindowEntries::show(qint64 entry)

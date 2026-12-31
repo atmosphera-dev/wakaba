@@ -37,15 +37,20 @@ public:
     BrowserWindows(Engine *engine, const QString &profileDirectory, QObject *parent = nullptr);
     ~BrowserWindows() override;
 
+    // Where the profiles of the user are.
+    static QString usualFolder();
+
     // The first window: without a profile if there is an address, else the page to unlock the
     // first profile, or the welcome page while there is none. All of them return null when the
     // window can't be made.
     BrowserWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+    // Null also when there is no such place.
     BrowserWindow *openInitial(const StartAddress &start);
     // What another start of the program wants: a new tab where the kid was last, or a window
-    // if there is nothing to show, and in front of everything else. False while it is not sure
-    // that the windows stay. settled() follows, unless the program ends.
-    bool openFromOutside(const StartAddress &start, const QByteArray &activation = {});
+    // if there is nothing to show, and in front of everything else. Later while it is not sure
+    // that the windows stay. settled() follows, unless the program ends. A place that is asked
+    // for becomes the selected one; where that can't be, it gets a window of its own.
+    Answer openFromOutside(const StartAddress &start, const QByteArray &activation = {});
     // A window with one of its places selected, and with this address there unless it is empty.
     BrowserWindow *open(EntryKind kind = EntryKind::NoProfile, const QUuid &profile = {},
                         const QUrl &address = {}, const QUrl &otherAddress = {});
@@ -78,6 +83,8 @@ signals:
     void settled();
 
 private:
+    // A window for this place, where the address opens, perhaps after unlocking.
+    BrowserWindow *openIn(const Place &place, const StartAddress &start);
     BrowserWindow *add(std::unique_ptr<BrowserWindow> window, bool welcoming);
     std::unique_ptr<BrowserWindow> make();
     void close(WindowId window);

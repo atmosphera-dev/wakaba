@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+# SPDX-License-Identifier: GPL-3.0-or-later
+[D-BUS Service]
+Name=app.atmosphera.Wakaba
+Exec=/usr/local/bin/wakaba --dbus-service

@@ -13,6 +13,64 @@ class TestStartAddress : public QObject
     Q_OBJECT
 
 private slots:
+    void options_data()
+    {
+        QTest::addColumn<QStringList>("arguments");
+        QTest::addColumn<StartRequest>("request");
+
+        const QString a = u"https://a.example"_s;
+        const auto row = [](const char *name, const QStringList &arguments,
+                            const StartRequest &request) {
+            QTest::newRow(name) << arguments << request;
+        };
+        row("nothing", {}, {});
+        row("address", {a}, {.text = a});
+        row("place", {u"--place"_s, u"guest"_s, a}, {.text = a, .place = u"guest"_s});
+        row("only a place", {u"--place"_s, u"guest"_s}, {.place = u"guest"_s});
+        row("new window", {u"--new-window"_s, a}, {.text = a, .newWindow = true});
+        row("both", {u"--new-window"_s, u"--place"_s, u"none"_s, a},
+            {.text = a, .place = u"none"_s, .newWindow = true});
+        row("no address there", {u"--place"_s, u"guest"_s, u"two"_s, u"words"_s},
+            {.text = u"two words"_s, .notAnAddress = true, .place = u"guest"_s});
+        row("after the address", {a, u"--place"_s, u"guest"_s},
+            {.text = a + u" --place guest"_s, .notAnAddress = true});
+        row("place without an id", {u"--place"_s}, {.text = u"--place"_s, .notAnAddress = true});
+        row("other switch", {u"--no-sandbox"_s},
+            {.text = u"--no-sandbox"_s, .notAnAddress = true});
+    }
+
+    void options()
+    {
+        QFETCH(QStringList, arguments);
+        const StartRequest request = startRequest(arguments);
+        QTEST(request, "request");
+        // Another program that is started with it asks for the same.
+        QCOMPARE(startRequest(argumentsFor(request)), request);
+    }
+
+    // Whatever another program gives as an address stays that.
+    void textIsNoOption()
+    {
+        for (const QString &text : {u"--new-window"_s, u"--place"_s, u"--place none"_s}) {
+            const StartRequest request = requestFor(text);
+            QCOMPARE(request, (StartRequest{.text = text, .notAnAddress = true}));
+            StartRequest placed = request;
+            placed.place = u"guest"_s;
+            QCOMPARE(startRequest(argumentsFor(placed)), placed);
+        }
+    }
+
+    void placeStaysWithTheAddress()
+    {
+        const StartRequest request{.text = u"https://a.example"_s, .started = 5,
+                                   .place = u"guest"_s, .newWindow = true};
+        const StartAddress start = startAddressOf(request);
+        QCOMPARE(start.place, u"guest"_s);
+        QVERIFY(start.newWindow);
+        QCOMPARE(start.started, 5);
+        QVERIFY(startAddressOf({.place = u"guest"_s}).isEmpty());
+    }
+
     void noArguments()
     {
         QVERIFY(startAddress({}).isEmpty());
