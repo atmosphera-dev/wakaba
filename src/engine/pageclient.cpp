@@ -377,9 +377,12 @@ PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>
                                       CefRefPtr<CefRequest> request, bool isNavigation, bool,
                                       const CefString &, bool &disableDefault)
 {
-    if (!isNavigation || request->GetResourceType() != RT_MAIN_FRAME)
-        return partHandler(m_answers->sites(), request, disableDefault);
-    return m_answers->handlerFor(QUrl(toQString(request->GetURL())));
+    const QUrl address(toQString(request->GetURL()));
+    // Alloy doesn't call it a navigation when the kid comes back to one of Wakaba's own pages.
+    const bool isPage = request->GetResourceType() == RT_MAIN_FRAME
+            && (isNavigation || OwnPages::isOwnAddress(address));
+    return isPage ? m_answers->handlerFor(address)
+                  : partHandler(m_answers->sites(), request, disableDefault);
 }
 
 // Links opened with Ctrl, Shift or the middle button. True cancels it here.

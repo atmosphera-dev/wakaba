@@ -283,6 +283,27 @@ std::optional<QUrl> OwnPages::closedSite(const QUrl &address)
     return linkTarget(site).isEmpty() ? std::nullopt : std::optional(site);
 }
 
+bool OwnPages::isOwnAddress(const QUrl &address)
+{
+    return address.scheme() == scheme;
+}
+
+QString OwnPages::addressToShow(const QUrl &address)
+{
+    if (const std::optional<QUrl> site = closedSite(address))
+        return site->toString(QUrl::FullyEncoded);
+    return isOwnAddress(address) || address == notAnAddress() ? QString() : address.toString();
+}
+
+QString OwnPages::titleToShow(const QString &title)
+{
+    // Not a page that is called "Wakaba: a word".
+    if (!title.startsWith(scheme + u':') || title.contains(u' '))
+        return title;
+    const std::optional<QUrl> site = closedSite(QUrl(title));
+    return site ? site->host() : QString();
+}
+
 void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
 {
     m_answers = new OwnPageAnswers(std::move(sites));

@@ -129,6 +129,12 @@ public:
 
     // The lists of sites that count, before the view goes anywhere.
     void setSites(std::shared_ptr<const SiteGate> sites);
+    // Whether it is at an address that only Wakaba can answer; see registerScheme().
+    static bool isOwnAddress(const QUrl &address);
+    // What people see of an address, or of the title that the engine makes of one: nothing of
+    // Wakaba's own, but the site that it is about.
+    static QString addressToShow(const QUrl &address);
+    static QString titleToShow(const QString &title);
     // Whether that is the address of a site, and not one that only means something to Wakaba.
     static bool isForSites(const QUrl &address);
 

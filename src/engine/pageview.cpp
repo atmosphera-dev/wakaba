@@ -354,7 +354,7 @@ PageClient::Callbacks PageView::Private::callbacks()
     result.titleChanged = [this](const QString &newTitle) {
         if (ownPages.isComing())
             return;
-        title = newTitle;
+        title = OwnPages::titleToShow(newTitle);
         emit q->titleChanged();
     };
     result.loadingChanged = [this](const PageClient::Loading &state) {
@@ -484,17 +484,14 @@ void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 void PageView::Private::setShownAddress(const QString &shown)
 {
     // The address row is about the site, and not about where Wakaba says that it doesn't open.
-    const std::optional<QUrl> closed = OwnPages::closedSite(QUrl(shown));
-    shownAddress = QUrl(shown) == OwnPages::notAnAddress() ? QString()
-            : closed                                       ? closed->toString(QUrl::FullyEncoded)
-                                                           : shown;
+    const QUrl address(shown);
+    shownAddress = OwnPages::isForSites(address) ? shown : OwnPages::addressToShow(address);
     emit q->shownAddressChanged();
 }
 
 void PageView::Private::setPendingAddress(const QUrl &destination)
 {
-    const QString pending =
-            destination == OwnPages::notAnAddress() ? QString() : destination.toString();
+    const QString pending = OwnPages::addressToShow(destination);
     if (std::exchange(pendingAddress, pending) != pending)
         emit q->pendingAddressChanged();
 }

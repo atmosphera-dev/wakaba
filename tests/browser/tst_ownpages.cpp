@@ -396,6 +396,30 @@ private slots:
 
     // The lists of a profile don't let the site open. It isn't asked for, not even through what
     // it has stored; Wakaba's page is elsewhere.
+    void nobodySeesAnOwnAddress()
+    {
+        const QUrl closed = OwnPages::closedAddress(m_site);
+        QCOMPARE(OwnPages::addressToShow(closed), m_site.toString());
+        QCOMPARE(OwnPages::addressToShow(m_site), m_site.toString());
+        QCOMPARE(OwnPages::addressToShow(OwnPages::notAnAddress()), QString());
+        QCOMPARE(OwnPages::addressToShow({}), QString());
+        QCOMPARE(OwnPages::titleToShow(closed.toString()), u"site.example"_s);
+        QCOMPARE(OwnPages::titleToShow(QString::fromLatin1(closed.toEncoded())), u"site.example"_s);
+        for (const QString &title : {u"Volcanoes"_s, u"site.example/a?b"_s, u"Wakaba: a word"_s,
+                                     u"wakaba: a word"_s, u"https://site.example/"_s, QString()})
+            QCOMPARE(OwnPages::titleToShow(title), title);
+        // Also of those that there are none of.
+        for (const QString &other :
+             {u"wakaba:closed"_s, u"wakaba:closed?a"_s, u"wakaba:other?b"_s}) {
+            QVERIFY(OwnPages::isOwnAddress(QUrl(other)));
+            QCOMPARE(OwnPages::addressToShow(QUrl(other)), QString());
+            QCOMPARE(OwnPages::titleToShow(other), QString());
+        }
+        QVERIFY(OwnPages::isOwnAddress(closed));
+        for (const QUrl &other : {m_site, OwnPages::notAnAddress(), QUrl()})
+            QVERIFY(!OwnPages::isOwnAddress(other));
+    }
+
     void refusedSite()
     {
         Setup setup;

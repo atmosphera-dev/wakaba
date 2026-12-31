@@ -381,6 +381,72 @@ private slots:
         QVERIFY(shows(docs));
     }
 
+    // Wakaba's page is in the history like any other, and nothing shows its address.
+    void refusedPageIsInTheHistory_data()
+    {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"address", "link", "redirect", "script"})
+            QTest::newRow(way) << QString::fromLatin1(way);
+    }
+    void refusedPageIsInTheHistory()
+    {
+        QFETCH(QString, way);
+        QVERIFY(setLists(blocking({games})));
+        QVERIFY(visit(docs));
+        const QUrl target = m_sites.address(games);
+        QStringList seen;
+        // Ends with this row.
+        QObject listener;
+        const auto note = [&, page = view()] {
+            seen << page->title() << page->shownAddress() << page->pendingAddress();
+        };
+        connect(view(), &PageView::titleChanged, &listener, note);
+        connect(view(), &PageView::shownAddressChanged, &listener, note);
+        connect(view(), &PageView::pendingAddressChanged, &listener, note);
+        if (way == u"address")
+            QVERIFY(open(target));
+        else if (way == u"link")
+            follow(target);
+        else if (way == u"redirect")
+            QVERIFY(open(m_sites.redirect(classroom, target)));
+        else
+            run(view(), u"location.href = '%1'"_s.arg(target.toString()));
+        QVERIFY(refuses(games, blockedWords));
+        const auto reload = [&] {
+            QSignalSpy arrived(view(), &PageView::arrived);
+            view()->reload();
+            return waitFor([&] { return arrived.size() > 0; }) && refuses(games, blockedWords);
+        };
+        for (int round = 0; round < 2; ++round) {
+            view()->goBack();
+            QVERIFY(shows(docs));
+            view()->goForward();
+            QVERIFY(refuses(games, blockedWords));
+            QVERIFY(reload());
+            QVERIFY(view()->canGoBack());
+        }
+        // From further away, and with the page's own link.
+        QVERIFY(visit(classroom));
+        run(view(), u"history.back()"_s);
+        QVERIFY(refuses(games, blockedWords));
+        run(view(), u"document.querySelector('.back').click()"_s);
+        QVERIFY(shows(docs));
+        run(view(), u"history.forward()"_s);
+        QVERIFY(refuses(games, blockedWords));
+        view()->goForward();
+        QVERIFY(shows(classroom));
+        // When its process ends, it can be made again. Back skips it, Forward doesn't.
+        view()->goBack();
+        QVERIFY(shows(docs));
+        view()->goForward();
+        QVERIFY(refuses(games, blockedWords));
+        view()->transport()->send(R"({"id": 1000000, "method": "Page.crash"})");
+        QVERIFY(waitFor([&] { return view()->isStopped(); }));
+        QVERIFY(reload());
+        QCOMPARE(m_sites.askedAt(games), QStringList());
+        QCOMPARE(seen.filter(u"wakaba:"_s), QStringList());
+    }
+
     // The page may ask first, as when it is left.
     void unsavedInputIsNotLost()
     {
