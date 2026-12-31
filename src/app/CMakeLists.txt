@@ -28,6 +28,7 @@ qt_add_qml_module(wakaba_app
         placelist.cpp placelist.h
         problemwindow.cpp problemwindow.h
         profileholders.cpp profileholders.h
+        standin.cpp standin.h
         startaddress.cpp startaddress.h
         startwakaba.cpp startwakaba.h
         untiltheend.cpp untiltheend.h

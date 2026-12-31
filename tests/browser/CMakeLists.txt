@@ -260,7 +260,7 @@ endif()
 add_test(NAME dialogkeeper COMMAND ${on_own_bus} $<TARGET_FILE:tst_dialogkeeper>)
 set_tests_properties(dialogkeeper PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# What other programs see of Wakaba on the session bus.
+# What other programs see of Wakaba on the session bus: the service alone, and the program.
 add_executable(tst_busservice tst_busservice.cpp)
 target_link_libraries(tst_busservice
     PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::DBus Qt6::Test
@@ -268,6 +268,10 @@ target_link_libraries(tst_busservice
 wakaba_use_alloy_runtime(tst_busservice)
 add_test(NAME busservice COMMAND ${on_own_bus} $<TARGET_FILE:tst_busservice>)
 set_tests_properties(busservice PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_test(NAME bus
+    COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_bus.py $<TARGET_FILE:wakaba>
+)
+set_tests_properties(bus PROPERTIES RUN_SERIAL ON SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)

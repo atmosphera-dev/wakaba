@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "problemwindow.h"
 #include "profileregistry.h"
+#include "standin.h"
 #include "startaddress.h"
 #include "startwakaba.h"
 #include "untiltheend.h"
@@ -88,6 +89,11 @@ int sayThatPlaceIsUnknown()
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && qstrcmp(argv[1], standInOption) == 0) {
+        platform::prepareProcess();
+        return answerInstead(argc, argv);
+    }
+
     if (const auto exitCode = Engine::runHelperProcess(argc, argv))
         return *exitCode;
 

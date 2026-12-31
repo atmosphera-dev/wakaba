@@ -49,6 +49,8 @@ class Pages(http.server.ThreadingHTTPServer):
         self.awaited = None
         # The pages that were asked for, in this order.
         self.asked = []
+        # Those that said they are there, and whether they had their cookie then.
+        self.cookies = {}
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def expect(self, path):
@@ -60,6 +62,7 @@ class Pages(http.server.ThreadingHTTPServer):
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/loaded/'):
+            self.server.cookies[self.path.removeprefix('/loaded')] = 'Cookie' in self.headers
             if self.path == f'/loaded{self.server.awaited}':
                 self.server.loaded.set()
         elif self.path != '/favicon.ico':
