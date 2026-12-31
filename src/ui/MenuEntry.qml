@@ -31,6 +31,7 @@ T.MenuItem {
     visible: offered
     height: offered ? implicitHeight : 0
     activeFocusOnTab: offered
+    hoverEnabled: true
     leftPadding: 13
     rightPadding: 13
     font: Theme.controlFont

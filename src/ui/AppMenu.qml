@@ -3,7 +3,6 @@
 
 import QtQuick
 import QtQuick.Shapes
-import QtQuick.Templates as T
 
 // The menu of the program, which opens below the button that asks for it. What can't be
 // done is not in it. It says what is wanted once it is closed, so that whatever comes
@@ -62,8 +61,7 @@ PlainMenu {
                        - parent.mapToItem(null, 0, parent.height).y - bottomMargin)
             : fullHeight
 
-    // One outline around the list and its handle. The original button remains
-    // the pointer target, including for the second press that closes the menu.
+    // One outline around the list and its handle.
     background: Item {
         id: plate
 
@@ -104,8 +102,6 @@ PlainMenu {
             color: menu.deep
         }
     }
-    // A press on the button closes the menu when it is released there.
-    closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
     onAboutToShow: {
         chosen = null
         focusKeeper.note(parent)

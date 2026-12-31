@@ -13,6 +13,15 @@ Item {
     width: 640
     height: 600
 
+    MouseArea {
+        id: page
+
+        property int presses: 0
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onPressed: ++presses
+    }
+
     PageMenu {
         id: menu
 
@@ -62,12 +71,14 @@ Item {
         }
 
         function init() {
+            mouseMove(root, 4, 4)
             for (const name of ["canGoBack", "canGoForward", "hasLink", "canOpenLink",
                                 "hasPicture", "canCopy", "takesText", "canPaste"])
                 menu[name] = false
             menu.canReload = true
             menu.places = []
             menu.wanted = []
+            page.presses = 0
         }
         function cleanup() {
             menu.close()
@@ -139,6 +150,95 @@ Item {
             for (let i = 0; i < list.count; ++i)
                 found.push(list.itemAt(i))
             return found
+        }
+        function center(item) {
+            return item.mapToItem(root, item.width / 2, item.height / 2)
+        }
+        function pointAtProfiles(left) {
+            menu.hasLink = menu.canOpenLink = true
+            menu.places = Array.from({ length: 8 }, (_, i) =>
+                place(Theme.WindowKind.Profiles, "profile " + i, "home"))
+            open(left ? 600 : 30, 80)
+            const entry = placesEntry()
+            const list = entry.subMenu
+            const start = center(entry)
+            mouseMove(root, start.x, start.y)
+            tryVerify(() => list.opened)
+            waitForPolish(root.Window.window)
+            compare(center(list.itemAt(0)).x < start.x, left)
+            return list
+        }
+        function test_diagonal_data() {
+            const rows = []
+            for (const left of [false, true])
+                for (const slow of [false, true])
+                    for (let i = 0; i < 8; ++i)
+                        rows.push({ tag: `${left ? "left" : "right"}-${slow ? "slow" : "fast"}-${i}`,
+                                    left, slow, i })
+            return rows
+        }
+        function test_diagonal(data) {
+            const list = pointAtProfiles(data.left)
+            const start = center(placesEntry())
+            const end = center(list.itemAt(data.i))
+            const steps = data.slow ? 40 : 10
+            for (let i = 1; i <= steps; ++i) {
+                mouseMove(root, start.x + (end.x - start.x) * i / steps,
+                          start.y + (end.y - start.y) * i / steps, data.slow ? 20 : 2)
+                verify(list.opened, "lost the list at step " + i)
+            }
+            mouseClick(root, end.x, end.y)
+            tryVerify(() => !menu.visible && !list.visible)
+            compare(menu.wanted, [[Theme.WindowKind.Profiles, "profile " + data.i, false]])
+            compare(page.presses, 0)
+        }
+        function test_restOnCopyLink() {
+            const list = pointAtProfiles(false)
+            const copy = entries().find(item => item.text === "Copy link")
+            mouseMove(copy, copy.width * 0.7, copy.height / 2)
+            verify(list.opened)
+            tryVerify(() => !list.visible && copy.highlighted)
+        }
+        function test_turnAway() {
+            const list = pointAtProfiles(false)
+            const copy = entries().find(item => item.text === "Copy link")
+            mouseMove(copy, copy.width * 0.7, copy.height / 2)
+            verify(list.opened)
+            mouseMove(copy, copy.width * 0.3, copy.height / 2)
+            verify(!list.visible && copy.highlighted)
+        }
+        function test_chooseWhileCrossing() {
+            const list = pointAtProfiles(true)
+            const copy = entries().find(item => item.text === "Copy link")
+            mouseMove(copy, copy.width * 0.3, copy.height / 2)
+            verify(list.opened)
+            mouseClick(copy, copy.width * 0.3, copy.height / 2)
+            tryVerify(() => !menu.visible && !list.visible)
+            compare(menu.wanted, ["copy link"])
+            compare(page.presses, 0)
+        }
+        function test_downToReload() {
+            const list = pointAtProfiles(true)
+            for (const text of ["Copy link", "Reload"]) {
+                const entry = entries().find(item => item.text === text)
+                mouseMove(entry, entry.width / 2, entry.height / 2)
+                verify(entry.highlighted)
+                verify(!list.visible)
+            }
+        }
+        function test_dismiss_data() {
+            return [{ tag: "menu", sub: false }, { tag: "submenu", sub: true }]
+        }
+        function test_dismiss(data) {
+            if (data.sub)
+                pointAtProfiles(false)
+            else
+                open()
+            mouseClick(root, 620, 570)
+            tryVerify(() => !menu.visible)
+            compare(page.presses, 0)
+            mouseClick(root, 620, 570)
+            compare(page.presses, 1)
         }
         function test_places() {
             offerPlaces()

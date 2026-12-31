@@ -5,14 +5,18 @@
 
 #include "pointing.h"
 
+#include <QHoverEvent>
 #include <QList>
 #include <QObject>
 #include <QPointF>
+#include <QPointer>
+#include <QQuickItem>
 #include <QRectF>
 #include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <chrono>
+#include <memory>
 #include <optional>
 
 namespace wakaba {
@@ -146,6 +150,37 @@ private:
     std::chrono::milliseconds m_restEnd{0};
     bool m_aiming = false;
     std::chrono::milliseconds m_rested{0};
+};
+
+// Qt switches entries as soon as they receive hover. Delay that event while the
+// pointer crosses siblings on its way to the open submenu. A press still chooses immediately.
+class MenuAim : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QQuickItem *target READ target WRITE setTarget NOTIFY targetChanged)
+
+public:
+    explicit MenuAim(QObject *parent = nullptr);
+    QQuickItem *target() const { return m_target; }
+    void setTarget(QQuickItem *target);
+    Q_INVOKABLE void watch(QQuickItem *entry);
+    Q_INVOKABLE void reset();
+
+signals:
+    void targetChanged();
+
+private:
+    bool eventFilter(QObject *entry, QEvent *event) override;
+    void cancel();
+    void settle();
+
+    QPointer<QQuickItem> m_target;
+    QPointer<QWindow> m_window;
+    QList<PointerStep> m_steps;
+    QPointer<QObject> m_crossed;
+    std::unique_ptr<QHoverEvent> m_hover;
+    QTimer m_rest;
 };
 
 // Lets an element be pointed at only once the pointer has stayed on it for a moment, so that
