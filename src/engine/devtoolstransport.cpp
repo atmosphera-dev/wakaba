@@ -31,7 +31,9 @@ private:
 };
 
 DevToolsTransport::DevToolsTransport()
-    : m_observer(new Observer(this)), m_scripts([this](const QByteArray &json) { send(json); })
+    : m_observer(new Observer(this)),
+      m_scripts([this](const QByteArray &json) { send(json); }),
+      m_history([this](const QByteArray &json) { send(json); })
 {
 }
 
@@ -51,6 +53,7 @@ void DevToolsTransport::connect(CefRefPtr<CefBrowser> browser)
 void DevToolsTransport::disconnect()
 {
     m_scripts.disconnected();
+    m_history.cancel();
     m_registration = nullptr;
     m_browser = nullptr;
 }
@@ -63,7 +66,7 @@ void DevToolsTransport::send(const QByteArray &json)
 
 void DevToolsTransport::onMessage(const QByteArray &json)
 {
-    if (m_scripts.receive(json))
+    if (m_scripts.receive(json) || m_history.receive(json))
         return;
     // The receiver may end this transport, so nothing is touched afterwards.
     receive(json);

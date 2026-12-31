@@ -448,6 +448,23 @@ private slots:
         QCOMPARE(seen.filter(u"wakaba:"_s), QStringList());
     }
 
+    // Back is Wakaba's, also when it skips something.
+    void backIsNotForThePageToChange()
+    {
+        QVERIFY(setLists(blocking({games})));
+        QVERIFY(visit(docs));
+        QVERIFY(open(m_sites.address(games)));
+        QVERIFY(refuses(games, blockedWords));
+        QVERIFY(visit(classroom));
+        run(view(),
+            u"history.go = History.prototype.go = history.back = () => { document.title = 'no' };"
+            "document.title = 'changed'"_s);
+        QVERIFY(waitFor([&] { return view()->title() == u"changed"; }));
+        view()->goBack();
+        QVERIFY(shows(docs));
+        QVERIFY(view()->canGoForward());
+    }
+
     // The page may ask first, as when it is left.
     void unsavedInputIsNotLost()
     {

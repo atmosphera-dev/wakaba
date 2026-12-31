@@ -587,8 +587,7 @@ void PageView::Private::goBack(Past what)
     if (steps == 1)
         browser->GoBack();
     else
-        browser->GetMainFrame()->ExecuteJavaScript("history.go(-" + std::to_string(steps) + ")", {},
-                                                   0);
+        transport->history()->back(steps);
 }
 
 // Not from inside of Alloy's own work on the page.
@@ -662,6 +661,7 @@ bool PageView::Private::hasSentForm() const
 void PageView::Private::leave()
 {
     pendingInput.clear();
+    transport->history()->cancel();
     ++navigation;
     dialogs.leave();
     target.close();

@@ -18,12 +18,14 @@ qt_add_qml_module(wakaba_engine
         clipboardrules.cpp clipboardrules.h
         clipboardwait.h clipboardwait_linux.cpp
         contexts.cpp contexts.h contexts_p.h
+        devtoolsids.h
         devtoolstransport.cpp devtoolstransport.h
         downloadtypes.h
         encryptedprofile.cpp encryptedprofile.h
         engine.cpp engine.h
         filerequest.cpp filerequest.h
         framesource.cpp framesource.h
+        historywalk.cpp historywalk.h
         inputmapping.cpp inputmapping.h
         listswatcher.cpp listswatcher.h
         messagepump.cpp messagepump.h

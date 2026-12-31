@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "historywalk.h"
 #include "protocoltransport.h"
 #include "scriptwatch.h"
 
@@ -25,8 +26,9 @@ public:
 
     void send(const QByteArray &json) override;
 
-    // Its messages don't get to the receiver.
+    // The messages of these don't get to the receiver.
     ScriptWatch *scripts() { return &m_scripts; }
+    HistoryWalk *history() { return &m_history; }
 
 private:
     void onMessage(const QByteArray &json);
@@ -37,6 +39,7 @@ private:
     CefRefPtr<CefBrowser> m_browser;
     CefRefPtr<CefRegistration> m_registration;
     ScriptWatch m_scripts;
+    HistoryWalk m_history;
 };
 
 } // namespace wakaba

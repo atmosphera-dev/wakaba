@@ -3,6 +3,8 @@
 
 #include "scriptwatch.h"
 
+#include "devtoolsids.h"
+
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -15,16 +17,12 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-// DevTools wants another number for each message. These are far from those of
-// ProtocolClient.
-constexpr int firstId = 2000000000;
-
 const QByteArray page;
 
 } // namespace
 
 ScriptWatch::ScriptWatch(Send send, std::chrono::milliseconds patience, QObject *parent)
-    : QObject(parent), m_send(std::move(send)), m_lastId(firstId)
+    : QObject(parent), m_send(std::move(send)), m_lastId(devtools::beforeScriptWatch)
 {
     m_patience.setSingleShot(true);
     m_patience.setInterval(patience);
@@ -96,13 +94,8 @@ void ScriptWatch::disconnected()
 
 bool ScriptWatch::receive(const QByteArray &json)
 {
-    // Most messages are for others, so they aren't taken apart here.
-    constexpr QByteArrayView answerStart("{\"id\":");
-    if (json.startsWith(answerStart)) {
-        const qsizetype start = answerStart.size();
-        const qsizetype end = std::min(json.indexOf(','), json.size());
-        const int id = json.mid(start, end - start).toInt();
-        if (id <= firstId)
+    if (const int id = devtools::answeredId(json)) {
+        if (id <= devtools::beforeScriptWatch)
             return false;
         answered(id);
         return true;
