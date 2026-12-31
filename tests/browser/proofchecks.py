@@ -54,6 +54,21 @@ def scan_until_complete(search):
     return places, unread
 
 
+def at_rest(look, patience, quiet=5):
+    """What look() sees when it has seen the same for so many seconds. Alloy still makes and
+    removes files after it has said that something is done."""
+    end = time.monotonic() + patience
+    seen, since = look(), time.monotonic()
+    while time.monotonic() - since < quiet:
+        if time.monotonic() > end:
+            raise AssertionError("never came to rest")
+        time.sleep(0.1)
+        now = look()
+        if now != seen:
+            seen, since = now, time.monotonic()
+    return seen
+
+
 def require_complete_scan(unread):
     if unread:
         raise unittest.SkipTest(f"memory scan was incomplete: {unread}")

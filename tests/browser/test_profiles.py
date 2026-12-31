@@ -23,8 +23,8 @@ import time
 import unittest
 import urllib.parse
 
-from proofchecks import (proof_exit_code, require_complete_scan, require_stored_outcome, scan_memory,
-                         scan_until_complete)
+from proofchecks import (at_rest, proof_exit_code, require_complete_scan, require_stored_outcome,
+                         scan_memory, scan_until_complete)
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
@@ -313,6 +313,11 @@ class Wakaba:
                 places.extend(found)
                 unread.extend(f"{pid}: {failure}" for failure in missing)
         return places, unread
+
+
+def files_in(folder):
+    """Without reading them: one can go away just then."""
+    return {path.relative_to(folder) for path in folder.rglob("*") if path.is_file()}
 
 
 def content_of(folder):
@@ -867,9 +872,9 @@ class Profiles(unittest.TestCase):
         wakaba = self.start(seconds=6)
         wakaba.create("school")
         folder = self.folders()[0]
-        empty = set(content_of(folder))
+        empty = at_rest(lambda: files_in(folder), PATIENCE)
         self.visit(wakaba, "school")
-        with_site = set(content_of(folder))
+        with_site = files_in(folder)
         self.assertGreater(len(with_site), len(empty))
         self.assertEqual(list(self.records(wakaba, "school")), [SITE])
 
@@ -884,7 +889,7 @@ class Profiles(unittest.TestCase):
         # While it is locked: at the next unlock.
         wakaba.lock("school")
         time.sleep(7)
-        locked = set(content_of(folder))
+        locked = files_in(folder)
         wakaba.unlock("school")
         self.assertEqual(self.records(wakaba, "school"), {})
         self.compare_to_empty("after a locked time", folder, empty, locked)
@@ -1044,7 +1049,7 @@ class Profiles(unittest.TestCase):
 
     def compare_to_empty(self, when, folder, empty, before):
         directories = lambda paths: {path.parent for path in paths}
-        now = set(content_of(folder))
+        now = at_rest(lambda: files_in(folder), PATIENCE)
         report(check=7, when=when, files_empty=len(empty), files_with_site=len(before),
                files_now=len(now), folders_empty=len(directories(empty)),
                folders_with_site=len(directories(before)), folders_now=len(directories(now)),

@@ -12,8 +12,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 
-from proofchecks import (SCANS, proof_exit_code, require_complete_scan, require_stored_outcome,
-                         retry_click, scan_memory, scan_until_complete, windows_owned_by)
+from proofchecks import (SCANS, at_rest, proof_exit_code, require_complete_scan,
+                         require_stored_outcome, retry_click, scan_memory, scan_until_complete,
+                         windows_owned_by)
 from test_program import listening_sockets
 import test_profiles as profiles
 import test_profileflow_memory as profileflow
@@ -111,6 +112,22 @@ print("argv unchanged")
             with self.subTest(answers=answers), mock.patch("time.sleep") as wait:
                 self.assertEqual(scan_until_complete(mock.Mock(side_effect=answers)), expected)
                 self.assertEqual(wait.call_count, waits)
+
+    def test_folder_counts_when_it_has_come_to_rest(self):
+        for looks, expected in (("a", "a"), ("abbbbbb", "b"), ("ababac", "c")):
+            clock = [0.0]
+            left = list(looks)
+            with self.subTest(looks=looks), \
+                    mock.patch("time.monotonic", lambda: clock[0]), \
+                    mock.patch("time.sleep", lambda _: clock.__setitem__(0, clock[0] + 1)):
+                self.assertEqual(at_rest(lambda: left.pop(0) if left[1:] else left[0], 60, 5), expected)
+                self.assertGreaterEqual(clock[0], 5)
+                self.assertEqual(len(left), 1)
+        clock, changes = [0.0], iter(range(1000))
+        with mock.patch("time.monotonic", lambda: clock[0]), \
+                mock.patch("time.sleep", lambda _: clock.__setitem__(0, clock[0] + 1)), \
+                self.assertRaisesRegex(AssertionError, "never came to rest"):
+            at_rest(lambda: next(changes), 60, 5)
 
     def test_incomplete_memory_scan_cannot_pass(self):
         require_complete_scan([])
