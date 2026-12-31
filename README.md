@@ -5,18 +5,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Wakaba
 
-A browser for kids to learn how the web and browsers work. It never records
-what the kid does. Site data is kept on disk only in a profile unlocked with
-its password.
+A privacy focused browser for learning how the web and browsers work: the page
+on the left, its live editable source on the right.
 
-It is at its very beginning: windows with tabs, which show a page beside its
-source. No-profile windows store nothing; guest windows remember only in memory
-until that window closes. Each guest window starts fresh. A site can open another tab only when it was clicked.
-Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
-why. Pointing at something marks it on both sides, and its numbers can be
-dragged to see what changes. Profiles can be made, locked and unlocked in a
-preview. Their encryption is there too, but not connected to it yet. Linux only
-for now.
+Pointing at something marks it on both sides. Drag a number in the source to
+see what changes. Wakaba tries HTTPS first and explains when it can't show a
+page. A site can open another tab only when you click it. Linux only for now.
+
+## Privacy
+
+- Wakaba uses the lists it comes with to block ads and trackers. It tells you
+  if the lists are missing or damaged.
+- With No profile, sites can't store data. Each tab keeps only the addresses
+  for Back and Forward until you close it.
+- Each Guest window starts fresh. Its tabs share site data in memory until
+  you close the window.
+- A password profile encrypts site data on disk. By default, it locks after
+  15 minutes without use.
+- A password profile forgets a site's record a week after your last visit.
+- In Site records, you can see what a site has stored and forget it yourself.
 
 ## Build and test
 

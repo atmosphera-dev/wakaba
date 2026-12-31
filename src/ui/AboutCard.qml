@@ -79,7 +79,7 @@ T.Popup {
 
             Brand {}
             UiText {
-                text: qsTr("A browser for kids to learn how the web and browsers work.")
+                text: qsTr("A privacy focused browser for learning how the web and browsers work")
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
                 Layout.topMargin: 10
