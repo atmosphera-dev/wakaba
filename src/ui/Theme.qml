@@ -209,7 +209,6 @@ QtObject {
     }
 
     readonly property font bodyFont: sans(16, 400, 0)
-    readonly property font brandFont: sans(21, 700, -0.8)
     readonly property font controlFont: sans(14, 650, 0)
     readonly property font columnHeadingFont: sans(13, 700, 0)
     readonly property font profileFont: sans(16, 650, 0)

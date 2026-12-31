@@ -10,6 +10,7 @@ libqt6dbus6
 libqt6gui6
 libqt6qml6
 libqt6quick6
+libqt6svg6
 qml6-module-qtcore
 qml6-module-qtqml
 qml6-module-qtquick

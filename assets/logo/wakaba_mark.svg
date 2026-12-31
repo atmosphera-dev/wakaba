@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+
+  <!-- Outer dark forest-green book silhouette & curved stem -->
+  <path fill="#0D6642" d="
+    M 118 22
+    C 66 22, 41 48, 41 100
+    L 41 644
+    C 41 686, 66 710, 114 714
+    C 256 724, 388 764, 468 824
+    C 472 864, 456 912, 422 954
+    C 406 974, 420 1002, 448 1002
+    C 476 1002, 504 976, 524 934
+    C 542 894, 550 854, 554 824
+    C 634 764, 766 724, 910 714
+    C 958 710, 983 686, 983 644
+    L 983 100
+    C 983 48, 958 22, 906 22
+    C 758 24, 622 92, 512 192
+    C 402 92, 266 24, 118 22 Z"/>
+
+  <!-- Left sunny-yellow open page -->
+  <path fill="#F5C648" d="
+    M 116 58
+    C 90 58, 79 72, 79 98
+    L 79 560
+    C 79 578, 92 590, 114 592
+    C 254 602, 384 644, 493 738
+    L 493 236
+    C 390 132, 258 60, 116 58 Z"/>
+
+  <!-- Right emerald-green open page (exact mirror of left page) -->
+  <path fill="#3BAC6C" d="
+    M 908 58
+    C 934 58, 945 72, 945 98
+    L 945 560
+    C 945 578, 932 590, 910 592
+    C 770 602, 640 644, 531 738
+    L 531 236
+    C 634 132, 766 60, 908 58 Z"/>
+
+  <!-- Left & right smooth white bottom page-edge bands -->
+  <path fill="none" stroke="#F5F7F6" stroke-width="38" stroke-linecap="round" d="
+    M 106 648
+    C 248 656, 378 696, 474 764"/>
+  <path fill="none" stroke="#F5F7F6" stroke-width="38" stroke-linecap="round" d="
+    M 918 648
+    C 776 656, 646 696, 550 764"/>
+
+  <!-- Yellow page minimal illustration: sun ring + smooth twin rolling hills -->
+  <circle cx="290" cy="298" r="43" fill="none" stroke="#D6A537" stroke-width="24"/>
+  <path fill="none" stroke="#D6A537" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" d="
+    M 122 450
+    Q 192 380, 274 454
+    L 314 494
+    Q 388 408, 466 478"/>
+
+  <!-- Green page minimal text hint: 3 crisp tilted cream bars -->
+  <g stroke="#F2EFDA" stroke-width="46" stroke-linecap="round">
+    <line x1="628" y1="312" x2="818" y2="258"/>
+    <line x1="628" y1="415" x2="818" y2="361"/>
+    <line x1="628" y1="518" x2="818" y2="464"/>
+  </g>
+
+</svg>

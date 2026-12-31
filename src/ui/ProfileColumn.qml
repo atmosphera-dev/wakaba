@@ -33,8 +33,7 @@ Rectangle {
         anchors { fill: parent; leftMargin: 7; rightMargin: 7; bottomMargin: 9 }
         spacing: 7
 
-        Brand {
-            slim: true
+        BrandMark {
             Layout.preferredHeight: 49
             Layout.alignment: Qt.AlignHCenter
         }

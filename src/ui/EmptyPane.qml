@@ -16,7 +16,7 @@ Rectangle {
     property string moreText
     property string hint
     property color ink: Theme.ink
-    // The drawing or the picture above the title; without them it is the brand mark.
+    // The drawing or the picture above the title; without them it is the logo.
     property string glyph
     property url picture
 
@@ -46,9 +46,11 @@ Rectangle {
         centered: true
         spacing: 12
 
-        BrandMark {
+        Brand {
             visible: pane.glyph === "" && pane.picture.toString() === ""
-            size: pane.drawing
+            sourceSize.width: 264
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
             Layout.alignment: Qt.AlignHCenter
             Layout.bottomMargin: 8
         }

@@ -75,6 +75,9 @@ Item {
         }
         function test_firstStart(data) {
             open(false)
+            const logo = all(item => item instanceof Brand && !item.nameOnly)[0]
+            compare(logo.status, Image.Ready)
+            compare(logo.Accessible.name, "Wakaba")
             verify(named("Create a profile").visualFocus)
             const spy = spyOn(data.name)
             mouseClick(named(data.tag))

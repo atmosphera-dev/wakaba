@@ -8,6 +8,13 @@ qt_policy(SET QTP0004 NEW)
 set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(wakaba_ui STATIC)
+set(logo_dir "${PROJECT_SOURCE_DIR}/assets/logo")
+qt_add_resources(wakaba_ui logo
+    PREFIX "/logo" BASE "${logo_dir}"
+    FILES "${logo_dir}/wakaba_mark.svg"
+          "${logo_dir}/wakaba_wordmark.svg"
+          "${logo_dir}/wakaba_lockup.svg"
+)
 set(icon_dir "${PROJECT_SOURCE_DIR}/assets/profile-icons")
 file(GLOB icons CONFIGURE_DEPENDS
     "${icon_dir}/png/64/*.png" "${icon_dir}/png/128/*.png" "${icon_dir}/png/256/*.png")

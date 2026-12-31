@@ -592,7 +592,7 @@ Item {
                              Finder.centerX(named("school"), window), 0.51, name)
 
             // The brand is level with the tabs.
-            const brand = Finder.all(window, (item) => item instanceof Brand)[0]
+            const brand = part(BrandMark)
             fuzzyCompare(Finder.centerY(brand, window), Finder.centerY(named("Volcanoes"), window),
                          0.51)
 
@@ -714,13 +714,19 @@ Item {
         // The mark is above the profiles and the name is beside the tabs.
         function test_brand() {
             open(1)
-            const brand = () => Finder.placeIn(Finder.all(window, (item) => item instanceof Brand)[0],
-                                               window)
-            verify(brand().x + brand().width <= 68)
-            const word = () => Finder.all(part(TopRow), item => item instanceof UiText
-                                          && item.text === "Wakaba")[0]
+            const mark = part(BrandMark)
+            compare(mark.status, Image.Ready)
+            compare(mark.Accessible.name, "Wakaba")
+            verify(Finder.placeIn(mark, window).right <= 68)
+            const word = () => Finder.all(part(TopRow), item => item instanceof Brand)[0]
+            verify(word().nameOnly)
+            compare(word().status, Image.Ready)
+            compare(word().Accessible.name, "Wakaba")
             verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("Volcanoes"), window).x)
             open(6)
+            const logo = Finder.all(window, item => item instanceof Brand && !item.nameOnly)[0]
+            compare(logo.status, Image.Ready)
+            compare(logo.Accessible.name, "Wakaba")
             verify(Finder.placeIn(word(), window).right <= Finder.placeIn(named("New tab"), window).x)
         }
 

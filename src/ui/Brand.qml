@@ -2,25 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
-import QtQuick.Layouts
 
-// The mark with the name beside it.
-RowLayout {
-    // Only the mark, where there is no room for the name.
-    property bool slim: false
+// The complete logo, or the name alone when the mark is already on the rail.
+Image {
+    property bool nameOnly: false
 
-    spacing: Theme.controlGap
+    source: nameOnly ? "qrc:/logo/wakaba_wordmark.svg" : "qrc:/logo/wakaba_lockup.svg"
+    sourceSize.width: nameOnly ? 84 : 196
+    fillMode: Image.PreserveAspectFit
     Accessible.role: Accessible.StaticText
-    Accessible.name: name.text
-
-    BrandMark {}
-
-    UiText {
-        id: name
-
-        visible: !parent.slim
-        text: "Wakaba"
-        font: Theme.brandFont
-        Accessible.ignored: true
-    }
+    Accessible.name: "Wakaba"
 }

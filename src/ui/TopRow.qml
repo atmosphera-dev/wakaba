@@ -44,10 +44,9 @@ Rectangle {
         anchors { fill: parent; leftMargin: 14; rightMargin: 14; topMargin: 6; bottomMargin: 7 }
         spacing: row.compact ? 0 : 5
 
-        UiText {
+        Brand {
             visible: row.width >= 520
-            text: "Wakaba"
-            font: Theme.brandFont
+            nameOnly: true
             Layout.rightMargin: 11
         }
         TabStrip {

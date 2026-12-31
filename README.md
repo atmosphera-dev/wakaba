@@ -20,8 +20,8 @@ for now.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base and Declarative,
-and Svg for the tests), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and
+the SVG image plugin), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -119,3 +119,8 @@ there.
 The GPL does not cover the 50 profile icons in `assets/profile-icons`. They were
 generated with Qwen-Image-2.1-Turbo and are for non-commercial use only, under terms of
 their own: [assets/profile-icons/LICENSE](assets/profile-icons/LICENSE).
+
+The Wakaba logo and desktop icons are also outside the GPL. They were made with
+Ideogram-4.6-dev and refined with Qwen-Image-2.1-Turbo. Use them only for
+non-commercial purposes, or replace them for other uses. See
+[assets/logo/LICENSE](assets/logo/LICENSE).
