@@ -4,6 +4,7 @@
 #include "clipboardbridge.h"
 
 #include "clipboardrules.h"
+#include "xserver.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -53,12 +54,7 @@ struct Free
 template <typename T>
 using Reply = std::unique_ptr<T, Free>;
 
-struct Disconnect
-{
-    void operator()(xcb_connection_t *connection) const { xcb_disconnect(connection); }
-};
-
-using Connection = std::unique_ptr<xcb_connection_t, Disconnect>;
+using xserver::Connection;
 
 // Copied in a page. The type tells the bridge that it is its own work.
 class PageCopy : public QMimeData
@@ -711,9 +707,8 @@ std::unique_ptr<ClipboardBridge> ClipboardBridge::create(const QByteArray &engin
 {
     if (engineBackend != "x11" || !QGuiApplication::platformName().startsWith("wayland"_L1))
         return nullptr;
-    int screen = 0;
-    Connection connection(xcb_connect(nullptr, &screen));
-    if (xcb_connection_has_error(connection.get()))
+    auto [connection, screen] = xserver::connectTo(qgetenv("DISPLAY"));
+    if (!connection)
         return nullptr;
     auto bridge = std::make_unique<LinuxClipboardBridge>(std::move(connection), screen);
     return bridge->start() ? std::move(bridge) : nullptr;

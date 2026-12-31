@@ -4,6 +4,7 @@
 #include "platform.h"
 
 #include "privatedirectory.h"
+#include "xserver.h"
 
 #include <QCryptographicHash>
 #include <QDBusConnection>
@@ -18,7 +19,6 @@
 #include <glib.h>
 #include <sys/resource.h>
 #include <unistd.h>
-#include <xcb/xcb.h>
 
 #include <algorithm>
 #include <array>
@@ -44,10 +44,7 @@ QDBusMessage portalCall(const QString &path, const QString &interface, const QSt
 // The name can be left over from an earlier session. The engine wouldn't start with that.
 bool xServerAnswers(const QByteArray &display)
 {
-    xcb_connection_t *connection = xcb_connect(display.constData(), nullptr);
-    const bool answers = !xcb_connection_has_error(connection);
-    xcb_disconnect(connection);
-    return answers;
+    return xserver::connectTo(display).connection != nullptr;
 }
 
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
