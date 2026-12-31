@@ -192,6 +192,12 @@ class SecretPage(http.server.ThreadingHTTPServer):
         threading.Thread(target=self.serve_forever, daemon=True).start()
         self.way_in = f"http://127.0.0.1:{self.server_port}/"
 
+    def way_on(self):
+        return "/go"
+
+    def use(self, app):
+        app.send("use page", address=self.way_in)
+
     def page(self):
         return f"""<!doctype html><title>{self.words["title"]}</title>
 <link rel="icon" href="data:,">
@@ -201,12 +207,12 @@ class SecretPage(http.server.ThreadingHTTPServer):
 
 class SecretPageHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        address = "/" + self.server.words["address"]
+        address = "/" + self.server.words.get("address", "no-such-page")
         self.send_response(302 if self.path == "/go" else 200)
         if self.path == "/go":
             self.send_header("Location", address)
         body = self.server.page() if self.path == address else \
-            "<!doctype html><title>Way in</title><a href=/go>in</a>"
+            f"<!doctype html><title>Way in</title><a href={self.server.way_on()}>in</a>"
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -214,6 +220,27 @@ class SecretPageHandler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+class RefusedPage(SecretPage):
+    """The way in leads to a site that the profile doesn't open."""
+
+    def __init__(self):
+        super().__init__()
+        self.sites = {name: f"{name}-{secrets.token_hex(16)}.localhost"
+                      for name in ("allowed", "blocked", "removed", "refused", "typed")}
+        self.handle = "handle " + secrets.token_hex(6)
+        # The handle itself is always in the bar.
+        self.words = {**self.sites, "handle in the page": f"<span>{self.handle}"}
+
+    def way_on(self):
+        return f"http://{self.sites['refused']}:{self.server_port}/"
+
+    def use(self, app):
+        app.send("another profile", name=self.handle)
+        app.wait("another created")
+        app.send("use sites", address=self.way_in,
+                 **{name: support.scrambled(site) for name, site in self.sites.items()})
 
 
 class PageMemory(unittest.TestCase):
@@ -233,16 +260,30 @@ class PageMemory(unittest.TestCase):
         self.end_and_search("close window", windows=2, locks=False)
 
     def test_screen_lock(self):
+        self.lock_the_screen()
+
+    # The lists of sites, what is typed for them, and the page about a site that they don't let
+    # open, which also names the other profiles.
+    def test_sites_closing_the_profile(self):
+        self.end_and_search("close profile", server=RefusedPage())
+
+    def test_sites_lock_all(self):
+        self.end_and_search("lock", server=RefusedPage())
+
+    def test_sites_screen_lock(self):
+        self.lock_the_screen(server=RefusedPage())
+
+    def lock_the_screen(self, **more):
         if name := systemlocks.missing():
             self.skipTest(f"needs {name}")
         with systemlocks.private_logind() as env:
             names = ("DBUS_SYSTEM_BUS_ADDRESS", "DBUS_SESSION_BUS_ADDRESS")
             self.end_and_search(lambda: systemlocks.trigger(env, "logind-lock"),
-                                more={name: env[name] for name in names})
+                                more={name: env[name] for name in names}, **more)
 
-    def end_and_search(self, end, guest=False, windows=1, locks=True, more=None):
+    def end_and_search(self, end, guest=False, windows=1, locks=True, more=None, server=None):
         password = "profile-" + secrets.token_hex(16)
-        server = SecretPage()
+        server = server or SecretPage()
         with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:
             app = support.Wakaba(pathlib.Path(directory), PROBE, more=more).ready()
             try:
@@ -253,8 +294,8 @@ class PageMemory(unittest.TestCase):
                 if windows == 2:
                     app.send("another window")
                     self.assertEqual(app.wait("windows")["open"], 2)
-                app.send("use page", address=server.way_in)
-                self.assertEqual(app.wait("used")["problem"], "")
+                server.use(app)
+                self.assertEqual(app.wait("used", patience=240)["problem"], "")
                 # Positive control: the same search finds all of it while it is shown.
                 for name, copies in self.search(app, server.words).items():
                     self.assertIn(memoryowners.OURS, copies, f"{name} is not found in use")

@@ -26,16 +26,21 @@ void tell(const QJsonObject &message)
     std::fflush(stdout);
 }
 
-Password passwordOf(const QJsonObject &command)
+QString unscrambled(const QJsonValue &value)
 {
-    const QByteArray scrambled =
-            QByteArray::fromHex(command.value(u"password"_s).toString().toLatin1());
+    const QByteArray scrambled = QByteArray::fromHex(value.toString().toLatin1());
     QString text;
     text.reserve(scrambled.size() / 2);
     for (qsizetype i = 0; i + 1 < scrambled.size(); i += 2) {
         const auto unit = char16_t(quint8(scrambled[i]) << 8 | quint8(scrambled[i + 1]));
         text.append(QChar(char16_t(unit ^ 0x5a5a)));
     }
+    return text;
+}
+
+Password passwordOf(const QJsonObject &command)
+{
+    QString text = unscrambled(command.value(u"password"_s));
     return Password::take(text);
 }
 
@@ -52,6 +57,11 @@ public:
             m_profile = id;
             tell({{u"event"_s, u"created"_s}});
         });
+        connect(m_windows.sessions(), &ProfileSessions::createFinished, this,
+                [this](auto, const QUuid &id) {
+                    if (!m_profile.isNull() && id != m_profile)
+                        tell({{u"event"_s, u"another created"_s}});
+                });
         connect(m_windows.sessions(), &ProfileSessions::sessionChanged, this,
                 [this](const QUuid &) { tellState(); });
         connect(m_windows.sessions(), &ProfileSessions::unlockRefused, this,
@@ -94,6 +104,12 @@ public:
             m_windows.closing()->closeEntry(m_shown->entries()->selectedEntry());
         } else if (action == u"use page") {
             usePageBehind(QUrl(command.value(u"address"_s).toString()));
+        } else if (action == u"another profile") {
+            QString text = u"another password"_s;
+            m_windows.sessions()->create(command.value(u"name"_s).toString(), {},
+                                         Password::take(text));
+        } else if (action == u"use sites") {
+            tell({{u"event"_s, u"used"_s}, {u"problem"_s, useSites(command)}});
         } else if (action == u"choose") {
             m_shown->entries()->select(EntryKind::Profile, m_profile);
             tell({{u"event"_s, u"windows"_s}, {u"open"_s, openIn()}});
@@ -143,6 +159,77 @@ private:
             problem = isThere(true) ? usePage(m_shown) : u"following"_s;
         }
         tell({{u"event"_s, u"used"_s}, {u"problem"_s, problem}});
+    }
+
+    // One key after the other, into the field with this label in the settings.
+    bool type(const QString &label, const QString &text)
+    {
+        QQuickItem *field = nullptr;
+        const auto isThere = [&] {
+            field = findItem(m_window->contentItem(), [&](QQuickItem *item) {
+                return item->inherits("QQuickTextField") && item->property("label") == label;
+            });
+            return field != nullptr;
+        };
+        if (!waitFor(isThere))
+            return false;
+        field->forceActiveFocus(Qt::OtherFocusReason);
+        for (const QChar letter : text)
+            QTest::keyClick(m_window, letter.toLatin1());
+        return field->property("text") == text;
+    }
+    bool addSite(const QString &label, const QString &site)
+    {
+        if (!type(label, site))
+            return false;
+        QTest::keyClick(m_window, Qt::Key_Return);
+        return waitFor([&] { return Window(m_window).itemWith("text", site) != nullptr; });
+    }
+    // Fills the lists of the profile in its settings, takes one site out again, goes to one that
+    // is on neither list, and begins to type another one. Says what was not possible.
+    QString useSites(const QJsonObject &command)
+    {
+        const auto word = [&](const QString &name) { return unscrambled(command.value(name)); };
+        const QUrl wayIn(command.value(u"address"_s).toString());
+        const Window shown(m_window);
+        if (!waitFor([&] { return Program::pageOf(m_shown); })
+            || !Program::press(m_shown, u"Settings"_s))
+            return u"settings"_s;
+        if (!addSite(u"Site to allow"_s, wayIn.host())
+            || !addSite(u"Site to allow"_s, word(u"allowed"_s))
+            || !addSite(u"Site to block"_s, word(u"blocked"_s))
+            || !addSite(u"Site to block"_s, word(u"removed"_s)))
+            return u"lists"_s;
+        QQuickItem *remove =
+                shown.itemWith("label", u"Remove %1 from blocked sites"_s.arg(word(u"removed"_s)));
+        if (!remove)
+            return u"remove"_s;
+        remove->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Space);
+        if (!waitFor([&] { return shown.itemWith("text", u"Undo"_s) != nullptr; }))
+            return u"undo"_s;
+
+        QQuickItem *shell = findItem(m_window->contentItem(), [](QQuickItem *item) {
+            return item->metaObject()->indexOfSignal("placeLeft()") >= 0;
+        });
+        if (!shell || !QMetaObject::invokeMethod(shell, "placeLeft"))
+            return u"back"_s;
+        PageView *view = Program::pageOf(m_shown);
+        view->open(wayIn);
+        if (!waitFor([&] { return view->title() == u"Way in" && !view->isLoading(); }))
+            return u"opening"_s;
+        wakaba::run(view, u"location = document.querySelector('a').href"_s);
+        // The page is in the source, too.
+        const auto isRefused = [&] {
+            const Window now(m_window);
+            return view->isOwnPage() && !view->isLoading() && now.source()
+                    && sourceText(now.source()->rows()).contains(u"Open in another profile"_s);
+        };
+        if (!waitFor(isRefused))
+            return u"refusal"_s;
+        if (!Program::press(m_shown, u"Settings"_s) || !type(u"Site to allow"_s, word(u"typed"_s)))
+            return u"typing"_s;
+        return {};
     }
 
     // In how many windows the profile is open.
