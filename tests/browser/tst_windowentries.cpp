@@ -396,9 +396,11 @@ private slots:
         second.select(EntryKind::Profile, p.school);
         // Its pages have to go while the entry is still known, and all entries go together.
         QList<int> heldWhenGone;
-        connect(&p.entries, &OpenEntries::ending, &p.entries,
+        // Gone before the list is: the windows end what else is open when they go.
+        const QObject whileListening;
+        connect(&p.entries, &OpenEntries::ending, &whileListening,
                 [&](const Entry &entry) { QVERIFY(p.entries.entry(entry.id)); });
-        connect(&p.entries, &OpenEntries::ended, &p.entries,
+        connect(&p.entries, &OpenEntries::ended, &whileListening,
                 [&](const Entry &) { heldWhenGone << int(p.entries.ofProfile(p.home).size()); });
         p.contexts.lock(p.entries, p.home);
         QCOMPARE(heldWhenGone, QList<int>({0, 0}));
