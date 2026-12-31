@@ -840,7 +840,9 @@ private slots:
         const WindowTabs *tabs = Program::tabsOf(window);
         QCOMPARE(tabs->rowCount(), 3);
         QCOMPARE(tabs->rowOf(tabs->activeTab()), 2);
-        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Strict"; }));
+        // The first pages after unlocking wait for the disk.
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Strict"; },
+                        Program::profilePatience));
         const auto titleOf = [&](int row) {
             return tabs->index(row).data(TabListModel::TitleRole).toString();
         };
