@@ -46,7 +46,7 @@ Rectangle {
                 for (let i = 0; i < list.count; ++i) {
                     const tile = list.itemAt(i) as ProfileButton
                     if (tile?.selected)
-                        show(tile.y, tile.height)
+                        reveal(tile)
                 }
                 revealFocus()
             }
@@ -54,6 +54,7 @@ Rectangle {
             onFocusedChanged: if (!focused || !Geometry.isInside(focused, rows))
                                   Qt.callLater(revealSelection)
             vertical: true
+            focusMargin: Math.max(0, Math.min(Theme.profilePicture, (height - Theme.profileTile) / 2))
             contentLength: rows.implicitHeight
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -120,5 +121,28 @@ Rectangle {
             Layout.preferredHeight: Theme.profileTile
             onClicked: column.lockAllRequested()
         }
+    }
+
+    // Fade into the bar only at an edge with more profiles beyond it.
+    component Fold: Rectangle {
+        parent: area
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: area.width
+        height: area.focusMargin + area.room
+        gradient: Gradient {
+            GradientStop { position: 0; color: column.color }
+            GradientStop { position: 1; color: Qt.alpha(column.color, 0) }
+        }
+    }
+    Fold {
+        anchors.top: parent.top
+        anchors.topMargin: -area.room
+        visible: area.offset > 0
+    }
+    Fold {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: -area.room
+        rotation: 180
+        visible: area.offset + area.height < area.contentLength
     }
 }

@@ -93,6 +93,33 @@ Item {
             verify(lockAll())
         }
 
+        function test_profilesFadeAtBothEdges() {
+            root.height = 420
+            fill(7)
+            choices.selectedProfile = "four"
+            const tile = button("four")
+            tryVerify(() => tile.selected && inView(tile))
+            const view = area()
+            const middle = Finder.centerY(tile, view) + view.offset
+            // Sample the solid part of the selected background beside the picture.
+            const sample = () => grabImage(root).pixel(Finder.placeIn(tile, root).x + 4,
+                                                      Finder.centerY(tile, root))
+            const distance = color => Math.abs(color.r - column.color.r)
+                                    + Math.abs(color.g - column.color.g)
+                                    + Math.abs(color.b - column.color.b)
+            view.scrollTo(middle - Math.floor(view.height / 2))
+            const full = distance(sample())
+            verify(full > 0)
+            for (const y of [view.height - 6, 6]) {
+                view.scrollTo(middle - y)
+                const faded = distance(sample())
+                verify(faded > 0 && faded < full / 2, "fade at " + y)
+            }
+            tile.forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(() => inView(tile))
+            verify(distance(sample()) >= full * 0.95)
+        }
+
         function test_scrollBarSaysThereIsMore() {
             fill(7)
             const bar = () => Finder.all(column, (item) => item instanceof ThinScrollBar)[0]
