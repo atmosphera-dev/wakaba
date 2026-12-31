@@ -44,7 +44,8 @@ public:
     CodePlaces(const QList<CodeSpan> &spans, const QFont &font, double width);
     ~CodePlaces();
 
-    // One box for each line that the letters of a span from one up to another are on. Without
+    // What the letters of a span from one up to another take up: one box for each line that they
+    // are on, or several, from left to right, where writing of both directions meets. Without
     // letters there is one that has no width.
     QList<QRectF> boxes(int span, int from, int to) const;
     // The place before a letter of a span. The number after the last one gives its end.
@@ -60,6 +61,8 @@ private:
     };
 
     std::unique_ptr<QTextLayout> m_layout;
+    // Whether anything in it may run from right to left.
+    bool m_mayRunLeft = false;
     // Where each span is in the text of the layout.
     QList<Range> m_spans;
 };

@@ -3,6 +3,7 @@
 
 #include "codewrap.h"
 
+#include <QGlyphRun>
 #include <QTextBoundaryFinder>
 #include <QTextLayout>
 #include <QTextOption>
@@ -130,12 +131,58 @@ QList<CodeSpan> shownSpans(const QList<CodeSpan> &spans)
     return shown;
 }
 
+namespace {
+
+// Everything else is written from left to right.
+bool mayRunLeft(const QString &text)
+{
+    const QList<uint> letters = text.toUcs4();
+    return std::any_of(letters.begin(), letters.end(), [](uint letter) {
+        switch (QChar::direction(letter)) {
+        case QChar::DirR:
+        case QChar::DirAL:
+        case QChar::DirRLE:
+        case QChar::DirRLO:
+        case QChar::DirRLI:
+            return true;
+        default:
+            return false;
+        }
+    });
+}
+
+// From where to where the letters of a line are, from left to right. A cursor doesn't tell that
+// in a line of both directions: where they meet, it stands beside the letter before it.
+QList<std::pair<double, double>> stretches(const QTextLine &line, int first, int last)
+{
+    QList<std::pair<double, double>> letters;
+    const auto runs = line.glyphRuns(first, last - first);
+    for (const QGlyphRun &run : runs) {
+        const QRectF box = run.boundingRect();
+        letters.append({box.left(), box.right()});
+    }
+    std::sort(letters.begin(), letters.end());
+    QList<std::pair<double, double>> joined;
+    for (const auto &letter : std::as_const(letters)) {
+        // Rounding may leave a gap.
+        constexpr double gap = 0.5;
+        if (!joined.isEmpty() && letter.first <= joined.last().second + gap)
+            joined.last().second = std::max(joined.last().second, letter.second);
+        else
+            joined.append(letter);
+    }
+    return joined;
+}
+
+} // namespace
+
 CodePlaces::CodePlaces(const QList<CodeSpan> &spans, const QFont &font, double width)
     : m_layout(std::make_unique<QTextLayout>())
 {
     const QList<CodeSpan> shown = shownSpans(spans);
     int start = 0;
     for (const CodeSpan &span : shown) {
+        m_mayRunLeft = m_mayRunLeft || mayRunLeft(span.text);
         m_spans.append({start, int(span.text.size())});
         start += int(span.text.size());
     }
@@ -156,6 +203,12 @@ QList<QRectF> CodePlaces::boxes(int span, int from, int to) const
         const int last = std::min(end, line.textStart() + line.textLength());
         if (first >= last)
             continue;
+        if (m_mayRunLeft) {
+            const auto found = stretches(line, first, last);
+            for (const auto &[begin, finish] : found)
+                boxes.append({begin, double(i), finish - begin, 1});
+            continue;
+        }
         const double left = line.cursorToX(first);
         boxes.append({left, double(i), line.cursorToX(last) - left, 1});
     }
