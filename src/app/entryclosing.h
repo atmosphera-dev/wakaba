@@ -86,6 +86,8 @@ private:
     {
         WindowId window;
         QString round;
+        // What has agreed to that. Whatever is opened later has not.
+        QSet<EntryId> agreed = {};
     };
 
     void want(const Wish &wish);
@@ -103,6 +105,7 @@ private:
     void commit();
     void leaveWindowsLater();
     void leaveWindows();
+    QList<EntryId> openedSinceAgreeing() const;
     void settleLater();
     void noteLocks(const QUuid &profile);
     bool isLeaving(WindowId window) const;
