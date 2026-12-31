@@ -542,6 +542,79 @@ private slots:
         QCOMPARE(s.asked.count(question), 1);
     }
 
+    // In a window that is leaving, while Guest, opened there since, is asked. Its question goes
+    // with that, so nothing may wait for the answer.
+    void olderAgreementIsTakenBack_data()
+    {
+        QTest::addColumn<bool>("quitting");
+        QTest::addColumn<bool>("byTheKid");
+        QTest::newRow("window") << false << false;
+        QTest::newRow("window, the kid stays") << false << true;
+        QTest::newRow("program") << true << false;
+        QTest::newRow("program, the kid stays") << true << true;
+    }
+
+    void olderAgreementIsTakenBack()
+    {
+        QFETCH(bool, quitting);
+        QFETCH(bool, byTheKid);
+        Setup s;
+        s.p.backend.delay = 200;
+        QVERIFY(s.p.unlock(*s.first, s.home));
+        s.closing.closeWindow(s.first->window());
+        QTRY_COMPARE(s.p.state(s.home), State::Locking);
+        const EntryId agreed = s.p.entries.inWindow(s.first->window()).first().id;
+        const QString round = s.rounds.last();
+        s.first->selectGuest();
+        const EntryId guest = s.first->selectedEntry();
+        QVERIFY(guest != agreed);
+        s.waiting = {guest};
+        QTRY_COMPARE(s.asked.last(), u"page %1"_s.arg(guest));
+        if (quitting)
+            s.closing.quit();
+        QSignalSpy stayed(&s.closing, &EntryClosing::stayed);
+        QSignalSpy settled(&s.closing, &EntryClosing::settled);
+        if (byTheKid)
+            s.closing.stay();
+        else
+            s.closing.refused(agreed, round);
+        QCOMPARE(stayed.size(), 1);
+        QVERIFY(!s.closing.isBusy());
+        QTRY_VERIFY(!settled.isEmpty());
+        QTest::qWait(50);
+        QCOMPARE(s.closed, QList<WindowId>());
+        QCOMPARE(s.first->selectedEntry(), guest);
+        // The next time all are asked again.
+        s.waiting.clear();
+        s.asked.clear();
+        s.closing.quit();
+        QTRY_COMPARE(s.closed.size(), 2);
+        QVERIFY(s.asked.contains(u"page %1"_s.arg(agreed)));
+        QVERIFY(s.asked.contains(u"page %1"_s.arg(guest)));
+    }
+
+    // Something else that is asked meanwhile goes on.
+    void takingBackLeavesOtherWindowsAlone()
+    {
+        Setup s;
+        s.p.backend.delay = 200;
+        QVERIFY(s.p.unlock(*s.first, s.home));
+        s.closing.closeWindow(s.first->window());
+        QTRY_COMPARE(s.p.state(s.home), State::Locking);
+        const QString round = s.rounds.last();
+        s.second->selectGuest();
+        const EntryId other = s.second->selectedEntry();
+        s.waiting = {other};
+        s.closing.closeEntry(other);
+        QTRY_COMPARE(s.asked.last(), u"page %1"_s.arg(other));
+        s.closing.refused(s.p.entries.inWindow(s.first->window()).first().id, round);
+        QVERIFY(s.closing.isAsking());
+        s.waiting.clear();
+        s.closing.pagesReady(other, s.rounds.last());
+        QTRY_VERIFY(!s.p.entries.entry(other));
+        QVERIFY(s.closed.isEmpty());
+    }
+
     // The window waits, says so once for each try, and the kid decides.
     void unfinishedLock_data()
     {

@@ -109,6 +109,8 @@ private:
     void settleLater();
     void noteLocks(const QUuid &profile);
     bool isLeaving(WindowId window) const;
+    // Whether this round has asked something there, or is about to.
+    bool isAskedIn(WindowId window) const;
     // Also what has agreed in the same round: it closes together or not at all.
     void stayIn(const QList<Leaving> &windows);
 

@@ -89,6 +89,15 @@ bool EntryClosing::isLeaving(WindowId window) const
                        [&](const Leaving &leaving) { return leaving.window == window; });
 }
 
+bool EntryClosing::isAskedIn(WindowId window) const
+{
+    const auto entries = m_entries.inWindow(window);
+    return m_isAsking && std::any_of(entries.begin(), entries.end(), [this](const Entry &entry) {
+               return entry.id == m_asked || m_pages.contains(entry.id)
+                       || m_wish.entries.contains(entry.id);
+           });
+}
+
 QList<WindowId> EntryClosing::windowsToClose() const
 {
     QList<WindowId> windows = m_entries.windows();
@@ -345,9 +354,16 @@ void EntryClosing::stay()
 
 void EntryClosing::stayIn(const QList<Leaving> &windows)
 {
-    if (windows.isEmpty())
+    // What is asked there now goes with the question, and what it was asked for with that.
+    const bool isAsked = std::any_of(windows.begin(), windows.end(),
+                                     [this](const Leaving &one) { return isAskedIn(one.window); });
+    if (isAsked)
+        giveUp();
+    QList<Leaving> left = windows;
+    left.removeIf([this](const Leaving &one) { return !isLeaving(one.window); });
+    if (left.isEmpty())
         return;
-    for (const Leaving &staying : windows) {
+    for (const Leaving &staying : std::as_const(left)) {
         m_leaving.removeIf(
                 [&](const Leaving &leaving) { return leaving.window == staying.window; });
         const auto entries = m_entries.inWindow(staying.window);
