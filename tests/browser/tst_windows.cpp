@@ -7,9 +7,12 @@
 #include "pageinuse.h"
 #include "programfortests.h"
 
+#include "idtext.h"
 #include "profilesettingseditor.h"
 #include "testfiles.h"
 
+#include <QAccessible>
+#include <QAccessibleAnnouncementEvent>
 #include <QDirIterator>
 #include <QJsonDocument>
 
@@ -582,6 +585,45 @@ private slots:
         QVERIFY2(left.isEmpty(), qPrintable(left.join(u'\n')));
         if (other)
             QVERIFY(session->state() == State::Unlocked);
+    }
+
+    // The settings are emptied when their profile is locked. A screen reader doesn't say then
+    // that any site can open.
+    void lockingSaysNothingAboutTheSites()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        QVERIFY(Program::press(window, u"Settings"_s));
+        const auto field = [&] {
+            return Window(window->window()).itemWith("label", u"Site to allow"_s);
+        };
+        QTRY_VERIFY(field());
+        static QStringList said;
+        said.clear();
+        QAccessible::setActive(true);
+        const auto before = QAccessible::installUpdateHandler([](QAccessibleEvent *event) {
+            if (event->type() == QAccessible::Announcement)
+                said << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+        });
+        const auto leave = qScopeGuard([&] {
+            QAccessible::installUpdateHandler(before);
+            QAccessible::setActive(false);
+        });
+        QVERIFY(p.windows->holders()
+                        ->settingsOf(idToText(m_home))
+                        ->addSite(u"lava.example"_s, true));
+        QTRY_VERIFY(
+                said.contains(u"Only this site opens in home. Everything else stays closed."_s));
+        // Another one is being typed.
+        said.clear();
+        typeInto(field(), u"moon.example"_s);
+        QTRY_COMPARE(said, QStringList{u"Allow moon.example."_s});
+        said.clear();
+        QVERIFY(p.windows->sessions()->session(m_home)->lock(ProfileSession::LockReason::Idle));
+        QVERIFY(p.becomesLocked(m_home));
+        QTest::qWait(300);
+        QCOMPARE(said, QStringList());
     }
 
     // Line 8, with the shortest time that a kid can choose.

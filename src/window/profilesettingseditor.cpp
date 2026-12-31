@@ -135,6 +135,9 @@ QString ProfileSettingsEditor::removedSite() const
 QString ProfileSettingsEditor::sitesSentence(const QString &handle, const QStringList &allowed,
                                              const QStringList &blocked) const
 {
+    // What is locked says nothing, and not that any site can open.
+    if (!m_available)
+        return {};
     if (!m_settings.sites.areReadable())
         return tr("No site opens in %1 until Wakaba can read its lists.").arg(handle);
     if (allowed.size() == 1)
@@ -152,6 +155,8 @@ QString ProfileSettingsEditor::sitesSentence(const QString &handle, const QStrin
 
 QVariantMap ProfileSettingsEditor::previewSite(const QString &text, bool allowing) const
 {
+    if (!m_available)
+        return {};
     const auto problem = [](const QString &words) { return QVariantMap{{u"problem"_s, words}}; };
     const std::optional<QString> site = siteFromText(text);
     if (!site)
