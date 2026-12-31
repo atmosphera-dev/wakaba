@@ -104,6 +104,7 @@ class HandingOver : public QObject
 public:
     HandingOver(OnlyProgram &program, const StartRequest &request,
                 std::chrono::milliseconds patience, QObject *parent = nullptr);
+    ~HandingOver() override;
 
     void start();
 

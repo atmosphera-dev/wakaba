@@ -213,6 +213,31 @@ private slots:
         QCOMPARE(other.ownTurn.size(), 0);
     }
 
+    // As when the kid stops waiting: the connection is still open then.
+    void givingUpWhileConnected()
+    {
+        OnlyProgram running(m_folder->path(), name);
+        QVERIFY(running.claim());
+        int asked = 0;
+        running.serve([&](const StartRequest &) {
+            ++asked;
+            return false;
+        });
+        for (int i = 1; i <= 20; ++i) {
+            auto start = std::make_unique<Start>(m_folder->path(), StartRequest{u"1"_s, {}});
+            start->handing.start();
+            QTRY_VERIFY(asked >= i);
+            start.reset();
+            QTest::qWait(5);
+        }
+        // Nobody is left in the way of the next one.
+        running.serve(opens());
+        Start next(m_folder->path(), {u"2"_s, {}});
+        next.handing.start();
+        QTRY_COMPARE(next.taken.size(), 1);
+        QCOMPARE(m_opened, (QList<StartRequest>{{u"2"_s, {}}}));
+    }
+
     void silenceIsNoticed()
     {
         auto stuck = std::make_unique<QLockFile>(m_folder->filePath(name + u".lock"_s));

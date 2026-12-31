@@ -202,6 +202,14 @@ HandingOver::HandingOver(OnlyProgram &program, const StartRequest &request,
     connect(&m_socket, &QLocalSocket::errorOccurred, this, &HandingOver::lost);
 }
 
+HandingOver::~HandingOver()
+{
+    // A socket that is still connected says at its end that it isn't any more. Nothing of this
+    // is there then to hear it.
+    m_socket.disconnect(this);
+    m_socket.abort();
+}
+
 void HandingOver::start()
 {
     m_patience.start();
