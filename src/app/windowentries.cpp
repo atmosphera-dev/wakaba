@@ -50,9 +50,11 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
     if ((kind == EntryKind::Profile) == profile.isNull())
         return;
     const Place place{kind, profile};
-    if (place != selected())
-        forgetLinks();
+    const bool isForgotten =
+            m_links.removeIf([&](const Waiting &one) { return one.place != place; }) > 0;
     change(place);
+    if (isForgotten)
+        emit linkWaitingChanged();
 }
 
 void WindowEntries::show(const Place &place)

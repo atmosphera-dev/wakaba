@@ -36,8 +36,8 @@ most. Wakaba shows it with round corners; the PNG has none.
 has the address. If Wakaba doesn't run, it is started first. On the error `CannotStart`, start
 `wakaba --place ID ADDRESS` yourself.
 
-- A locked profile shows the page to unlock it, and the address opens after that. If the user leaves
-  that page, the address is forgotten.
+- A locked profile shows the page to unlock it, and the address opens after that. If the user goes
+  to another place instead, the address is forgotten.
 - What is no web address opens a page that says so.
 - An empty address only shows the place.
 

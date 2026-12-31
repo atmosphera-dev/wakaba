@@ -30,7 +30,7 @@ class WindowEntries : public QAbstractListModel
     Q_PROPERTY(qint64 selectedEntry READ selectedEntry NOTIFY selectionChanged)
     Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
     // Whether links are to be opened in what is selected. For a locked profile they wait until
-    // that is unlocked, and are forgotten when something else is selected instead. They are
+    // that is unlocked, and are forgotten when the kid chooses another place instead. They are
     // kept nowhere else.
     Q_PROPERTY(bool linkWaiting READ isLinkWaiting NOTIFY linkWaitingChanged)
 
@@ -65,8 +65,8 @@ public:
     void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
     // Selects this place and has a link for it.
     Q_INVOKABLE void openLink(Kind kind, const QUuid &profile, const QUrl &address);
-    // Links wait for their place, each for its own. When the kid leaves a lock page, those for it
-    // are forgotten.
+    // Links wait for their place, each for its own. When the kid chooses a place, those for all
+    // others are forgotten: much later nobody expects them any more.
     //
     // One more for what is selected, or a text that is no address; see StartAddress.
     Q_INVOKABLE void addLink(const QUrl &address, const QUrl &otherwise = {},

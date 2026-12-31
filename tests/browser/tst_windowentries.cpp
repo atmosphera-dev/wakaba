@@ -217,6 +217,40 @@ private slots:
         QCOMPARE(window.profile(), p.school);
     }
 
+    // Only what waits for the place that the kid chooses is still wanted.
+    void choosingForgetsAllOthers()
+    {
+        Program p;
+        WindowEntries window(p.entries);
+        const Place home{EntryKind::Profile, p.home};
+        const Place school{EntryKind::Profile, p.school};
+        const auto wait = [&] {
+            window.show(home);
+            window.addLink(QUrl(u"https://home.example"_s));
+            window.show(school);
+            window.addLink(QUrl(u"https://school.example"_s));
+        };
+        const auto isWaitingFor = [&](const Place &place) {
+            window.show(place);
+            return window.isLinkWaiting();
+        };
+        wait();
+        window.selectProfile(p.home);
+        QVERIFY(isWaitingFor(home));
+        QVERIFY(!isWaitingFor(school));
+        // Also when it is the place that is shown already.
+        window.forgetLinks();
+        wait();
+        window.selectProfile(p.school);
+        QVERIFY(isWaitingFor(school));
+        QVERIFY(!isWaitingFor(home));
+        // A third place forgets both.
+        wait();
+        window.selectNoProfile();
+        QVERIFY(!isWaitingFor(home));
+        QVERIFY(!isWaitingFor(school));
+    }
+
     void leavingForgetsTheLink_data()
     {
         QTest::addColumn<int>("way");
