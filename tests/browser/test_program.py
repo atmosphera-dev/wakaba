@@ -11,6 +11,7 @@ import http.server
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,8 @@ class Pages(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(('127.0.0.1', 0), Handler)
         self.loaded = threading.Event()
+        # The pages that were asked for, in this order.
+        self.asked = []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
 
@@ -50,6 +53,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/loaded':
             self.server.loaded.set()
+        elif self.path != '/favicon.ico':
+            self.server.asked.append(self.path)
         page = STUCK_PAGE if self.path == '/stuck' else PAGE
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
@@ -123,22 +128,45 @@ def files(directory):
     )
 
 
-class Run:
-    """The program with a home directory of its own."""
+def with_own_runtime_folder(environment, folder):
+    """The same desktop, but no other Wakaba is found there.
 
-    def __init__(self, directory, address=None):
+    There is one Wakaba for each session, and a second one hands its address to it.
+    """
+    folder = Path(folder)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    changed = environment | {'XDG_RUNTIME_DIR': str(folder)}
+    if usual := os.environ.get('XDG_RUNTIME_DIR'):
+        # Both are found through it unless they are named with their path.
+        changed |= {
+            'WAYLAND_DISPLAY': str(Path(usual) / os.environ.get('WAYLAND_DISPLAY', 'wayland-0')),
+            'DBUS_SESSION_BUS_ADDRESS': os.environ.get(
+                'DBUS_SESSION_BUS_ADDRESS', f'unix:path={usual}/bus'
+            ),
+        }
+    return changed
+
+
+class Run:
+    """The program with a home directory and a session of its own.
+
+    In the same directory it is another start in the same session.
+    """
+
+    def __init__(self, directory, address=None, changes=None):
         self.home = Path(directory) / 'home'
         self.temporary = Path(directory) / 'tmp'
-        self.home.mkdir()
-        self.temporary.mkdir()
+        self.home.mkdir(exist_ok=True)
+        self.temporary.mkdir(exist_ok=True)
         environment = {
             name: value for name, value in os.environ.items() if not name.startswith('XDG_')
         }
         environment |= {
             'HOME': str(self.home),
             'TMPDIR': str(self.temporary),
-            'XDG_RUNTIME_DIR': os.environ['XDG_RUNTIME_DIR'],
         }
+        environment = with_own_runtime_folder(environment, Path(directory) / 'run')
+        environment |= changes or {}
         arguments = [program] if address is None else [program, address]
         self.process = subprocess.Popen(arguments, env=environment, cwd=self.home)
 
@@ -162,14 +190,66 @@ class TestProgram(unittest.TestCase):
         self.addCleanup(self.pages.shutdown)
 
     def start(self, name, path=''):
-        directory = Path(self.directory) / name
-        directory.mkdir()
         self.pages.loaded.clear()
-        run = Run(directory, f'127.0.0.1:{self.pages.server_port}/{path}')
-        self.addCleanup(run.process.kill)
+        run = self.start_again(name, path)
         self.assertTrue(self.pages.loaded.wait(30), 'the page did not load')
         wait_for(run.window, 'the window')
         return run
+
+    def start_again(self, name, path=None, changes=None):
+        """Another start in that session, perhaps the first one."""
+        directory = Path(self.directory) / name
+        directory.mkdir(exist_ok=True)
+        address = None if path is None else f'http://127.0.0.1:{self.pages.server_port}/{path}'
+        run = Run(directory, address, changes)
+        self.addCleanup(run.process.wait)
+        self.addCleanup(run.process.kill)
+        return run
+
+    def wait_for_pages(self, *paths):
+        wait_for(lambda: len(self.pages.asked) >= len(paths), f'{len(paths)} pages', 60)
+        self.assertEqual(self.pages.asked, [f'/{path}' for path in paths])
+
+    def test_second_start_hands_over(self):
+        run = self.start('one', 'first')
+        second = self.start_again('one', 'second?a=1&b=%20')
+        self.assertEqual(second.process.wait(timeout=20), 0)
+        self.wait_for_pages('first', 'second?a=1&b=%20')
+        self.assertIsNone(run.process.poll())
+        self.assertEqual(second.windows(), [])
+
+    def test_second_start_without_address(self):
+        run = self.start('one')
+        self.assertEqual(self.start_again('one').process.wait(timeout=20), 0)
+        wait_for(lambda: len(run.windows()) == 2, 'another window')
+
+    def test_starts_at_the_same_moment(self):
+        runs = [self.start_again('one', str(number)) for number in range(4)]
+        wait_for(lambda: len(self.pages.asked) == 4, 'all pages', 60)
+        self.assertEqual(sorted(self.pages.asked), ['/0', '/1', '/2', '/3'])
+        wait_for(lambda: sum(run.process.poll() is None for run in runs) == 1, 'one program')
+        self.assertEqual([run.process.poll() for run in runs].count(0), 3)
+
+    def test_start_while_ending(self):
+        for number in range(ROUNDS):
+            with self.subTest(round=number):
+                self.pages.asked.clear()
+                name = f'ending{number}'
+                run = self.start(name, 'first')
+                run.process.terminate()
+                time.sleep(number * 0.02)
+                second = self.start_again(name, 'second')
+                self.assertEqual(run.process.wait(timeout=30), 0)
+                self.wait_for_pages('first', 'second')
+                wait_for(second.window, 'the window')
+                second.process.kill()
+
+    def test_start_after_a_crash(self):
+        run = self.start('one', 'first')
+        run.process.kill()
+        run.process.wait(timeout=30)
+        self.start_again('one', 'second')
+        self.wait_for_pages('first', 'second')
 
     def test_closing_ends_everything(self):
         for number in range(ROUNDS):
@@ -206,10 +286,69 @@ class TestProgram(unittest.TestCase):
         self.assertEqual(files(Path(program).parent), program_files)
 
     def test_wrong_arguments(self):
-        for argument in ('--no-sandbox', 'chrome://version', 'not an address'):
+        for number, argument in enumerate(('--no-sandbox', 'chrome://version', '/etc/hostname')):
             with self.subTest(argument=argument):
-                result = subprocess.run([program, argument], capture_output=True, timeout=30)
-                self.assertEqual(result.returncode, 2)
+                directory = Path(self.directory) / f'wrong{number}'
+                directory.mkdir()
+                run = Run(directory, argument)
+                self.addCleanup(run.process.wait)
+                self.addCleanup(run.process.kill)
+                # The page that says so, and nothing else.
+                wait_for(run.window, 'the window')
+                time.sleep(2)
+                self.assertIsNone(run.process.poll())
+                self.assertEqual(run.close(), 0)
+
+    def dismiss(self, run):
+        """Close the small window of a start that shows nothing else."""
+        wait_for(run.window, 'the window that says what is wrong', 60)
+        self.assertEqual(len(run.windows()), 1)
+        self.assertIsNone(run.process.poll())
+        return run.close()
+
+    def test_cannot_start(self):
+        for path in ('1', '2'):
+            run = self.start_again('one', path, {'TMPDIR': '/nowhere'})
+            self.assertEqual(self.dismiss(run), 1)
+        self.assertEqual(self.pages.asked, [])
+
+    def test_silent_program(self):
+        run = self.start('one', 'first')
+        run.process.send_signal(signal.SIGSTOP)
+        given_up = self.start_again('one', 'given-up')
+        self.assertEqual(self.dismiss(given_up), 3)
+        waiting = self.start_again('one', 'waiting')
+        wait_for(waiting.window, 'the window that says what is wrong', 60)
+        run.process.send_signal(signal.SIGCONT)
+        self.assertEqual(waiting.process.wait(timeout=30), 0)
+        wait_for(lambda: '/waiting' in self.pages.asked, 'the page')
+        self.assertNotIn('/given-up', self.pages.asked)
+
+    def test_leftovers_of_the_starting_program(self):
+        for name, value in (
+            ('DISPLAY', ':7777'),
+            ('QT_WAYLAND_SHELL_INTEGRATION', 'layer-shell'),
+        ):
+            with self.subTest(variable=name):
+                self.pages.asked.clear()
+                run = self.start_again(name, name, {name: value})
+                wait_for(run.window, 'the window')
+                self.wait_for_pages(name)
+
+    def test_many_links_quickly(self):
+        run = self.start('one', 'first')
+        paths = [str(number) for number in range(20)]
+        starts = []
+        for path in paths:
+            starts.append(self.start_again('one', path))
+            # As fast as somebody can click.
+            time.sleep(0.15)
+        for start in starts:
+            self.assertEqual(start.process.wait(timeout=60), 0)
+        wait_for(lambda: len(self.pages.asked) == 21, 'all pages', 60)
+        # The pages load side by side; tst_windows looks at the order of the tabs.
+        self.assertEqual(sorted(self.pages.asked), sorted(['/first', *(f'/{p}' for p in paths)]))
+        self.assertEqual(len(run.windows()), 1)
 
 
 if __name__ == '__main__':

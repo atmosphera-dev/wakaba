@@ -23,14 +23,34 @@ enum class KeySide {
     Right,
 };
 
-// The windowing system the engine talks to. Nothing it draws is shown there.
+// The windowing system the engine talks to. Nothing it draws is shown there. It is none when
+// the one that is named doesn't answer: then only the clipboard is missing.
 QByteArray displayBackend(const QProcessEnvironment &environment);
+
+// A folder for this user alone and only until the computer is turned off, for what several
+// programs of the user need to find each other. Empty when there is none.
+QString runtimeFolder();
+
+// Tells the screens apart on which this user may be working at the same time: which one this
+// is, given the name of Qt's platform. Never empty, and fit for a file name.
+QString desktopName(const QProcessEnvironment &environment, const QString &platform);
+
+// When this process began, for putting several of them in order: they don't get ready in the
+// order in which they were started. Zero when that isn't known.
+qint64 startMoment();
+
+// What the program got from the one that started it, so that the desktop lets its window come
+// to the front. Empty when there is nothing like that.
+QByteArray activation();
+// Used up by the next window that comes to the front.
+void setActivation(const QByteArray &activation);
 
 // To be called before the application object is made. Keeps the system from storing
 // the memory of this process and its children after a crash. Stops graphics drivers
 // from storing compiled shaders in the user's cache directory, keeps Qt's event
 // loop apart from the one the engine expects, and chooses how Qt reaches the
-// clipboard.
+// clipboard. Forgets settings of the program that started this one with which no window
+// would be seen.
 void prepareProcess();
 
 // Calls asked, once, when the system tells the program to end, as at the end of the user's

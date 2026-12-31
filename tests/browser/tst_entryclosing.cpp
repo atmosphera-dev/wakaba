@@ -508,6 +508,51 @@ private slots:
         QCOMPARE(s.p.state(s.home), State::Locked);
     }
 
+    // Whoever wants to open something waits for that.
+    void settles_data()
+    {
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("closed") << true;
+        QTest::newRow("stayed") << false;
+    }
+
+    void settles()
+    {
+        QFETCH(bool, closes);
+        Setup s;
+        QVERIFY(s.p.unlock(*s.first, s.home));
+        QSignalSpy settled(&s.closing, &EntryClosing::settled);
+        connect(&s.closing, &EntryClosing::settled, this,
+                [&s] { QVERIFY(!s.closing.isBusy()); });
+        QSignalSpy wanted(&s.closing, &EntryClosing::questionWanted);
+        const EntryId entry = s.first->selectedEntry();
+        s.waiting = {entry};
+        QVERIFY(!s.closing.isBusy());
+        s.closing.showQuestion();
+        QCOMPARE(wanted.size(), 0);
+        s.closing.closeWindow(s.first->window());
+        QVERIFY(s.closing.isBusy());
+        const QString asked = u"page %1"_s.arg(entry);
+        QTRY_VERIFY(!s.asked.isEmpty() && s.asked.last() == asked);
+        s.closing.showQuestion();
+        QCOMPARE(wanted.size(), 1);
+        QTest::qWait(20);
+        QCOMPARE(settled.size(), 0);
+        if (closes) {
+            s.closing.pagesReady(entry, s.rounds.last());
+            s.waiting.clear();
+            QTRY_VERIFY(s.asked.last().startsWith(u"download"));
+            // Until the profile is locked and the window is gone.
+            QTRY_VERIFY(!settled.isEmpty());
+            QCOMPARE(s.closed.size(), 1);
+        } else {
+            s.closing.refused(entry, s.rounds.last());
+            QTRY_VERIFY(!settled.isEmpty());
+            QVERIFY(s.closed.isEmpty());
+        }
+        QVERIFY(!s.closing.isBusy());
+    }
+
     void windowThatIsGoneIsNotWaitedFor()
     {
         Setup s;

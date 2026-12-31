@@ -212,6 +212,26 @@ void EntryClosing::giveUp()
     for (const Entry &entry : entries)
         emit resetRequested(entry.id);
     emit stayed();
+    settleLater();
+}
+
+void EntryClosing::settleLater()
+{
+    QMetaObject::invokeMethod(
+            this,
+            [this] {
+                if (!isBusy())
+                    emit settled();
+            },
+            Qt::QueuedConnection);
+}
+
+void EntryClosing::showQuestion()
+{
+    if (m_asked)
+        emit questionWanted(m_asked);
+    else if (!m_leaving.isEmpty() && !m_saidFailed.isEmpty())
+        emit unfinished(m_leaving.first().window);
 }
 
 void EntryClosing::commit()
@@ -249,6 +269,7 @@ void EntryClosing::commit()
     leaveWindowsLater();
     if (!m_waiting.isEmpty())
         begin(m_waiting.takeFirst());
+    settleLater();
 }
 
 void EntryClosing::leaveWindowsLater()
@@ -262,6 +283,7 @@ void EntryClosing::leaveWindows()
     m_leaving.removeIf([this](const Leaving &leaving) {
         return !m_entries.windows().contains(leaving.window);
     });
+    settleLater();
     if (m_leaving.isEmpty() || !m_holders.unheld().isEmpty())
         return;
     closeAnyway();
@@ -272,6 +294,7 @@ void EntryClosing::closeAnyway()
     const auto leaving = std::exchange(m_leaving, {});
     for (const Leaving &one : leaving)
         emit windowClosed(one.window);
+    settleLater();
 }
 
 void EntryClosing::stay()
@@ -291,6 +314,7 @@ void EntryClosing::stayIn(const QList<Leaving> &windows)
             emit resetRequested(entry.id);
     }
     emit stayed();
+    settleLater();
 }
 
 void EntryClosing::noteLocks(const QUuid &profile)

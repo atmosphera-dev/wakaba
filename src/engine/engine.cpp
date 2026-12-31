@@ -23,6 +23,7 @@
 #include <QEventLoop>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 
@@ -39,6 +40,12 @@ bool libraryFits()
 {
     const char *hash = cef_api_hash(CEF_API_VERSION, 0);
     return hash && qstrcmp(hash, CEF_API_HASH_PLATFORM) == 0;
+}
+
+bool isHelper(int argc, char **argv)
+{
+    return std::any_of(argv, argv + argc,
+                       [](const char *argument) { return qstrncmp(argument, "--type=", 7) == 0; });
 }
 
 // Adds to the values that a switch has already.
@@ -59,6 +66,8 @@ public:
     // The folder with the filter lists. Without one Alloy blocks no ads and trackers. It
     // doesn't start with one that can't be used.
     void setLists(const QString &folder) { m_lists = folder; }
+    // See platform::displayBackend().
+    void setDisplayBackend(const QByteArray &backend) { m_displayBackend = backend; }
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -68,9 +77,7 @@ public:
         // Helper processes get theirs from the browser process.
         if (!processType.empty())
             return;
-        commandLine->AppendSwitchWithValue(
-                "ozone-platform",
-                platform::displayBackend(QProcessEnvironment::systemEnvironment()).toStdString());
+        commandLine->AppendSwitchWithValue("ozone-platform", m_displayBackend.toStdString());
         commandLine->AppendSwitch("disable-gpu");
         commandLine->AppendSwitch("disable-gpu-compositing");
         // Alloy's own blocker would drop popups without telling us.
@@ -100,6 +107,7 @@ private:
     MessagePump *m_pump;
     std::function<void()> m_initialized;
     QString m_lists;
+    QByteArray m_displayBackend;
 
     IMPLEMENT_REFCOUNTING(App);
 };
@@ -155,12 +163,9 @@ struct Engine::Private
 
 std::optional<int> Engine::runHelperProcess(int argc, char **argv)
 {
-    if (!libraryFits()) {
-        std::fputs("Wakaba can't start: the Alloy library next to it is not the version it was "
-                   "built for.\n",
-                   stderr);
-        return 1;
-    }
+    // The program itself says so when it starts the engine.
+    if (!libraryFits())
+        return isHelper(argc, argv) ? std::optional(1) : std::nullopt;
     const int exitCode = CefExecuteProcess(CefMainArgs(argc, argv), new HelperApp, nullptr);
     return exitCode < 0 ? std::nullopt : std::optional(exitCode);
 }
@@ -190,6 +195,11 @@ Engine::~Engine()
 
 bool Engine::start(int argc, char **argv)
 {
+    if (!libraryFits()) {
+        std::fputs("The Alloy library next to Wakaba is not the version it was built for.\n",
+                   stderr);
+        return false;
+    }
     SaveTarget::cleanCache();
     d->usualTemporary = QDir::tempPath();
     d->temporary = std::make_unique<PrivateFolder>(d->usualTemporary);
@@ -198,11 +208,11 @@ bool Engine::start(int argc, char **argv)
     platform::setTemporaryFolder(d->temporary->path());
     d->app->setLists(usableListsBeside(QCoreApplication::applicationFilePath(),
                                        QByteArrayLiteral(WAKABA_LISTS_CHECKSUM)));
+    const QByteArray backend = platform::displayBackend(QProcessEnvironment::systemEnvironment());
+    d->app->setDisplayBackend(backend);
     d->running = CefInitialize(CefMainArgs(argc, argv), engineSettings(), d->app, nullptr);
-    if (d->running) {
-        d->clipboard = ClipboardBridge::create(
-                platform::displayBackend(QProcessEnvironment::systemEnvironment()));
-    }
+    if (d->running)
+        d->clipboard = ClipboardBridge::create(backend);
     return d->running;
 }
 

@@ -83,6 +83,7 @@ private:
         BrowserWindow *opened = m_program->windows->windows().last();
         return Program::isShown(opened) ? opened : nullptr;
     }
+    QString server(const QString &page) const { return m_program->server.address(page).toString(); }
     bool ask(const BrowserWindow *window, const QString &title = u"asks"_s)
     {
         PageView *view = Program::pageOf(window);
@@ -611,6 +612,267 @@ private slots:
         QVERIFY(third);
         QCOMPARE(third->entries()->profile(), m_home);
         QTRY_COMPARE(passwordInputs(third->window()).size(), 1);
+    }
+
+    // A link from another program goes where the kid was last, and that window comes forward.
+    void openedFromOutside_data() { lastTab_data(); }
+    void openedFromOutside()
+    {
+        QFETCH(int, kind);
+        Program &p = *m_program;
+        BrowserWindow *window = kind == int(EntryKind::Profile) ? openProfile(m_home)
+                                                                : p.windows->open(EntryKind(kind));
+        QVERIFY(Program::isShown(window));
+        QVERIFY(p.open(window, u"form.html"_s, u"Form"_s));
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(other));
+        QVERIFY(Program::use(window));
+        const QPointer<PageView> before = Program::pageOf(window);
+        window->window()->showMinimized();
+
+        QVERIFY(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})));
+        QCOMPARE(p.windows->windows().size(), 2);
+        QTRY_VERIFY(window->window()->isActive());
+        const WindowTabs *tabs = Program::tabsOf(window);
+        QCOMPARE(tabs->rowCount(), 2);
+        QCOMPARE(tabs->rowOf(tabs->activeTab()), 1);
+        QCOMPARE(Program::tabsOf(other)->rowCount(), 1);
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Volcanoes"; }));
+        QCOMPARE(Program::pageOf(window)->context(), before->context());
+        QCOMPARE(before->title(), u"Form"_s);
+
+        // The next one, before the first is there, and in their order.
+        for (const QString &page : {u"strict.html"_s, u"long.html"_s, u"deep.html"_s})
+            QVERIFY(p.windows->openFromOutside(startAddress({server(page)})));
+        QCOMPARE(tabs->rowCount(), 5);
+        QTRY_VERIFY_WITH_TIMEOUT(Program::pageOf(window)->address().path() == u"/deep.html"_s,
+                                 patience);
+        const auto pathOf = [&](int row) {
+            return tabs->index(row).data(TabListModel::AddressRole).toUrl().path();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pathOf(2), u"/strict.html"_s, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(pathOf(3), u"/long.html"_s, patience);
+    }
+
+    // As with 20 quick clicks on a slow computer.
+    void openedFromOutsideInTheOrderOfTheClicks()
+    {
+        Program &p = *m_program;
+        const auto wanted = [&](int number) {
+            StartAddress start = startAddress({server(u"strict.html?%1"_s.arg(number))});
+            start.started = 100 + number;
+            return start;
+        };
+        BrowserWindow *window = p.windows->openInitial(wanted(2));
+        QVERIFY(Program::isShown(window));
+        for (const int number : {1, 5, 3, 4, 7, 6})
+            QVERIFY(p.windows->openFromOutside(wanted(number)));
+        const WindowTabs *tabs = Program::tabsOf(window);
+        QCOMPARE(tabs->rowCount(), 7);
+        QCOMPARE(tabs->rowOf(tabs->activeTab()), 6);
+        for (int row = 0; row < 7; ++row) {
+            QTRY_COMPARE_WITH_TIMEOUT(
+                    tabs->index(row).data(TabListModel::AddressRole).toUrl().query(),
+                    QString::number(row + 1), patience);
+        }
+    }
+
+    void openedFromOutsideWithoutAnAddress()
+    {
+        Program &p = *m_program;
+        BrowserWindow *guest = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(guest));
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(other));
+        QVERIFY(Program::use(guest));
+        QVERIFY(p.windows->openFromOutside({}));
+        QCOMPARE(p.windows->windows().size(), 3);
+        const BrowserWindow *opened = p.windows->windows().last();
+        QCOMPARE(opened->entries()->kind(), WindowEntries::Guest);
+        QCOMPARE(Program::tabsOf(guest)->rowCount(), 1);
+    }
+
+    // Also with the first window of the program.
+    void textFromOutsideThatIsNoAddress_data()
+    {
+        QTest::addColumn<bool>("first");
+        QTest::newRow("first window") << true;
+        QTest::newRow("new tab") << false;
+    }
+
+    void textFromOutsideThatIsNoAddress()
+    {
+        QFETCH(bool, first);
+        Program &p = *m_program;
+        const QString text = u"/home/kid/page.html"_s;
+        const StartAddress start = startAddress({text});
+        BrowserWindow *window = first ? p.windows->openInitial(start) : p.windows->open();
+        QVERIFY(Program::isShown(window));
+        if (!first)
+            QVERIFY(p.windows->openFromOutside(start));
+        QCOMPARE(Program::tabsOf(window)->rowCount(), first ? 1 : 2);
+        const PageView *view = Program::pageOf(window);
+        QVERIFY(waitFor([&] { return view->isOwnPage() && !view->isLoading(); }));
+        // Ready to be corrected, as if it was typed there.
+        QTRY_COMPARE(addressText(window), text);
+        QVERIFY(!window->isWelcoming());
+    }
+
+    void questionsAndFormsStayInFront()
+    {
+        Program &p = *m_program;
+        const QStringList link{server(u"volcano.html"_s)};
+        BrowserWindow *window = p.windows->open();
+        QVERIFY(Program::isShown(window));
+        QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
+        PageView *asking = Program::pageOf(window);
+        run(asking, u"setTimeout(() => { document.title = prompt('Name?', 'lava') }, 0)"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(asking->dialogs()->kind(), Kind::Prompt, patience);
+        QVERIFY(p.windows->openFromOutside(startAddress(link)));
+        const WindowTabs *tabs = Program::tabsOf(window);
+        QCOMPARE(tabs->rowCount(), 2);
+        QCOMPARE(tabs->rowOf(tabs->activeTab()), 0);
+        QCOMPARE(asking->dialogs()->kind(), Kind::Prompt);
+        QVERIFY(Window(window->window()).press(u"OK"_s));
+        QVERIFY(waitFor([&] { return asking->title() == u"lava"; }));
+
+        // The form for a new profile, with something in it.
+        QVERIFY(Program::press(window, u"Add profile"_s));
+        QQuickItem *handle = nullptr;
+        QTRY_VERIFY((handle = handleField(window->window())));
+        typeInto(handle, u"Krakatoa"_s);
+        QVERIFY(p.windows->openFromOutside(startAddress(link)));
+        QCOMPARE(tabs->rowCount(), 3);
+        QTest::qWait(300);
+        QCOMPARE(handleField(window->window()), handle);
+        QCOMPARE(handle->property("text"), u"Krakatoa"_s);
+        QVERIFY(Program::pressControl(window, u"Cancel"_s));
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Volcanoes"; }));
+
+        // Settings are no question: the page is what the kid wants to see now.
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
+        QVERIFY(p.windows->openFromOutside(startAddress(link)));
+        QTRY_VERIFY(!Window(window->window())
+                             .itemWith("text", u"Settings for Guest and No profile"_s));
+        QCOMPARE(tabs->rowCount(), 4);
+    }
+
+    // It comes after the answer, wherever that leads.
+    void openedFromOutsideWhileClosing_data()
+    {
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("closed") << true;
+        QTest::newRow("stayed") << false;
+    }
+
+    void openedFromOutsideWhileClosing()
+    {
+        QFETCH(bool, closes);
+        Program &p = *m_program;
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(other));
+        const QPointer<BrowserWindow> window = p.windows->open();
+        QVERIFY(Program::isShown(window));
+        QVERIFY(p.open(window, u"asking.html?quiet"_s, u"Asking"_s));
+        QVERIFY(ask(window));
+        QVERIFY(Program::use(window));
+        Window(window->window()).click(Program::pageOf(window));
+        p.windows->closing()->closeWindow(window->entries()->window());
+        QTRY_COMPARE_WITH_TIMEOUT(Program::pageOf(window)->dialogs()->kind(), Kind::Close,
+                                  patience);
+        QSignalSpy settled(p.windows.get(), &BrowserWindows::settled);
+        const StartAddress start = startAddress({server(u"volcano.html"_s)});
+        QVERIFY(!p.windows->openFromOutside(start));
+        QCOMPARE(Program::pageOf(window)->dialogs()->kind(), Kind::Close);
+        QCOMPARE(settled.size(), 0);
+        QVERIFY(Window(window->window()).press(closes ? u"Close"_s : u"Stay here"_s));
+        QTRY_VERIFY(!settled.isEmpty());
+        QVERIFY(p.windows->openFromOutside(start));
+        const BrowserWindow *shows = closes ? other : window.data();
+        if (closes)
+            QTRY_VERIFY(!window);
+        QCOMPARE(Program::tabsOf(shows)->rowCount(), 2);
+        QVERIFY(waitFor([&] { return Program::pageOf(shows)->title() == u"Volcanoes"; }));
+    }
+
+    // Links from other programs wait behind the lock page of the window used last, all of them,
+    // and one in the page's menu does the same.
+    void openedFromOutsideOverALockPage()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window));
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(other));
+        QVERIFY(Program::use(window));
+        window->window()->showMinimized();
+        p.server.clear();
+        const QString text = u"/home/kid/page.html"_s;
+        // In the order of the clicks, and not in the one in which they came.
+        const QStringList links{server(u"volcano.html"_s), text, server(u"strict.html"_s)};
+        for (const int number : {1, 2, 0}) {
+            StartAddress start = startAddress({links.at(number)});
+            start.started = 100 + number;
+            QVERIFY(p.windows->openFromOutside(start));
+        }
+        QTRY_VERIFY(window->window()->isActive());
+        QCOMPARE(p.windows->windows().size(), 2);
+        QCOMPARE(Program::tabsOf(other)->rowCount(), 1);
+        QCOMPARE(window->entries()->profile(), m_home);
+        QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
+        QTRY_VERIFY(passwordInputs(window->window()).first()->hasActiveFocus());
+        QTest::qWait(300);
+        QCOMPARE(p.server.requests(), QStringList());
+        QVERIFY(p.windows->sessions()->allLocked());
+
+        // One takes the unused tab, the others get their own, and the last is in front.
+        QVERIFY(Program::unlock(window));
+        const WindowTabs *tabs = Program::tabsOf(window);
+        QCOMPARE(tabs->rowCount(), 3);
+        QCOMPARE(tabs->rowOf(tabs->activeTab()), 2);
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Strict"; }));
+        const auto titleOf = [&](int row) {
+            return tabs->index(row).data(TabListModel::TitleRole).toString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(titleOf(0), u"Volcanoes"_s, patience);
+        QTest::keyClick(window->window(), Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(Program::pageOf(window)->isOwnPage());
+        QTRY_COMPARE(addressText(window), text);
+        // From now on they open at once.
+        QVERIFY(p.windows->openFromOutside(startAddress({server(u"long.html"_s)})));
+        QCOMPARE(tabs->rowCount(), 4);
+        QVERIFY(!window->entries()->isLinkWaiting());
+    }
+
+    // Leaving the lock page forgets them. What comes while a form for another profile lies over
+    // it would be forgotten there, too: it is shown without a profile instead.
+    void openedFromOutsideOverAForm()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window) && Program::use(window));
+        QVERIFY(p.windows->openFromOutside(startAddress({server(u"strict.html"_s)})));
+        QVERIFY(window->entries()->isLinkWaiting());
+        QVERIFY(Program::press(window, u"Add profile"_s));
+        QTRY_VERIFY(!window->entries()->isLinkWaiting());
+        QQuickItem *handle = nullptr;
+        QTRY_VERIFY((handle = handleField(window->window())));
+        typeInto(handle, u"Krakatoa"_s);
+        QVERIFY(p.windows->openFromOutside(startAddress({server(u"volcano.html"_s)})));
+        QCOMPARE(p.windows->windows().size(), 2);
+        const BrowserWindow *opened = p.windows->windows().last();
+        QCOMPARE(opened->entries()->kind(), WindowEntries::NoProfile);
+        QVERIFY(waitFor([&] { return Program::pageOf(opened)->title() == u"Volcanoes"; }));
+        QCOMPARE(handleField(window->window()), handle);
+        QCOMPARE(handle->property("text"), u"Krakatoa"_s);
+        QVERIFY(p.windows->sessions()->allLocked());
+
+        QVERIFY(Program::pressControl(window, u"Cancel"_s));
+        QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
+        QVERIFY(Program::unlock(window));
+        QVERIFY(Program::pageOf(window)->isEmpty());
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
     }
 
     // The settings of the computer: stored, used by all windows, and how a place begins.

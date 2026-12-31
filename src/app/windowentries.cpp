@@ -6,7 +6,6 @@
 #include "idtext.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace wakaba {
 
@@ -52,7 +51,7 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
         return;
     const bool isOther = m_kind != kind || m_profile != profile;
     if (isOther)
-        forgetLink();
+        forgetLinks();
     m_kind = kind;
     m_profile = profile;
     const EntryId before = selectedEntry();
@@ -66,19 +65,39 @@ void WindowEntries::openLink(Kind kind, const QUuid &profile, const QUrl &addres
 {
     select(EntryKind(kind), profile);
     // There may be no such profile any more.
-    if (m_kind != EntryKind(kind) || m_profile != profile || address.isEmpty())
+    if (m_kind == EntryKind(kind) && m_profile == profile)
+        addLink(address);
+}
+
+void WindowEntries::addLink(const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
+                            qint64 started)
+{
+    const StartAddress link{.address = {address, otherwise},
+                            .notAnAddress = notAnAddress,
+                            .started = started};
+    if (link.isEmpty())
         return;
-    forgetLink();
-    m_link = address;
+    m_links.append(link);
     emit linkWaitingChanged();
 }
 
-QUrl WindowEntries::takeLink()
+void WindowEntries::openLinks()
 {
-    const QUrl link = std::exchange(m_link, {});
-    if (!link.isEmpty())
-        emit linkWaitingChanged();
-    return link;
+    if (!selectedEntry())
+        return;
+    const auto links = m_links;
+    forgetLinks();
+    for (const StartAddress &link : links)
+        emit linkOpened(link.address.first, link.address.otherwise, link.notAnAddress,
+                        link.started);
+}
+
+void WindowEntries::forgetLinks()
+{
+    if (m_links.isEmpty())
+        return;
+    m_links.clear();
+    emit linkWaitingChanged();
 }
 
 void WindowEntries::show(qint64 entry)

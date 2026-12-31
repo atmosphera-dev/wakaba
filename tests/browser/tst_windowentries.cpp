@@ -66,6 +66,23 @@ BrowsingContext *contextOf(const WindowEntries &window)
             .value<BrowsingContext *>();
 }
 
+// What was waiting, for whoever opens it now.
+QList<StartAddress> opened(WindowEntries &window)
+{
+    QList<StartAddress> links;
+    const auto noted = QObject::connect(
+            &window, &WindowEntries::linkOpened, &window,
+            [&](const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
+                qint64 started) {
+                links << StartAddress{.address = {address, otherwise},
+                                      .notAnAddress = notAnAddress,
+                                      .started = started};
+            });
+    window.openLinks();
+    QObject::disconnect(noted);
+    return links;
+}
+
 } // namespace
 
 class TestWindowEntries : public QObject
@@ -129,12 +146,13 @@ private slots:
         // The place is there when somebody hears of the link, and it is given only once.
         QCOMPARE(told, QList<EntryId>{window.selectedEntry()});
         QVERIFY(told.first());
-        QCOMPARE(window.takeLink(), link);
+        const QList<StartAddress> expected{{.address = {link}}};
+        QCOMPARE(opened(window), expected);
         QVERIFY(!window.isLinkWaiting());
-        QCOMPARE(window.takeLink(), QUrl());
+        QCOMPARE(opened(window), QList<StartAddress>());
         window.openLink(WindowEntries::Guest, {}, link);
         QCOMPARE(window.kind(), WindowEntries::Guest);
-        QCOMPARE(window.takeLink(), link);
+        QCOMPARE(opened(window), expected);
         QCOMPARE(told.size(), 2);
     }
 
@@ -152,12 +170,22 @@ private slots:
         window.selectProfile(p.home);
         other.selectAs(window);
         QVERIFY(!other.isLinkWaiting());
+        // More of them, from outside.
+        const StartAddress second{
+                .address = {QUrl(u"https://b.example/"_s), QUrl(u"http://b.example/"_s)}};
+        const StartAddress third{.notAnAddress = u"page.html"_s, .started = 7};
+        window.addLink(second.address.first, second.address.otherwise);
+        window.addLink({}, {}, third.notAnAddress, third.started);
+        window.addLink({});
+        // Nobody can open them yet.
+        QCOMPARE(opened(window), QList<StartAddress>());
         // Another profile is unlocked, and then this one.
         p.contexts.unlock(p.entries, p.school);
         QVERIFY(window.isLinkWaiting() && !window.selectedEntry());
         p.contexts.unlock(p.entries, p.home);
         QVERIFY(window.selectedEntry());
-        QCOMPARE(window.takeLink(), link);
+        QCOMPARE(opened(window),
+                 QList<StartAddress>({StartAddress{.address = {link}}, second, third}));
     }
 
     void leavingForgetsTheLink_data()
@@ -188,7 +216,7 @@ private slots:
             window.selectProfile(p.school);
             break;
         case 3:
-            window.forgetLink();
+            window.forgetLinks();
             break;
         case 4:
             window.show(first);
@@ -198,7 +226,7 @@ private slots:
         window.selectProfile(p.home);
         p.contexts.unlock(p.entries, p.home);
         QVERIFY(window.selectedEntry());
-        QCOMPARE(window.takeLink(), QUrl());
+        QCOMPARE(opened(window), QList<StartAddress>());
     }
 
     // Line 2: another window has an entry of its own in the same context.

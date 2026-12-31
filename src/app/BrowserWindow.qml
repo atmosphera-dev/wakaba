@@ -33,6 +33,9 @@ Window {
     readonly property ProfileSettingsEditor settings: (currentOwner as EntryTabs)?.settings ?? null
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
+    // Whether the site records or the settings ask something.
+    property bool placeAsks: false
+
     signal newWindowRequested()
     // A window with this place, one of WindowEntries.Kind, and a link that opens there.
     signal linkWindowRequested(int kind, var profile, url address)
@@ -41,6 +44,28 @@ Window {
 
     function open(address: url, otherAddress: url) {
         currentOwner?.open(address, otherAddress)
+    }
+    function openNotAnAddress(text: string) {
+        currentOwner?.openNotAnAddress(text)
+    }
+    function noteStarted(started: real) {
+        tabs?.noteStarted(tabs.activeTab, started)
+    }
+    // A new tab in the place that is selected, for another program. For a locked profile it
+    // waits behind the lock page. False if a form lies over that: it would be forgotten there.
+    function openFromOutside(address: url, otherAddress: url, text: string, started: real): bool {
+        if (!currentOwner && shell.creating)
+            return false
+        // What the kid fills in or is asked over the pages stays there.
+        if (!shell.creating && !placeAsks) {
+            presentation.closeTransient()
+            shell.leavePages()
+        }
+        if (currentOwner)
+            currentOwner.openFromOutside(address, otherAddress, text, started)
+        else
+            entries.addLink(address, otherAddress, text, started)
+        return true
     }
     function ownerOf(entry: real): BrowsingOwner {
         for (let row = 0; row < owners.count; ++row) {
@@ -67,10 +92,12 @@ Window {
         else
             entries.openLink(place, profile, address)
     }
+    // Its first tab can come a little later than the place.
+    onCurrentChanged: Qt.callLater(openWaiting)
     // What waits for this place, now that it is open.
     function openWaiting() {
-        if (currentOwner && entries.linkWaiting)
-            currentOwner.openLink(entries.takeLink())
+        if (current)
+            entries.openLinks()
     }
     // In an order in which the page of another profile, or one to unlock, is never there for
     // a moment.
@@ -118,6 +145,9 @@ Window {
 
         function onSelectionChanged() { window.showSelection() }
         function onLinkWaitingChanged() { window.openWaiting() }
+        function onLinkOpened(address: url, otherAddress: url, text: string, started: real) {
+            window.currentOwner.openLink(address, otherAddress, text, started)
+        }
         function onRetiring(entry: real) { window.retire(entry) }
     }
     Connections {
@@ -197,6 +227,7 @@ Window {
                 place: shell.place
                 handle: shell.withProfiles && !shell.locked ? window.controller.handle : ""
                 onPickerRequested: shell.pickIcon()
+                onAskingChanged: window.placeAsks = asking
             }
         }
         // Not a page behind the settings.
@@ -205,7 +236,7 @@ Window {
 
         // The page for a new profile, or the welcome page, takes the place of a lock page.
         onCoveredChanged: if (covered)
-            window.entries.forgetLink()
+            window.entries.forgetLinks()
         onNoProfileChosen: window.entries.selectNoProfile()
         onGuestChosen: window.entries.selectGuest()
         onProfileChosen: (handle) => window.entries.selectProfile(window.controller.idOf(handle))
