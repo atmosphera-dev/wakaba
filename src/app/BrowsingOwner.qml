@@ -101,7 +101,7 @@ FocusScope {
     }
     function takeKeyboard() {
         // What is over the pages has it.
-        if (!current || !surface || surface.covered)
+        if (!current || !surface || surface.covered || surface.placeShown)
             return
         if (current.asking) {
             surface.showPage()
