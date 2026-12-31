@@ -68,6 +68,10 @@ LeafPane {
         anchors.fill: parent
         widest: Theme.sheetWidth
 
+        Brand {
+            sourceSize.width: 224
+            Layout.bottomMargin: 16
+        }
         LeafHeading {
             text: qsTr("Want Wakaba to remember?")
         }

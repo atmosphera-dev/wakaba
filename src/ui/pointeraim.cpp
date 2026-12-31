@@ -3,9 +3,9 @@
 
 #include "pointeraim.h"
 
-#include "pointing.h"
-
+#include <QCoreApplication>
 #include <QLineF>
+#include <QQuickWindow>
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +19,14 @@ std::chrono::milliseconds currentTime()
 {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch());
+}
+
+// Keep one older step: where the pointer was before it began to move.
+void remember(QList<PointerStep> &steps, QPointF place, std::chrono::milliseconds now)
+{
+    while (steps.size() > 1 && now - steps.at(1).time >= pointing::remembered)
+        steps.removeFirst();
+    steps.append({place, now});
 }
 
 // From -180 to 180 degrees.
@@ -296,7 +304,7 @@ void PointerAim::reset()
     m_from = PointerSide::Page;
     m_toStyles.reset();
     m_catchingUp = false;
-    m_justRested = false;
+    m_rested = {};
     setWay(PointerWay::None);
 }
 
@@ -305,10 +313,7 @@ void PointerAim::moveTo(QPointF place, PointerSide side)
     if (!m_steps.isEmpty() && m_steps.last().place == place)
         return;
     const auto now = currentTime();
-    // One older step is kept: where the pointer was before it began to move.
-    while (m_steps.size() > 1 && now - m_steps.at(1).time >= pointing::remembered)
-        m_steps.removeFirst();
-    m_steps.append({place, now});
+    remember(m_steps, place, now);
     m_side = side;
     m_catchingUp = false;
     const PointerWay way = wayNow(now);
@@ -337,9 +342,9 @@ void PointerAim::rest()
         return;
     }
     m_toStyles.reset();
-    m_justRested = true;
+    m_rested = now - m_steps.last().time;
     setWay(PointerWay::None);
-    m_justRested = false;
+    m_rested = {};
 }
 
 void PointerAim::setWay(PointerWay way)
@@ -352,20 +357,111 @@ void PointerAim::setWay(PointerWay way)
         emit aimingChanged();
 }
 
+MenuAim::MenuAim(QObject *parent) : QObject(parent)
+{
+    m_rest.setSingleShot(true);
+    connect(&m_rest, &QTimer::timeout, this, &MenuAim::settle);
+}
+
+void MenuAim::watch(QQuickItem *entry)
+{
+    if (entry)
+        entry->installEventFilter(this);
+}
+
+void MenuAim::setTarget(QQuickItem *target)
+{
+    if (m_target == target)
+        return;
+    cancel();
+    if (m_window)
+        m_window->removeEventFilter(this);
+    m_target = target;
+    m_window = target ? target->window() : nullptr;
+    if (m_window)
+        m_window->installEventFilter(this);
+    emit targetChanged();
+}
+
+void MenuAim::cancel()
+{
+    m_rest.stop();
+    m_crossed.clear();
+    m_hover.reset();
+}
+
+void MenuAim::reset()
+{
+    cancel();
+    m_steps.clear();
+}
+
+bool MenuAim::eventFilter(QObject *entry, QEvent *event)
+{
+    // Moving to a different popup can skip HoverLeave. Only settle a hover
+    // if the pointer is still where that event put it.
+    if (entry == m_window) {
+        if (event->type() == QEvent::MouseMove && m_crossed
+            && static_cast<QMouseEvent *>(event)->scenePosition() != m_steps.last().place)
+            cancel();
+        if (event->type() == QEvent::Leave || event->type() == QEvent::KeyPress)
+            reset();
+        return false;
+    }
+    if (event->type() == QEvent::MouseButtonPress) {
+        reset();
+        remember(m_steps, static_cast<QMouseEvent *>(event)->scenePosition(), currentTime());
+    }
+    if (event->type() == QEvent::HoverLeave && entry == m_crossed)
+        cancel();
+    if (event->type() != QEvent::HoverEnter && event->type() != QEvent::HoverMove)
+        return false;
+
+    const auto *hover = static_cast<QHoverEvent *>(event);
+    const auto place = hover->scenePosition();
+    if (!m_steps.isEmpty() && place == m_steps.last().place)
+        return entry == m_crossed;
+    const auto now = currentTime();
+    remember(m_steps, place, now);
+    if (!m_target
+        || !isHeadingFor(m_steps, m_target->mapRectToScene(m_target->boundingRect()), now,
+                         pointing::widening)) {
+        cancel();
+        return false;
+    }
+    m_crossed = entry;
+    m_hover.reset(hover->clone());
+    m_rest.start(pointing::settleAfter);
+    return true;
+}
+
+void MenuAim::settle()
+{
+    // Let Qt handle the last hover normally, including focus and any next submenu.
+    const auto hover = std::move(m_hover);
+    const auto entry = m_crossed;
+    m_crossed.clear();
+    if (entry && m_target)
+        QCoreApplication::sendEvent(entry, hover.get());
+}
+
 SettlingNode::SettlingNode(QObject *parent) : QObject(parent)
 {
     m_wait.setSingleShot(true);
-    m_wait.setInterval(pointing::settleAfter);
     connect(&m_wait, &QTimer::timeout, this, [this] { emit settled(m_nodeId); });
 }
 
-void SettlingNode::offer(int nodeId)
+void SettlingNode::offer(int nodeId, int rested)
 {
     // Moving on the same element is staying there.
     if (m_wait.isActive() && nodeId == m_nodeId)
         return;
+    if (rested >= time()) {
+        choose(nodeId);
+        return;
+    }
     m_nodeId = nodeId;
-    m_wait.start();
+    m_wait.start(time() - rested);
 }
 
 void SettlingNode::choose(int nodeId)

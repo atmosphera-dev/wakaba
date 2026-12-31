@@ -5,23 +5,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Wakaba
 
-A browser for kids to learn how the web and browsers work. It never records
-what the kid does. Site data is kept on disk only in a profile unlocked with
-its password.
+A privacy focused browser for learning how the web and browsers work: the page
+on the left, its live editable source on the right.
 
-It is at its very beginning: windows with tabs, which show a page beside its
-source. No-profile windows store nothing; guest windows remember only in memory
-until that window closes. Each guest window starts fresh. A site can open another tab only when it was clicked.
-Addresses are tried with https first. Where a site can't be shown, a page of Wakaba's own says
-why. Pointing at something marks it on both sides, and its numbers can be
-dragged to see what changes. Profiles can be made, locked and unlocked in a
-preview. Their encryption is there too, but not connected to it yet. Linux only
-for now.
+Pointing at something marks it on both sides. Drag a number in the source to
+see what changes. Wakaba tries HTTPS first and explains when it can't show a
+page. A site can open another tab only when you click it. Linux only for now.
+
+## Privacy
+
+- Wakaba uses the lists it comes with to block ads and trackers. It tells you
+  if the lists are missing or damaged.
+- With No profile, sites can't store data. Each tab keeps only the addresses
+  for Back and Forward until you close it.
+- Each Guest window starts fresh. Its tabs share site data in memory until
+  you close the window.
+- A password profile encrypts site data on disk. By default, it locks after
+  15 minutes without use.
+- A password profile forgets a site's record a week after your last visit.
+- In Site records, you can see what a site has stored and forget it yourself.
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base and Declarative,
-and Svg for the tests), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and
+the SVG image plugin), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -37,7 +44,8 @@ touchpad stop what still scrolls; without them everything else works.
 The `browserwindow`, `dialogs`, `downloads`, `openbook`, `pageedits`, `quitting`, `stopmessages`, `tabs`,
 `tabquestions` and `windowdownloads`
 tests open windows and need a desktop session, and `openbook` and `tabquestions` the `openssl`
-command; `program` needs the niri desktop and is skipped elsewhere.
+command; `program` needs the niri desktop and is skipped elsewhere. There is one Wakaba for each
+session, so tests that run several programs give each a runtime folder of its own.
 `clipboardbridge` is skipped without a Wayland desktop with an X server,
 `wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
 of their own with `Xvfb`, one of them with `openbox`, and are skipped without
@@ -119,3 +127,8 @@ there.
 The GPL does not cover the 50 profile icons in `assets/profile-icons`. They were
 generated with Qwen-Image-2.1-Turbo and are for non-commercial use only, under terms of
 their own: [assets/profile-icons/LICENSE](assets/profile-icons/LICENSE).
+
+The Wakaba logo and desktop icons are also outside the GPL. They were made with
+Ideogram-4.6-dev and refined with Qwen-Image-2.1-Turbo. Use them only for
+non-commercial purposes, or replace them for other uses. See
+[assets/logo/LICENSE](assets/logo/LICENSE).

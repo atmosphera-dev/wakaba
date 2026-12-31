@@ -12,7 +12,7 @@ namespace wakaba::pointing {
 using std::chrono::milliseconds;
 
 // Something else is highlighted once the pointer has stayed on it for this long.
-constexpr milliseconds settleAfter{100};
+constexpr milliseconds settleAfter{300};
 
 // The corridor along the line between an element and its source.
 // How far it reaches to each side of the line at the element. It gets wider toward the

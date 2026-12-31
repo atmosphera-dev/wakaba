@@ -4,6 +4,7 @@
 #include "pagehandlers.h"
 
 #include "filerequest.h"
+#include "ownpages.h"
 #include "pagedialogs.h"
 #include "pagetarget.h"
 
@@ -145,6 +146,7 @@ public:
         PageTarget::Place place;
         place.position = QPointF(params->GetXCoord(), params->GetYCoord());
         place.link = webLink(toQString(params->GetLinkUrl()));
+        place.canFollow = OwnPages::isForSites(place.link);
         place.hasPicture =
                 params->GetMediaType() == CM_MEDIATYPE_IMAGE && params->HasImageContents();
         place.canCopy = (edits & CM_EDITFLAG_CAN_COPY) && !params->GetSelectionText().empty();

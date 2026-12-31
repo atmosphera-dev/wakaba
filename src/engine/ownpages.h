@@ -116,6 +116,8 @@ public:
 
     // The lists of sites that count, before the view goes anywhere.
     void setSites(std::shared_ptr<const SiteGate> sites);
+    // Whether the page of a site may lead there.
+    static bool isForSites(const QUrl &address);
 
     // Whether the page in the view is one of Wakaba's.
     bool isShown() const { return m_shown; }

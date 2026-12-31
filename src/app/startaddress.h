@@ -4,16 +4,32 @@
 #pragma once
 
 #include "addressattempts.h"
+#include "onlyprogram.h"
 
+#include <QString>
 #include <QStringList>
-
-#include <optional>
 
 namespace wakaba {
 
-// The page to open first, from the program's arguments without its name. The
-// address is empty when none was given; nothing is returned when the arguments
-// can't be used.
-std::optional<AddressAttempts> startAddress(const QStringList &arguments);
+// What was given to the program to show.
+struct StartAddress
+{
+    AddressAttempts address = {};
+    // Instead of an address: a text that is none, like the path of a file.
+    QString notAnAddress = {};
+    // When it was given; see platform::startMoment(). Tabs are in this order.
+    qint64 started = 0;
+
+    bool isEmpty() const { return address.first.isEmpty() && notAnAddress.isEmpty(); }
+    bool operator==(const StartAddress &) const = default;
+};
+
+// What the arguments of the program, without its name, ask for, as it can be handed to the
+// program that runs already.
+StartRequest startRequest(const QStringList &arguments);
+// What to show for that. Nothing in a request is trusted: it can come from another process.
+StartAddress startAddressOf(const StartRequest &request);
+// Both in one. Empty when there are no arguments.
+StartAddress startAddress(const QStringList &arguments);
 
 } // namespace wakaba

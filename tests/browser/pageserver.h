@@ -23,6 +23,8 @@ public:
     QStringList said() const;
     // The paths asked for and the cookies sent along, joined by a space.
     QStringList requests() const;
+    // Where the browser said it came from, with each of them. Empty when it didn't.
+    QStringList referrers() const;
     void clear();
 
 private:
@@ -30,4 +32,5 @@ private:
 
     QStringList m_said;
     QStringList m_requests;
+    QStringList m_referrers;
 };

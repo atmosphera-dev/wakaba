@@ -413,7 +413,10 @@ private slots:
         aim.setLineStart(places.lineStart);
         aim.setLineEnd(places.lineEnd);
         QList<bool> rested;
-        connect(&aim, &PointerAim::aimingChanged, this, [&] { rested << aim.hasJustRested(); });
+        connect(&aim, &PointerAim::aimingChanged, this, [&] {
+            // Long enough to mean what is there, without waiting again.
+            rested << (aim.rested() >= pointing::settleAfter.count());
+        });
 
         aim.moveOnPage({300, 330});
         QVERIFY(!aim.isAiming());
@@ -424,7 +427,7 @@ private slots:
         QVERIFY(aim.isAiming());
         QTRY_VERIFY(!aim.isAiming());
         QCOMPARE(rested, QList<bool>({false, true}));
-        QVERIFY(!aim.hasJustRested());
+        QCOMPARE(aim.rested(), 0);
         // From now on, moving down these lines is pointing at them.
         aim.moveOnSource({730, 420});
         QVERIFY(!aim.isAiming());
@@ -564,6 +567,39 @@ private slots:
         node.cancel();
         QTest::qWait(3 * pointing::settleAfter.count());
         QCOMPARE(settled.count(), 2);
+    }
+
+    // What the pointer has rested already counts, but only a whole rest is enough.
+    void settlingAfterARest()
+    {
+        SettlingNode node;
+        QSignalSpy settled(&node, &SettlingNode::settled);
+        node.offer(1, node.time() - 1);
+        QCOMPARE(settled.count(), 0);
+        QTRY_COMPARE(settled.count(), 1);
+        node.offer(2, node.time());
+        QCOMPARE(settled.count(), 2);
+        QCOMPARE(settled[1][0].toInt(), 2);
+        // And nothing else follows.
+        QTest::qWait(3 * pointing::settleAfter.count());
+        QCOMPARE(settled.count(), 2);
+    }
+
+    // A pointer that only stops on its way hasn't rested for long enough to mean something.
+    void stoppingOnTheWay()
+    {
+        PointerAim aim;
+        aim.setStyles(target);
+        QList<int> rested;
+        connect(&aim, &PointerAim::aimingChanged, this, [&] { rested << aim.rested(); });
+        aim.moveOnPage({400, 260});
+        QTest::qWait(5);
+        aim.moveOnPage({420, 288});
+        QVERIFY(aim.isAiming());
+        QTRY_VERIFY(!aim.isAiming());
+        QCOMPARE(rested.size(), 2);
+        QCOMPARE(rested.first(), 0);
+        QVERIFY(rested.last() > 0);
     }
 
     // The program was busy, and the next movement is already waiting.

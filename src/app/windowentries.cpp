@@ -50,6 +50,8 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
     if ((kind == EntryKind::Profile) == profile.isNull())
         return;
     const bool isOther = m_kind != kind || m_profile != profile;
+    if (isOther)
+        forgetLinks();
     m_kind = kind;
     m_profile = profile;
     const EntryId before = selectedEntry();
@@ -57,6 +59,45 @@ void WindowEntries::select(EntryKind kind, const QUuid &profile)
     // Otherwise the new row has said it.
     if (isOther && before == selectedEntry())
         emit selectionChanged();
+}
+
+void WindowEntries::openLink(Kind kind, const QUuid &profile, const QUrl &address)
+{
+    select(EntryKind(kind), profile);
+    // There may be no such profile any more.
+    if (m_kind == EntryKind(kind) && m_profile == profile)
+        addLink(address);
+}
+
+void WindowEntries::addLink(const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
+                            qint64 started)
+{
+    const StartAddress link{.address = {address, otherwise},
+                            .notAnAddress = notAnAddress,
+                            .started = started};
+    if (link.isEmpty())
+        return;
+    m_links.append(link);
+    emit linkWaitingChanged();
+}
+
+void WindowEntries::openLinks()
+{
+    if (!selectedEntry())
+        return;
+    const auto links = m_links;
+    forgetLinks();
+    for (const StartAddress &link : links)
+        emit linkOpened(link.address.first, link.address.otherwise, link.notAnAddress,
+                        link.started);
+}
+
+void WindowEntries::forgetLinks()
+{
+    if (m_links.isEmpty())
+        return;
+    m_links.clear();
+    emit linkWaitingChanged();
 }
 
 void WindowEntries::show(qint64 entry)

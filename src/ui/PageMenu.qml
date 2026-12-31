@@ -12,8 +12,8 @@ PlainMenu {
     property bool canGoForward: false
     property bool canReload: true
     property bool hasLink: false
-    // Whether a link can be opened in a tab of its own.
-    property bool canOpenTab: false
+    // Whether it can be opened now, in a tab of its own.
+    property bool canOpenLink: false
     property bool hasPicture: false
     property bool canCopy: false
     // Whether text can be typed there.
@@ -21,7 +21,13 @@ PlainMenu {
     property bool canPaste: false
 
     signal showSourceRequested()
-    signal openLinkRequested()
+    // The places of the bar where it can be opened as well; see ProfileEntries.
+    property var places: []
+    // While Alt is held, what opens a link does it in a new window.
+    readonly property alias inNewWindow: alt.held
+
+    signal openLinkRequested(bool inNewWindow)
+    signal openInPlaceRequested(int kind, string name, bool inNewWindow)
     signal copyLinkRequested()
     signal copyPictureRequested()
     signal copyRequested()
@@ -30,7 +36,37 @@ PlainMenu {
     signal forwardRequested()
     signal reloadRequested()
 
+    // What shows something else waits until the menu is closed, which gives the keyboard back.
+    property var chosen: null
+    function choose(action: var) {
+        if (visible)
+            chosen = action
+        else
+            action()
+    }
+
     title: qsTr("Page menu")
+    onAboutToShow: chosen = null
+    onClosed: {
+        const action = chosen
+        chosen = null
+        if (action)
+            action()
+    }
+
+    // The entry of the list.
+    delegate: MenuEntry {
+        readonly property PlacesMenu opens: subMenu as PlacesMenu
+
+        offered: opens?.offered ?? true
+        glyph: opens?.glyph ?? ""
+    }
+
+    AltKey {
+        id: alt
+
+        watching: menu.visible
+    }
 
     MenuEntry {
         text: qsTr("Show in source")
@@ -43,10 +79,25 @@ PlainMenu {
         offered: menu.hasLink || menu.hasPicture || menu.canCopy || menu.takesText
     }
     MenuEntry {
-        offered: menu.hasLink && menu.canOpenTab
-        text: qsTr("Open link in a new tab")
-        glyph: "popup"
-        onTriggered: menu.openLinkRequested()
+        offered: menu.hasLink && menu.canOpenLink
+        text: menu.inNewWindow ? qsTr("Open in new window") : qsTr("Open in new tab")
+        glyph: menu.inNewWindow ? "window" : "popup"
+        onTriggered: {
+            const inNewWindow = menu.inNewWindow
+            menu.choose(() => menu.openLinkRequested(inNewWindow))
+        }
+    }
+    PlacesMenu {
+        objectName: "placesMenu"
+        offered: menu.hasLink && menu.canOpenLink && places.length > 0
+        title: menu.inNewWindow ? qsTr("New window in profile...") : qsTr("Open in profile...")
+        glyph: "profile"
+        places: menu.places
+        inNewWindow: menu.inNewWindow
+        onChosen: (kind, name) => {
+            const inNewWindow = menu.inNewWindow
+            menu.choose(() => menu.openInPlaceRequested(kind, name, inNewWindow))
+        }
     }
     MenuEntry {
         offered: menu.hasLink

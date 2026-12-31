@@ -50,3 +50,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = ["assets/profile-icons/**.png", "assets/profile-icons/LICENSE"]
 SPDX-FileCopyrightText = "2026 Generated for Wakaba with Qwen-Image-2.1-Turbo"
 SPDX-License-Identifier = "LicenseRef-Qwen-Research"
+
+# Not under the GPL, see assets/logo/LICENSE.
+[[annotations]]
+path = ["assets/logo/**.svg", "assets/logo/**.png", "assets/logo/LICENSE"]
+SPDX-FileCopyrightText = "2026 Made for Wakaba with Ideogram-4.6-dev and refined with Qwen-Image-2.1-Turbo"
+SPDX-License-Identifier = "LicenseRef-Qwen-Research"

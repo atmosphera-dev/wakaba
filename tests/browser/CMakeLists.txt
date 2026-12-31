@@ -23,6 +23,7 @@ wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)
 wakaba_add_browser_test(computersettings)
 target_include_directories(tst_computersettings PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+wakaba_add_browser_test(pointingdevices)
 wakaba_add_browser_test(profilepreferences)
 wakaba_add_browser_test(clipboardrules)
 wakaba_add_browser_test(encryptedprofile)
@@ -33,6 +34,7 @@ wakaba_add_browser_test(frameaction)
 wakaba_add_browser_test(inputmapping)
 wakaba_add_browser_test(listswatcher)
 wakaba_add_browser_test(messagepump)
+wakaba_add_browser_test(onlyprogram)
 wakaba_add_browser_test(openpages)
 wakaba_add_browser_test(pageclient)
 target_link_libraries(tst_pageclient PRIVATE wakaba_local)
@@ -42,6 +44,7 @@ wakaba_add_browser_test(pagedialogs)
 wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(pagetarget)
 wakaba_add_browser_test(platform)
+target_link_libraries(tst_platform PRIVATE PkgConfig::TESTXCB)
 wakaba_add_browser_test(recorddraining)
 wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(scriptwatch)
@@ -49,6 +52,12 @@ wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
 wakaba_add_browser_test(windowentries)
 wakaba_add_browser_test(windowtabs)
+
+qt_add_executable(tst_problemwindow tst_problemwindow.cpp)
+target_link_libraries(tst_problemwindow PRIVATE wakaba_app wakaba_appplugin Qt6::Test)
+wakaba_use_alloy_runtime(tst_problemwindow)
+add_test(NAME problemwindow COMMAND tst_problemwindow)
+set_tests_properties(problemwindow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Real pages in real windows. These need a desktop session.
 qt_add_library(wakaba_browserfortests STATIC
@@ -64,6 +73,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     DownloadsWindow.qml
     TwoPages.qml
     pages/animation.html
+    pages/arrived.html
     pages/asking.html
     pages/clipboard.html
     pages/closing.html
@@ -76,6 +86,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/form.html
     pages/input.html
     pages/insisting.html
+    pages/links.html
     pages/long.html
     pages/looping.html
     pages/menu.html

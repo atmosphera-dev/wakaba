@@ -3,10 +3,14 @@
 
 #include "platform.h"
 
+#include <QFile>
 #include <QTest>
 
 #include <csignal>
 #include <memory>
+
+#include <unistd.h>
+#include <xcb/xcb.h>
 
 using namespace wakaba;
 
@@ -20,7 +24,8 @@ private slots:
         QTest::addColumn<QString>("display");
         QTest::addColumn<QByteArray>("backend");
 
-        QTest::newRow("X server") << QStringLiteral(":0") << QByteArray("x11");
+        // Of an earlier session, for example.
+        QTest::newRow("X server that is gone") << QStringLiteral(":7777") << QByteArray("headless");
         QTest::newRow("empty") << QString() << QByteArray("headless");
     }
 
@@ -61,9 +66,82 @@ private slots:
         QCOMPARE(asked, 1);
     }
 
+    void displayBackendWithAnXServer()
+    {
+        const auto environment = QProcessEnvironment::systemEnvironment();
+        xcb_connection_t *connection = xcb_connect(nullptr, nullptr);
+        const bool answers = !xcb_connection_has_error(connection);
+        xcb_disconnect(connection);
+        if (!answers)
+            QSKIP("There is no X server");
+        QCOMPARE(platform::displayBackend(environment), "x11");
+    }
+
+    void leftoversOfTheStartingProgram()
+    {
+        qputenv("QT_WAYLAND_SHELL_INTEGRATION", "xdg-shell");
+        platform::prepareProcess();
+        QCOMPARE(qgetenv("QT_WAYLAND_SHELL_INTEGRATION"), "xdg-shell");
+        qputenv("QT_WAYLAND_SHELL_INTEGRATION", "layer-shell");
+        platform::prepareProcess();
+        QVERIFY(!qEnvironmentVariableIsSet("QT_WAYLAND_SHELL_INTEGRATION"));
+    }
+
     void displayBackendWithoutVariable()
     {
         QCOMPARE(platform::displayBackend(QProcessEnvironment()), "headless");
+    }
+
+    void startMoment()
+    {
+        const qint64 moment = platform::startMoment();
+        QVERIFY(moment > 0);
+        QCOMPARE(platform::startMoment(), moment);
+        // In hundredths of a second since the computer was turned on, as everywhere in /proc.
+        QFile file(QStringLiteral("/proc/uptime"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const double now = file.readAll().split(' ').first().toDouble();
+        QVERIFY(double(moment) / double(sysconf(_SC_CLK_TCK)) <= now + 1);
+    }
+
+    void activation()
+    {
+        platform::setActivation("a-token_1");
+        QCOMPARE(platform::activation(), "a-token_1");
+        // It ends up in the environment.
+        platform::setActivation("a token\n");
+        QCOMPARE(platform::activation(), "");
+        platform::setActivation("another");
+        platform::setActivation({});
+        QCOMPARE(platform::activation(), "");
+    }
+
+    void desktopName()
+    {
+        const auto named = [](const QString &platform, const QString &wayland, const QString &x) {
+            QProcessEnvironment environment;
+            environment.insert(QStringLiteral("XDG_RUNTIME_DIR"), QStringLiteral("/run/user/7"));
+            if (!wayland.isEmpty())
+                environment.insert(QStringLiteral("WAYLAND_DISPLAY"), wayland);
+            environment.insert(QStringLiteral("DISPLAY"), x);
+            return platform::desktopName(environment, platform);
+        };
+        const QString wayland = QStringLiteral("wayland");
+        const QString one = QStringLiteral("wayland-1");
+        const QString x = QStringLiteral("xcb");
+        const QString name = named(wayland, one, QStringLiteral(":0"));
+        QCOMPARE(name.size(), 16);
+        // The same screen, however it is named, and whatever X server is there beside it.
+        QCOMPARE(named(wayland, QStringLiteral("/run/user/7/wayland-1"), {}), name);
+        QVERIFY(named(wayland, QStringLiteral("wayland-2"), QStringLiteral(":0")) != name);
+        QCOMPARE(named(wayland, {}, {}), named(wayland, QStringLiteral("wayland-0"), {}));
+        QCOMPARE(named(x, one, QStringLiteral(":1")), named(x, {}, QStringLiteral(":1.0")));
+        QVERIFY(named(x, {}, QStringLiteral(":1")) != named(x, {}, QStringLiteral(":10")));
+        QVERIFY(named(x, one, QStringLiteral(":0")) != name);
+        const QString far = QStringLiteral("127.0.0.1:0");
+        QCOMPARE(named(x, {}, far + QStringLiteral(".1")), named(x, {}, far));
+        QVERIFY(named(x, {}, QStringLiteral("127.0.0.1:1")) != named(x, {}, far));
+        QVERIFY(named(x, {}, QStringLiteral("127.0.0.2:0")) != named(x, {}, far));
     }
 
     void keyPlaces_data()

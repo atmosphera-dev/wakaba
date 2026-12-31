@@ -3,6 +3,7 @@
 
 #include "aboutwakaba.h"
 
+#include <QFile>
 #include <QTest>
 
 using namespace wakaba;
@@ -59,12 +60,25 @@ private slots:
         };
         const AboutWakaba about;
         const QVariantList licenses = about.licenses();
-        QCOMPARE(licenses.size(), 9);
+        QHash<QString, QString> artwork{
+                {u"Logo"_s, QFINDTESTDATA("../../assets/logo/LICENSE")},
+                {u"Profile icons"_s, QFINDTESTDATA("../../assets/profile-icons/LICENSE")},
+        };
+        QCOMPARE(licenses.size(), 11);
         for (int row = 0; row < licenses.size(); ++row) {
+            const QString name = licenses.at(row).toMap().value(u"name"_s).toString();
             const QString license = licenses.at(row).toMap().value(u"license"_s).toString();
+            if (artwork.contains(name)) {
+                QCOMPARE(license, u"Non-commercial use only"_s);
+                QFile file(artwork.take(name));
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                QCOMPARE(about.licenseText(row), QString::fromUtf8(file.readAll()).trimmed());
+                continue;
+            }
             QVERIFY2(titles.contains(license), qPrintable(license));
             QVERIFY2(about.licenseText(row).contains(titles.value(license)), qPrintable(license));
         }
+        QVERIFY(artwork.isEmpty());
         // Not only the notes that Alloy has about its own.
         QVERIFY(about.licenseText(1).contains(u"Alloy License"_s));
         QCOMPARE(about.licenseText(-1), QString());

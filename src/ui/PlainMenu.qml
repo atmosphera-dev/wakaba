@@ -14,6 +14,21 @@ T.Menu {
     padding: 6
     margins: 6
     overlap: 0
+    // A menu inside of it opens beside it.
+    cascade: true
+    // Only the outer menu shields the page. A submenu must let its parent take clicks.
+    modal: !(parent instanceof T.MenuItem)
+    dim: false
+
+    readonly property MenuAim aim: MenuAim {
+        readonly property T.Menu child: (list.currentItem as T.MenuItem)?.subMenu ?? null
+        target: child?.visible ? child.contentItem : null
+    }
+    onAboutToShow: {
+        aim.reset()
+        for (let i = 0; i < count; ++i)
+            aim.watch(itemAt(i))
+    }
 
     background: CardPlate {}
     contentItem: ListView {

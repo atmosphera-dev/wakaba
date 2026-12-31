@@ -39,6 +39,18 @@ private slots:
             QVERIFY(webLink(other).isEmpty());
     }
 
+    void followingALink()
+    {
+        PageTarget target;
+        target.ask({.link = QUrl(u"https://example.org/"_s)}, actions());
+        QVERIFY(target.hasLink() && !target.canFollow());
+        target.ask({.link = QUrl(u"https://example.org/"_s), .canFollow = true}, actions());
+        QVERIFY(target.hasLink() && target.canFollow());
+        // Nothing else has an address to go to.
+        target.ask({.canFollow = true}, actions());
+        QVERIFY(!target.hasLink() && !target.canFollow());
+    }
+
     void onlyWhatIsThere()
     {
         PageTarget target;

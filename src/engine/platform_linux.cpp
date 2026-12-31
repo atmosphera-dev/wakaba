@@ -3,9 +3,14 @@
 
 #include "platform.h"
 
+#include "privatedirectory.h"
+
+#include <QCryptographicHash>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSocketNotifier>
 #include <QXmlStreamReader>
 
@@ -13,6 +18,7 @@
 #include <glib.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <xcb/xcb.h>
 
 #include <algorithm>
 #include <array>
@@ -35,6 +41,15 @@ QDBusMessage portalCall(const QString &path, const QString &interface, const QSt
     return call;
 }
 
+// The name can be left over from an earlier session. The engine wouldn't start with that.
+bool xServerAnswers(const QByteArray &display)
+{
+    xcb_connection_t *connection = xcb_connect(display.constData(), nullptr);
+    const bool answers = !xcb_connection_has_error(connection);
+    xcb_disconnect(connection);
+    return answers;
+}
+
 constexpr int endSignals[] = {SIGTERM, SIGHUP, SIGINT};
 int endPipe[2] = {-1, -1};
 
@@ -52,7 +67,62 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
 {
     // Not "wayland": there the engine can't reach the system clipboard, because
     // it has no window of its own that could have the focus.
-    return environment.value(QStringLiteral("DISPLAY")).isEmpty() ? "headless" : "x11";
+    const QByteArray display = environment.value(u"DISPLAY"_s).toLocal8Bit();
+    return !display.isEmpty() && xServerAnswers(display) ? "x11" : "headless";
+}
+
+QString runtimeFolder()
+{
+    // Not every program that starts others hands this on.
+    const QString usual = qEnvironmentVariable("XDG_RUNTIME_DIR", u"/run/user/%1"_s.arg(getuid()));
+    return QFileInfo(usual).isDir() ? privateDirectory(QDir(usual).filePath(u"wakaba/running"_s))
+                                    : QString();
+}
+
+QString desktopName(const QProcessEnvironment &environment, const QString &platform)
+{
+    QString screen;
+    if (platform.startsWith("wayland"_L1)) {
+        // Also given with its path, or not at all.
+        const QString socket = environment.value(u"WAYLAND_DISPLAY"_s, u"wayland-0"_s);
+        screen = QDir(environment.value(u"XDG_RUNTIME_DIR"_s)).filePath(socket);
+    } else if (platform == "xcb"_L1) {
+        // Without the number of the monitor: "host:0.1". The host can have dots, too.
+        const QString display = environment.value(u"DISPLAY"_s);
+        const qsizetype dot = display.indexOf(u'.', display.lastIndexOf(u':') + 1);
+        screen = dot < 0 ? display : display.first(dot);
+    }
+    const QByteArray name = (platform + u' ' + screen).toUtf8();
+    const auto hash = QCryptographicHash::hash(name, QCryptographicHash::Sha256);
+    // The path of a socket can't be long.
+    return QString::fromLatin1(hash.first(8).toHex());
+}
+
+qint64 startMoment()
+{
+    QFile file(u"/proc/self/stat"_s);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    // The name of the program comes second, in brackets, and can contain anything. The third
+    // field is the first one after it, and the moment is the 22nd.
+    const QByteArray line = file.readAll();
+    return line.sliced(line.lastIndexOf(')') + 1).simplified().split(' ').value(19).toLongLong();
+}
+
+QByteArray activation()
+{
+    return qgetenv("XDG_ACTIVATION_TOKEN");
+}
+
+// This is where Qt looks for it.
+void setActivation(const QByteArray &activation)
+{
+    const bool isToken = std::all_of(activation.begin(), activation.end(),
+                                     [](char c) { return c > ' ' && c <= '~'; });
+    if (activation.isEmpty() || !isToken)
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+    else
+        qputenv("XDG_ACTIVATION_TOKEN", activation);
 }
 
 void prepareProcess()
@@ -75,6 +145,10 @@ void prepareProcess()
     // tells about these while no window of ours has the focus. Qt falls back to
     // the usual way where the compositor doesn't offer this one.
     qputenv("QT_WAYLAND_USE_DATA_CONTROL", "1");
+    // Panels and pickers set this for themselves. A window that isn't one of them is never
+    // shown with it.
+    if (qgetenv("QT_WAYLAND_SHELL_INTEGRATION") == "layer-shell")
+        qunsetenv("QT_WAYLAND_SHELL_INTEGRATION");
 }
 
 void whenAskedToEnd(QObject *context, const std::function<void()> &asked)

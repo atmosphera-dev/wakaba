@@ -211,7 +211,38 @@ void EntryClosing::giveUp()
     m_waiting.clear();
     for (const Entry &entry : entries)
         emit resetRequested(entry.id);
-    emit stayed();
+    // One that was opened while its window waited for a lock: the window stays with it.
+    QList<Leaving> staying = m_leaving;
+    staying.removeIf([&](const Leaving &one) {
+        return std::none_of(entries.begin(), entries.end(),
+                            [&](const Entry &entry) { return entry.window == one.window; });
+    });
+    if (staying.isEmpty())
+        emit stayed();
+    else
+        stayIn(staying);
+    // Others may have waited for the answer.
+    leaveWindowsLater();
+    settleLater();
+}
+
+void EntryClosing::settleLater()
+{
+    QMetaObject::invokeMethod(
+            this,
+            [this] {
+                if (!isBusy())
+                    emit settled();
+            },
+            Qt::QueuedConnection);
+}
+
+void EntryClosing::showQuestion()
+{
+    if (m_asked)
+        emit questionWanted(m_asked);
+    else if (!m_leaving.isEmpty() && !m_saidFailed.isEmpty())
+        emit unfinished(m_leaving.first().window);
 }
 
 void EntryClosing::commit()
@@ -221,8 +252,14 @@ void EntryClosing::commit()
     const bool allProfiles = std::exchange(m_wish.allProfiles, false);
     const QString round = m_round;
     forgetRound();
-    for (const WindowId window : windows)
-        m_leaving.append({window, round});
+    for (const WindowId window : windows) {
+        Leaving leaving{window, round};
+        for (const Entry &entry : entries) {
+            if (entry.window == window)
+                leaving.agreed.insert(entry.id);
+        }
+        m_leaving.append(leaving);
+    }
 
     // What else is in a closing window stays until it goes, because it may have to wait.
     QList<EntryId> closed;
@@ -249,6 +286,7 @@ void EntryClosing::commit()
     leaveWindowsLater();
     if (!m_waiting.isEmpty())
         begin(m_waiting.takeFirst());
+    settleLater();
 }
 
 void EntryClosing::leaveWindowsLater()
@@ -262,9 +300,30 @@ void EntryClosing::leaveWindows()
     m_leaving.removeIf([this](const Leaving &leaving) {
         return !m_entries.windows().contains(leaving.window);
     });
+    settleLater();
     if (m_leaving.isEmpty() || !m_holders.unheld().isEmpty())
         return;
+    // While the window waited, the kid could still open Guest or a profile in it.
+    if (const auto unasked = openedSinceAgreeing(); !unasked.isEmpty()) {
+        // An answer that is still to come leads back here.
+        if (!m_isAsking)
+            begin({.entries = unasked});
+        return;
+    }
     closeAnyway();
+}
+
+QList<EntryId> EntryClosing::openedSinceAgreeing() const
+{
+    QList<EntryId> opened;
+    for (const Leaving &leaving : m_leaving) {
+        const auto entries = m_entries.inWindow(leaving.window);
+        for (const Entry &entry : entries) {
+            if (!leaving.agreed.contains(entry.id))
+                opened.append(entry.id);
+        }
+    }
+    return opened;
 }
 
 void EntryClosing::closeAnyway()
@@ -272,6 +331,7 @@ void EntryClosing::closeAnyway()
     const auto leaving = std::exchange(m_leaving, {});
     for (const Leaving &one : leaving)
         emit windowClosed(one.window);
+    settleLater();
 }
 
 void EntryClosing::stay()
@@ -291,6 +351,7 @@ void EntryClosing::stayIn(const QList<Leaving> &windows)
             emit resetRequested(entry.id);
     }
     emit stayed();
+    settleLater();
 }
 
 void EntryClosing::noteLocks(const QUuid &profile)

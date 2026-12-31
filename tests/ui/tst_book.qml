@@ -46,6 +46,9 @@ Item {
 
         signalName: "pointed"
     }
+    SettlingNode {
+        id: settling
+    }
 
     TestCase {
         name: "Book"
@@ -198,7 +201,7 @@ Item {
                 book.resetPointer()
             else
                 book.forgetMovement()
-            wait(300)
+            wait(2 * settling.time)
             compare(pointed.count, 0)
             // Entering another line starts a fresh offer, after either cancellation.
             const next = rowPlace(6)
@@ -224,7 +227,7 @@ Item {
             pointed.clear()
             mouseMove(root, lines[0].x + 300, lines[0].y, -1)
             book.forgetMovement()
-            wait(300)
+            wait(2 * settling.time)
             compare(pointed.count, 0)
 
             // Nothing is pointed at: at once.
@@ -258,7 +261,7 @@ Item {
             mouseMove(root, place.x, place.y)
             compare(pointed.count, 0)
             mouseWheel(root, place.x, place.y, 0, -120)
-            wait(400)
+            wait(2 * settling.time)
             compare(pointed.count, 0)
             offered.clear()
 
@@ -270,7 +273,7 @@ Item {
             compare(pointed.count, 0)
             tryCompare(pointed, "count", 1)
             compare(pointed.signalArguments[0][0], nodeUnderMouse())
-            wait(200)
+            wait(2 * settling.time)
             compare(pointed.count, 1)
         }
 
@@ -297,7 +300,7 @@ Item {
             mouseWheel(root, end.x, end.y, 0, 120)
             tryCompare(book, "held", false)
             tryCompare(list, "contentY", before - 96)
-            wait(200)
+            wait(2 * settling.time)
             compare(pointed.count, 0)
             mouseMove(root, end.x + 1, end.y)
             tryCompare(pointed, "count", 1)

@@ -87,10 +87,10 @@ Item {
     }
 
     // The mouse has to stay on a line of the source before that counts, unless nothing is
-    // pointed at yet or the mouse has rested already. The keyboard counts at once.
+    // pointed at yet. The keyboard counts at once.
     function pointInSource(nodeId: int, byMouse: bool) {
-        if (byMouse && pointedNode !== 0 && nodeId !== pointedNode && !aim.hasJustRested())
-            settling.offer(nodeId)
+        if (byMouse && pointedNode !== 0 && nodeId !== pointedNode)
+            settling.offer(nodeId, aim.rested())
         else
             settling.choose(nodeId)
     }

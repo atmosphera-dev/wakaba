@@ -9,7 +9,9 @@
 #include "openentries.h"
 #include "profileholders.h"
 #include "profilesessions.h"
+#include "startaddress.h"
 
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QShortcut>
@@ -38,11 +40,22 @@ public:
     // first profile, or the welcome page while there is none. All of them return null when the
     // window can't be made.
     BrowserWindow *openInitial(const QUrl &address = {}, const QUrl &otherAddress = {});
+    BrowserWindow *openInitial(const StartAddress &start);
+    // What another start of the program wants: a new tab where the kid was last, or a window
+    // if there is nothing to show, and in front of everything else. False while it is not sure
+    // that the windows stay. settled() follows, unless the program ends.
+    bool openFromOutside(const StartAddress &start, const QByteArray &activation = {});
     // A window with one of its places selected, and with this address there unless it is empty.
     BrowserWindow *open(EntryKind kind = EntryKind::NoProfile, const QUuid &profile = {},
                         const QUrl &address = {}, const QUrl &otherAddress = {});
+    // One with this place selected, and a link that opens there. If that is a locked profile,
+    // it waits there until the kid has unlocked it.
+    BrowserWindow *openLink(EntryKind kind, const QUuid &profile, const QUrl &address);
     // One with the same place as in another window.
     BrowserWindow *openAs(const BrowserWindow &other);
+
+    // What "New window" does in the window that was used last.
+    BrowserWindow *openAnother();
 
     // In the order in which they were opened.
     const QList<BrowserWindow *> &windows() const { return m_windows; }
@@ -59,6 +72,8 @@ public slots:
 
 signals:
     void allClosed();
+    // See openFromOutside().
+    void settled();
 
 private:
     BrowserWindow *add(std::unique_ptr<BrowserWindow> window, bool welcoming);
@@ -66,6 +81,7 @@ private:
     void close(WindowId window);
     void remove(BrowserWindow *window);
     void noteUsed(const QWindow *window);
+    BrowserWindow *lastUsed() const;
 
     ProfileRegistry m_registry;
     ProfileSessions m_sessions;
@@ -77,6 +93,7 @@ private:
     QQmlComponent m_component;
     ProfileSettingsStore &m_settings;
     QList<BrowserWindow *> m_windows;
+    QPointer<BrowserWindow> m_used;
     // Of the whole program: that of a window doesn't work while a menu is open.
     QShortcut m_quit;
 };

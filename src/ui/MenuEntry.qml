@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
@@ -16,12 +18,20 @@ T.MenuItem {
     property string keys
     property color fill: "transparent"
     property color ink: Theme.ink
+    // What stands before the text.
+    property Component symbol: Icon {
+        name: entry.glyph
+        size: 18
+        color: entry.enabled ? entry.ink : Theme.dimInk
+        opacity: entry.enabled ? 1 : 0.6
+    }
 
     implicitWidth: Theme.menuWidth
     implicitHeight: Theme.control
     visible: offered
     height: offered ? implicitHeight : 0
     activeFocusOnTab: offered
+    hoverEnabled: true
     leftPadding: 13
     rightPadding: 13
     font: Theme.controlFont
@@ -32,11 +42,8 @@ T.MenuItem {
     contentItem: RowLayout {
         spacing: 11
 
-        Icon {
-            name: entry.glyph
-            size: 18
-            color: entry.enabled ? entry.ink : Theme.dimInk
-            opacity: entry.enabled ? 1 : 0.6
+        Loader {
+            sourceComponent: entry.symbol
         }
         UiText {
             text: entry.text
@@ -50,6 +57,14 @@ T.MenuItem {
             text: entry.keys
             font: Theme.profileStateFont
             color: Theme.dimInk
+        }
+        // Another menu opens there.
+        Icon {
+            visible: entry.subMenu !== null
+            name: "down"
+            rotation: -90
+            size: 14
+            color: entry.enabled ? entry.ink : Theme.dimInk
         }
     }
     background: Rectangle {

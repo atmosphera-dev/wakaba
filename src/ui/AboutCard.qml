@@ -79,7 +79,7 @@ T.Popup {
 
             Brand {}
             UiText {
-                text: qsTr("A browser for kids to learn how the web and browsers work.")
+                text: qsTr("A privacy focused browser for learning how the web and browsers work")
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
                 Layout.topMargin: 10
@@ -115,7 +115,7 @@ T.Popup {
                 }
             }
             UiText {
-                text: qsTr("Copyright 2026 Alex Indigo. Wakaba is free software: you may share and change it under the GNU General Public License, version 3 or later. It comes without any warranty.")
+                text: qsTr("Copyright 2026 Alex Indigo. Wakaba is free software: you may share and change it under the GNU General Public License, version 3 or later. It comes without any warranty. The logo and the profile icons have their own license: non-commercial use only.")
                 font: Theme.leafNoteFont
                 color: Theme.noteInk
                 wrapMode: Text.Wrap

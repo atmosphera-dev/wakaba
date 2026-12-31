@@ -99,6 +99,45 @@ void WindowTabs::add()
     choose(append());
 }
 
+void WindowTabs::openLink(const QUrl &address)
+{
+    if (isWebAddress(address))
+        openHere(activeTab(), Popup{.address = address});
+}
+
+qint64 WindowTabs::addStarted(qint64 started)
+{
+    const TabId added = append();
+    noteStarted(added, started);
+    // Only the last ones in a row: what the kid opened since then stays where it is.
+    int row = rowOf(added);
+    while (started > 0 && row > 0 && startedAt(row - 1) > started)
+        --row;
+    moveTo(added, row);
+    return added;
+}
+
+void WindowTabs::noteStarted(qint64 tab, qint64 started)
+{
+    if (rowOf(tab) >= 0)
+        m_pages[tab].started = started;
+}
+
+qint64 WindowTabs::startedAt(int row) const
+{
+    return m_pages.value(index(row).data(IdRole).toLongLong()).started;
+}
+
+bool WindowTabs::activeStartedAfter(qint64 started) const
+{
+    return started > 0 && startedAt(rowOf(activeTab())) > started;
+}
+
+bool WindowTabs::activeAsks() const
+{
+    return index(rowOf(activeTab())).data(AskingRole).toBool();
+}
+
 void WindowTabs::choose(qint64 tab)
 {
     if (tab == activeTab() || !activate(tab))
@@ -341,6 +380,15 @@ TabId WindowTabs::openPopup(TabId opener, const Popup &popup)
             : openBeside(opener, popup.address);
 }
 
+// By itself, and not as something of its opener.
+void WindowTabs::openHere(TabId opener, const Popup &popup)
+{
+    const TabId opened = openPopup(opener, popup);
+    if (PageView *view = m_pages.value(opened).view)
+        view->open(popup.address);
+    choose(opened);
+}
+
 bool WindowTabs::isPopupBlocked() const
 {
     return m_pages.value(activeTab()).blocked.has_value();
@@ -353,10 +401,7 @@ void WindowTabs::openBlockedPopup()
     if (!popup)
         return;
     setBlocked(opener, std::nullopt, true);
-    const TabId opened = openPopup(opener, *popup);
-    if (PageView *view = m_pages.value(opened).view)
-        view->open(popup->address);
-    choose(opened);
+    openHere(opener, *popup);
 }
 
 void WindowTabs::dismissBlockedPopup()

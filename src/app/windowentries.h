@@ -5,6 +5,7 @@
 
 #include "contexts.h"
 #include "openentries.h"
+#include "startaddress.h"
 
 #include <QAbstractListModel>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -27,6 +28,10 @@ class WindowEntries : public QAbstractListModel
     // The entry that is shown. Zero for a locked profile.
     Q_PROPERTY(qint64 selectedEntry READ selectedEntry NOTIFY selectionChanged)
     Q_PROPERTY(int selectedRow READ selectedRow NOTIFY selectionChanged)
+    // Whether links are to be opened in what is selected. For a locked profile they wait until
+    // that is unlocked, and are forgotten when something else is selected instead. They are
+    // kept nowhere else.
+    Q_PROPERTY(bool linkWaiting READ isLinkWaiting NOTIFY linkWaitingChanged)
 
 public:
     // In the order of EntryKind.
@@ -54,6 +59,16 @@ public:
     void select(EntryKind kind, const QUuid &profile = {});
     // The same place as in another window, with tabs of its own.
     void selectAs(const WindowEntries &other) { select(other.m_kind, other.m_profile); }
+    // Selects this place and has a link for it.
+    Q_INVOKABLE void openLink(Kind kind, const QUuid &profile, const QUrl &address);
+    // One more for what is selected, or a text that is no address; see StartAddress.
+    Q_INVOKABLE void addLink(const QUrl &address, const QUrl &otherwise = {},
+                             const QString &notAnAddress = {}, qint64 started = 0);
+    bool isLinkWaiting() const { return !m_links.isEmpty(); }
+    // For whoever can open them: linkOpened() follows for each, in their order. Nothing happens
+    // while the place itself is not open.
+    Q_INVOKABLE void openLinks();
+    Q_INVOKABLE void forgetLinks();
     // Shows an entry of this window, because it has a question.
     Q_INVOKABLE void show(qint64 entry);
     // Opens an unlocked profile, and goes on with what is selected.
@@ -70,6 +85,9 @@ public:
 
 signals:
     void selectionChanged();
+    void linkWaitingChanged();
+    void linkOpened(const QUrl &address, const QUrl &otherwise, const QString &notAnAddress,
+                    qint64 started);
     // The entry is still there, but its pages have to go now.
     void retiring(qint64 entry);
 
@@ -84,6 +102,7 @@ private:
     QList<Entry> m_rows;
     EntryKind m_kind = EntryKind::NoProfile;
     QUuid m_profile;
+    QList<StartAddress> m_links;
     WindowId m_window = 0;
 };
 

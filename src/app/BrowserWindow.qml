@@ -33,12 +33,39 @@ Window {
     readonly property ProfileSettingsEditor settings: (currentOwner as EntryTabs)?.settings ?? null
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
+    // Whether the site records or the settings ask something.
+    property bool placeAsks: false
+
     signal newWindowRequested()
+    // A window with this place, one of WindowEntries.Kind, and a link that opens there.
+    signal linkWindowRequested(int kind, var profile, url address)
     // The kid has to see this window.
     signal attentionWanted()
 
     function open(address: url, otherAddress: url) {
         currentOwner?.open(address, otherAddress)
+    }
+    function openNotAnAddress(text: string) {
+        currentOwner?.openNotAnAddress(text)
+    }
+    function noteStarted(started: real) {
+        tabs?.noteStarted(tabs.activeTab, started)
+    }
+    // A new tab in the place that is selected, for another program. For a locked profile it
+    // waits behind the lock page. False if a form lies over that: it would be forgotten there.
+    function openFromOutside(address: url, otherAddress: url, text: string, started: real): bool {
+        if (!currentOwner && shell.creating)
+            return false
+        // What the kid fills in or is asked over the pages stays there.
+        if (!shell.creating && !shell.picking && !pictureChooser.choosing && !placeAsks) {
+            presentation.closeTransient()
+            shell.leavePages()
+        }
+        if (currentOwner)
+            currentOwner.openFromOutside(address, otherAddress, text, started)
+        else
+            entries.addLink(address, otherAddress, text, started)
+        return true
     }
     function ownerOf(entry: real): BrowsingOwner {
         for (let row = 0; row < owners.count; ++row) {
@@ -52,6 +79,26 @@ Window {
         return kind === WindowEntries.Profile ? Theme.WindowKind.Profiles
              : kind === WindowEntries.Guest ? Theme.WindowKind.Guest : Theme.WindowKind.NoProfile
     }
+    function entryKindOf(kind: int): int {
+        return kind === Theme.WindowKind.Profiles ? WindowEntries.Profile
+             : kind === Theme.WindowKind.Guest ? WindowEntries.Guest : WindowEntries.NoProfile
+    }
+    function openLinkIn(address: url, kind: int, name: string, inNewWindow: bool) {
+        const place = entryKindOf(kind)
+        // Null for the others.
+        const profile = controller.idOf(place === WindowEntries.Profile ? name : "")
+        if (inNewWindow)
+            linkWindowRequested(place, profile, address)
+        else
+            entries.openLink(place, profile, address)
+    }
+    // Its first tab can come a little later than the place.
+    onCurrentChanged: Qt.callLater(openWaiting)
+    // What waits for this place, now that it is open.
+    function openWaiting() {
+        if (current)
+            entries.openLinks()
+    }
     // In an order in which the page of another profile, or one to unlock, is never there for
     // a moment.
     function showSelection() {
@@ -62,6 +109,7 @@ Window {
         currentOwner = owners.itemAt(entries.selectedRow) as BrowsingOwner
         if (!ofProfile)
             controller.show(entries.profile)
+        openWaiting()
     }
     function retire(entry: real) {
         const owner = ownerOf(entry)
@@ -96,6 +144,10 @@ Window {
         target: window.entries
 
         function onSelectionChanged() { window.showSelection() }
+        function onLinkWaitingChanged() { window.openWaiting() }
+        function onLinkOpened(address: url, otherAddress: url, text: string, started: real) {
+            window.currentOwner.openLink(address, otherAddress, text, started)
+        }
         function onRetiring(entry: real) { window.retire(entry) }
     }
     Connections {
@@ -175,12 +227,16 @@ Window {
                 place: shell.place
                 handle: shell.withProfiles && !shell.locked ? window.controller.handle : ""
                 onPickerRequested: shell.pickIcon()
+                onAskingChanged: window.placeAsks = asking
             }
         }
         // Not a page behind the settings.
         Keys.onEscapePressed: if (!shell.placeShown)
             window.currentOwner?.stop()
 
+        // The page for a new profile, or the welcome page, takes the place of a lock page.
+        onCoveredChanged: if (covered)
+            window.entries.forgetLinks()
         onNoProfileChosen: window.entries.selectNoProfile()
         onGuestChosen: window.entries.selectGuest()
         onProfileChosen: (handle) => window.entries.selectProfile(window.controller.idOf(handle))
@@ -204,6 +260,10 @@ Window {
             owner: window.currentOwner
             hasRecords: window.records !== null
             hasSettings: !shell.withProfiles || (window.settings?.available ?? false)
+            onLinkWindowRequested: (address) =>
+                window.linkWindowRequested(window.entries.kind, window.entries.profile, address)
+            onLinkPlaceRequested: (address, kind, name, inNewWindow) =>
+                window.openLinkIn(address, kind, name, inNewWindow)
         }
         Repeater {
             id: owners

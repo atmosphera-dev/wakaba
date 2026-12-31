@@ -68,10 +68,17 @@ Item {
         }
 
         function test_facts() {
-            for (const text of ["Wakaba", "Commit", "9ec46c4", "Alloy", "0.2.0"])
+            const logo = shown(item => item instanceof Brand)[0]
+            compare(logo.status, Image.Ready)
+            verify(!logo.nameOnly)
+            for (const text of ["Commit", "9ec46c4", "Alloy", "0.2.0"])
                 verify(texts().includes(text), text)
             const names = shown((item) => item.Accessible.role === Accessible.StaticText)
                           .map((item) => item.Accessible.name)
+            verify(names.includes("Wakaba"), names.join())
+            verify(texts().includes("A privacy focused browser for learning how the web and browsers work"))
+            const notice = "The logo and the profile icons have their own license: non-commercial use only."
+            verify(names.some(name => name.includes(notice)))
             verify(names.includes("Commit: 9ec46c4"), names.join())
             verify(!scroller())
         }

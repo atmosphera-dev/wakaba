@@ -270,6 +270,11 @@ void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
     m_answers = new OwnPageAnswers(std::move(sites));
 }
 
+bool OwnPages::isForSites(const QUrl &address)
+{
+    return !isSameDocument(address, notAnAddress()) && !closedSite(address);
+}
+
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
 {
     m_first = first;
@@ -313,11 +318,9 @@ void OwnPages::reset()
 
 bool OwnPages::allows(const QUrl &address, Source source)
 {
-    if (source != Source::Wakaba && isSameDocument(address, notAnAddress()))
+    if (source != Source::Wakaba && !isForSites(address))
         return false;
     const std::optional<QUrl> site = closedSite(address);
-    if (site && source != Source::Wakaba)
-        return false;
     // The kid came back to it, and by now the site opens.
     if (site && m_answers->mayShow(*site) == SiteAnswer::Opens) {
         m_callbacks.followed(*site);

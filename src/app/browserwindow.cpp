@@ -61,6 +61,8 @@ bool BrowserWindow::show(bool welcoming)
     }
     new ActivityWatcher(m_window, [this] { m_entries.noteActivity(); }, m_window);
     connect(m_window, SIGNAL(newWindowRequested()), this, SIGNAL(newWindowRequested()));
+    connect(m_window, SIGNAL(linkWindowRequested(int, QVariant, QUrl)), this,
+            SIGNAL(linkWindowRequested(int, QVariant, QUrl)));
     connect(m_window, SIGNAL(attentionWanted()), this, SLOT(bringForward()));
     connect(m_window, &QObject::destroyed, this, &BrowserWindow::lost);
     return true;
@@ -69,6 +71,27 @@ bool BrowserWindow::show(bool welcoming)
 void BrowserWindow::open(const QUrl &address, const QUrl &otherAddress)
 {
     QMetaObject::invokeMethod(m_window, "open", Q_ARG(QUrl, address), Q_ARG(QUrl, otherAddress));
+}
+
+void BrowserWindow::noteStarted(qint64 started)
+{
+    QMetaObject::invokeMethod(m_window, "noteStarted", Q_ARG(qreal, qreal(started)));
+}
+
+void BrowserWindow::openNotAnAddress(const QString &text)
+{
+    QMetaObject::invokeMethod(m_window, "openNotAnAddress", Q_ARG(QString, text));
+}
+
+bool BrowserWindow::openFromOutside(const StartAddress &start)
+{
+    bool opened = false;
+    return QMetaObject::invokeMethod(m_window, "openFromOutside", Q_RETURN_ARG(bool, opened),
+                                     Q_ARG(QUrl, start.address.first),
+                                     Q_ARG(QUrl, start.address.otherwise),
+                                     Q_ARG(QString, start.notAnAddress),
+                                     Q_ARG(qreal, qreal(start.started)))
+            && opened;
 }
 
 void BrowserWindow::bringForward()

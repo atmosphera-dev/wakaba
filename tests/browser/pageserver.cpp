@@ -37,10 +37,16 @@ QStringList PageServer::requests() const
     return m_requests;
 }
 
+QStringList PageServer::referrers() const
+{
+    return m_referrers;
+}
+
 void PageServer::clear()
 {
     m_said.clear();
     m_requests.clear();
+    m_referrers.clear();
 }
 
 void PageServer::answer(QTcpSocket *socket)
@@ -57,9 +63,12 @@ void PageServer::answer(QTcpSocket *socket)
     const QUrl target = QUrl::fromEncoded(lines.front().split(' ').value(1));
 
     QByteArray cookies;
+    QByteArray referrer;
     for (const QByteArray &line : lines) {
         if (line.toLower().startsWith("cookie:"))
             cookies = line.mid(7).trimmed();
+        if (line.toLower().startsWith("referer:"))
+            referrer = line.mid(8).trimmed();
     }
 
     QByteArray headers = "Connection: close\r\nCache-Control: max-age=3600\r\n";
@@ -69,6 +78,7 @@ void PageServer::answer(QTcpSocket *socket)
         m_said << QUrl::fromPercentEncoding(target.query(QUrl::FullyEncoded).toLatin1());
     } else {
         m_requests << target.path() + u' ' + QString::fromLatin1(cookies);
+        m_referrers << QString::fromLatin1(referrer);
         // The fonts of the look also serve the pages that show it.
         const bool isFont = target.path().startsWith(u"/fonts/");
         QFile file((isFont ? u":/qt/qml/Wakaba/Ui"_s : u":/pages"_s) + target.path());

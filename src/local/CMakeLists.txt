@@ -12,6 +12,8 @@ foreach(font IN LISTS fonts)
     )
     list(APPEND font_files ../ui/fonts/${font}.ttf)
 endforeach()
+set(mark "${PROJECT_SOURCE_DIR}/assets/logo/wakaba_mark.svg")
+set_source_files_properties("${mark}" PROPERTIES QT_RESOURCE_ALIAS wakaba_mark.svg)
 qt_add_resources(wakaba_local wakaba_local_pages
     PREFIX /wakaba/local
     FILES
@@ -22,5 +24,6 @@ qt_add_resources(wakaba_local wakaba_local_pages
         pages/not-safe.html
         pages/stopped.html
         pages/style.css
+        "${mark}"
         ${font_files}
 )

@@ -31,7 +31,7 @@ bool writePages(const QDir &folder)
     using wakaba::LocalPage;
     const wakaba::LocalPageDetails site{
             .address = QUrl(u"https://fieldbook.example/earth/volcanoes"_s),
-            .reason = u"It shows things that are not for kids."_s,
+            .reason = u"This site shows flashing images."_s,
     };
     const wakaba::LocalPageDetails misspelled{.address = QUrl(u"https://volcanos.exampel"_s)};
     const QHash<QString, QString> pages{

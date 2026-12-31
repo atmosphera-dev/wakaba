@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 SPDX-License-Identifier: GPL-3.0-or-later
 */
-/* The look of Wakaba's own pages. The fonts themselves are filled in. */
+/* The look of Wakaba's own pages. The fonts and mark are filled in. */
 @font-face { font-family: "Wakaba Sans"; font-weight: 100 1000; src: url(data:font/ttf;base64,{{sans}}); }
 @font-face { font-family: "Wakaba Serif"; font-weight: 200 900; src: url(data:font/ttf;base64,{{serif}}); }
 @font-face { font-family: "Wakaba Mono"; font-weight: 400 800; src: url(data:font/ttf;base64,{{mono}}); }
@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 body { margin: 0; background: #fffcf5; color: #253346; font: 18px/1.5 "Wakaba Sans", sans-serif; }
 article { max-width: 950px; margin: auto; padding: 0 34px 30px; overflow-wrap: anywhere; }
 header { display: flex; align-items: center; height: 62px; border-bottom: 1px solid #b7aca0; letter-spacing: -.8px; font-size: 23px; font-weight: 850; }
-header::before { content: ""; width: 18px; height: 18px; margin-right: 10px; border-radius: 0 0 50% 50%; background: linear-gradient(to right, #ffda40 50%, #34a86e 50%); }
+header::before { content: ""; width: 24px; height: 24px; margin-right: 10px; background: url(data:image/svg+xml;base64,{{mark}}) center / contain no-repeat; }
 h1 { margin: 27px 0 20px; font: 750 48px/1.05 "Wakaba Serif", serif; letter-spacing: -.045em; color: #263653; }
 p { margin: 0 0 19px; }
 code { display: block; margin: 26px 0; font: 600 19px/1.6 "Wakaba Mono", monospace; color: #11553f; }

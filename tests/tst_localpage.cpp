@@ -3,6 +3,7 @@
 
 #include "localpage.h"
 
+#include <QFile>
 #include <QRegularExpression>
 #include <QTest>
 
@@ -78,6 +79,10 @@ void TestLocalPage::isComplete()
 
 void TestLocalPage::needsNothingFromOutside()
 {
+    QFile mark(QFINDTESTDATA("../assets/logo/wakaba_mark.svg"));
+    QVERIFY(mark.open(QIODevice::ReadOnly));
+    const QString image = u"url(data:image/svg+xml;base64,%1)"_s.arg(
+            QString::fromLatin1(mark.readAll().toBase64()));
     static const QRegularExpression loads(u"<script|<link|<img|<iframe|@import|\\son\\w+="_s);
     static const QRegularExpression resource(u"(?:src|url)\\s*[=(:]\\s*[\"']?(?!url|data:)\\w"_s);
     for (const LocalPage page : AllPages) {
@@ -85,7 +90,8 @@ void TestLocalPage::needsNothingFromOutside()
         QVERIFY(!html.contains(loads));
         QVERIFY(!html.contains(resource));
         QVERIFY(html.contains(u"content=\"default-src 'none'; style-src 'unsafe-inline'; "
-                              "font-src data:\""_s));
+                              "font-src data:; img-src data:\""_s));
+        QCOMPARE(html.count(image), 1);
     }
 }
 

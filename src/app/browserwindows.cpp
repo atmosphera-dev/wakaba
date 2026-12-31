@@ -6,6 +6,7 @@
 #include "alloyprofilebackend.h"
 #include "engine.h"
 #include "entrycontexts.h"
+#include "platform.h"
 #include "profileicons.h"
 
 #include <QDir>
@@ -52,6 +53,7 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
             });
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &BrowserWindows::noteUsed);
     connect(&m_closing, &EntryClosing::windowClosed, this, &BrowserWindows::close);
+    connect(&m_closing, &EntryClosing::settled, this, &BrowserWindows::settled);
 
     m_quit.setContext(Qt::ApplicationShortcut);
     m_quit.setAutoRepeat(false);
@@ -76,6 +78,37 @@ BrowserWindow *BrowserWindows::openInitial(const QUrl &address, const QUrl &othe
     return add(make(), true);
 }
 
+BrowserWindow *BrowserWindows::openInitial(const StartAddress &start)
+{
+    BrowserWindow *opened = start.notAnAddress.isEmpty()
+            ? openInitial(start.address.first, start.address.otherwise)
+            : open(EntryKind::NoProfile);
+    if (opened && !start.notAnAddress.isEmpty())
+        opened->openNotAnAddress(start.notAnAddress);
+    if (opened && !start.isEmpty())
+        opened->noteStarted(start.started);
+    return opened;
+}
+
+bool BrowserWindows::openFromOutside(const StartAddress &start, const QByteArray &activation)
+{
+    if (m_windows.isEmpty())
+        return false;
+    platform::setActivation(activation);
+    if (m_closing.isBusy()) {
+        m_closing.showQuestion();
+        return false;
+    }
+    BrowserWindow *window = lastUsed();
+    if (start.isEmpty())
+        window = openAnother();
+    else if (!window->openFromOutside(start))
+        window = openInitial(start);
+    if (window)
+        window->bringForward();
+    return true;
+}
+
 BrowserWindow *BrowserWindows::open(EntryKind kind, const QUuid &profile, const QUrl &address,
                                     const QUrl &otherAddress)
 {
@@ -87,11 +120,24 @@ BrowserWindow *BrowserWindows::open(EntryKind kind, const QUuid &profile, const 
     return opened;
 }
 
+BrowserWindow *BrowserWindows::openLink(EntryKind kind, const QUuid &profile, const QUrl &address)
+{
+    auto window = make();
+    window->entries()->openLink(WindowEntries::Kind(kind), profile, address);
+    return add(std::move(window), false);
+}
+
 BrowserWindow *BrowserWindows::openAs(const BrowserWindow &other)
 {
     auto window = make();
     window->entries()->selectAs(*other.entries());
     return add(std::move(window), other.isWelcoming());
+}
+
+BrowserWindow *BrowserWindows::openAnother()
+{
+    const BrowserWindow *used = lastUsed();
+    return used ? openAs(*used) : openInitial();
 }
 
 std::unique_ptr<BrowserWindow> BrowserWindows::make()
@@ -108,6 +154,10 @@ BrowserWindow *BrowserWindows::add(std::unique_ptr<BrowserWindow> window, bool w
     added->setParent(this);
     m_windows.append(added);
     connect(added, &BrowserWindow::newWindowRequested, this, [this, added] { openAs(*added); });
+    connect(added, &BrowserWindow::linkWindowRequested, this,
+            [this](int kind, const QVariant &profile, const QUrl &address) {
+                openLink(EntryKind(kind), profile.toUuid(), address);
+            });
     connect(added, &BrowserWindow::lost, this, [this, added] { remove(added); });
     noteUsed(QGuiApplication::focusWindow());
     return added;
@@ -136,10 +186,19 @@ void BrowserWindows::remove(BrowserWindow *window)
 
 void BrowserWindows::noteUsed(const QWindow *used)
 {
-    for (const BrowserWindow *window : std::as_const(m_windows)) {
-        if (used && window->window() == used)
+    for (BrowserWindow *window : std::as_const(m_windows)) {
+        if (used && window->window() == used) {
+            m_used = window;
             m_closing.noteUsed(window->entries()->window());
+        }
     }
+}
+
+BrowserWindow *BrowserWindows::lastUsed() const
+{
+    if (m_windows.contains(m_used))
+        return m_used;
+    return m_windows.isEmpty() ? nullptr : m_windows.last();
 }
 
 } // namespace wakaba

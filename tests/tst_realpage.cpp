@@ -13,6 +13,7 @@
 #include "domtree.h"
 #include "editsteps.h"
 #include "pageinspector.h"
+#include "pointing.h"
 #include "stylemodel.h"
 
 #include <QJsonArray>
@@ -174,6 +175,12 @@ private:
     {
         m_browser->run(u"new Promise(done => { let left = %1; const tick = () =>"
                        " left-- ? requestAnimationFrame(tick) : done(); tick(); })"_s.arg(count));
+    }
+    // Longer than the mouse has to stay on something until that counts.
+    void waitToSettle()
+    {
+        QTest::qWait(2 * pointing::settleAfter);
+        waitForFrames(3);
     }
     void showEnteredFrame(bool readable = true)
     {
@@ -903,11 +910,11 @@ private slots:
         m_inspector->passBy();
         // Also when the page hears of it later.
         m_browser->moveMouse(100, 75, 1s);
-        waitForFrames(30);
+        waitToSettle();
         QCOMPARE(m_styles->label(), u"h4"_s);
         // Leaving the page in time chooses nothing.
         cross({{100, 125}, {-10, -10}});
-        waitForFrames(30);
+        waitToSettle();
         QCOMPARE(m_styles->label(), u"h4"_s);
     }
 
@@ -1005,7 +1012,7 @@ private slots:
                        "document.querySelector('p').addEventListener('pointerout', () => ++entered);"
                        "document.querySelector('p').style.transform = 'translateY(300px)'"_s);
         QTRY_VERIFY(m_browser->run(u"entered"_s).toInt() > 0);
-        waitForFrames(30);
+        waitToSettle();
         QCOMPARE(m_inspector->nodeId(), heading);
         QCOMPARE(m_styles->label(), u"h1"_s);
 
@@ -1026,7 +1033,7 @@ private slots:
                  "wakaba.passBy();"_s},
                 {u"contextId"_s, world()}};
         m_inspector->client()->send(u"Runtime.evaluate"_s, script);
-        waitForFrames(20);
+        waitToSettle();
         QCOMPARE(m_styles->label(), u"h1"_s);
         m_browser->moveMouse(65, 225);
         QTRY_COMPARE(m_styles->label(), u"p"_s);

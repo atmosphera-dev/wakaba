@@ -86,6 +86,13 @@ add_test(NAME commit
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_commit.py ${CMAKE_COMMAND}
 )
 
+find_program(WAKABA_LUPDATE NAMES lupdate6 lupdate PATH_SUFFIXES "${QT6_INSTALL_BINS}")
+if(WAKABA_LUPDATE)
+    add_test(NAME wording
+        COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_wording.py ${WAKABA_LUPDATE}
+    )
+endif()
+
 if(WAKABA_BUILD_UI)
     add_subdirectory(ui)
 endif()

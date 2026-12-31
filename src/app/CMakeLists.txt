@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(Qt6 REQUIRED COMPONENTS Network)
+
 # The window is a library so that the tests can open the same one.
 qt_add_library(wakaba_app STATIC)
 qt_add_qml_module(wakaba_app
@@ -17,8 +19,10 @@ qt_add_qml_module(wakaba_app
         entryclosing.cpp entryclosing.h
         entrycontexts.cpp entrycontexts.h
         frameaction.cpp frameaction.h
+        onlyprogram.cpp onlyprogram.h
         openentries.cpp openentries.h
         pagereader.cpp pagereader.h
+        problemwindow.cpp problemwindow.h
         profileholders.cpp profileholders.h
         startaddress.cpp startaddress.h
         untiltheend.cpp untiltheend.h
@@ -33,6 +37,7 @@ qt_add_qml_module(wakaba_app
         EntryTabs.qml
         FileChooser.qml
         Page.qml
+        ProblemWindow.qml
         ProfilePictureChooser.qml
         PlacePages.qml
         TabPage.qml
@@ -41,7 +46,7 @@ qt_add_qml_module(wakaba_app
 target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app
     PUBLIC wakaba_core wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin wakaba_page
-        wakaba_window wakaba_windowplugin
+        wakaba_window wakaba_windowplugin Qt6::Network
 )
 
 # What "About" says. The commit is looked up at every build.
@@ -66,6 +71,12 @@ set_source_files_properties(aboutwakaba.cpp PROPERTIES COMPILE_DEFINITIONS
 qt_add_resources(wakaba_app license_wakaba PREFIX "/licenses/wakaba"
     BASE "${PROJECT_SOURCE_DIR}/LICENSES"
     FILES "${PROJECT_SOURCE_DIR}/LICENSES/GPL-3.0-or-later.txt"
+)
+qt_add_resources(wakaba_app license_artwork PREFIX "/licenses/artwork"
+    BASE "${PROJECT_SOURCE_DIR}/assets"
+    FILES
+        "${PROJECT_SOURCE_DIR}/assets/logo/LICENSE"
+        "${PROJECT_SOURCE_DIR}/assets/profile-icons/LICENSE"
 )
 qt_add_resources(wakaba_app license_fonts PREFIX "/licenses/fonts"
     BASE "${PROJECT_SOURCE_DIR}/src/ui/fonts"
