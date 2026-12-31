@@ -285,7 +285,10 @@ private slots:
         QVERIFY(openPage(u"first"_s));
         QVERIFY(waitFor([&] { return m_records->rowCount() == 1; }));
         QCOMPARE(m_records->index(0).data(SiteRecordsModel::Site), u"127.0.0.1"_s);
-        QVERIFY(m_records->index(0).data(SiteRecordsModel::LastVisit).toDateTime().isValid());
+        // What the site stored can be there before the visit is noted.
+        QVERIFY(waitFor([&] {
+            return m_records->index(0).data(SiteRecordsModel::LastVisit).toDateTime().isValid();
+        }));
         const auto visit = m_records->index(0).data(SiteRecordsModel::LastVisit).toDateTime();
         QCOMPARE(m_records->index(0).data(SiteRecordsModel::ForgetDate).toDateTime(),
                  visit.addSecs(m_engine.profiles()->memoryTime().count()));

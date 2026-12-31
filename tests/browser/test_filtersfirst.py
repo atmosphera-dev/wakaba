@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 
+from proofchecks import at_rest
 from ownnetwork import (ORDINARY, PATIENCE, PROFILE, SITES, TRACKERS,
                         Names, Wakaba, Wire, enter_network)
 
@@ -262,12 +263,22 @@ class FiltersFirstTest(unittest.TestCase):
     def test_password_profile(self):
         self.verify_mode('profile')
 
+    def stored_files(self):
+        found = {}
+        for path in (self.root / PROFILE).rglob('*'):
+            try:
+                if path.is_file() and (stat := path.stat()).st_size:
+                    found[path] = stat.st_size, stat.st_mtime_ns
+            except FileNotFoundError:
+                pass
+        return found
+
     def test_damage_and_lock_profile_while_lists_load(self):
         self.assert_waiting(self.start(mode='profile'))
-        files = [path for path in (self.root / PROFILE).rglob('*')
-                 if path.is_file() and path.stat().st_size]
+        # Alloy would write over the damage while it still sets the profile up.
+        files = at_rest(self.stored_files, PATIENCE)
         self.assertTrue(files, 'The native profile has no stored files to damage')
-        damaged = max(files, key=lambda path: path.stat().st_size)
+        damaged = max(files, key=lambda path: files[path][0])
         content = bytearray(damaged.read_bytes())
         offset = len(content) // 2
         before = content[offset]

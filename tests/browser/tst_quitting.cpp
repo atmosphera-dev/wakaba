@@ -184,8 +184,8 @@ private:
     {
         const auto says = [&] {
             run(window.view,
-                u"requestAnimationFrame(() => requestAnimationFrame("
-                "() => { document.title = 'drawn' }))"_s);
+                u"requestAnimationFrame(() => requestAnimationFrame(() => {"
+                " if (performance.getEntriesByType('paint').length) document.title = 'drawn' }))"_s);
             return QTest::qWaitFor([&] { return window.view->title() == u"drawn"; }, 300);
         };
         return comes("the page to be drawn", says, openingPatience);
