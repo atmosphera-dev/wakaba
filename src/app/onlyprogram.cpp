@@ -19,7 +19,7 @@ using namespace std::chrono_literals;
 namespace {
 
 // Changes when the messages do. Another version is treated like one that doesn't answer.
-constexpr quint32 messageMark = 0x57414b32;
+constexpr quint32 messageMark = 0x57414b33;
 constexpr qsizetype longestMessage =
         StartRequest::longestText + StartRequest::longestActivation + 64;
 
@@ -38,7 +38,8 @@ QByteArray packed(const StartRequest &request)
     QByteArray message;
     QDataStream stream(&message, QIODevice::WriteOnly);
     stream.setVersion(QDataStream::Qt_6_5);
-    stream << messageMark << request.text.toUtf8() << request.activation << request.started;
+    stream << messageMark << request.text.toUtf8() << request.activation << request.started
+           << request.notAnAddress;
     return message;
 }
 
@@ -51,9 +52,10 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     QByteArray text;
     QByteArray activation;
     qint64 started = 0;
+    bool notAnAddress = false;
     stream >> mark;
     if (mark == messageMark)
-        stream >> text >> activation >> started;
+        stream >> text >> activation >> started >> notAnAddress;
     if (mark != messageMark || text.size() > StartRequest::longestText
         || activation.size() > StartRequest::longestActivation) {
         stream.rollbackTransaction();
@@ -61,7 +63,7 @@ std::optional<StartRequest> takeRequest(QIODevice &device)
     }
     if (!stream.commitTransaction())
         return std::nullopt;
-    return StartRequest{QString::fromUtf8(text), activation, started};
+    return StartRequest{QString::fromUtf8(text), activation, started, notAnAddress};
 }
 
 OnlyProgram::OnlyProgram(const QString &folder, const QString &name, QObject *parent)
@@ -198,6 +200,14 @@ HandingOver::HandingOver(OnlyProgram &program, const StartRequest &request,
     connect(&m_socket, &QLocalSocket::readyRead, this, &HandingOver::read);
     connect(&m_socket, &QLocalSocket::disconnected, this, &HandingOver::lost);
     connect(&m_socket, &QLocalSocket::errorOccurred, this, &HandingOver::lost);
+}
+
+HandingOver::~HandingOver()
+{
+    // A socket that is still connected says at its end that it isn't any more. Nothing of this
+    // is there then to hear it.
+    m_socket.disconnect(this);
+    m_socket.abort();
 }
 
 void HandingOver::start()

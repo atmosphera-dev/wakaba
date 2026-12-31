@@ -25,11 +25,14 @@ namespace wakaba {
 struct StartRequest
 {
     // The address as it was given. Without one it is a new window.
-    QString text;
+    QString text = {};
     // With this the desktop lets a window come to the front.
-    QByteArray activation;
+    QByteArray activation = {};
     // When the program was started; see platform::startMoment().
     qint64 started = 0;
+    // Whether the text is known to be no address. It may be shortened then, and must not be taken
+    // for one because of that.
+    bool notAnAddress = false;
 
     bool operator==(const StartRequest &) const = default;
 
@@ -101,6 +104,7 @@ class HandingOver : public QObject
 public:
     HandingOver(OnlyProgram &program, const StartRequest &request,
                 std::chrono::milliseconds patience, QObject *parent = nullptr);
+    ~HandingOver() override;
 
     void start();
 

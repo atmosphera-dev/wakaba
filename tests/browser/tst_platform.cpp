@@ -10,6 +10,7 @@
 #include <memory>
 
 #include <unistd.h>
+#include <xcb/xcb.h>
 
 using namespace wakaba;
 
@@ -68,7 +69,10 @@ private slots:
     void displayBackendWithAnXServer()
     {
         const auto environment = QProcessEnvironment::systemEnvironment();
-        if (environment.value(QStringLiteral("DISPLAY")).isEmpty())
+        xcb_connection_t *connection = xcb_connect(nullptr, nullptr);
+        const bool answers = !xcb_connection_has_error(connection);
+        xcb_disconnect(connection);
+        if (!answers)
             QSKIP("There is no X server");
         QCOMPARE(platform::displayBackend(environment), "x11");
     }
@@ -134,6 +138,10 @@ private slots:
         QCOMPARE(named(x, one, QStringLiteral(":1")), named(x, {}, QStringLiteral(":1.0")));
         QVERIFY(named(x, {}, QStringLiteral(":1")) != named(x, {}, QStringLiteral(":10")));
         QVERIFY(named(x, one, QStringLiteral(":0")) != name);
+        const QString far = QStringLiteral("127.0.0.1:0");
+        QCOMPARE(named(x, {}, far + QStringLiteral(".1")), named(x, {}, far));
+        QVERIFY(named(x, {}, QStringLiteral("127.0.0.1:1")) != named(x, {}, far));
+        QVERIFY(named(x, {}, QStringLiteral("127.0.0.2:0")) != named(x, {}, far));
     }
 
     void keyPlaces_data()

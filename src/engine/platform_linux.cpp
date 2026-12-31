@@ -87,8 +87,10 @@ QString desktopName(const QProcessEnvironment &environment, const QString &platf
         const QString socket = environment.value(u"WAYLAND_DISPLAY"_s, u"wayland-0"_s);
         screen = QDir(environment.value(u"XDG_RUNTIME_DIR"_s)).filePath(socket);
     } else if (platform == "xcb"_L1) {
-        // Without the number of the monitor after the dot.
-        screen = environment.value(u"DISPLAY"_s).section(u'.', 0, 0);
+        // Without the number of the monitor: "host:0.1". The host can have dots, too.
+        const QString display = environment.value(u"DISPLAY"_s);
+        const qsizetype dot = display.indexOf(u'.', display.lastIndexOf(u':') + 1);
+        screen = dot < 0 ? display : display.first(dot);
     }
     const QByteArray name = (platform + u' ' + screen).toUtf8();
     const auto hash = QCryptographicHash::hash(name, QCryptographicHash::Sha256);

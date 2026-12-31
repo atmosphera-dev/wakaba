@@ -756,6 +756,15 @@ private slots:
         QTRY_VERIFY(!Window(window->window())
                              .itemWith("text", u"Settings for Guest and No profile"_s));
         QCOMPARE(tabs->rowCount(), 4);
+
+        // Picking an icon is not finished, and the page is behind it.
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
+        QVERIFY(hasText(window, u"Pick an icon for No profile"_s));
+        QVERIFY(p.windows->openFromOutside(startAddress(link)));
+        QCOMPARE(tabs->rowCount(), 5);
+        QTest::qWait(300);
+        QVERIFY(hasText(window, u"Pick an icon for No profile"_s));
     }
 
     // It comes after the answer, wherever that leads.
@@ -831,7 +840,9 @@ private slots:
         const WindowTabs *tabs = Program::tabsOf(window);
         QCOMPARE(tabs->rowCount(), 3);
         QCOMPARE(tabs->rowOf(tabs->activeTab()), 2);
-        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Strict"; }));
+        // The first pages after unlocking wait for the disk.
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"Strict"; },
+                        Program::profilePatience));
         const auto titleOf = [&](int row) {
             return tabs->index(row).data(TabListModel::TitleRole).toString();
         };
