@@ -86,6 +86,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/form.html
     pages/input.html
     pages/insisting.html
+    pages/kolibri.html
     pages/links.html
     pages/long.html
     pages/looping.html
@@ -355,7 +356,7 @@ foreach(name IN ITEMS contexts lists)
 endforeach()
 
 # What is open in the windows, and when it closes, with everything but the encryption.
-foreach(name IN ITEMS entryclosing profileholders)
+foreach(name IN ITEMS entryclosing forgetting profileholders)
     add_executable(tst_${name} tst_${name}.cpp fakeprogram.h)
     target_link_libraries(tst_${name}
         PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::Test wakaba_fakes wakaba_fakesplugin
