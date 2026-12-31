@@ -105,6 +105,69 @@ private:
         return view->title().sliced(3).remove(u"fromserver=1"_s).remove(u';').trimmed();
     }
 
+    // The page with links, which has something of its own that a new page wouldn't have.
+    bool showLinks(const BrowserWindow *window)
+    {
+        if (!m_program->open(window, u"strict.html"_s, u"Strict"_s))
+            return false;
+        run(Program::pageOf(window), u"document.cookie = 'stone=lava; path=/'"_s);
+        if (!m_program->open(window, u"links.html"_s, u"Links"_s))
+            return false;
+        PageView *view = Program::pageOf(window);
+        run(view, u"document.title = 'Links of mine'"_s);
+        m_program->server.clear();
+        return waitFor([&] { return view->title() == u"Links of mine"; });
+    }
+    static bool areLinksThere(const PageView *view)
+    {
+        return view && view->title() == u"Links of mine" && !view->isLoading();
+    }
+    static bool openLinkMenu(const BrowserWindow *window, int y = 95)
+    {
+        return Program::use(window) && Window(window->window()).openMenu(40, y);
+    }
+    // As the kid does it: the entries change while the menu is open.
+    static bool chooseWithAlt(const BrowserWindow *window, const QString &before,
+                              const QString &text)
+    {
+        const Window shown(window->window());
+        const QQuickItem *entry = shown.menuEntry(before);
+        if (!entry)
+            return false;
+        QTest::keyPress(window->window(), Qt::Key_Alt);
+        const bool changed = shown.menuEntry(text) == entry;
+        if (changed)
+            QTest::mouseClick(window->window(), Qt::LeftButton, Qt::AltModifier,
+                              entry->mapToScene(entry->boundingRect().center()).toPoint());
+        QTest::keyRelease(window->window(), Qt::Key_Alt);
+        return changed;
+    }
+    // Whether this page is the one of the link, and nobody was told how the kid got there.
+    bool hasArrived(const PageView *view, const QString &cookies = {})
+    {
+        const auto isThere = [&] {
+            return view->title() == u"Arrived from [], opener null" && !view->isLoading();
+        };
+        if (!view || !waitFor(isThere)) {
+            qWarning() << "The page is" << (view ? view->title() : u"not there"_s);
+            return false;
+        }
+        const QStringList asked = m_program->server.requests();
+        const bool isRight = view->shownAddress().endsWith(u"/arrived.html?by=link")
+                && asked == QStringList{u"/arrived.html "_s + cookies}
+                && m_program->server.referrers() == QStringList{QString()};
+        if (!isRight)
+            qWarning() << view->shownAddress() << asked << m_program->server.referrers();
+        return isRight;
+    }
+    BrowserWindow *openPlace(EntryKind kind)
+    {
+        if (kind == EntryKind::Profile)
+            return openProfile(m_home);
+        BrowserWindow *window = m_program->windows->open(kind);
+        return Program::isShown(window) ? window : nullptr;
+    }
+
     Engine &m_engine;
     std::unique_ptr<Program> m_program;
     QUuid m_home;
@@ -604,6 +667,84 @@ private slots:
         QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
         QTest::qWait(300);
         QVERIFY(!isSourceShown(window));
+    }
+
+    void linkInANewTab_data()
+    {
+        QTest::addColumn<EntryKind>("kind");
+        QTest::addColumn<QString>("cookies");
+        QTest::newRow("No profile") << EntryKind::NoProfile << QString();
+        QTest::newRow("Guest") << EntryKind::Guest << u"fromserver=1; stone=lava"_s;
+        QTest::newRow("profile") << EntryKind::Profile << u"fromserver=1; stone=lava"_s;
+    }
+    void linkInANewTab()
+    {
+        QFETCH(EntryKind, kind);
+        QFETCH(QString, cookies);
+        BrowserWindow *window = openPlace(kind);
+        QVERIFY(window && showLinks(window));
+        const QPointer<PageView> page = Program::pageOf(window);
+        QVERIFY(openLinkMenu(window));
+        QVERIFY(Window(window->window()).choose(u"Open in new tab"_s));
+        QTRY_VERIFY(Program::pageOf(window) != page);
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 2);
+        QVERIFY(hasArrived(Program::pageOf(window), cookies));
+        QTRY_VERIFY(Program::pageOf(window)->hasActiveFocus());
+        QVERIFY(areLinksThere(page));
+        QCOMPARE(m_program->windows->windows().size(), 1);
+    }
+
+    void linkInANewWindow_data()
+    {
+        QTest::addColumn<EntryKind>("kind");
+        QTest::addColumn<QString>("cookies");
+        QTest::newRow("No profile") << EntryKind::NoProfile << QString();
+        // Every window has a Guest of its own.
+        QTest::newRow("Guest") << EntryKind::Guest << QString();
+        QTest::newRow("profile") << EntryKind::Profile << u"fromserver=1; stone=lava"_s;
+    }
+    void linkInANewWindow()
+    {
+        QFETCH(EntryKind, kind);
+        QFETCH(QString, cookies);
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(kind);
+        QVERIFY(window && showLinks(window));
+        const QPointer<PageView> page = Program::pageOf(window);
+        QVERIFY(openLinkMenu(window));
+        QVERIFY(chooseWithAlt(window, u"Open in new tab"_s, u"Open in new window"_s));
+        QTRY_COMPARE(p.windows->windows().size(), 2);
+        BrowserWindow *opened = p.windows->windows().last();
+        QVERIFY(Program::isShown(opened));
+        QCOMPARE(opened->entries()->kind(), window->entries()->kind());
+        QCOMPARE(opened->entries()->profile(), window->entries()->profile());
+        QVERIFY(passwordInputs(opened->window()).isEmpty());
+        QVERIFY(hasArrived(Program::pageOf(opened), cookies));
+        QCOMPARE(Program::tabsOf(opened)->rowCount(), 1);
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
+        QCOMPARE(Program::pageOf(window), page.data());
+        QVERIFY(areLinksThere(page));
+        QVERIFY(!page->target()->isActive());
+        const bool isShared = Program::pageOf(opened)->context() == page->context();
+        QCOMPARE(isShared, kind == EntryKind::Profile);
+    }
+
+    // What a click wouldn't follow can't be opened from the menu either.
+    void linksThatLeadNowhere_data()
+    {
+        QTest::addColumn<int>("y");
+        QTest::newRow("Wakaba's own page") << 145;
+        QTest::newRow("script") << 195;
+        QTest::newRow("file") << 245;
+    }
+    void linksThatLeadNowhere()
+    {
+        QFETCH(int, y);
+        BrowserWindow *window = openPlace(EntryKind::NoProfile);
+        QVERIFY(window && showLinks(window));
+        QVERIFY(openLinkMenu(window, y));
+        QVERIFY(!Window(window->window()).menuEntry(u"Open in new tab"_s));
+        QTest::keyClick(window->window(), Qt::Key_Escape);
     }
 };
 

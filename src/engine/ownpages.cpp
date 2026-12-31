@@ -164,6 +164,11 @@ QUrl OwnPages::notAnAddress()
     return QUrl(u"https://not-an-address.invalid/"_s);
 }
 
+bool OwnPages::isForSites(const QUrl &address)
+{
+    return !isSameDocument(address, notAnAddress());
+}
+
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
 {
     m_first = first;
@@ -207,7 +212,7 @@ void OwnPages::reset()
 
 bool OwnPages::allows(const QUrl &address, Source source)
 {
-    if (source != Source::Wakaba && isSameDocument(address, notAnAddress()))
+    if (source != Source::Wakaba && !isForSites(address))
         return false;
     if (source == Source::Redirect) {
         // Until Alloy has begun with the newest, this is still about an earlier one.

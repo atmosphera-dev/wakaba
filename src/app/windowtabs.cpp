@@ -99,6 +99,12 @@ void WindowTabs::add()
     choose(append());
 }
 
+void WindowTabs::openLink(const QUrl &address)
+{
+    if (isWebAddress(address))
+        openHere(activeTab(), Popup{.address = address});
+}
+
 void WindowTabs::choose(qint64 tab)
 {
     if (tab == activeTab() || !activate(tab))
@@ -341,6 +347,15 @@ TabId WindowTabs::openPopup(TabId opener, const Popup &popup)
             : openBeside(opener, popup.address);
 }
 
+// By itself, and not as something of its opener.
+void WindowTabs::openHere(TabId opener, const Popup &popup)
+{
+    const TabId opened = openPopup(opener, popup);
+    if (PageView *view = m_pages.value(opened).view)
+        view->open(popup.address);
+    choose(opened);
+}
+
 bool WindowTabs::isPopupBlocked() const
 {
     return m_pages.value(activeTab()).blocked.has_value();
@@ -353,10 +368,7 @@ void WindowTabs::openBlockedPopup()
     if (!popup)
         return;
     setBlocked(opener, std::nullopt, true);
-    const TabId opened = openPopup(opener, *popup);
-    if (PageView *view = m_pages.value(opened).view)
-        view->open(popup->address);
-    choose(opened);
+    openHere(opener, *popup);
 }
 
 void WindowTabs::dismissBlockedPopup()

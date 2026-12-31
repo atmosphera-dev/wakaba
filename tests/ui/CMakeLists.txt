@@ -71,7 +71,7 @@ endforeach()
 
 set_property(TEST ui_records APPEND PROPERTY ENVIRONMENT "LC_ALL=en_US.UTF-8")
 
-foreach(name codewrap fonts passwordinput pointeraim profileicons quickdialogsurface roundedpicture rowheights
+foreach(name altkey codewrap fonts passwordinput pointeraim profileicons quickdialogsurface roundedpicture rowheights
         rowview secrettext sourcemeasure sourceplaces tagrows wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)

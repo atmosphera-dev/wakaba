@@ -38,6 +38,9 @@ public:
 
     // Opens an empty tab at the end and makes it the active one.
     Q_INVOKABLE void add();
+    // Opens a link of the active tab in one beside it, which is the active one then. The site
+    // isn't told where the kid came from.
+    Q_INVOKABLE void openLink(const QUrl &address);
     Q_INVOKABLE void choose(qint64 tab);
     // Goes to the tab this many places further, in a circle.
     Q_INVOKABLE void chooseNext(int distance);
@@ -87,6 +90,7 @@ private:
 
     void answerPopup(TabId tab, const PopupRequest &request);
     TabId openPopup(TabId opener, const Popup &popup);
+    void openHere(TabId opener, const Popup &popup);
     void setBlocked(TabId tab, const std::optional<Popup> &popup, bool answered = false);
     void updateLabel(TabId tab);
     void updateAsking(TabId tab);

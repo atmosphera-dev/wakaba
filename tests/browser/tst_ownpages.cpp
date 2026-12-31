@@ -263,6 +263,9 @@ private slots:
     {
         Setup setup;
         const QUrl address = OwnPages::notAnAddress();
+        QVERIFY(!OwnPages::isForSites(address));
+        QVERIFY(!OwnPages::isForSites(QUrl(address.toString() + u"#here"_s)));
+        QVERIFY(OwnPages::isForSites(QUrl(u"https://example.org/"_s)));
         setup.showProblem(m_other);
         // Also a second time, for Back and Reload.
         for (int visit = 0; visit < 2; ++visit) {

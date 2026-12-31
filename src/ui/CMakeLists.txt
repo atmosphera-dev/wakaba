@@ -21,6 +21,7 @@ qt_add_qml_module(wakaba_ui
     IMPORT_PATH "${CMAKE_BINARY_DIR}/qml"
     DEPENDENCIES QtQuick InterActive
     SOURCES
+        altkey.cpp altkey.h
         codewrap.cpp codewrap.h
         matchedrows.cpp matchedrows.h
         tagrows.cpp tagrows.h

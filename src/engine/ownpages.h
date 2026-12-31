@@ -74,6 +74,8 @@ public:
 
     // The address of the page "not an address". It exists nowhere else.
     static QUrl notAnAddress();
+    // Whether the page of a site may lead there.
+    static bool isForSites(const QUrl &address);
 
     // Whether the page in the view is one of Wakaba's.
     bool isShown() const { return m_shown; }

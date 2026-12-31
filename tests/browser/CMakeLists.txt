@@ -64,6 +64,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     DownloadsWindow.qml
     TwoPages.qml
     pages/animation.html
+    pages/arrived.html
     pages/asking.html
     pages/clipboard.html
     pages/closing.html
@@ -76,6 +77,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/form.html
     pages/input.html
     pages/insisting.html
+    pages/links.html
     pages/long.html
     pages/looping.html
     pages/menu.html

@@ -108,6 +108,10 @@ BrowserWindow *BrowserWindows::add(std::unique_ptr<BrowserWindow> window, bool w
     added->setParent(this);
     m_windows.append(added);
     connect(added, &BrowserWindow::newWindowRequested, this, [this, added] { openAs(*added); });
+    connect(added, &BrowserWindow::linkWindowRequested, this,
+            [this](int kind, const QVariant &profile, const QUrl &address) {
+                open(EntryKind(kind), profile.toUuid(), address);
+            });
     connect(added, &BrowserWindow::lost, this, [this, added] { remove(added); });
     noteUsed(QGuiApplication::focusWindow());
     return added;

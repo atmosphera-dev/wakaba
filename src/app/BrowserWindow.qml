@@ -34,6 +34,8 @@ Window {
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
     signal newWindowRequested()
+    // A window with this place, one of WindowEntries.Kind, and this address there.
+    signal linkWindowRequested(int kind, var profile, url address)
     // The kid has to see this window.
     signal attentionWanted()
 
@@ -204,6 +206,8 @@ Window {
             owner: window.currentOwner
             hasRecords: window.records !== null
             hasSettings: !shell.withProfiles || (window.settings?.available ?? false)
+            onLinkWindowRequested: (address) =>
+                window.linkWindowRequested(window.entries.kind, window.entries.profile, address)
         }
         Repeater {
             id: owners

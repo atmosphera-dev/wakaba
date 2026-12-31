@@ -26,6 +26,9 @@ Item {
     readonly property LivePage livePage: displayedOwner?.livePage ?? null
     readonly property PageTarget target: displayedOwner?.target ?? null
 
+    // A link should be opened in the same place, but in a window of its own.
+    signal linkWindowRequested(url address)
+
     function showOwner() {
         displayedOwner?.leaveSurface()
         menu.close()
@@ -237,6 +240,8 @@ Item {
         canGoBack: browser.view?.canGoBack ?? false
         canGoForward: browser.view?.canGoForward ?? false
         hasLink: browser.target?.hasLink ?? false
+        canOpenLink: (browser.target?.canFollow ?? false) && browser.surface.canAddTabs
+                     && !browser.surface.covered && !browser.displayedOwner?.current?.asking
         hasPicture: browser.target?.hasPicture ?? false
         canCopy: browser.target?.canCopy ?? false
         takesText: browser.target?.takesText ?? false
@@ -247,6 +252,12 @@ Item {
                 browser.focusPage()
         }
         onShowSourceRequested: browser.displayedOwner?.showInSource()
+        onOpenLinkRequested: (inNewWindow) => {
+            if (inNewWindow)
+                browser.linkWindowRequested(browser.target.link)
+            else
+                browser.displayedOwner.tabs.openLink(browser.target.link)
+        }
         onCopyLinkRequested: browser.target.copyLink()
         onCopyPictureRequested: browser.target.copyPicture()
         onCopyRequested: browser.target.copy()

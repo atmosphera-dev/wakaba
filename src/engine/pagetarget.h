@@ -28,6 +28,8 @@ class PageTarget : public QObject
     // Only links to other web pages count.
     Q_PROPERTY(QUrl link READ link NOTIFY changed)
     Q_PROPERTY(bool hasLink READ hasLink NOTIFY changed)
+    // Whether a click on it would lead there.
+    Q_PROPERTY(bool canFollow READ canFollow NOTIFY changed)
     Q_PROPERTY(bool hasPicture READ hasPicture NOTIFY changed)
     Q_PROPERTY(bool canCopy READ canCopy NOTIFY changed)
     Q_PROPERTY(bool takesText READ takesText NOTIFY changed)
@@ -38,6 +40,7 @@ public:
     {
         QPointF position = {};
         QUrl link = {};
+        bool canFollow = false;
         bool hasPicture = false;
         bool canCopy = false;
         bool takesText = false;
@@ -62,6 +65,7 @@ public:
     QPointF position() const { return m_place.position; }
     QUrl link() const { return m_place.link; }
     bool hasLink() const { return !m_place.link.isEmpty(); }
+    bool canFollow() const { return hasLink() && m_place.canFollow; }
     bool hasPicture() const { return m_place.hasPicture; }
     bool canCopy() const { return m_place.canCopy; }
     bool takesText() const { return m_place.takesText; }

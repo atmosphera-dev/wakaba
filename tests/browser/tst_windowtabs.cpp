@@ -66,6 +66,24 @@ private:
     const QUrl m_b{u"https://b.example/"_s};
 
 private slots:
+    // Beside the page it is on, and at once in front.
+    void linkOfTheActiveTab()
+    {
+        Setup s;
+        s.tabs.add();
+        const TabId last = s.tabs.activeTab();
+        s.tabs.choose(s.first);
+        s.tabs.openLink(m_a);
+        const TabId opened = s.tabs.activeTab();
+        QCOMPARE(s.ids(), QList<TabId>({s.first, opened, last}));
+        QCOMPARE(s.address(opened), m_a);
+        QVERIFY(s.address(s.first).isEmpty());
+        for (const QString &other :
+             {u"javascript:alert(1)"_s, u"data:text/html,x"_s, u"file:///etc/passwd"_s, QString()})
+            s.tabs.openLink(QUrl(other));
+        QCOMPARE(s.tabs.rowCount(), 3);
+    }
+
     void interruptedCloseQuestion_data()
     {
         QTest::addColumn<bool>("asking");

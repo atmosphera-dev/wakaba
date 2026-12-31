@@ -61,6 +61,8 @@ public:
 
 signals:
     void newWindowRequested();
+    // One with this place, a WindowEntries::Kind, and a link there.
+    void linkWindowRequested(int kind, const QVariant &profile, const QUrl &address);
     // It is gone without having been told to leave.
     void lost();
 

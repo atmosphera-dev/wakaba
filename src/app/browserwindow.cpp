@@ -61,6 +61,8 @@ bool BrowserWindow::show(bool welcoming)
     }
     new ActivityWatcher(m_window, [this] { m_entries.noteActivity(); }, m_window);
     connect(m_window, SIGNAL(newWindowRequested()), this, SIGNAL(newWindowRequested()));
+    connect(m_window, SIGNAL(linkWindowRequested(int, QVariant, QUrl)), this,
+            SIGNAL(linkWindowRequested(int, QVariant, QUrl)));
     connect(m_window, SIGNAL(attentionWanted()), this, SLOT(bringForward()));
     connect(m_window, &QObject::destroyed, this, &BrowserWindow::lost);
     return true;
