@@ -7,6 +7,7 @@
 #include "windowfortests.h"
 
 #include "pageview.h"
+#include "pointingdevices.h"
 #include "pageclient.h"
 #include "include/cef_request.h"
 
@@ -558,6 +559,25 @@ private slots:
         click(*browser, {70, 40});
         QTRY_COMPARE(pixel(*browser, 160, 40), green);
         QTRY_VERIFY(m_server.said().contains(u"click 1"_s));
+    }
+
+    // As in every other browser on this computer. Sites open menus on pointing because of it.
+    void pagesKnowWhatTheKidPointsWith()
+    {
+        const PointingDevices devices = PointingDevices::present();
+        Window browser(m_engine, m_server.address(u"volcano.html"_s));
+        QVERIFY(waitFor([&] { return browser.view->title() == u"Volcanoes"; }));
+        run(browser.view,
+            u"document.title = ['pointer: fine', 'hover: hover', 'any-pointer: fine',"
+            "'any-hover: hover', 'any-pointer: coarse', 'pointer: none']"
+            ".filter(query => matchMedia(`(${query})`).matches).join()"_s);
+        QStringList expected;
+        if (devices.mouse)
+            expected << u"pointer: fine"_s << u"hover: hover"_s << u"any-pointer: fine"_s
+                     << u"any-hover: hover"_s;
+        if (devices.touch)
+            expected << u"any-pointer: coarse"_s;
+        QTRY_COMPARE_WITH_TIMEOUT(browser.view->title(), expected.join(u','), patience);
     }
 
     void doubleClick()

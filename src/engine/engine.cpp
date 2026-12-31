@@ -11,6 +11,7 @@
 #include "messagepump.h"
 #include "openpages.h"
 #include "platform.h"
+#include "pointingdevices.h"
 #include "privatefolder.h"
 #include "savetarget.h"
 #include "profilepreferences.h"
@@ -78,6 +79,8 @@ public:
         if (!processType.empty())
             return;
         commandLine->AppendSwitchWithValue("ozone-platform", m_displayBackend.toStdString());
+        addTo(commandLine, "blink-settings",
+              engineSettingOf(PointingDevices::present()).constData());
         commandLine->AppendSwitch("disable-gpu");
         commandLine->AppendSwitch("disable-gpu-compositing");
         // Alloy's own blocker would drop popups without telling us.
