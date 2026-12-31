@@ -82,6 +82,10 @@ public:
     using Open = std::function<Answer(const StartRequest &)>;
     // Whoever came first is served first.
     void serve(Open open);
+    // The same for somebody who reached this program in another way, in the same line. Nothing
+    // is the answer when this program ends without having done it.
+    using Answered = std::function<void(std::optional<Answer>)>;
+    void ask(const StartRequest &request, Answered answered);
     // Tries again what was not possible before.
     void goOn();
     // This program is ending. Those who were not served yet, and all who come now, wait for
@@ -91,7 +95,10 @@ public:
 private:
     struct Caller
     {
+        qint64 number = 0;
+        // Either of them.
         QLocalSocket *socket = nullptr;
+        Answered answered = {};
         // Once it has arrived.
         std::optional<StartRequest> request = {};
     };
@@ -99,6 +106,7 @@ private:
     void welcome();
     void read(QLocalSocket *socket);
     void remove(const QLocalSocket *socket);
+    static void answer(const Caller &caller, Answer answer);
 
     std::unique_ptr<QLockFile> m_lock;
     QString m_address;
@@ -106,7 +114,9 @@ private:
     // In the order in which they came.
     QList<Caller> m_callers;
     Open m_open;
+    qint64 m_lastNumber = 0;
     bool m_serving = false;
+    bool m_left = false;
 };
 
 // Gives a request to the program that runs already. If that ends instead of taking it, this

@@ -260,6 +260,15 @@ endif()
 add_test(NAME dialogkeeper COMMAND ${on_own_bus} $<TARGET_FILE:tst_dialogkeeper>)
 set_tests_properties(dialogkeeper PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+# What other programs see of Wakaba on the session bus.
+add_executable(tst_busservice tst_busservice.cpp)
+target_link_libraries(tst_busservice
+    PRIVATE wakaba_app wakaba_engine Alloy::wrapper Qt6::DBus Qt6::Test
+)
+wakaba_use_alloy_runtime(tst_busservice)
+add_test(NAME busservice COMMAND ${on_own_bus} $<TARGET_FILE:tst_busservice>)
+set_tests_properties(busservice PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # Copying and pasting with other programs. Skipped without a Wayland desktop.
 qt_add_executable(tst_clipboardbridge tst_clipboardbridge.cpp)
 target_link_libraries(tst_clipboardbridge PRIVATE wakaba_browserfortests PkgConfig::TESTXCB)

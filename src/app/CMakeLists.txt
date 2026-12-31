@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-find_package(Qt6 REQUIRED COMPONENTS Network)
+find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 
 # The window is a library so that the tests can open the same one.
 qt_add_library(wakaba_app STATIC)
@@ -14,6 +14,7 @@ qt_add_qml_module(wakaba_app
         addressentry.cpp addressentry.h
         browserwindow.cpp browserwindow.h
         browserwindows.cpp browserwindows.h
+        busservice.cpp busservice.h
         computersettings.cpp computersettings.h
         dialogkeeper.cpp dialogkeeper.h
         entryclosing.cpp entryclosing.h
@@ -24,9 +25,11 @@ qt_add_qml_module(wakaba_app
         openentries.cpp openentries.h
         pagereader.cpp pagereader.h
         place.cpp place.h
+        placelist.cpp placelist.h
         problemwindow.cpp problemwindow.h
         profileholders.cpp profileholders.h
         startaddress.cpp startaddress.h
+        startwakaba.cpp startwakaba.h
         untiltheend.cpp untiltheend.h
         windowentries.cpp windowentries.h
         windowtabs.cpp windowtabs.h
@@ -48,7 +51,7 @@ qt_add_qml_module(wakaba_app
 target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app
     PUBLIC wakaba_core wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin wakaba_page
-        wakaba_window wakaba_windowplugin Qt6::Network
+        wakaba_window wakaba_windowplugin Qt6::DBus Qt6::Network
 )
 
 # What "About" says. The commit is looked up at every build.

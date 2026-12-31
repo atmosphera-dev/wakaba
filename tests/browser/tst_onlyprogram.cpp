@@ -113,6 +113,44 @@ private slots:
         QCOMPARE(next.ownTurn.size(), 0);
     }
 
+    // From this process, in one line with those from others.
+    void askedInAnotherWay()
+    {
+        OnlyProgram running(m_folder->path(), name);
+        QVERIFY(running.claim());
+        bool possible = false;
+        running.serve([&](const StartRequest &request) {
+            if (!possible)
+                return Answer::Later;
+            m_opened.append(request);
+            return request.text == u"2" ? Answer::UnknownPlace : Answer::Done;
+        });
+        QList<std::optional<Answer>> answers;
+        const auto note = [&](std::optional<Answer> answer) { answers << answer; };
+        running.ask({.text = u"1"_s}, note);
+        Start start(m_folder->path(), {.text = u"3"_s});
+        running.ask({.text = u"2"_s}, note);
+        start.handing.start();
+        QTest::qWait(200);
+        QVERIFY(answers.isEmpty());
+        possible = true;
+        running.goOn();
+        QTRY_COMPARE(start.taken.size(), 1);
+        QCOMPARE(answers, (QList<std::optional<Answer>>{Answer::Done, Answer::UnknownPlace}));
+        QCOMPARE(m_opened.size(), 3);
+        QCOMPARE(m_opened.last().text, u"3"_s);
+
+        // Nothing is swallowed at the end.
+        possible = false;
+        running.ask({.text = u"4"_s}, note);
+        QCOMPARE(answers.size(), 2);
+        running.leave();
+        running.ask({.text = u"5"_s}, note);
+        QCOMPARE(answers.size(), 4);
+        QVERIFY(!answers.at(2) && !answers.at(3));
+        QCOMPARE(m_opened.size(), 3);
+    }
+
     void unknownPlace()
     {
         OnlyProgram running(m_folder->path(), name);

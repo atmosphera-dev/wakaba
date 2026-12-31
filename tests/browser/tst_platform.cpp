@@ -146,6 +146,28 @@ private slots:
         QCOMPARE(asked, 1);
     }
 
+    void namesScreen_data()
+    {
+        QTest::addColumn<QStringList>("variables");
+        QTest::addColumn<bool>("names");
+        QTest::newRow("Wayland") << QStringList{QStringLiteral("WAYLAND_DISPLAY=wayland-1")}
+                                 << true;
+        QTest::newRow("X") << QStringList{QStringLiteral("DISPLAY=:0")} << true;
+        QTest::newRow("neither") << QStringList{QStringLiteral("HOME=/home/kid")} << false;
+        QTest::newRow("empty") << QStringList{QStringLiteral("WAYLAND_DISPLAY="),
+                                              QStringLiteral("DISPLAY=")}
+                               << false;
+    }
+
+    void namesScreen()
+    {
+        QFETCH(QStringList, variables);
+        QProcessEnvironment environment;
+        for (const QString &variable : std::as_const(variables))
+            environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
+        QTEST(platform::namesScreen(environment), "names");
+    }
+
     void displayBackendWithAnXServer()
     {
         const auto environment = QProcessEnvironment::systemEnvironment();
@@ -177,6 +199,8 @@ private slots:
         const qint64 moment = platform::startMoment();
         QVERIFY(moment > 0);
         QCOMPARE(platform::startMoment(), moment);
+        QVERIFY(platform::presentMoment() >= moment);
+        QVERIFY(platform::presentMoment() < moment + 100000);
         // In hundredths of a second since the computer was turned on, as everywhere in /proc.
         QFile file(QStringLiteral("/proc/uptime"));
         QVERIFY(file.open(QIODevice::ReadOnly));

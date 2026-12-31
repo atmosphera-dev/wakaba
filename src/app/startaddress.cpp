@@ -39,10 +39,31 @@ StartRequest startRequest(const QStringList &arguments)
         else
             break;
     }
-    const QString text = arguments.sliced(next).join(u' ').trimmed();
-    request.notAnAddress = !text.isEmpty() && !webAddress(text);
-    request.text = request.notAnAddress ? shownText(text) : text;
+    const StartRequest shown = requestFor(arguments.sliced(next).join(u' '));
+    request.text = shown.text;
+    request.notAnAddress = shown.notAnAddress;
     return request;
+}
+
+StartRequest requestFor(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty() || webAddress(trimmed))
+        return {.text = trimmed};
+    return {.text = shownText(trimmed), .notAnAddress = true};
+}
+
+QStringList argumentsFor(const StartRequest &request)
+{
+    QStringList arguments;
+    if (!request.place.isEmpty())
+        arguments << u"--place"_s << request.place;
+    if (request.newWindow)
+        arguments << u"--new-window"_s;
+    // The space keeps a text from being an option. It is taken away again.
+    if (!request.text.isEmpty())
+        arguments << (request.text.startsWith(u'-') ? u' ' + request.text : request.text);
+    return arguments;
 }
 
 StartAddress startAddressOf(const StartRequest &request)

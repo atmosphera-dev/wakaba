@@ -27,6 +27,10 @@ enum class KeySide {
 // the one that is named doesn't answer: then only the clipboard is missing.
 QByteArray displayBackend(const QProcessEnvironment &environment);
 
+// Whether a program that is started with this environment can show a window. The one of the
+// session's bus doesn't name a screen on every desktop.
+bool namesScreen(const QProcessEnvironment &environment);
+
 // A folder for this user alone and only until the computer is turned off, for what several
 // programs of the user need to find each other. Empty when there is none.
 QString runtimeFolder();
@@ -38,6 +42,8 @@ QString desktopName(const QProcessEnvironment &environment, const QString &platf
 // When this process began, for putting several of them in order: they don't get ready in the
 // order in which they were started. Zero when that isn't known.
 qint64 startMoment();
+// The same for now.
+qint64 presentMoment();
 
 // What the program got from the one that started it, so that the desktop lets its window come
 // to the front. Empty when there is nothing like that.

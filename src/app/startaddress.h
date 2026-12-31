@@ -36,6 +36,10 @@ struct StartAddress
 //
 // Without an address the place itself is shown.
 StartRequest startRequest(const QStringList &arguments);
+// The other way round, for starting a program with it. The activation isn't among them.
+QStringList argumentsFor(const StartRequest &request);
+// For a text alone, whatever it is.
+StartRequest requestFor(const QString &text);
 // What to show for that. Nothing in a request is trusted: it can come from another process.
 StartAddress startAddressOf(const StartRequest &request);
 // Both in one. Empty when there are no arguments.

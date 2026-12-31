@@ -116,7 +116,7 @@ void OnlyProgram::serve(Open open)
 void OnlyProgram::welcome()
 {
     while (QLocalSocket *socket = m_server.nextPendingConnection()) {
-        m_callers.append({.socket = socket});
+        m_callers.append({.number = ++m_lastNumber, .socket = socket});
         socket->setReadBufferSize(longestMessage);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { read(socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] { remove(socket); });
@@ -162,31 +162,65 @@ void OnlyProgram::remove(const QLocalSocket *socket)
     goOn();
 }
 
+void OnlyProgram::ask(const StartRequest &request, Answered answered)
+{
+    if (m_left) {
+        answered(std::nullopt);
+        return;
+    }
+    m_callers.append(
+            {.number = ++m_lastNumber, .answered = std::move(answered), .request = request});
+    goOn();
+}
+
+void OnlyProgram::answer(const Caller &caller, Answer answer)
+{
+    if (caller.answered) {
+        caller.answered(answer);
+        return;
+    }
+    caller.socket->write(answer == Answer::Done ? &done : &unknownPlace, 1);
+    caller.socket->flush();
+    caller.socket->disconnectFromServer();
+    caller.socket->deleteLater();
+}
+
 void OnlyProgram::goOn()
 {
     // Opening something can lead back here.
     if (!m_open || std::exchange(m_serving, true))
         return;
     const auto served = qScopeGuard([this] { m_serving = false; });
-    while (!m_callers.isEmpty() && m_callers.first().request) {
-        const QPointer<QLocalSocket> socket = m_callers.first().socket;
-        const Answer answer = m_open(*m_callers.first().request);
-        if (answer == Answer::Later)
+    while (m_open && !m_callers.isEmpty() && m_callers.first().request) {
+        const qint64 number = m_callers.first().number;
+        const Answer given = m_open(*m_callers.first().request);
+        if (given == Answer::Later)
             return;
-        if (!socket)
+        // Meanwhile somebody may have gone away.
+        const auto caller =
+                std::find_if(m_callers.begin(), m_callers.end(),
+                             [=](const Caller &one) { return one.number == number; });
+        if (caller == m_callers.end())
             continue;
-        socket->write(answer == Answer::Done ? &done : &unknownPlace, 1);
-        socket->flush();
-        remove(socket);
+        const Caller next = *caller;
+        m_callers.erase(caller);
+        if (next.socket)
+            next.socket->disconnect(this);
+        answer(next, given);
     }
 }
 
 void OnlyProgram::leave()
 {
+    m_left = true;
     m_open = nullptr;
     m_server.close();
     const auto callers = std::exchange(m_callers, {});
     for (const Caller &caller : callers) {
+        if (caller.answered) {
+            caller.answered(std::nullopt);
+            continue;
+        }
         caller.socket->disconnect(this);
         caller.socket->abort();
         caller.socket->deleteLater();

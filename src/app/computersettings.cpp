@@ -3,6 +3,10 @@
 
 #include "computersettings.h"
 
+#include "profileicons.h"
+
+#include <QDir>
+
 #include <utility>
 
 namespace wakaba {
@@ -24,6 +28,13 @@ QList<SettingDeclaration> declarations()
 
 ComputerSettings::ComputerSettings(const QString &path, IsIcon isIcon, QObject *parent)
     : QObject(parent), m_settings(declarations(), path, m_parent), m_isIcon(std::move(isIcon))
+{
+}
+
+ComputerSettings::ComputerSettings(const QString &folder, QObject *parent)
+    : ComputerSettings(
+              QDir(folder).filePath(u"settings.json"_s),
+              [](const QString &id) { return !ProfileIcons().picture(id, 64).isEmpty(); }, parent)
 {
 }
 

@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "browserwindows.h"
+#include "busservice.h"
+#include "computersettings.h"
 #include "engine.h"
 #include "onlyprogram.h"
 #include "place.h"
+#include "placelist.h"
 #include "platform.h"
 #include "problemwindow.h"
 #include "profileregistry.h"
 #include "startaddress.h"
+#include "startwakaba.h"
 #include "untiltheend.h"
 
 #include <QEventLoop>
@@ -87,6 +91,9 @@ int main(int argc, char **argv)
     if (const auto exitCode = Engine::runHelperProcess(argc, argv))
         return *exitCode;
 
+    // For a Wakaba that this one starts. Some of it changes from here on.
+    const auto usualEnvironment = QProcessEnvironment::systemEnvironment();
+
     // Wakaba leaves nothing on disk that the user didn't ask for.
     platform::prepareProcess();
     QCoreApplication::setAttribute(Qt::AA_DisableShaderDiskCache);
@@ -137,7 +144,23 @@ int main(int argc, char **argv)
         return opened->openFromOutside(startAddressOf(wanted), wanted.activation);
     });
     QObject::connect(windows.get(), &BrowserWindows::settled, program.get(), &OnlyProgram::goOn);
+
+    // The same for other programs, which can name the place.
+    const PlaceList places(windows->sessions()->registry(), *windows->computer());
+    BusService service(
+            places,
+            [&](const StartRequest &wanted, const BusService::Answered &answered) {
+                program->ask(wanted, [=, &usualEnvironment](std::optional<Answer> answer) {
+                    // This one is ending. The next one waits for that.
+                    if (!answer && startWakaba(wanted, usualEnvironment))
+                        answer = Answer::Done;
+                    answered(answer);
+                });
+            },
+            BusService::Role::Browser);
+
     // From here on nobody opens anything any more.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, program.get(), &OnlyProgram::leave);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, program.get(),
+                     [&] { leaveToTheNext(*program, service); });
     return runUntilTheEnd(engine, std::move(windows));
 }

@@ -42,7 +42,22 @@ private slots:
     void options()
     {
         QFETCH(QStringList, arguments);
-        QTEST(startRequest(arguments), "request");
+        const StartRequest request = startRequest(arguments);
+        QTEST(request, "request");
+        // Another program that is started with it asks for the same.
+        QCOMPARE(startRequest(argumentsFor(request)), request);
+    }
+
+    // Whatever another program gives as an address stays that.
+    void textIsNoOption()
+    {
+        for (const QString &text : {u"--new-window"_s, u"--place"_s, u"--place none"_s}) {
+            const StartRequest request = requestFor(text);
+            QCOMPARE(request, (StartRequest{.text = text, .notAnAddress = true}));
+            StartRequest placed = request;
+            placed.place = u"guest"_s;
+            QCOMPARE(startRequest(argumentsFor(placed)), placed);
+        }
     }
 
     void placeStaysWithTheAddress()

@@ -7,9 +7,7 @@
 #include "engine.h"
 #include "entrycontexts.h"
 #include "platform.h"
-#include "profileicons.h"
 
-#include <QDir>
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QQuickWindow>
@@ -36,8 +34,7 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
       m_entries(entryContexts(*engine, m_sessions)),
       m_holders(m_entries, m_sessions, *engine->profiles(), *engine->profiles()),
       m_closing(m_entries, m_holders, m_sessions),
-      m_computer(QDir(profileDirectory).filePath(QStringLiteral("settings.json")),
-                 [](const QString &id) { return !ProfileIcons().picture(id, 64).isEmpty(); }),
+      m_computer(profileDirectory),
       m_forgetting(m_entries, m_qml),
       m_component(&m_qml, "Wakaba", "BrowserWindow"),
       m_settings(*engine->profiles()),

@@ -24,6 +24,7 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <ctime>
 #include <utility>
 
 namespace wakaba::platform {
@@ -70,6 +71,12 @@ QByteArray displayBackend(const QProcessEnvironment &environment)
     return !display.isEmpty() && xServerAnswers(display) ? "x11" : "headless";
 }
 
+bool namesScreen(const QProcessEnvironment &environment)
+{
+    return !environment.value(u"WAYLAND_DISPLAY"_s).isEmpty()
+            || !environment.value(u"DISPLAY"_s).isEmpty();
+}
+
 QString runtimeFolder()
 {
     // Not every program that starts others hands this on.
@@ -106,6 +113,15 @@ qint64 startMoment()
     // field is the first one after it, and the moment is the 22nd.
     const QByteArray line = file.readAll();
     return line.sliced(line.lastIndexOf(')') + 1).simplified().split(' ').value(19).toLongLong();
+}
+
+qint64 presentMoment()
+{
+    timespec now{};
+    if (clock_gettime(CLOCK_BOOTTIME, &now) != 0)
+        return 0;
+    const qint64 ticks = sysconf(_SC_CLK_TCK);
+    return qint64(now.tv_sec) * ticks + qint64(now.tv_nsec) * ticks / 1'000'000'000;
 }
 
 QByteArray activation()
