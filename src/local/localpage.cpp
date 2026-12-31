@@ -20,19 +20,21 @@ QByteArray resource(const QString &name)
     return file.readAll();
 }
 
-QString font(const QString &name)
+QString encoded(const QString &name)
 {
-    return QString::fromLatin1(resource(u"fonts/%1.ttf"_s.arg(name)).toBase64());
+    return QString::fromLatin1(resource(name).toBase64());
 }
 
 const QString &style()
 {
-    static const QString filled = filledTemplate(QString::fromUtf8(resource(u"pages/style.css"_s)),
-                                                 {
-                                                         {u"sans"_s, font(u"WakabaSans"_s)},
-                                                         {u"serif"_s, font(u"WakabaSerif"_s)},
-                                                         {u"mono"_s, font(u"WakabaMono"_s)},
-                                                 });
+    static const QString filled =
+            filledTemplate(QString::fromUtf8(resource(u"pages/style.css"_s)),
+                           {
+                                   {u"sans"_s, encoded(u"fonts/WakabaSans.ttf"_s)},
+                                   {u"serif"_s, encoded(u"fonts/WakabaSerif.ttf"_s)},
+                                   {u"mono"_s, encoded(u"fonts/WakabaMono.ttf"_s)},
+                                   {u"mark"_s, encoded(u"wakaba_mark.svg"_s)},
+                           });
     return filled;
 }
 
