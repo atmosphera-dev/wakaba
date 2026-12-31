@@ -73,7 +73,13 @@ SIGNED_OUT = "account signed out [] []"
 LOGIN = """<!doctype html><meta charset="utf-8"><title>School sign in</title>
 <form method="post" action="/login"><input name="pupil" value="lava">
 <button autofocus>Sign in</button></form>
-<script>requestAnimationFrame(() => fetch('/say?login%20ready'));</script>"""
+<script>
+// Keys only count once something is shown, and not already when drawing begins.
+new PerformanceObserver((shown, observer) => {
+    observer.disconnect();
+    fetch('/say?login%20ready');
+}).observe({type: 'paint', buffered: true});
+</script>"""
 LOGIN_COMPLETE = """<!doctype html><script>
 localStorage.setItem('stone', '%s');
 const open = indexedDB.open('stones', 1);
