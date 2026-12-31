@@ -316,24 +316,59 @@ std::optional<ProfileSettings> EncryptedProfile::settings() const
     return profilepreferences::read(m_context->native().context);
 }
 
+Change makeChange(const std::vector<ChangePart> &parts)
+{
+    for (auto part = parts.begin(); part != parts.end(); ++part) {
+        if (part->make())
+            continue;
+        // The newest first, and all of them, whatever becomes of the others.
+        bool isUndone = true;
+        for (auto made = std::make_reverse_iterator(std::next(part)); made != parts.rend(); ++made)
+            isUndone = made->undo() && isUndone;
+        return isUndone ? Change::Undone : Change::Broken;
+    }
+    return Change::Made;
+}
+
 bool EncryptedProfile::setSettings(const ProfileSettings &settings)
 {
     const auto before = this->settings();
-    if (!before || !profilepreferences::write(m_context->native().context, settings)) {
+    if (!before)
         return false;
-    }
     const CefRefPtr<CefRequestContext> native = m_context->native().context;
+    const auto write = [native](const ProfileSettings &values) {
+        return [native, values] { return profilepreferences::write(native, values); };
+    };
+    const auto lockAfter = [this](const AutoLock &time) {
+        return [this, time] { return applyAutoLock(time); };
+    };
+    const auto tell = [native](const SiteLists &sites) {
+        return [native, sites] { return tellEngine(native, sites); };
+    };
+    std::vector<ChangePart> parts{
+            {write(settings), write(*before)},
+            // A saved choice is not applied if Alloy refuses its runtime policy.
+            {lockAfter(settings.autoLock), lockAfter(before->autoLock)},
+    };
     const bool isOther = settings.sites != before->sites;
-    if (applyAutoLock(settings.autoLock) && (!isOther || tellEngine(native, settings.sites))) {
-        if (isOther)
-            m_context->setSites(settings.sites);
-        return true;
-    }
-    // A saved choice is not applied if Alloy refuses its runtime policy.
-    profilepreferences::write(native, *before);
-    applyAutoLock(before->autoLock);
-    tellEngine(native, before->sites);
-    return false;
+    if (isOther)
+        parts.push_back({tell(settings.sites), tell(before->sites)});
+    const Change change = makeChange(parts);
+    if (change == Change::Made && isOther)
+        m_context->setSites(settings.sites);
+    // Unlocking applies what is saved. Not from inside of this, because whoever asked goes with
+    // the pages.
+    if (change == Change::Broken)
+        QMetaObject::invokeMethod(this, &EncryptedProfile::lockForTrouble, Qt::QueuedConnection);
+    return change == Change::Made;
+}
+
+void EncryptedProfile::lockForTrouble()
+{
+    if (m_phase != Phase::Open)
+        return;
+    lock([](bool) { });
+    emit lockedByItself(LockReason::Trouble);
 }
 
 void EncryptedProfile::noteActivity()

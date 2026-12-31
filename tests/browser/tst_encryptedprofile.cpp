@@ -53,7 +53,8 @@ private:
                 ++opened;
                 return openWorks ? CefRefPtr<AlloyProfile>(alloy) : nullptr;
             };
-            result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
+            result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::Sites,
+                                        AlloyCalls::ContextReady ready) {
                 contexts.push_back(ready);
             };
             result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
@@ -893,6 +894,35 @@ private slots:
     void lockingIsNotCalledFailedWhileAlloyStillTries()
     {
         QVERIFY(ProfileTimes().lockPatience > 30s);
+    }
+
+    void changeOfSeveralParts_data()
+    {
+        QTest::addColumn<QString>("fails");
+        QTest::addColumn<Change>("change");
+        QTest::addColumn<QString>("done");
+        QTest::newRow("works") << QString() << Change::Made << u"A B C"_s;
+        // What didn't work is undone, too: some of it may have.
+        QTest::newRow("first fails") << u"A"_s << Change::Undone << u"A a"_s;
+        QTest::newRow("last fails") << u"C"_s << Change::Undone << u"A B C c b a"_s;
+        QTest::newRow("undoing fails") << u"C c"_s << Change::Broken << u"A B C c b a"_s;
+        QTest::newRow("undoing the first fails") << u"B a"_s << Change::Broken << u"A B b a"_s;
+    }
+    void changeOfSeveralParts()
+    {
+        QFETCH(QString, fails);
+        QStringList done;
+        const auto step = [&](const QString &name) {
+            return [&, name] {
+                done << name;
+                return !fails.split(u' ').contains(name);
+            };
+        };
+        QTEST(makeChange({{step(u"A"_s), step(u"a"_s)},
+                          {step(u"B"_s), step(u"b"_s)},
+                          {step(u"C"_s), step(u"c"_s)}}),
+              "change");
+        QTEST(done.join(u' '), "done");
     }
 
     void lockedProfileHasNoSettings()

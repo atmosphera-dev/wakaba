@@ -31,6 +31,23 @@ namespace wakaba {
 // Native system-event mask; independent of idle locking.
 int systemLockReasons(const AutoLock &autoLock);
 
+// One part of a change. Whether it worked is what each of them returns; one that didn't can have
+// done some of it.
+struct ChangePart
+{
+    std::function<bool()> make;
+    std::function<bool()> undo;
+};
+enum class Change {
+    Made,
+    // Everything is as it was.
+    Undone,
+    // Neither, so nobody knows what counts now.
+    Broken,
+};
+// Makes all parts in their order, or none.
+Change makeChange(const std::vector<ChangePart> &parts);
+
 // The calls to Alloy that make things. Tests put their own in place.
 struct AlloyCalls
 {
@@ -152,6 +169,8 @@ private:
     void answerLater(const Answer &answer, bool ok);
 
     void startLocking();
+    // What counts now isn't what is saved.
+    void lockForTrouble();
     void requestLock(Answer answer, bool graceful);
     void cancelGracefulLock();
     void retireRecordIntents();
