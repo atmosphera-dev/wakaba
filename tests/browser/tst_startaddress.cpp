@@ -47,6 +47,9 @@ private slots:
         same("mail", u"mailto:kid@example.org"_s);
         QTest::newRow("two") << QStringList{u"a.org"_s, u"b.org"_s} << u"a.org b.org"_s;
         QTest::newRow("more than one line") << QStringList{u"a\nb\tc"_s} << u"a b c"_s;
+        // What is left of it when it is shortened would be one.
+        const QString address = u"https://example.org/"_s + QString(3000, u'a');
+        QTest::newRow("begins like an address") << QStringList{address + u" b"_s} << address.first(2000);
         QTest::newRow("endless") << QStringList{QString(100000, u' ') + QString(100000, u'?')}
                                  << QString(2000, u'?');
     }
@@ -59,7 +62,12 @@ private slots:
         QTEST(start.notAnAddress, "shown");
         QVERIFY(!start.isEmpty());
         // Handed to another program it is still the same.
-        QCOMPARE(startAddress({start.notAnAddress}), start);
+        const StartRequest request = startRequest(arguments);
+        QVERIFY(request.notAnAddress);
+        QCOMPARE(startAddressOf(request), start);
+        // However it is marked there.
+        const StartRequest endless{.text = QString(5000, u'?'), .notAnAddress = true};
+        QCOMPARE(startAddressOf(endless).notAnAddress.size(), 2000);
     }
 };
 

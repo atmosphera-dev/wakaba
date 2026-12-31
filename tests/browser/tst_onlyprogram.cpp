@@ -102,7 +102,7 @@ private slots:
     {
         QFETCH(QString, text);
         QFETCH(QByteArray, activation);
-        const StartRequest request{text, activation, 1234567890123};
+        const StartRequest request{text, activation, 1234567890123, text.isEmpty()};
         OnlyProgram running(m_folder->path(), name);
         QVERIFY(running.claim());
         running.serve(opens());

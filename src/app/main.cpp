@@ -92,11 +92,9 @@ int main(int argc, char **argv)
             platform::desktopName(QProcessEnvironment::systemEnvironment(),
                                   QGuiApplication::platformName()));
     const QStringList arguments = QCoreApplication::arguments().sliced(1);
-    StartAddress start = startAddress(arguments);
-    start.started = platform::startMoment();
-    const StartRequest request{start.notAnAddress.isEmpty() ? arguments.join(u' ')
-                                                            : start.notAnAddress,
-                               platform::activation(), platform::startMoment()};
+    StartRequest request = startRequest(arguments);
+    request.activation = platform::activation();
+    request.started = platform::startMoment();
     if (!program->claim()) {
         const Outcome outcome = handOver(*program, request);
         if (outcome != Outcome::OwnTurn)
@@ -112,12 +110,10 @@ int main(int argc, char **argv)
     }
 
     auto windows = std::make_unique<BrowserWindows>(&engine);
-    if (!windows->openInitial(start))
+    if (!windows->openInitial(startAddressOf(request)))
         return 1;
     program->serve([opened = windows.get()](const StartRequest &wanted) {
-        StartAddress asked = startAddress({wanted.text});
-        asked.started = wanted.started;
-        return opened->openFromOutside(asked, wanted.activation);
+        return opened->openFromOutside(startAddressOf(wanted), wanted.activation);
     });
     QObject::connect(windows.get(), &BrowserWindows::settled, program.get(), &OnlyProgram::goOn);
     // From here on nobody opens anything any more.

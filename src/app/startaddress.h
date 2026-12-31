@@ -4,6 +4,7 @@
 #pragma once
 
 #include "addressattempts.h"
+#include "onlyprogram.h"
 
 #include <QString>
 #include <QStringList>
@@ -23,7 +24,12 @@ struct StartAddress
     bool operator==(const StartAddress &) const = default;
 };
 
-// From the arguments of the program without its name. Empty when there are none.
+// What the arguments of the program, without its name, ask for, as it can be handed to the
+// program that runs already.
+StartRequest startRequest(const QStringList &arguments);
+// What to show for that. Nothing in a request is trusted: it can come from another process.
+StartAddress startAddressOf(const StartRequest &request);
+// Both in one. Empty when there are no arguments.
 StartAddress startAddress(const QStringList &arguments);
 
 } // namespace wakaba
