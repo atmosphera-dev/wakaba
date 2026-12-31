@@ -57,12 +57,20 @@ inline QString usePage(const BrowserWindow *opened)
     });
     if (!editor)
         return u"editor"_s;
-    QMetaObject::invokeMethod(
-            editor, "begin",
-            Q_ARG(QVariant, wordsOf(*shown.source(), shown.live()->pointedNode())));
+    // Not only whether there is something to undo: that is so after the change of the style, too.
+    const int node = shown.live()->pointedNode();
+    bool hasBegun = false;
+    QMetaObject::invokeMethod(editor, "begin", Q_RETURN_ARG(bool, hasBegun),
+                              Q_ARG(QVariant, wordsOf(*shown.source(), node)));
+    const QString typed = editor->property("text").toString() + u'x';
     QTest::keyClick(opened->window(), 'x');
+    if (!hasBegun || editor->property("text") != typed)
+        return u"typing in the source"_s;
     QTest::keyClick(opened->window(), Qt::Key_Return);
-    if (!waitFor([&] { return shown.source()->canUndo(); }))
+    const auto isChanged = [&] {
+        return wordsOf(*shown.source(), node).toMap().value(u"text"_s).toString().contains(typed);
+    };
+    if (!waitFor(isChanged))
         return u"editing"_s;
 
     run(shown.view,

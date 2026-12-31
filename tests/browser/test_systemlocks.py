@@ -100,7 +100,7 @@ def missing():
 @contextlib.contextmanager
 def private_logind():
     """A system bus of our own with a login service on it. Gives the environment for it."""
-    with tempfile.TemporaryDirectory(prefix='systemlocks-', dir=os.environ['TMPDIR']) as folder:
+    with tempfile.TemporaryDirectory(prefix='systemlocks-') as folder:
         env = dict(os.environ)
         address = 'unix:path=' + str(Path(folder) / 'system.bus')
         bus = subprocess.Popen(

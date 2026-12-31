@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "browser"))
 
-from memoryowners import OURS, RELEASED, copies_in, process_kind
+from memoryowners import OURS, RELEASED, Copy, copies_in, process_kind
 from proofchecks import (SCANS, at_rest, proof_exit_code, require_complete_scan,
                          require_stored_outcome, retry_click, scan_memory, scan_until_complete,
                          windows_owned_by)
@@ -183,6 +183,38 @@ print("argv unchanged")
                 found = copies_in(content.ljust(200, b"\0"), 0x1000, region, "lava diary", process)
                 self.assertEqual([copy.owner for copy in found], owners)
                 self.assertTrue(all(copy.process == process for copy in found))
+
+    def test_a_copy_of_ours_counts_whatever_else_could_not_be_read(self):
+        def seen(*owners):
+            return {"lava": [Copy("browser", owner, "utf-16", 0x10, b"") for owner in owners]}
+
+        unread = ["unread mapping"]
+        for answers, fails, left in (
+                ([(seen(), [])], False, []),
+                ([(seen(RELEASED), [])], False, []),
+                ([(seen(OURS), [])], True, None),
+                # It is gone in the search that could read everything.
+                ([(seen(OURS), unread), (seen(), [])], True, None),
+                ([(seen(RELEASED, OURS), unread)] * SCANS, True, None),
+                ([(seen(), unread), (seen(RELEASED), [])], False, []),
+                ([(seen(), unread)] * SCANS, False, unread)):
+            app = mock.Mock()
+            app.search_owners.side_effect = answers
+            case = profileflow.PageMemory("test_lock_all")
+            with self.subTest(answers=answers), mock.patch("time.sleep"):
+                if fails:
+                    with self.assertRaisesRegex(AssertionError, "Wakaba keeps the text"):
+                        case.assert_not_ours(app, {"text": "lava"})
+                else:
+                    self.assertEqual(case.assert_not_ours(app, {"text": "lava"}), left)
+
+    def test_copies_of_several_searches_are_not_added_up(self):
+        copies = {"lava": [Copy("browser", RELEASED, "utf-16", 0x10, b"")] * 2}
+        app = mock.Mock()
+        app.search_owners.side_effect = [(copies, ["unread mapping"]), (copies, [])]
+        with mock.patch("time.sleep"):
+            found, unread = profileflow.PageMemory("test_lock_all").search(app, {"text": "lava"})
+        self.assertEqual((found["text"][RELEASED], unread), (2, []))
 
     def test_profileflow_absence_classifies_incomplete_scans_after_findings(self):
         for found, unread, expected in (
