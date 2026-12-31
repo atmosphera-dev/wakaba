@@ -21,6 +21,7 @@ add_library(wakaba_core STATIC
     savecopy.h
     savepublications.cpp savepublications.h
     savetarget.cpp savetarget.h
+    siterules.cpp siterules.h
     tablistmodel.cpp tablistmodel.h
     windowlayout.cpp windowlayout.h
 )
