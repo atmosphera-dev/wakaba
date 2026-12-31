@@ -90,6 +90,7 @@ Item {
             const box = all((item) => item instanceof TextBox)[0]
             verify(box.activeFocus)
             type(handle)
+            mouseClick(all(item => item instanceof T.CheckBox)[0])
             const fields = all((item) => item instanceof PasswordInput)
             fields[0].forceActiveFocus()
             type(first)
@@ -285,6 +286,7 @@ Item {
             compare(controller.newIconId, "bunny")
             checkPictureNames(labels)
             compare(all(item => item instanceof TextBox)[0].text, "school")
+            mouseClick(all(item => item instanceof T.CheckBox)[0])
             const fields = all(item => item instanceof PasswordInput)
             for (const field of fields) {
                 field.forceActiveFocus()

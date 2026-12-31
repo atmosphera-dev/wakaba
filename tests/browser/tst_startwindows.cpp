@@ -149,6 +149,7 @@ private slots:
         auto *handle = handleField(window);
         QVERIFY(handle);
         typeInto(handle, u"School"_s);
+        QVERIFY(confirmPasswordWarning(window));
         const auto inputs = passwordInputs(window);
         typeInto(inputs.first(), u"startup-test"_s);
         typeInto(inputs.last(), u"startup-test"_s);

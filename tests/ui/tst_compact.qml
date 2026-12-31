@@ -266,6 +266,31 @@ Item {
                 tryCompare(surface, "personalLocked", false)
             }
         }
+        function test_passwordWarning_data() {
+            return test_pageActions_data().concat(sizes())
+        }
+        function test_passwordWarning(data) {
+            open(profilesComponent, data, { creating: true })
+            const box = all(item => item instanceof T.CheckBox)[0]
+            const warning = Finder.all(box, item => item instanceof LeafText)[0]
+            verify(warning)
+            const form = all(item => item instanceof CreateProfilePage)[0]
+            const area = Finder.all(form, item => item instanceof ScrollArea)[0]
+            const fields = all(item => item instanceof PasswordField)
+            compare(fields.length, 2)
+            if (data.height === 900) {
+                compare(area.offset, 0)
+                verify(shown(box), description(box))
+                if (data.width === 1440)
+                    compare(area.contentLength, area.shownLength)
+            }
+            verify(Finder.placeIn(box, form).bottom <= Finder.placeIn(fields[0], form).top)
+            click("Create profile")
+            verify(box.activeFocus)
+            const problem = all(item => item instanceof ProblemText)[0]
+            tryVerify(() => shown(box) && shown(warning) && shown(problem), 5000, description(box))
+        }
+
         function test_pageActions_data() {
             return [{ tag: "wide", width: 1440, height: 900 },
                     { tag: "narrow", width: 720, height: 900 }]
@@ -352,6 +377,8 @@ Item {
             walk()
             click("Create a profile")
             walk()
+            reach(all(item => item instanceof T.CheckBox)[0])
+            keyClick(Qt.Key_Space)
             click("Create profile")
             verify(all(item => item instanceof UiText && item.text === "Type a handle.").length)
             const handle = all(item => item instanceof TextBox)[0]
@@ -371,6 +398,8 @@ Item {
             compare(all(item => item instanceof TextBox)[0].text, "")
             reach(all(item => item instanceof TextBox)[0])
             type("school")
+            reach(all(item => item instanceof T.CheckBox)[0])
+            keyClick(Qt.Key_Space)
             const clean = all(item => item instanceof PasswordInput)
             reach(clean[0]); type("meow")
             reach(clean[1]); type("meow")

@@ -42,6 +42,23 @@ inline QQuickItem *handleField(QQuickWindow *window)
     });
 }
 
+inline bool confirmPasswordWarning(QQuickWindow *window)
+{
+    if (!window->isActive()) {
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            return false;
+    }
+    auto *box = findItem(window->contentItem(), [](QQuickItem *item) {
+        return item->inherits("QQuickCheckBox");
+    });
+    if (!box || box->property("checked").toBool())
+        return false;
+    box->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    return box->property("checked").toBool();
+}
+
 inline QList<PasswordInput *> prepareProfileForm(QQuickWindow *window, const QString &handle)
 {
     const Window shown(window);
@@ -58,6 +75,8 @@ inline QList<PasswordInput *> prepareProfileForm(QQuickWindow *window, const QSt
                 patience))
         return {};
     typeInto(handleBox, handle);
+    if (!confirmPasswordWarning(window))
+        return {};
     return passwordInputs(window);
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Wakaba.Fakes
 import Wakaba.Ui
@@ -57,6 +58,9 @@ Item {
         function fields() {
             return all((item) => item instanceof PasswordInput)
         }
+        function warning() {
+            return all(item => item instanceof T.CheckBox)[0]
+        }
         function type(text) {
             for (const letter of text)
                 keyClick(letter)
@@ -88,6 +92,9 @@ Item {
             const handle = named("Handle")
             verify(handle.activeFocus)
             type("abc")
+            waitForPolish(root.Window.window)
+            mouseClick(warning())
+            verify(warning().checked)
             fields()[0].forceActiveFocus()
             type("secret")
             waitForPolish(root.Window.window)
@@ -99,8 +106,56 @@ Item {
             // Nothing was kept.
             keyClick(Qt.Key_Return)
             compare(handle.text, "")
+            verify(!warning().checked)
             verify(fields()[0].isEmpty())
             compare(problems(), [])
+        }
+
+        function test_confirmedPasswordWarning() {
+            open(true)
+            const page = all(item => item instanceof CreateProfilePage)[0]
+            verify(!page.confirmedPasswordWarning())
+            verify(warning().activeFocus)
+            keyClick(Qt.Key_Space)
+            verify(page.confirmedPasswordWarning())
+            compare(problems(), [])
+        }
+
+        function test_missingTick_data() {
+            return [{ tag: "button" }, { tag: "enter" }]
+        }
+        function test_missingTick(data) {
+            open(true)
+            const box = warning()
+            verify(!box.checked && !box.Accessible.checked)
+            compare(box.Accessible.role, Accessible.CheckBox)
+            compare(box.Accessible.name, box.text)
+            compare(box.text, "I know: only my password opens this profile. If I forget it, nobody can open it for me.")
+            type("school")
+            for (const field of fields()) {
+                field.forceActiveFocus()
+                type("abc")
+            }
+            if (data.tag === "enter")
+                keyClick(Qt.Key_Return)
+            else
+                mouseClick(named("Create profile"))
+            verify(box.activeFocus)
+            compare(setup.passwords, [])
+            compare(problems(), ["Please tick this first."])
+            compare(box.Accessible.description, problems()[0])
+            mouseClick(box, box.width - 30, box.height / 2)
+            verify(box.checked && box.Accessible.checked)
+            compare(problems(), [])
+            mouseClick(named("Pick an icon"))
+            tryVerify(() => all(item => item.iconId !== undefined && item.activeFocus && item instanceof T.Button).length === 1)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => !setup.picking)
+            verify(box.checked)
+            compare(setup.handle, "school")
+            fields()[1].forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(setup.passwords, ["abc"])
         }
 
         function test_create() {
@@ -112,7 +167,12 @@ Item {
             verify(named("Pick an icon").activeFocus)
             keyClick(Qt.Key_Tab)
             verify(named("Choose a picture").activeFocus)
-            fields()[0].forceActiveFocus()
+            keyClick(Qt.Key_Tab)
+            verify(warning().activeFocus)
+            keyClick(Qt.Key_Space)
+            verify(warning().checked)
+            keyClick(Qt.Key_Tab)
+            verify(fields()[0].activeFocus)
             type("abc d")
             keyClick(Qt.Key_Tab)
             keyClick(Qt.Key_Tab)
@@ -138,6 +198,7 @@ Item {
 
         function test_refused() {
             open(true)
+            mouseClick(warning())
             setup.handle = "school"
             for (const field of fields()) {
                 field.forceActiveFocus()
@@ -170,6 +231,7 @@ Item {
         }
         function test_handleProblems(data) {
             open(true)
+            mouseClick(warning())
             setup.handle = data.text
             compare(problems(), data.atOnce ? [data.problem] : [])
             for (const field of fields()) {
@@ -194,6 +256,8 @@ Item {
 
         function test_passwordProblems() {
             open(true)
+            mouseClick(warning())
+            named("Handle").forceActiveFocus()
             setup.handle = "school"
             keyClick(Qt.Key_Return)
             compare(problems(), ["Type a password."])

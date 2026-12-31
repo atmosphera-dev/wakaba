@@ -3,6 +3,7 @@
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 // Asks for what a new profile needs: a handle, a picture and a password. Which
 // handles and pictures are possible is decided outside.
@@ -71,6 +72,8 @@ LeafPane {
         handleBox.clear()
         password.startOver()
         again.startOver()
+        warning.checked = false
+        warningProblem.visible = false
         tried = false
         sent = false
         passwordProblem = CreateProfilePage.PasswordProblem.None
@@ -78,9 +81,18 @@ LeafPane {
             handleBox.forceActiveFocus(Qt.OtherFocusReason)
     }
 
+    function confirmedPasswordWarning(): bool {
+        if (warning.checked)
+            return true
+        warningProblem.visible = true
+        warning.forceActiveFocus(Qt.TabFocusReason)
+        warningProblem.announce()
+        return false
+    }
+
     // Creates the profile, or goes to the first field that needs a change.
     function submit() {
-        if (working)
+        if (working || !confirmedPasswordWarning())
             return
         tried = true
         if (handleProblem !== CreateProfilePage.HandleProblem.None) {
@@ -230,6 +242,63 @@ LeafPane {
             LeafText {
                 words: qsTr("This password unlocks just this profile.")
             }
+            T.CheckBox {
+                id: warning
+
+                text: qsTr("I know: only my password opens this profile. If I forget it, nobody can open it for me.")
+                enabled: !page.working
+                focusPolicy: Qt.StrongFocus
+                activeFocusOnTab: true
+                Layout.fillWidth: true
+                Layout.topMargin: 16
+                implicitHeight: implicitContentHeight + topPadding + bottomPadding
+                padding: 12
+                readonly property rect revealRectangle: Qt.rect(0, 0, width,
+                    warningProblem.visible ? warningProblem.y + warningProblem.height - y : height)
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: text
+                Accessible.checkable: true
+                Accessible.checked: checked
+                Accessible.description: warningProblem.visible ? warningProblem.text : ""
+                Accessible.onToggleAction: click()
+                onCheckedChanged: if (checked) warningProblem.visible = false
+
+                background: Rectangle {
+                    color: Theme.current
+                    radius: Theme.controlRadius
+                    FocusRing { visible: warning.visualFocus }
+                }
+                contentItem: RowLayout {
+                    spacing: 12
+                    Rectangle {
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        radius: 5
+                        color: warning.checked ? Theme.blue : Theme.card
+                        border.color: Theme.blue
+                        border.width: 2
+                        Layout.alignment: Qt.AlignTop
+                        Icon {
+                            anchors.centerIn: parent
+                            visible: warning.checked
+                            name: "check"
+                            size: 18
+                            color: Theme.onDeep
+                        }
+                    }
+                    LeafText {
+                        words: warning.text
+                        Layout.topMargin: 0
+                        Accessible.ignored: true
+                    }
+                }
+            }
+            ProblemText {
+                id: warningProblem
+                visible: false
+                text: qsTr("Please tick this first.")
+                Layout.topMargin: 8
+            }
             Entry {
                 label: qsTr("Password")
                 PasswordField {
@@ -269,32 +338,6 @@ LeafPane {
                 text: page.passwordProblem === CreateProfilePage.PasswordProblem.Different
                       ? qsTr("The passwords are not the same.") : ""
                 Layout.topMargin: 8
-            }
-            Rectangle {
-                color: Theme.current
-                radius: Theme.controlRadius
-                Layout.fillWidth: true
-                Layout.topMargin: 28
-                Layout.preferredHeight: warning.implicitHeight + 32
-
-                RowLayout {
-                    id: warning
-
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
-                    spacing: 14
-
-                    Icon {
-                        name: "alert"
-                        size: 22
-                        color: Theme.sourceInk
-                        Layout.alignment: Qt.AlignTop
-                    }
-                    LeafText {
-                        words: qsTr("%1 Nobody can get it back.")
-                        values: [qsTr("If you forget your password, everything in this profile is gone.")]
-                        Layout.topMargin: 0
-                    }
-                }
             }
             ProblemText {
                 id: failure

@@ -188,6 +188,8 @@ private:
             if (!field)
                 return false;
             typeInto(field, handle);
+            if (!confirmPasswordWarning(m_window))
+                return false;
             const auto inputs = passwordInputs(m_window);
             typeInto(inputs.first(), u"places-test"_s);
             typeInto(inputs.last(), u"places-test"_s);
