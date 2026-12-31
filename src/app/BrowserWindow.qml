@@ -51,17 +51,24 @@ Window {
     function noteStarted(started: real) {
         tabs?.noteStarted(tabs.activeTab, started)
     }
+    // Whether the kid fills in or is asked something over the pages.
+    readonly property bool occupied: shell.creating || shell.picking || pictureChooser.choosing
+                                     || placeAsks
+    function canChangePlace(): bool {
+        return !occupied && !(tabs?.activeAsks() ?? false)
+    }
     // A new tab in the place that is selected, for another program. For a locked profile it
     // waits behind the lock page. False if a form lies over that: it would be forgotten there.
     function openFromOutside(address: url, otherAddress: url, text: string, started: real): bool {
-        if (!currentOwner && shell.creating)
+        if (!current && shell.creating)
             return false
-        // What the kid fills in or is asked over the pages stays there.
-        if (!shell.creating && !shell.picking && !pictureChooser.choosing && !placeAsks) {
+        if (!occupied) {
             presentation.closeTransient()
             shell.leavePages()
         }
-        if (currentOwner)
+        if (String(address) === "" && text === "")
+            return true
+        if (current)
             currentOwner.openFromOutside(address, otherAddress, text, started)
         else
             entries.addLink(address, otherAddress, text, started)

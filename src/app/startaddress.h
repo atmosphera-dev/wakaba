@@ -19,13 +19,22 @@ struct StartAddress
     QString notAnAddress = {};
     // When it was given; see platform::startMoment(). Tabs are in this order.
     qint64 started = 0;
+    // See StartRequest.
+    QString place = {};
+    bool newWindow = false;
 
+    // Whether there is nothing to show.
     bool isEmpty() const { return address.first.isEmpty() && notAnAddress.isEmpty(); }
     bool operator==(const StartAddress &) const = default;
 };
 
 // What the arguments of the program, without its name, ask for, as it can be handed to the
-// program that runs already.
+// program that runs already. These can come before the address:
+//
+//   --place ID      where to open it; see Place
+//   --new-window    in a window of its own
+//
+// Without an address the place itself is shown.
 StartRequest startRequest(const QStringList &arguments);
 // What to show for that. Nothing in a request is trusted: it can come from another process.
 StartAddress startAddressOf(const StartRequest &request);

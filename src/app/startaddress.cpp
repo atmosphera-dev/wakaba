@@ -9,6 +9,8 @@
 
 namespace wakaba {
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 // It is only shown, so that the kid can correct it.
@@ -27,15 +29,26 @@ QString shownText(const QString &text)
 
 StartRequest startRequest(const QStringList &arguments)
 {
-    const QString text = arguments.join(u' ').trimmed();
-    if (text.isEmpty() || webAddress(text))
-        return {.text = text};
-    return {.text = shownText(text), .notAnAddress = true};
+    StartRequest request;
+    qsizetype next = 0;
+    for (; next < arguments.size(); ++next) {
+        if (arguments.at(next) == "--new-window"_L1)
+            request.newWindow = true;
+        else if (arguments.at(next) == "--place"_L1 && next + 1 < arguments.size())
+            request.place = arguments.at(++next);
+        else
+            break;
+    }
+    const QString text = arguments.sliced(next).join(u' ').trimmed();
+    request.notAnAddress = !text.isEmpty() && !webAddress(text);
+    request.text = request.notAnAddress ? shownText(text) : text;
+    return request;
 }
 
 StartAddress startAddressOf(const StartRequest &request)
 {
-    StartAddress start{.started = request.started};
+    StartAddress start{
+            .started = request.started, .place = request.place, .newWindow = request.newWindow};
     if (request.text.isEmpty())
         return start;
     const auto address = request.notAnAddress ? std::nullopt : webAddress(request.text);

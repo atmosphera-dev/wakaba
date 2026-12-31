@@ -53,7 +53,11 @@ public:
     void noteStarted(qint64 started);
     // The page that says that this text is no address.
     void openNotAnAddress(const QString &text);
-    // A new tab in what is shown, for another program. What the kid is asked or fills in there
+    // Selects a place for another program and opens the address there, in the first tab if that is
+    // unused. False if that would hide something the kid fills in or is asked.
+    bool openIn(const Place &place, const StartAddress &start);
+    // A new tab in what is shown, for another program. Without an address only the pages are
+    // shown. What the kid is asked or fills in there
     // stays in front. For a locked profile it waits behind the lock page. False if it can't
     // wait there, because the kid is making another profile.
     bool openFromOutside(const StartAddress &start);

@@ -89,6 +89,23 @@ void BrowserWindow::openNotAnAddress(const QString &text)
     QMetaObject::invokeMethod(m_window, "openNotAnAddress", Q_ARG(QString, text));
 }
 
+bool BrowserWindow::openIn(const Place &place, const StartAddress &start)
+{
+    if (EntryKind(m_entries.kind()) != place.kind || m_entries.profile() != place.profile) {
+        bool possible = false;
+        QMetaObject::invokeMethod(m_window, "canChangePlace", Q_RETURN_ARG(bool, possible));
+        if (!possible)
+            return false;
+        m_entries.show(place);
+    }
+    // First only what lies over the pages goes.
+    if (!openFromOutside({}))
+        return false;
+    m_entries.addLink(start.address.first, start.address.otherwise, start.notAnAddress,
+                      start.started);
+    return true;
+}
+
 bool BrowserWindow::openFromOutside(const StartAddress &start)
 {
     bool opened = false;

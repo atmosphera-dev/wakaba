@@ -51,7 +51,7 @@ private:
     {
         return [this](const StartRequest &request) {
             m_opened.append(request);
-            return true;
+            return Answer::Done;
         };
     }
 
@@ -102,7 +102,7 @@ private slots:
     {
         QFETCH(QString, text);
         QFETCH(QByteArray, activation);
-        const StartRequest request{text, activation, 1234567890123, text.isEmpty()};
+        const StartRequest request{text, activation, 1234567890123, text.isEmpty(), u"guest"_s, true};
         OnlyProgram running(m_folder->path(), name);
         QVERIFY(running.claim());
         running.serve(opens());
@@ -111,6 +111,23 @@ private slots:
         QTRY_COMPARE(next.taken.size(), 1);
         QCOMPARE(m_opened, QList{request});
         QCOMPARE(next.ownTurn.size(), 0);
+    }
+
+    void unknownPlace()
+    {
+        OnlyProgram running(m_folder->path(), name);
+        QVERIFY(running.claim());
+        running.serve([](const StartRequest &request) {
+            return request.place == u"gone" ? Answer::UnknownPlace : Answer::Done;
+        });
+        Start gone(m_folder->path(), {.text = u"1"_s, .place = u"gone"_s});
+        QSignalSpy refused(&gone.handing, &HandingOver::refused);
+        gone.handing.start();
+        Start next(m_folder->path(), {.text = u"2"_s});
+        next.handing.start();
+        QTRY_COMPARE(refused.size(), 1);
+        QTRY_COMPARE(next.taken.size(), 1);
+        QCOMPARE(gone.taken.size() + gone.ownTurn.size(), 0);
     }
 
     void onlyWholeRequestsAreTaken()
@@ -168,7 +185,7 @@ private slots:
             ++asked;
             if (possible)
                 m_opened.append(request);
-            return possible;
+            return possible ? Answer::Done : Answer::Later;
         });
         Start first(m_folder->path(), {u"1"_s, {}}, 100ms);
         first.handing.start();
@@ -191,7 +208,7 @@ private slots:
     {
         auto running = std::make_unique<OnlyProgram>(m_folder->path(), name);
         QVERIFY(running->claim());
-        running->serve([](const StartRequest &) { return false; });
+        running->serve([](const StartRequest &) { return Answer::Later; });
         Start waiting(m_folder->path(), {u"1"_s, {}});
         waiting.handing.start();
         QTest::qWait(200);
@@ -221,7 +238,7 @@ private slots:
         int asked = 0;
         running.serve([&](const StartRequest &) {
             ++asked;
-            return false;
+            return Answer::Later;
         });
         for (int i = 1; i <= 20; ++i) {
             auto start = std::make_unique<Start>(m_folder->path(), StartRequest{u"1"_s, {}});

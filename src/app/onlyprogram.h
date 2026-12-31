@@ -33,12 +33,26 @@ struct StartRequest
     // Whether the text is known to be no address. It may be shortened then, and must not be taken
     // for one because of that.
     bool notAnAddress = false;
+    // The id of the place where to open it; see Place. Without one it is where the kid is.
+    QString place = {};
+    // In a window of its own.
+    bool newWindow = false;
 
     bool operator==(const StartRequest &) const = default;
 
     // No argument of a program can be longer on Linux, so nothing is ever cut off.
     static constexpr qsizetype longestText = 128 * 1024;
     static constexpr qsizetype longestActivation = 1024;
+    static constexpr qsizetype longestPlace = 64;
+};
+
+// What becomes of a request.
+enum class Answer {
+    Done,
+    // Not now; it is asked for again.
+    Later,
+    // There is no such place, perhaps not any more. Nothing was opened.
+    UnknownPlace,
 };
 
 // How a request travels.
@@ -64,8 +78,8 @@ public:
     // Where the one that is it can be reached.
     QString address() const { return m_address; }
 
-    // Does what a request asks for. False when that can't be now; then goOn() has to follow.
-    using Open = std::function<bool(const StartRequest &)>;
+    // Does what a request asks for. After Later, goOn() has to follow.
+    using Open = std::function<Answer(const StartRequest &)>;
     // Whoever came first is served first.
     void serve(Open open);
     // Tries again what was not possible before.
@@ -111,6 +125,8 @@ public:
 signals:
     // The other one has done it.
     void taken();
+    // The other one knows no such place.
+    void refused();
     // There is no other one any more, and the program has claimed to be it.
     void ownTurn();
     // The other one has been silent for longer than the patience. This goes on trying.

@@ -17,11 +17,14 @@ class ProblemWindow : public QObject
     Q_OBJECT
 
 public:
+    // In the order of ProblemWindow.qml.
     enum class Problem {
         // The engine didn't start.
         CannotStart,
         // The Wakaba that runs already is silent.
         NoAnswer,
+        // Something should open in a place that doesn't exist.
+        UnknownPlace,
     };
 
     explicit ProblemWindow(Problem problem, QObject *parent = nullptr);

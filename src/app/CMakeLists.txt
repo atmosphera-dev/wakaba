@@ -23,6 +23,7 @@ qt_add_qml_module(wakaba_app
         onlyprogram.cpp onlyprogram.h
         openentries.cpp openentries.h
         pagereader.cpp pagereader.h
+        place.cpp place.h
         problemwindow.cpp problemwindow.h
         profileholders.cpp profileholders.h
         startaddress.cpp startaddress.h

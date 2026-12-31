@@ -47,6 +47,8 @@ private slots:
                                 << u"Close"_s;
         QTest::newRow("silent") << int(Problem::NoAnswer) << u"Wakaba doesn't answer"_s
                                 << u"Stop waiting"_s;
+        QTest::newRow("place") << int(Problem::UnknownPlace) << u"This profile is gone"_s
+                               << u"Close"_s;
     }
 
     void saysWhatIsWrong()

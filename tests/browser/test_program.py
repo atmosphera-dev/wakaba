@@ -162,7 +162,7 @@ class Run:
     In the same directory it is another start in the same session.
     """
 
-    def __init__(self, directory, address=None, changes=None):
+    def __init__(self, directory, address=None, changes=None, options=()):
         self.home = Path(directory) / 'home'
         self.temporary = Path(directory) / 'tmp'
         self.home.mkdir(exist_ok=True)
@@ -176,7 +176,7 @@ class Run:
         }
         environment = with_own_runtime_folder(environment, Path(directory) / 'run')
         environment |= changes or {}
-        arguments = [program] if address is None else [program, address]
+        arguments = [program, *options, *([] if address is None else [address])]
         self.process = subprocess.Popen(arguments, env=environment, cwd=self.home)
 
     def window(self):
@@ -205,12 +205,12 @@ class TestProgram(unittest.TestCase):
         wait_for(run.window, 'the window')
         return run
 
-    def start_again(self, name, path=None, changes=None):
+    def start_again(self, name, path=None, changes=None, options=()):
         """Another start in that session, perhaps the first one."""
         directory = Path(self.directory) / name
         directory.mkdir(exist_ok=True)
         address = None if path is None else f'http://127.0.0.1:{self.pages.server_port}/{path}'
-        run = Run(directory, address, changes)
+        run = Run(directory, address, changes, options)
         self.addCleanup(run.process.wait)
         self.addCleanup(run.process.kill)
         return run
@@ -319,6 +319,34 @@ class TestProgram(unittest.TestCase):
         for path in ('1', '2'):
             run = self.start_again('one', path, {'TMPDIR': '/nowhere'})
             self.assertEqual(self.dismiss(run), 1)
+        self.assertEqual(self.pages.asked, [])
+
+    def test_places(self):
+        def start(*options):
+            """In the same session, with these options before the address."""
+            self.pages.asked.clear()
+            page = f'http://127.0.0.1:{self.pages.server_port}/{len(options)}'
+            return self.start_again('one', options=[*options, page])
+
+        # The first one starts Wakaba, the others hand over.
+        run = start('--place', 'guest')
+        wait_for(run.window, 'the window')
+        wait_for(lambda: self.pages.asked == ['/2'], 'the page')
+        self.assertEqual(start('--place', 'none').process.wait(timeout=30), 0)
+        wait_for(lambda: self.pages.asked == ['/2'], 'the page')
+        self.assertEqual(len(run.windows()), 1)
+        two = start('--place', 'none', '--new-window')
+        self.assertEqual(two.process.wait(timeout=30), 0)
+        wait_for(lambda: len(run.windows()) == 2, 'another window')
+        wait_for(lambda: self.pages.asked == ['/3'], 'the page')
+        gone = '6a1f0f58-7a3b-4c55-9e0c-1d2f3a4b5c6d'
+        self.assertEqual(self.dismiss(start('--place', gone)), 4)
+        self.assertEqual(self.pages.asked, [])
+        self.assertEqual(len(run.windows()), 2)
+        run.process.terminate()
+        run.process.wait(timeout=30)
+        # Nobody runs any more, and that one doesn't start the engine for nothing.
+        self.assertEqual(self.dismiss(start('--place', gone)), 4)
         self.assertEqual(self.pages.asked, [])
 
     def test_silent_program(self):

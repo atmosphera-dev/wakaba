@@ -20,9 +20,13 @@
 namespace wakaba {
 
 BrowserWindows::BrowserWindows(Engine *engine, QObject *parent)
-    : BrowserWindows(engine, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
-                     parent)
+    : BrowserWindows(engine, usualFolder(), parent)
 {
+}
+
+QString BrowserWindows::usualFolder()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
 
 BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, QObject *parent)
@@ -81,6 +85,10 @@ BrowserWindow *BrowserWindows::openInitial(const QUrl &address, const QUrl &othe
 
 BrowserWindow *BrowserWindows::openInitial(const StartAddress &start)
 {
+    if (!start.place.isEmpty()) {
+        const auto place = placeIn(m_registry, start.place);
+        return place ? openIn(*place, start) : nullptr;
+    }
     BrowserWindow *opened = start.notAnAddress.isEmpty()
             ? openInitial(start.address.first, start.address.otherwise)
             : open(EntryKind::NoProfile);
@@ -91,23 +99,41 @@ BrowserWindow *BrowserWindows::openInitial(const StartAddress &start)
     return opened;
 }
 
-bool BrowserWindows::openFromOutside(const StartAddress &start, const QByteArray &activation)
+BrowserWindow *BrowserWindows::openIn(const Place &place, const StartAddress &start)
+{
+    auto window = make();
+    window->entries()->show(place);
+    window->entries()->addLink(start.address.first, start.address.otherwise, start.notAnAddress,
+                               start.started);
+    return add(std::move(window), false);
+}
+
+Answer BrowserWindows::openFromOutside(const StartAddress &start, const QByteArray &activation)
 {
     if (m_windows.isEmpty())
-        return false;
+        return Answer::Later;
+    const auto place = placeIn(m_registry, start.place);
+    if (!place && !start.place.isEmpty())
+        return Answer::UnknownPlace;
     platform::setActivation(activation);
     if (m_closing.isBusy()) {
         m_closing.showQuestion();
-        return false;
+        return Answer::Later;
     }
     BrowserWindow *window = lastUsed();
-    if (start.isEmpty())
+    if (start.newWindow) {
+        const WindowEntries *used = window->entries();
+        window = openIn(place.value_or(Place{EntryKind(used->kind()), used->profile()}), start);
+    } else if (place) {
+        if (!window->openIn(*place, start))
+            window = openIn(*place, start);
+    } else if (start.isEmpty())
         window = openAnother();
     else if (!window->openFromOutside(start))
         window = openInitial(start);
     if (window)
         window->bringForward();
-    return true;
+    return Answer::Done;
 }
 
 BrowserWindow *BrowserWindows::open(EntryKind kind, const QUuid &profile, const QUrl &address,
