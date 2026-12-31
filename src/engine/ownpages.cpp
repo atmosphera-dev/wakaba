@@ -196,10 +196,10 @@ void OwnPageAnswers::setOffer(const Offer &offer)
     m_offer = offer;
 }
 
-SiteAnswer OwnPageAnswers::lastRefusal() const
+SiteAnswer OwnPageAnswers::refusalAt(const QUrl &address) const
 {
     const QMutexLocker lock(&m_mutex);
-    return m_refusal;
+    return isSameDocument(address, m_closed) ? m_refusal : SiteAnswer::Opens;
 }
 
 void OwnPageAnswers::expect(const QString &html)
@@ -234,8 +234,9 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
     if (site && refusal == SiteAnswer::Opens)
         return new Refusal;
     const QMutexLocker lock(&m_mutex);
-    m_refusal = refusal;
     if (site) {
+        m_closed = address;
+        m_refusal = refusal;
         m_answered = true;
         return new Answer(closedPage(*site, refusal, m_offer).toUtf8());
     }
@@ -461,7 +462,7 @@ bool OwnPages::arrived(const QUrl &address)
         setShown(false, false);
         return true;
     }
-    m_refusal = m_answers->lastRefusal();
+    m_refusal = m_answers->refusalAt(address);
     if (!m_answers->wasAnswered())
         setAttempts({}, {});
     setShown(m_answers->wasAnswered(), false);

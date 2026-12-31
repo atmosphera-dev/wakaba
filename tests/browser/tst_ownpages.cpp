@@ -447,6 +447,21 @@ private slots:
         QCOMPARE(setup.pages.refusal(), SiteAnswer::Opens);
     }
 
+    // Alloy can ask for an earlier page only after the newest one.
+    void lateRequestDoesNotChangeTheRefusal()
+    {
+        Setup setup;
+        const auto sites = std::make_shared<SiteGate>();
+        sites->setLists({.blocked = {u"site.example"_s}});
+        setup.pages.setSites(sites);
+        const QUrl closed = OwnPages::closedAddress(m_site);
+        QVERIFY(setup.pages.allows(m_other, Source::Wakaba));
+        QVERIFY(setup.request(closed));
+        QVERIFY(!setup.pages.answers()->handlerFor(m_other));
+        setup.pages.arrived(closed);
+        QCOMPARE(setup.pages.refusal(), SiteAnswer::Blocked);
+    }
+
     // The page that opened this one has a hold on it, and can send it somewhere.
     void othersCantUseTheLinks()
     {

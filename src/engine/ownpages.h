@@ -55,8 +55,9 @@ public:
     void setOffer(const Offer &offer);
     // What everything else in the page is asked about; see partHandler().
     const std::shared_ptr<const SiteGate> &sites() const { return m_sites; }
-    // Why the last answer was that page.
-    SiteAnswer lastRefusal() const;
+    // Why the page at this address is that page. Opens when it isn't. Requests can come out of
+    // order, so the last answer may have been about another one.
+    SiteAnswer refusalAt(const QUrl &address) const;
 
     // A page is about to be requested. With html, the answer is that and not the site's.
     void expect(const QString &html = {});
@@ -73,6 +74,8 @@ private:
     const std::shared_ptr<const SiteGate> m_sites;
     mutable QMutex m_mutex;
     Offer m_offer;
+    // The last one of these pages that was answered, and why.
+    QUrl m_closed;
     SiteAnswer m_refusal = SiteAnswer::Opens;
     QByteArray m_html;
     QUrl m_redirect;
