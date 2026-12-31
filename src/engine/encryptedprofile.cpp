@@ -5,6 +5,7 @@
 
 #include "contexts_p.h"
 #include "profilepreferences.h"
+#include "siterequests.h"
 
 #include "include/alloy/alloy_request_context.h"
 #include "include/cef_cookie.h"
@@ -124,8 +125,9 @@ AlloyCalls AlloyCalls::real()
         return AlloyCreateProfile(folder.toStdString(), password);
     };
     calls.open = [](const QString &folder) { return AlloyOpenProfile(folder.toStdString()); };
-    calls.makeContext = [](CefRefPtr<AlloyProfile> profile, ContextReady ready) {
-        if (!AlloyCreateEncryptedRequestContext(profile, nullptr, new ContextReply(ready)))
+    calls.makeContext = [](CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready) {
+        if (!AlloyCreateEncryptedRequestContext(profile, siteContextHandler(std::move(sites)),
+                                                new ContextReply(ready)))
             ready(false, nullptr);
     };
     calls.flushCookies = [](CefRefPtr<CefRequestContext> context, std::function<void()> completed) {
@@ -320,14 +322,17 @@ bool EncryptedProfile::setSettings(const ProfileSettings &settings)
     if (!before || !profilepreferences::write(m_context->native().context, settings)) {
         return false;
     }
-    if (applyAutoLock(settings.autoLock)) {
-        if (settings.sites != before->sites)
+    const CefRefPtr<CefRequestContext> native = m_context->native().context;
+    const bool isOther = settings.sites != before->sites;
+    if (applyAutoLock(settings.autoLock) && (!isOther || tellEngine(native, settings.sites))) {
+        if (isOther)
             m_context->setSites(settings.sites);
         return true;
     }
     // A saved choice is not applied if Alloy refuses its runtime policy.
-    profilepreferences::write(m_context->native().context, *before);
+    profilepreferences::write(native, *before);
     applyAutoLock(before->autoLock);
+    tellEngine(native, before->sites);
     return false;
 }
 
@@ -416,20 +421,23 @@ void EncryptedProfile::finishOpening(bool creating, const Opened &opened, const 
     // Until the encrypted choice is known, an extra password is safer than
     // leaving a profile open across a system event.
     if (!applyAutoLock({})) {
-        finishContext(m_opening, creating, nullptr, false, answer);
+        finishContext(m_opening, creating, nullptr, false, {}, answer);
         return;
     }
-    m_alloy.makeContext(m_profile,
-                        [self = QPointer(this), opening = m_opening, creating,
+    const auto sites = std::make_shared<SiteGate>();
+    // Until the lists are known.
+    sites->setLists({.unreadable = QStringLiteral("not read yet")});
+    m_alloy.makeContext(m_profile, sites,
+                        [self = QPointer(this), opening = m_opening, creating, sites,
                          answer](bool ok, CefRefPtr<CefRequestContext> context) {
                             if (self)
-                                self->finishContext(opening, creating, context, ok, answer);
+                                self->finishContext(opening, creating, context, ok, sites, answer);
                         });
 }
 
 void EncryptedProfile::finishContext(int opening, bool creating,
                                      CefRefPtr<CefRequestContext> context, bool ok,
-                                     const Answer &answer)
+                                     const std::shared_ptr<SiteGate> &sites, const Answer &answer)
 {
     if (m_phase != Phase::Opening || m_opening != opening) {
         // Locked in the meantime.
@@ -439,7 +447,7 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     const auto stored =
             context ? profilepreferences::read(context) : std::optional(ProfileSettings());
     if (!ok || m_profile->GetState() != ALLOY_PROFILE_UNLOCKED || !stored
-        || !applyAutoLock(stored->autoLock)) {
+        || !applyAutoLock(stored->autoLock) || (context && !tellEngine(context, stored->sites))) {
         if (creating) {
             // The profile exists, but can't be used now.
             startLocking();
@@ -464,7 +472,8 @@ void EncryptedProfile::finishContext(int opening, bool creating,
             self->saveCookiesSoon();
     };
     // Before any page can be opened.
-    native->sites->setLists(stored->sites);
+    native->sites = sites;
+    sites->setLists(stored->sites);
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;
     emit contextChanged();

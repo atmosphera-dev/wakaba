@@ -18,6 +18,8 @@ public:
 
     SiteAnswer page(const QUrl &address) const;
     SiteAnswer part(const QUrl &address) const;
+    // Whether part() can say no at all.
+    bool refusesParts() const;
 
 private:
     SiteLists lists() const;

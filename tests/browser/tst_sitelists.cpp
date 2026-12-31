@@ -457,7 +457,7 @@ private slots:
         QVERIFY(refuses(stores, blockedWords));
         QTest::qWait(300);
         QVERIFY(refuses(stores, blockedWords));
-        QCOMPARE(m_sites.asked.filter(u"/page"_s), QStringList());
+        QCOMPARE(m_sites.asked, QStringList());
     }
 
     // Wakaba's page can name the other profiles, so nobody else may read or use it.
@@ -492,6 +492,177 @@ private slots:
         QVERIFY(waitFor([&] { return arrived.size() > 0; }));
         QVERIFY(!page->isOwnPage());
         QVERIFY(waitFor([&] { return !text().contains(blockedWords); }));
+    }
+
+    // Row 7: nothing comes from a blocked site, however a page asks for it. Alloy doesn't do more
+    // than this: it asks for no icons, manifests, pings or beacons, and opens nothing ahead.
+    void everyPart_data()
+    {
+        QTest::addColumn<QString>("script");
+        const auto row = [](const char *name, const char *script) {
+            QTest::newRow(name) << QString::fromLatin1(script);
+        };
+        // HTTP is the blocked site, WS the same as a socket, OWN the site of the page.
+        const auto element = [&](const char *name, const QByteArray &html) {
+            row(name, "document.body.insertAdjacentHTML('beforeend', `" + html + "`)");
+        };
+        element("picture", "<img src='HTTP/a.png'>");
+        element("picture set", "<img srcset='HTTP/a.png 1x'>");
+        element("picture in a drawing", "<svg><image href='HTTP/a.png'/></svg>");
+        element("background", "<p style='background:url(HTTP/a.png)'>x</p>");
+        element("cursor", "<style>body{cursor:url(HTTP/a.png),auto}</style>");
+        element("style sheet", "<link rel=stylesheet href='HTTP/a.css'>");
+        element("imported style sheet", "<style>@import url(HTTP/a.css);</style>");
+        element("font",
+                "<style>@font-face{font-family:f;src:url(HTTP/a.ttf)}</style>"
+                "<p style='font-family:f'>x</p>");
+        element("video", "<video src='HTTP/a.mp4' autoplay muted></video>");
+        element("video poster", "<video poster='HTTP/a.png'></video>");
+        element("sound", "<audio src='HTTP/a.mp3' preload=auto></audio>");
+        element("subtitles", "<video crossorigin src='x'><track default src='HTTP/a.vtt'></video>");
+        element("frame", "<iframe src='HTTP/page'></iframe>");
+        element("frame in a sandbox", "<iframe sandbox src='HTTP/page'></iframe>");
+        element("object", "<object data='HTTP/page'></object>");
+        element("embedded", "<embed src='HTTP/a.svg' type='image/svg+xml'>");
+        element("picture in a written frame",
+                "<iframe srcdoc=\"<img src='HTTP/a.png'>\"></iframe>");
+        element("frame that moves on", "<iframe src='OWN/to?HTTP/page'></iframe>");
+        element("preload", "<link rel=preload as=image href='HTTP/a.png'>");
+        element("prefetch", "<link rel=prefetch href='HTTP/a.png'>");
+        element("module preload", "<link rel=modulepreload href='HTTP/a.js'>");
+        element("redirected picture", "<img src='OWN/to?HTTP/a.png'>");
+        element("twice redirected picture", "<img src='OWN/to?OWN/to?HTTP/a.png'>");
+        const auto script = [&](const char *name, const QByteArray &attributes) {
+            row(name,
+                "document.body.append(Object.assign(document.createElement('script'), " + attributes
+                        + "))");
+        };
+        script("script", "{src: 'HTTP/a.js'}");
+        script("module", "{type: 'module', src: 'HTTP/a.js'}");
+        script("imported module", "{type: 'module', textContent: 'import \"HTTP/a.js\"'}");
+        row("import()", "import('HTTP/a.js')");
+        row("fetch", "fetch('HTTP/a')");
+        row("fetch that lasts", "fetch('HTTP/a', {keepalive: true, mode: 'no-cors'})");
+        row("redirected fetch", "fetch('OWN/to?HTTP/a', {mode: 'no-cors'})");
+        row("request", "{ const r = new XMLHttpRequest; r.open('GET', 'HTTP/a'); r.send() }");
+        row("event stream", "new EventSource('HTTP/a')");
+        row("socket", "new WebSocket('WS/a')");
+        row("sent form in a frame",
+            "document.body.insertAdjacentHTML('beforeend', `<iframe name=f></iframe>"
+            "<form id=g target=f method=post action='HTTP/a'></form>`); g.submit()");
+        const auto worker = [&](const char *name, const QByteArray &make, const QByteArray &code) {
+            row(name, make + "('/script?" + code.toPercentEncoding("()/:'") + "')");
+        };
+        worker("worker", "new Worker", "fetch(\"HTTP/a\",{mode:\"no-cors\"})");
+        worker("worker's import", "new Worker", "importScripts(\"HTTP/a.js\")");
+        worker("worker's socket", "new Worker", "new WebSocket(\"WS/a\")");
+        worker("worker's redirect", "new Worker", "fetch(\"/to?HTTP/a\",{mode:\"no-cors\"})");
+        worker("shared worker", "new SharedWorker", "fetch(\"HTTP/a\",{mode:\"no-cors\"})");
+        worker("shared worker's socket", "new SharedWorker", "new WebSocket(\"WS/a\")");
+        worker("service worker", "navigator.serviceWorker.register",
+               "/*ROUND*/fetch(\"HTTP/a\",{mode:\"no-cors\"})");
+        worker("service worker's import", "navigator.serviceWorker.register",
+               "/*ROUND*/importScripts(\"HTTP/a.js\")");
+        worker("service worker's socket", "navigator.serviceWorker.register",
+               "/*ROUND*/new WebSocket(\"WS/a\")");
+        worker("service worker's redirect", "navigator.serviceWorker.register",
+               "/*ROUND*/fetch(\"/to?HTTP/a\",{mode:\"no-cors\"})");
+        row("report", "location.href = 'OWN/reporting?HTTP/a'");
+        row("header ahead", "location.href = 'OWN/hinting?HTTP/a.png'");
+        row("call",
+            "{ const c = new RTCPeerConnection({iceServers: [{urls: "
+            "'turn:HOST?transport=tcp', username: 'a', credential: 'a'}]});"
+            "c.createDataChannel('x'); c.createOffer().then(o => c.setLocalDescription(o)) }");
+    }
+    void everyPart()
+    {
+        QFETCH(QString, script);
+        SiteServer closed;
+        const auto tryIt = [&](const QString &round, int time) {
+            const QUrl there = closed.address(games, {});
+            QString code = script;
+            code.replace(u"HTTP"_s, there.toString())
+                    .replace(u"WS"_s, u"ws://"_s + there.authority())
+                    .replace(u"HOST"_s, there.authority())
+                    .replace(u"OWN"_s, m_sites.address(classroom, {}).toString())
+                    .replace(u"ROUND"_s, round);
+            closed.connections = 0;
+            run(view(), code);
+            return waitFor([&] { return closed.connections > 0; }, time);
+        };
+        // That it leads there at all is worth knowing.
+        QVERIFY2(tryIt(u"first"_s, patience), "This way leads nowhere");
+        QVERIFY(setLists(blocking({games})));
+        // Shared workers end with their pages.
+        QVERIFY(visit(docs));
+        QVERIFY(visit(classroom));
+        QVERIFY(!tryIt(u"second"_s, 1500));
+        QCOMPARE(closed.connections, 0);
+    }
+
+    // Where a rule is needed below another one.
+    void socketsKeepToExceptions_data()
+    {
+        QTest::addColumn<SiteLists>("lists");
+        QTest::addColumn<QString>("site");
+        QTest::addColumn<bool>("opens");
+        const QString good = u"good."_s + games;
+        const QString bad = u"bad."_s + good;
+        const SiteLists both{.blocked = {games, bad}, .allowed = {good, classroom}};
+        QTest::newRow("blocked") << both << games << false;
+        QTest::newRow("below it") << both << u"other."_s + games << false;
+        QTest::newRow("allowed below it") << both << good << true;
+        QTest::newRow("below that") << both << u"more."_s + good << true;
+        QTest::newRow("blocked below that") << both << bad << false;
+        QTest::newRow("deep below a blocked name") << blocking({bad}) << u"a.b."_s + bad << false;
+    }
+    void socketsKeepToExceptions()
+    {
+        QFETCH(SiteLists, lists);
+        QFETCH(QString, site);
+        QFETCH(bool, opens);
+        SiteServer server;
+        QVERIFY(setLists(lists));
+        // Alloy takes a moment for its filters.
+        QTest::qWait(500);
+        run(view(), u"new WebSocket('ws://%1/a')"_s.arg(server.address(site, {}).authority()));
+        QCOMPARE(waitFor([&] { return server.connections > 0; }, opens ? patience : 1500), opens);
+    }
+
+    // Row 6 of the plan: the list of allowed sites is only about pages.
+    void allowedSitesKeepTheirParts()
+    {
+        QVERIFY(setLists(allowing({classroom})));
+        SiteServer other;
+        run(view(),
+            u"new Image().src = '%1'; new WebSocket('ws://%2/a')"_s.arg(
+                    other.address(games, u"/a.png"_s).toString(),
+                    other.address(games, {}).authority()));
+        QVERIFY(waitFor([&] { return other.connections == 2; }));
+    }
+
+    void listsHoldAfterUnlocking()
+    {
+        QVERIFY(setLists({.blocked = {games}, .allowed = {classroom}}));
+        ProfileSessions &sessions = *m_windows->sessions();
+        sessions.lockAll(ProfileSession::LockReason::Closing);
+        QVERIFY(waitFor([&] { return sessions.allLocked(); }, 4 * patience));
+        QVERIFY(sessions.session(m_id)->unlock(testPassword()));
+        m_windows->holders()->expect(m_opened->entries()->window(), m_id);
+        QVERIFY(waitFor([&] { return m_engine.profiles()->context(m_id) && view(); },
+                        4 * patience));
+        m_opened->entries()->select(EntryKind::Profile, m_id);
+        QVERIFY(open(m_sites.address(docs)));
+        QVERIFY(refuses(docs, notAllowedWords));
+        QVERIFY(open(m_sites.address(games)));
+        QVERIFY(refuses(games, blockedWords));
+        QVERIFY(visit(classroom));
+        SiteServer closed;
+        run(view(),
+            u"new Image().src = '%1'; new WebSocket('ws://%2/a')"_s.arg(
+                    closed.address(games, u"/a.png"_s).toString(),
+                    closed.address(games, {}).authority()));
+        QVERIFY(!waitFor([&] { return closed.connections > 0; }, 1500));
     }
 
     // Guest and No profile have none.

@@ -80,8 +80,9 @@ public:
     {
         AlloyCalls calls = AlloyCalls::real();
         calls.makeContext = [this, make = calls.makeContext](CefRefPtr<AlloyProfile> profile,
+                                                             AlloyCalls::Sites sites,
                                                              AlloyCalls::ContextReady ready) {
-            make(profile, [this, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
+            make(profile, sites, [this, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
                 if (ok && context)
                     m_profiles.insert(context.get(), profile);
                 ready(ok, context);

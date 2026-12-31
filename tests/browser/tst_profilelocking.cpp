@@ -38,7 +38,7 @@ public:
         result.open = [this](const QString &folder) {
             return CefRefPtr<AlloyProfile>(native.value(QUuid(QFileInfo(folder).fileName())));
         };
-        result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+        result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
             ready(true, nullptr);
         };
         result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {

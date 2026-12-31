@@ -43,6 +43,8 @@ public:
     // For the page about a site that may not be shown: whether there is something to go back
     // to, and the mark that makes its links work.
     void setLinks(bool wayBack, const QString &mark);
+    // What everything else in the page is asked about; see partHandler().
+    const std::shared_ptr<const SiteGate> &sites() const { return m_sites; }
     // Why the last answer was that page.
     SiteAnswer lastRefusal() const;
 

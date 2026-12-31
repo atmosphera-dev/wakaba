@@ -51,7 +51,8 @@ bool isAboutNoSite(const QUrl &address)
 
 bool names(const QString &site, const QString &host)
 {
-    return host == site || host.endsWith(u'.' + site);
+    const qsizetype before = host.size() - site.size();
+    return host.endsWith(site) && (before == 0 || host.at(before - 1) == u'.');
 }
 
 // How long the longest name is that fits, or 0.
@@ -170,6 +171,32 @@ SiteAnswer answerForPart(const SiteLists &lists, const QUrl &address)
     const qsizetype blocked = fit(lists.blocked, host);
     return blocked > 0 && blocked >= fit(lists.allowed, host) ? SiteAnswer::Blocked
                                                               : SiteAnswer::Opens;
+}
+
+QStringList sitesWithoutExceptions(const SiteLists &lists)
+{
+    QStringList sites = lists.blocked;
+    sites.removeIf([&](const QString &blocked) {
+        return std::any_of(lists.allowed.cbegin(), lists.allowed.cend(),
+                           [&](const QString &allowed) { return names(blocked, allowed); });
+    });
+    return sites;
+}
+
+QString socketFilters(const SiteLists &lists)
+{
+    QStringList filters;
+    for (const QString &site : lists.blocked) {
+        // Otherwise the exception for the site above it would count.
+        const bool isBelow = fit(lists.allowed, site) > 0;
+        filters << u"||%1^$websocket%2"_s.arg(site, isBelow ? u",important"_s : QString());
+    }
+    for (const QString &site : lists.allowed) {
+        // An exception holds against ad lists as well, so there is none without a need.
+        if (fit(lists.blocked, site) > 0)
+            filters << u"@@||%1^$websocket"_s.arg(site);
+    }
+    return filters.join(u'\n');
 }
 
 } // namespace wakaba

@@ -25,7 +25,7 @@ struct BrowsingContext::Native
     CefRefPtr<CefRequestContext> context;
     OpenPages *pages = nullptr;
     // Shared with the pages, which can be closed later.
-    const std::shared_ptr<SiteGate> sites = std::make_shared<SiteGate>();
+    std::shared_ptr<SiteGate> sites = std::make_shared<SiteGate>();
     // Empty where nobody needs to know.
     std::function<void()> activity;
     std::function<void()> pageChange;

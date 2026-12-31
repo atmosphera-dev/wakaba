@@ -25,6 +25,12 @@ SiteAnswer SiteGate::page(const QUrl &address) const
     return answerForPage(lists(), address);
 }
 
+bool SiteGate::refusesParts() const
+{
+    const QMutexLocker lock(&m_mutex);
+    return !m_lists.blocked.isEmpty() || !m_lists.areReadable();
+}
+
 SiteAnswer SiteGate::part(const QUrl &address) const
 {
     return answerForPart(lists(), address);

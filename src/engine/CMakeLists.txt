@@ -42,6 +42,7 @@ qt_add_qml_module(wakaba_engine
         scriptwatch.cpp scriptwatch.h
         siteaddress.cpp siteaddress.h
         sitegate.cpp sitegate.h
+        siterequests.cpp siterequests.h
 )
 
 set_source_files_properties(engine.cpp PROPERTIES

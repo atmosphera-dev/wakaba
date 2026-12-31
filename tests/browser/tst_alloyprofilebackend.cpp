@@ -26,7 +26,7 @@ private:
             AlloyCalls result;
             result.create = [](const QString &, const CefString &) { return nullptr; };
             result.open = [this](const QString &) { return CefRefPtr<AlloyProfile>(alloy); };
-            result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+            result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
                 ready(true, nullptr);
             };
             result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {

@@ -7,6 +7,7 @@
 #include "openpages.h"
 #include "pagehandlers.h"
 #include "popuprequest_p.h"
+#include "siterequests.h"
 
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -374,10 +375,10 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame
 CefRefPtr<CefResourceRequestHandler>
 PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                       CefRefPtr<CefRequest> request, bool isNavigation, bool,
-                                      const CefString &, bool &)
+                                      const CefString &, bool &disableDefault)
 {
     if (!isNavigation || request->GetResourceType() != RT_MAIN_FRAME)
-        return nullptr;
+        return partHandler(m_answers->sites(), request, disableDefault);
     return m_answers->handlerFor(QUrl(toQString(request->GetURL())));
 }
 

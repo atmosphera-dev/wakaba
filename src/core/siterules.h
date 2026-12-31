@@ -62,4 +62,13 @@ SiteAnswer answerForPage(const SiteLists &lists, const QUrl &address);
 // allowed page needs what it has elsewhere.
 SiteAnswer answerForPart(const SiteLists &lists, const QUrl &address);
 
+// Two ways to tell the engine what the last function says, for what it doesn't ask about. Both
+// are weaker. The engine takes the first as whole domains or single names, without exceptions:
+// what has an allowed site below it is not in there.
+QStringList sitesWithoutExceptions(const SiteLists &lists);
+// And as filters for WebSockets, in the language of ad blockers. These know subdomains and
+// exceptions, but a site can only be blocked below one that is allowed, and not the other way
+// round once more.
+QString socketFilters(const SiteLists &lists);
+
 } // namespace wakaba

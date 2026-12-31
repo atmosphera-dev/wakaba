@@ -9,6 +9,7 @@
 #include "profilebackend.h"
 #include "profilesession.h"
 #include "profilesettings.h"
+#include "sitegate.h"
 
 #include "include/alloy/alloy_profile.h"
 #include "include/cef_request_context.h"
@@ -38,8 +39,10 @@ struct AlloyCalls
     // These two take their time and run in a worker thread.
     std::function<CefRefPtr<AlloyProfile>(const QString &folder, const CefString &password)> create;
     std::function<CefRefPtr<AlloyProfile>(const QString &folder)> open;
-    // Answers later.
-    std::function<void(CefRefPtr<AlloyProfile> profile, ContextReady ready)> makeContext;
+    // Answers later. What is asked for in the context has to keep to the lists of sites.
+    using Sites = std::shared_ptr<const SiteGate>;
+    std::function<void(CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready)>
+            makeContext;
     // True promises an asynchronous UI-thread completion event. False means
     // no callback was queued, not a successful flush.
     std::function<bool(CefRefPtr<CefRequestContext>, std::function<void()>)> flushCookies;
@@ -145,7 +148,7 @@ private:
     void startOpening(bool creating, std::function<Opened()> work, Answer answer);
     void finishOpening(bool creating, const Opened &opened, const Answer &answer);
     void finishContext(int opening, bool creating, CefRefPtr<CefRequestContext> context, bool ok,
-                       const Answer &answer);
+                       const std::shared_ptr<SiteGate> &sites, const Answer &answer);
     void answerLater(const Answer &answer, bool ok);
 
     void startLocking();

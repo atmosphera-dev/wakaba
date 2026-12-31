@@ -395,7 +395,7 @@ private slots:
         const auto context = m_engine.profiles()->context(m_id)->native().context;
         AlloyCalls calls;
         calls.open = [native](const QString &) { return CefRefPtr<AlloyProfile>(native); };
-        calls.makeContext = [context](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+        calls.makeContext = [context](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
             ready(true, context);
         };
         QThreadPool workers;
@@ -724,9 +724,10 @@ int main(int argc, char **argv)
     ContextGate contextGate;
     AlloyCalls calls = AlloyCalls::real();
     calls.makeContext = [&, make = calls.makeContext](CefRefPtr<AlloyProfile> profile,
+                                                      AlloyCalls::Sites sites,
                                                       AlloyCalls::ContextReady ready) {
-        contextGate.submit([&, profile, ready, make] {
-            make(profile, [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
+        contextGate.submit([&, profile, sites, ready, make] {
+            make(profile, sites, [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
                 if (ok)
                     native = profile;
                 ready(ok, context);

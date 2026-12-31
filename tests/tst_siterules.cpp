@@ -140,6 +140,37 @@ private slots:
         QTEST(answerForPart(lists, engineAddress(address)), "part");
     }
 
+    void forTheEngine_data()
+    {
+        QTest::addColumn<SiteLists>("lists");
+        QTest::addColumn<QStringList>("sites");
+        QTest::addColumn<QString>("filters");
+        const auto row = [](const char *name, const SiteLists &lists, const QStringList &sites,
+                            const QStringList &filters) {
+            QTest::newRow(name) << lists << sites << filters.join(u'\n');
+        };
+        const QString google = u"google.com"_s;
+        const QString classroom = u"classroom.google.com"_s;
+        row("nothing", {}, {}, {});
+        row("only allowed", {.allowed = {google}}, {}, {});
+        row("blocked", {.blocked = {google, u"10.0.0.1"_s}}, {google, u"10.0.0.1"_s},
+            {u"||google.com^$websocket"_s, u"||10.0.0.1^$websocket"_s});
+        row("others allowed", {.blocked = {google}, .allowed = {u"school.example"_s}}, {google},
+            {u"||google.com^$websocket"_s});
+        row("allowed below", {.blocked = {google}, .allowed = {classroom}}, {},
+            {u"||google.com^$websocket"_s, u"@@||classroom.google.com^$websocket"_s});
+        row("blocked below", {.blocked = {classroom}, .allowed = {google}}, {classroom},
+            {u"||classroom.google.com^$websocket,important"_s});
+        row("the same beginning", {.blocked = {google}, .allowed = {u"notgoogle.com"_s}}, {google},
+            {u"||google.com^$websocket"_s});
+    }
+    void forTheEngine()
+    {
+        QFETCH(SiteLists, lists);
+        QTEST(sitesWithoutExceptions(lists), "sites");
+        QTEST(socketFilters(lists), "filters");
+    }
+
     void unreadable()
     {
         const SiteLists lists = siteListsFromText(u"nonsense"_s);

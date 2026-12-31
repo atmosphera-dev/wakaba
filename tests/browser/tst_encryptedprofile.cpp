@@ -53,7 +53,7 @@ private:
                 ++opened;
                 return openWorks ? CefRefPtr<AlloyProfile>(alloy) : nullptr;
             };
-            result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::ContextReady ready) {
+            result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
                 contexts.push_back(ready);
             };
             result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
