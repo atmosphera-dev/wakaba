@@ -9,7 +9,7 @@ import QtQuick.Layouts
 import "Durations.js" as Durations
 
 // The settings of a profile, and those shared by everyone on the computer. It shows
-// the values it is given and reports what the kid wants instead.
+// the values it is given and reports the requested changes.
 LeafPane {
     id: page
     glyph: "settings"
@@ -23,6 +23,57 @@ LeafPane {
     // The profile. Without one these are the settings of No profile and Guest, or the global
     // ones if there are any.
     property string handle
+    property string profileId
+    property url picture
+    property string sitesSummary
+    property string downloadName
+    property bool managementBusy
+    property string managementProblem
+    property var checkHandle
+    signal renameRequested(string profileId, string handle, string newHandle)
+    signal deleteRequested(string profileId, string handle)
+    signal managementCanceled()
+
+    enum Section { Overview, Sites, Options, Rename, Delete }
+    property int section: SettingsPage.Section.Overview
+    readonly property bool managing: section === SettingsPage.Section.Rename
+                                     || section === SettingsPage.Section.Delete
+
+    function openSection(to: int, byKeyboard: bool) {
+        section = to
+        returnButton.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
+    }
+
+    function back(byKeyboard: bool) {
+        if (managementBusy)
+            return
+        const previous = section
+        const cancel = managing
+        section = SettingsPage.Section.Overview
+        const origin = previous === SettingsPage.Section.Sites ? sites
+                     : previous === SettingsPage.Section.Options ? options
+                     : previous === SettingsPage.Section.Rename ? rename : remove
+        origin.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
+        if (cancel)
+            managementCanceled()
+    }
+
+    function summary() {
+        const source = showSource ? qsTr("The source is on.") : qsTr("The source is off.")
+        const lock = lockMinutes === 0 ? qsTr("The lock timer is off.")
+                                      : qsTr("The profile locks after %1 without use.")
+                                          .arg(Durations.durationText(lockMinutes))
+        return qsTr("%1 %2").arg(source).arg(lock)
+    }
+
+    onProfileIdChanged: section = SettingsPage.Section.Overview
+    onHandleChanged: section = SettingsPage.Section.Overview
+    onVisibleChanged: if (!visible) section = SettingsPage.Section.Overview
+    Keys.onEscapePressed: event => {
+        event.accepted = section !== SettingsPage.Section.Overview
+        if (event.accepted)
+            back(true)
+    }
     // A SiteSettings supplied by the owner of the unlocked profile.
     property Component siteLists
     property int scope: SettingsPage.Scope.Profile
@@ -60,7 +111,23 @@ LeafPane {
                                    && (scope === SettingsPage.Scope.Global || !hasProfile)
     readonly property var group: groups[chosenGroup] ?? null
 
+    ProfileAction {
+        anchors.fill: parent
+        visible: page.managing
+        profileId: page.profileId
+        handle: page.handle
+        picture: page.picture
+        downloadName: page.downloadName
+        busy: page.managementBusy
+        problem: page.managementProblem
+        renaming: page.section === SettingsPage.Section.Rename
+        checkHandle: page.checkHandle
+        onCanceled: byKeyboard => page.back(byKeyboard)
+        onDeleteRequested: (id, handle) => page.deleteRequested(id, handle)
+        onRenameRequested: (id, handle, next) => page.renameRequested(id, handle, next)
+    }
     LeafColumn {
+        visible: !page.managing
         anchors.fill: parent
         widest: Theme.sheetWidth
 
@@ -68,6 +135,7 @@ LeafPane {
             spacing: 0
             Flow {
                 visible: page.hasProfile && page.groups.length > 0
+                         && page.section === SettingsPage.Section.Overview
                 spacing: 6
                 Layout.fillWidth: true
                 Layout.bottomMargin: 32
@@ -104,16 +172,102 @@ LeafPane {
                 visible: !page.global
                 spacing: 0
 
-                LeafHeading {
-                    text: page.hasProfile ? qsTr("Profile settings")
-                                          : qsTr("Settings for Guest and No profile")
-                }
-                LeafText {
-                    words: page.hasProfile ? qsTr("These choices only affect %1.")
-                                           : qsTr("Everyone on this computer shares these choices.")
-                    values: page.hasProfile ? [page.handle] : []
+                ColumnLayout {
+                    visible: page.hasProfile && page.section === SettingsPage.Section.Overview
+                    spacing: 0
+                    LeafHeading { text: qsTr("Profile settings") }
+                    ProfileIdentity {
+                        handle: page.handle
+                        picture: page.picture
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 18
+                        spacing: 12
+                        LeafButton {
+                            id: rename
+                            text: qsTr("Change handle")
+                            glyph: "pencil"
+                            onClicked: page.section = SettingsPage.Section.Rename
+                        }
+                        LeafButton {
+                            text: qsTr("Pick an icon")
+                            glyph: "picture"
+                            onClicked: page.pickerRequested()
+                        }
+                    }
+                    LeafHeading {
+                        section: true
+                        text: qsTr("Browsing")
+                        Layout.topMargin: 32
+                        Layout.bottomMargin: 12
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: links.implicitHeight + 2 * border.width
+                        color: Theme.card
+                        radius: Theme.controlRadius
+                        border.color: Theme.quietButtonBorder
+                        ColumnLayout {
+                            id: links
+                            anchors.fill: parent
+                            anchors.margins: parent.border.width
+                            spacing: 0
+                            ProfileLink {
+                                id: sites
+                                text: qsTr("Sites for %1").arg(page.handle)
+                                summary: page.sitesSummary
+                                onClicked: page.openSection(SettingsPage.Section.Sites, visualFocus)
+                            }
+                            LeafRule {
+                                Layout.topMargin: 0
+                                Layout.bottomMargin: 0
+                            }
+                            ProfileLink {
+                                id: options
+                                text: qsTr("Source, locking and pop-ups")
+                                summary: page.summary()
+                                onClicked: page.openSection(SettingsPage.Section.Options, visualFocus)
+                            }
+                        }
+                    }
+                    LeafRule { Layout.topMargin: 40 }
+                    DeleteProfileButton {
+                        id: remove
+                        onClicked: page.section = SettingsPage.Section.Delete
+                    }
                 }
                 LeafButton {
+                    id: returnButton
+                    visible: page.section !== SettingsPage.Section.Overview
+                    text: qsTr("Back to profile settings")
+                    glyph: "back"
+                    horizontalPadding: Theme.controlPadding
+                    edge: "transparent"
+                    fill: "transparent"
+                    Layout.bottomMargin: 12
+                    onClicked: page.back(visualFocus)
+                    ProfileNavigationPress {}
+                }
+                Loader {
+                    active: page.hasProfile && page.siteLists !== null
+                    visible: active && page.section === SettingsPage.Section.Sites
+                    sourceComponent: page.siteLists
+                    Layout.fillWidth: true
+                }
+            }
+            ColumnLayout {
+                visible: !page.global && (!page.hasProfile || page.section === SettingsPage.Section.Options)
+                spacing: 0
+                LeafHeading {
+                    text: page.hasProfile ? options.text : qsTr("Settings for Guest and No profile")
+                }
+                LeafText {
+                    visible: !page.hasProfile
+                    words: qsTr("Everyone on this computer shares these choices.")
+                }
+                LeafButton {
+                    visible: !page.hasProfile
                     text: qsTr("Pick an icon")
                     glyph: "picture"
                     Layout.topMargin: 14
@@ -221,13 +375,6 @@ LeafPane {
                     text: page.popupProblem
                     Layout.fillWidth: true
                     onTextChanged: if (text !== "") announce()
-                }
-                Loader {
-                    active: page.hasProfile && page.siteLists !== null
-                    visible: active
-                    sourceComponent: page.siteLists
-                    Layout.fillWidth: true
-                    Layout.topMargin: 34
                 }
             }
 

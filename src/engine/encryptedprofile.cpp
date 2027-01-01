@@ -4,6 +4,7 @@
 #include "encryptedprofile.h"
 
 #include "contexts_p.h"
+#include "deletefiles.h"
 #include "profilepreferences.h"
 #include "siterequests.h"
 
@@ -401,6 +402,22 @@ void EncryptedProfile::release()
     // The last reference writes to the disk when it goes.
     m_workers.start([profile = std::move(m_profile)]() mutable { profile = nullptr; });
     m_profile = nullptr;
+}
+
+void EncryptedProfile::remove(Answer answer)
+{
+    if (m_phase != Phase::Locked || m_working) {
+        answerLater(answer, false);
+        return;
+    }
+    if (m_profile)
+        m_profile->SetAutoLock(0, nullptr);
+    m_workers.start([this, folder = m_folder, profile = std::exchange(m_profile, nullptr),
+                     answer = std::move(answer)]() mutable {
+        // Before that, because the last reference writes to the disk when it goes.
+        profile = nullptr;
+        answerLater(answer, deleteWhatIsAt(folder));
+    });
 }
 
 void EncryptedProfile::startOpening(bool creating, std::function<Opened()> work, Answer answer)

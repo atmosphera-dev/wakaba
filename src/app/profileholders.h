@@ -3,12 +3,15 @@
 
 #pragma once
 
+#include "downloadlist.h"
 #include "openentries.h"
 #include "profilesessions.h"
 #include "profilesettingseditor.h"
 #include "siterecordsmodel.h"
 
 #include <QHash>
+#include <QPointer>
+#include <QStringList>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace wakaba {
@@ -48,6 +51,14 @@ public:
     // Each window looks at the records of a profile in its own way.
     Q_INVOKABLE wakaba::SiteRecordsModel *recordsOf(qint64 entry) const;
 
+    // What is being saved in an entry, from whoever has its tabs.
+    Q_INVOKABLE void watchDownloads(qint64 entry, wakaba::DownloadList *downloads);
+    // The names of the files that are being saved from a profile, in all windows.
+    Q_INVOKABLE QStringList savingIn(const QString &profile) const;
+
+signals:
+    void savingChanged();
+
 private:
     void refresh(const QUuid &profile);
     bool isWanted(const QUuid &profile) const;
@@ -63,6 +74,7 @@ private:
     WindowId m_expectingNew = 0;
     QHash<QUuid, ProfileSettingsEditor *> m_editors;
     QHash<EntryId, SiteRecordsModel *> m_models;
+    QHash<EntryId, QPointer<DownloadList>> m_downloads;
     bool m_willLook = false;
 };
 

@@ -132,6 +132,8 @@ public:
     // Lets go of Alloy's profile. To be called when it is locked, and before Alloy is
     // shut down. The profile can't be used after that.
     void release();
+    // The same, and then deletes its folder. This one can be tried again.
+    void remove(Answer answer);
 
 signals:
     void contextChanged();

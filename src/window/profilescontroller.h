@@ -51,6 +51,13 @@ class ProfilesController : public QObject
     Q_PROPERTY(int unlockAttempt READ unlockAttempt NOTIFY selectedChanged)
     Q_PROPERTY(bool changesLost READ changesLost NOTIFY selectedChanged)
 
+    // Changing its handle and deleting it. Its id, as a text, and what went wrong at the last
+    // try, in words. A profile that is half deleted can't be unlocked, only deleted again.
+    Q_PROPERTY(QString profileId READ profileId NOTIFY selectedChanged)
+    Q_PROPERTY(bool halfDeleted READ isHalfDeleted NOTIFY managementChanged)
+    Q_PROPERTY(bool removing READ isRemoving NOTIFY managementChanged)
+    Q_PROPERTY(QString managementProblem READ managementProblem NOTIFY managementChanged)
+
     // Its settings, or the defaults while it is locked. 0 minutes means never.
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY settingsChanged)
@@ -106,6 +113,11 @@ public:
     int unlockAttempt() const;
     bool changesLost() const { return m_sessions.changesLost(m_selected); }
 
+    QString profileId() const;
+    bool isHalfDeleted() const { return m_sessions.isHalfDeleted(m_selected); }
+    bool isRemoving() const { return m_sessions.isRemoving(m_selected); }
+    QString managementProblem() const { return m_managementProblem; }
+
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }
     bool lockWithComputer() const { return settings().autoLock.withComputer; }
@@ -126,6 +138,14 @@ public:
 
     // Why a new profile can't have this handle; see CreateProfilePage.HandleProblem.
     Q_INVOKABLE int handleProblem(const QString &handle) const;
+    // The same for another handle of the selected profile.
+    Q_INVOKABLE int newHandleProblem(const QString &handle) const;
+    // Both only do something while the selected profile is this one and still has this handle.
+    // To delete the rest of a half deleted one, its id is enough.
+    Q_INVOKABLE bool rename(const QString &id, const QString &handle, const QString &newHandle);
+    // At once and without a question. Whoever calls it has asked.
+    Q_INVOKABLE void remove(const QString &id, const QString &handle);
+    Q_INVOKABLE void forgetManagementProblem();
     // Takes the picture in a file. If it can't be used, the one there is stays.
     Q_INVOKABLE void choosePicture(const QUrl &file);
     Q_INVOKABLE void chooseIcon(const QString &id);
@@ -141,6 +161,7 @@ signals:
     void selectedChanged();
     void settingsChanged();
     void newProfileChanged();
+    void managementChanged();
     // From here, not from another window.
     void unlockStarted(const QUuid &id);
     void createStarted();
@@ -165,6 +186,9 @@ private:
     void onProfilesChanged();
     void onSessionChanged(const QUuid &id);
     void onUnlockRefused(const QUuid &id);
+    void onRemoveFinished(ProfileSessions::RemoveResult result, const QUuid &id);
+    bool isSelected(const QString &id, const QString &handle) const;
+    void setManagementProblem(const QString &problem);
     void onCreateFinished(ProfileSessions::CreateResult result, const QUuid &id);
 
     ProfileSessions &m_sessions;
@@ -175,6 +199,8 @@ private:
     // try, until the next one. Another window doesn't show that.
     QSet<QUuid> m_unlocking;
     QSet<QUuid> m_refused;
+    // Of the selected profile, and only here.
+    QString m_managementProblem;
 
     QSet<QString> m_otherIcons;
     std::optional<ProfilePicture> m_newPicture;

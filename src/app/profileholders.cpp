@@ -37,6 +37,11 @@ ProfileHolders::ProfileHolders(OpenEntries &entries, ProfileSessions &sessions,
         m_expectingNew = 0;
         lockUnheldLater();
     });
+    connect(&m_sessions, &ProfileSessions::removeFinished, this,
+            [this](ProfileSessions::RemoveResult result, const QUuid &profile) {
+                if (result == ProfileSessions::RemoveResult::Removed)
+                    m_entries.profileRemoved(profile);
+            });
 }
 
 ProfileHolders::~ProfileHolders() = default;
@@ -121,6 +126,10 @@ void ProfileHolders::add(const Entry &entry)
 
 void ProfileHolders::retire(const Entry &entry)
 {
+    if (const auto downloads = m_downloads.take(entry.id)) {
+        downloads->disconnect(this);
+        emit savingChanged();
+    }
     if (SiteRecordsModel *model = m_models.take(entry.id)) {
         model->retire();
         model->deleteLater();
@@ -135,6 +144,25 @@ void ProfileHolders::retire(const Entry &entry)
         editor->retire();
         editor->deleteLater();
     }
+}
+
+void ProfileHolders::watchDownloads(qint64 entry, DownloadList *downloads)
+{
+    if (!downloads || !m_entries.entry(entry))
+        return;
+    m_downloads[entry] = downloads;
+    connect(downloads, &DownloadList::savingChanged, this, &ProfileHolders::savingChanged);
+}
+
+QStringList ProfileHolders::savingIn(const QString &profile) const
+{
+    QStringList names;
+    const auto entries = m_entries.ofProfile(idFromText(profile).value_or(QUuid()));
+    for (const Entry &entry : entries) {
+        if (const auto downloads = m_downloads.value(entry.id))
+            names += downloads->savingNames();
+    }
+    return names;
 }
 
 ProfileSettingsEditor *ProfileHolders::settingsOf(const QString &profile) const

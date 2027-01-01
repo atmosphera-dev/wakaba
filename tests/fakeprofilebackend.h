@@ -16,7 +16,7 @@
 class FakeProfileBackend : public wakaba::ProfileBackend
 {
 public:
-    enum class Kind { Create, Unlock, Lock };
+    enum class Kind { Create, Unlock, Lock, Remove };
 
     struct Request
     {
@@ -50,6 +50,11 @@ public:
         lock(folder, std::move(answer));
     }
 
+    void remove(const QString &folder, Answer answer) override
+    {
+        requests.append({Kind::Remove, folder, std::move(answer)});
+    }
+
     QList<Kind> kinds() const
     {
         QList<Kind> result;
@@ -64,6 +69,8 @@ public:
         const Request request = requests.at(m_answered++);
         if (request.kind == Kind::Create && ok && makesFolders)
             QDir().mkpath(request.folder);
+        if (request.kind == Kind::Remove && ok)
+            QDir(request.folder).removeRecursively();
         request.answer(ok);
     }
 

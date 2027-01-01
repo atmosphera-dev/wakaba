@@ -9,6 +9,7 @@
 #include "onlyprogram.h"
 #include "profilepicture.h"
 #include "profileregistry.h"
+#include "../removeprofile.h"
 #include "startwakaba.h"
 #include "untiltheend.h"
 
@@ -199,7 +200,7 @@ private slots:
         // Not of the list: that is nobody's business.
         m_computer->setShowSource(false);
         QCOMPARE(told, 3);
-        QCOMPARE(m_registry->remove(m_volcano), RegistryResult::Done);
+        QCOMPARE(removeProfile(*m_registry, m_volcano), RegistryResult::Done);
         QCOMPARE(told, 4);
         QCOMPARE(listed().size(), 2);
     }
@@ -492,7 +493,7 @@ int startedForTheTest()
     HandedRequest handed;
     const auto request = handed.take();
     const QString path = qEnvironmentVariable("WAKABA_TEST_FILE");
-    QFile file(path + u".new");
+    QFile file(path + u".new"_s);
     if (!file.open(QIODevice::WriteOnly))
         return 1;
     file.write(request ? packed(*request) : QByteArray("nothing"));

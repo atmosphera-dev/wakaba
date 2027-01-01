@@ -333,6 +333,8 @@ Item {
                 surface.settle()
             if (data.tag.startsWith("picker"))
                 click("Pick an icon")
+            if (data.tag.startsWith("settings"))
+                click("Source, locking and pop-ups")
             const page = data.page()
             const column = Finder.all(data.properties.frame ? theOne(LockPage) : page,
                                       item => item instanceof LeafColumn)[0]
@@ -573,6 +575,8 @@ Item {
             waitForPolish(root.Window.window)
             walk()
             if (data.screen === "settings") {
+                click("Source, locking and pop-ups")
+                click("Lock after no use")
                 const choices = all(item => item instanceof ChoiceList)[0]
                 const selected = Finder.all(choices, item => item.Accessible.checked)[0]
                 reach(selected)

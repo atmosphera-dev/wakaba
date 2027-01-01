@@ -27,6 +27,8 @@ SettingsPage {
     }]
 
     handle: "school"
+    profileId: "school-id"
+    sitesSummary: "Any site can open in school."
     lockChoices: [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 0]
     onLockMinutesRequested: (minutes) => lockMinutes = minutes
     onLockWithComputerRequested: (on) => lockWithComputer = on

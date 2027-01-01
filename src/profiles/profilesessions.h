@@ -39,11 +39,13 @@ public:
 
     enum class RemoveResult {
         Removed,
+        // It could not be locked. Nothing is deleted.
         NotLocked,
+        // There is no such profile, or it has another handle by now. Nothing is deleted.
         UnknownProfile,
-        FileNotUsable,
-        WriteFailed,
-        // It is not in the list any more, but some of its files are still there.
+        // The list could not be written. Nothing is deleted.
+        NotStarted,
+        // Some of it is still there. It can't be used any more, but this can be tried again.
         FilesLeft,
     };
     Q_ENUM(RemoveResult)
@@ -63,8 +65,17 @@ public:
     // it was started; createFinished() then says how it ended.
     CreateResult create(const QString &handle, const std::optional<ProfilePicture> &picture,
                         Password password);
-    // Deletes a locked profile with everything in it.
-    RemoveResult remove(const QUuid &id);
+    // Locks a profile, if it still has this handle or is half deleted, and deletes it with
+    // everything in it.
+    // Nobody is asked about its pages. Returns Removed when it was started; removeFinished()
+    // then says how it ended.
+    RemoveResult remove(const QUuid &id, const QString &handle);
+    // Goes on with what an earlier Wakaba did not finish.
+    void goOnRemoving();
+    bool isRemoving(const QUuid &id) const { return m_removing.contains(id); }
+    // Whether it can only be deleted any more, because an earlier try left some of it. Not while
+    // the first one is still at work.
+    bool isHalfDeleted(const QUuid &id) const;
 
     void lockAll(ProfileSession::LockReason reason);
     // To be called when the backend locked a profile by itself, or finished locking one
@@ -89,6 +100,8 @@ signals:
     void changesLostChanged(const QUuid &id);
     // id is null when there is no new profile in the list.
     void createFinished(wakaba::ProfileSessions::CreateResult result, const QUuid &id);
+    void removeStarted(const QUuid &id);
+    void removeFinished(wakaba::ProfileSessions::RemoveResult result, const QUuid &id);
 
 private:
     struct NewProfile
@@ -106,11 +119,22 @@ private:
     void dropUnlisted();
     void finishCreating(const QUuid &id, bool ok);
     void onSessionChanged(const QUuid &id);
+    // To be called when the lock of a profile that is being removed may have ended.
+    void goOnRemoving(const QUuid &id);
+    void finishRemoving(const QUuid &id, RemoveResult result);
 
     ProfileRegistry &m_registry;
     ProfileBackend &m_backend;
     QHash<QUuid, ProfileSession *> m_sessions;
     std::optional<NewProfile> m_new;
+    struct Removal
+    {
+        // That was asked about. None any more when its files are being deleted.
+        std::optional<QString> handle;
+        // An earlier one has failed.
+        bool isRetry = false;
+    };
+    QHash<QUuid, Removal> m_removing;
     QSet<QUuid> m_changesLost;
     QHash<QUuid, int> m_lockMinutes;
 };

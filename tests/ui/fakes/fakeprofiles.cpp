@@ -32,6 +32,11 @@ void RememberingBackend::lock(const QString &, Answer answer)
     answerLater(answer, !failsToLock);
 }
 
+void RememberingBackend::remove(const QString &folder, Answer answer)
+{
+    answerLater(answer, !failsToRemove && QDir(folder).removeRecursively());
+}
+
 void RememberingBackend::answerLater(const Answer &answer, bool ok)
 {
     QTimer::singleShot(delay, this, [answer, ok] { answer(ok); });
@@ -69,6 +74,12 @@ void FakeProfiles::setRefusesToCreate(bool refuses)
 {
     m_backend.refusesToCreate = refuses;
     emit refusesToCreateChanged();
+}
+
+void FakeProfiles::setFailsToRemove(bool fails)
+{
+    m_backend.failsToRemove = fails;
+    emit failsToRemoveChanged();
 }
 
 void FakeProfiles::setFailsToStore(bool fails)

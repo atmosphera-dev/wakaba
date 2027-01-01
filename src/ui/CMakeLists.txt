@@ -59,6 +59,7 @@ qt_add_qml_module(wakaba_ui
         Colors.js
         ColorSlider.qml
         CreateProfilePage.qml
+        DeleteProfileButton.qml
         DownloadStrip.qml
         Durations.js
         EmptyPane.qml
@@ -72,6 +73,7 @@ qt_add_qml_module(wakaba_ui
         FoldedSource.qml
         FolderChoice.qml
         ForgetQuestion.qml
+        HandleProblemText.qml
         Geometry.js
         HiddenNote.qml
         Icon.qml
@@ -104,6 +106,10 @@ qt_add_qml_module(wakaba_ui
         PressWatch.qml
         Dots.qml
         ProblemText.qml
+        ProfileAction.qml
+        ProfileIdentity.qml
+        ProfileLink.qml
+        ProfileNavigationPress.qml
         ProfileButton.qml
         ProfileLock.qml
         ProfileColumn.qml

@@ -74,11 +74,115 @@ private slots:
         fake.add(u"school"_s, u"meow"_s);
         auto *controller = fake.controller();
         QSignalSpy changed(controller, &ProfilesController::lockAvailabilityChanged);
-        QCOMPARE(fake.sessions().remove(controller->selected()),
-                 ProfileSessions::RemoveResult::Removed);
-        QVERIFY(!controller->hasProfiles());
+        controller->remove(controller->profileId(), u"school"_s);
+        QTRY_VERIFY(!controller->hasProfiles());
         QVERIFY(!controller->canLockAll());
         QVERIFY(!changed.isEmpty());
+    }
+
+    void renames()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        fake.add(u"personal"_s, u"meow"_s);
+        auto *controller = fake.controller();
+        FakeSettingsStore store(fake.sessions());
+        ProfilesController other(fake.sessions(), store);
+        other.show(controller->selected());
+        const QString id = controller->profileId();
+        QVERIFY(!controller->rename(id, u"school"_s, u"science"_s));
+        type(u"meow"_s, [&](PasswordHandover *password) { controller->unlock(password); });
+        QTRY_VERIFY(!controller->isLocked());
+        QCOMPARE(controller->newHandleProblem(u"Personal"_s), int(HandleProblem::Taken));
+        QCOMPARE(controller->newHandleProblem(u"School"_s), int(HandleProblem::None));
+        QCOMPARE(controller->handleProblem(u"School"_s), int(HandleProblem::Taken));
+
+        QVERIFY(controller->rename(id, u"school"_s, u"science"_s));
+        QVERIFY(controller->managementProblem().isEmpty());
+        QVERIFY(!controller->isLocked());
+        QCOMPARE(controller->handle(), u"science"_s);
+        QCOMPARE(other.handle(), u"science"_s);
+        QCOMPARE(other.profileId(), id);
+        // The form of the other window still has the old one.
+        QVERIFY(!other.rename(id, u"school"_s, u"history"_s));
+        QVERIFY(!other.managementProblem().isEmpty());
+        QVERIFY(controller->managementProblem().isEmpty());
+        QVERIFY(!controller->rename(id, u"science"_s, u"personal"_s));
+        QVERIFY(!controller->managementProblem().isEmpty());
+        controller->forgetManagementProblem();
+        QVERIFY(controller->managementProblem().isEmpty());
+        QCOMPARE(controller->handle(), u"science"_s);
+    }
+
+    void removesOnlyWhatIsConfirmed()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        fake.add(u"personal"_s, u"meow"_s);
+        auto *controller = fake.controller();
+        const QString id = controller->profileId();
+        const QString other = idToText(controller->idOf(u"personal"_s));
+        for (const auto &[wantedId, handle] :
+             {std::pair(id, u"School"_s), std::pair(id, QString()), std::pair(other, u"personal"_s),
+              std::pair(QString(), u"school"_s)}) {
+            controller->forgetManagementProblem();
+            controller->remove(wantedId, handle);
+            QVERIFY(!controller->managementProblem().isEmpty());
+            QVERIFY(!controller->isRemoving());
+        }
+        QCOMPARE(fake.sessions().registry().profiles().size(), 2);
+        controller->remove(id, u"school"_s);
+        QVERIFY(controller->isRemoving());
+        QVERIFY(controller->managementProblem().isEmpty());
+        QTRY_COMPARE(fake.sessions().registry().profiles().size(), 1);
+        QVERIFY(controller->selected().isNull());
+        QVERIFY(controller->managementProblem().isEmpty());
+    }
+
+    // It stays, and can only be deleted.
+    void halfDeletedProfile()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        auto *controller = fake.controller();
+        const QString id = controller->profileId();
+        fake.setFailsToRemove(true);
+        // Nobody is told that something is left while it is still at work.
+        QList<bool> told;
+        connect(controller, &ProfilesController::managementChanged, controller, [&] {
+            if (controller->isRemoving())
+                told << controller->isHalfDeleted();
+        });
+        controller->remove(id, u"school"_s);
+        QTRY_VERIFY(!controller->isRemoving());
+        QVERIFY(controller->isHalfDeleted());
+        QVERIFY(!told.isEmpty() && !told.contains(true));
+        type(u"meow"_s, [&](PasswordHandover *password) { controller->unlock(password); });
+        QCOMPARE(controller->unlockAttempt(), int(ProfilesController::UnlockIdle));
+        QVERIFY(controller->isLocked());
+        fake.setFailsToRemove(false);
+        controller->remove({}, {});
+        QVERIFY(!controller->isRemoving());
+        controller->remove(id, {});
+        QVERIFY(controller->isHalfDeleted());
+        QTRY_VERIFY(!controller->hasProfiles());
+    }
+
+    void profileThatCannotBeLockedIsNotDeleted()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        auto *controller = fake.controller();
+        type(u"meow"_s, [&](PasswordHandover *password) { controller->unlock(password); });
+        QTRY_VERIFY(!controller->isLocked());
+        fake.setFailsToLock(true);
+        controller->remove(controller->profileId(), u"school"_s);
+        QTRY_VERIFY(!controller->managementProblem().isEmpty());
+        QVERIFY(!controller->isRemoving());
+        QVERIFY(!controller->isHalfDeleted());
+        fake.setFailsToLock(false);
+        controller->remove(controller->profileId(), u"school"_s);
+        QTRY_VERIFY(!controller->hasProfiles());
     }
 
     // Two windows, each with a controller of its own.

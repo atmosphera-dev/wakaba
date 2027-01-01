@@ -3,6 +3,8 @@
 
 #include "profilesessions.h"
 
+#include <QPointer>
+
 #include <algorithm>
 #include <utility>
 
@@ -69,25 +71,75 @@ ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
     return CreateResult::Created;
 }
 
-ProfileSessions::RemoveResult ProfileSessions::remove(const QUuid &id)
+ProfileSessions::RemoveResult ProfileSessions::remove(const QUuid &id, const QString &handle)
 {
-    const ProfileSession *found = session(id);
-    if (!found)
+    const auto listed = m_registry.profile(id);
+    ProfileSession *found = session(id);
+    if (!listed || !found || (!listed->halfDeleted && listed->handle != handle))
         return RemoveResult::UnknownProfile;
-    if (found->state() != State::Locked)
-        return RemoveResult::NotLocked;
-    switch (m_registry.remove(id)) {
-    case RegistryResult::Done:
+    if (m_removing.contains(id))
         return RemoveResult::Removed;
-    case RegistryResult::FilesLeft:
-        return RemoveResult::FilesLeft;
-    case RegistryResult::UnknownProfile:
-        return RemoveResult::UnknownProfile;
-    case RegistryResult::FileNotUsable:
-        return RemoveResult::FileNotUsable;
-    default:
-        return RemoveResult::WriteFailed;
+    m_removing.insert(id, {handle, listed->halfDeleted});
+    emit removeStarted(id);
+    // Not if it is being locked already. Whoever shows it lets go of it, as with every lock.
+    found->lock(ProfileSession::LockReason::Kid);
+    if (found->state() == State::Locked)
+        goOnRemoving(id);
+    return RemoveResult::Removed;
+}
+
+bool ProfileSessions::isHalfDeleted(const QUuid &id) const
+{
+    const auto listed = m_registry.profile(id);
+    const auto removal = m_removing.constFind(id);
+    return listed && listed->halfDeleted && (removal == m_removing.cend() || removal->isRetry);
+}
+
+void ProfileSessions::goOnRemoving()
+{
+    const auto profiles = m_registry.profiles();
+    for (const Profile &profile : profiles) {
+        if (profile.halfDeleted)
+            remove(profile.id, profile.handle);
     }
+}
+
+void ProfileSessions::goOnRemoving(const QUuid &id)
+{
+    const auto found = m_removing.find(id);
+    const ProfileSession *locked = m_sessions.value(id);
+    if (found == m_removing.end() || !found->handle || !locked)
+        return;
+    if (locked->lockProgress() == ProfileSession::LockProgress::Failed) {
+        finishRemoving(id, RemoveResult::NotLocked);
+        return;
+    }
+    if (locked->state() != State::Locked)
+        return;
+    const QString handle = *std::exchange(found->handle, std::nullopt);
+    switch (m_registry.beginRemoving(id, handle)) {
+    case RegistryResult::Done:
+        break;
+    case RegistryResult::UnknownProfile:
+    case RegistryResult::HandleChanged:
+        finishRemoving(id, RemoveResult::UnknownProfile);
+        return;
+    default:
+        finishRemoving(id, RemoveResult::NotStarted);
+        return;
+    }
+    m_backend.remove(m_registry.folderOf(id), [self = QPointer(this), id](bool ok) {
+        if (!self)
+            return;
+        const bool isGone = ok && self->m_registry.finishRemoving(id) == RegistryResult::Done;
+        self->finishRemoving(id, isGone ? RemoveResult::Removed : RemoveResult::FilesLeft);
+    });
+}
+
+void ProfileSessions::finishRemoving(const QUuid &id, RemoveResult result)
+{
+    m_removing.remove(id);
+    emit removeFinished(result, id);
 }
 
 void ProfileSessions::lockAll(ProfileSession::LockReason reason)
@@ -117,8 +169,10 @@ ProfileSession *ProfileSessions::makeSession(const QUuid &id)
     auto *session = new ProfileSession(m_registry.folderOf(id), m_backend, this);
     m_sessions.insert(id, session);
     connect(session, &ProfileSession::stateChanged, this, [this, id] { onSessionChanged(id); });
-    connect(session, &ProfileSession::lockProgressChanged, this,
-            [this, id] { emit sessionChanged(id); });
+    connect(session, &ProfileSession::lockProgressChanged, this, [this, id] {
+        emit sessionChanged(id);
+        goOnRemoving(id);
+    });
     connect(session, &ProfileSession::unlockRefused, this, [this, id] { emit unlockRefused(id); });
     return session;
 }
@@ -139,6 +193,8 @@ void ProfileSessions::dropUnlisted()
         const bool isNew = m_new && m_new->id == item.key();
         if (isNew || item.value()->state() != State::Locked || m_registry.profile(item.key()))
             return false;
+        m_changesLost.remove(item.key());
+        m_lockMinutes.remove(item.key());
         // It can be the one that is telling us something right now.
         item.value()->deleteLater();
         return true;
@@ -181,6 +237,7 @@ void ProfileSessions::onSessionChanged(const QUuid &id)
         m_changesLost.remove(id);
     emit sessionChanged(id);
     dropUnlisted();
+    goOnRemoving(id);
 }
 
 } // namespace wakaba

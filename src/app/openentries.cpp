@@ -105,6 +105,12 @@ void OpenEntries::profileChanged(const QUuid &profile)
         emit available(profile);
 }
 
+void OpenEntries::profileRemoved(const QUuid &profile)
+{
+    take(ofProfile(profile), End::Closed);
+    emit removed(profile);
+}
+
 const Entry *OpenEntries::entry(EntryId id) const
 {
     const auto found = std::find_if(m_entries.cbegin(), m_entries.cend(),

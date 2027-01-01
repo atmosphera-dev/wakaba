@@ -208,9 +208,12 @@ private slots:
             setup.backend.answer(true);
         QSignalSpy reset(&setup.model, &ProfileListModel::modelReset);
 
-        QCOMPARE(setup.sessions.remove(second), ProfileSessions::RemoveResult::Removed);
+        QCOMPARE(setup.sessions.remove(second, u"second"_s),
+                 ProfileSessions::RemoveResult::Removed);
+        setup.backend.answer(true);
         QCOMPARE(setup.handles(), QStringList({u"first"_s, u"third"_s}));
-        QCOMPARE(setup.sessions.remove(first), ProfileSessions::RemoveResult::Removed);
+        QCOMPARE(setup.sessions.remove(first, u"first"_s), ProfileSessions::RemoveResult::Removed);
+        setup.backend.answer(true);
         QCOMPARE(setup.handles(), QStringList({u"third"_s}));
         QCOMPARE(reset.count(), 0);
     }

@@ -3,11 +3,11 @@
 
 #include "profileregistry.h"
 
+#include "deletefiles.h"
 #include "idtext.h"
 #include "profilehandle.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -31,6 +31,7 @@ struct ProfileRegistry::Entry
     // never has the path of an old one.
     QUuid picture;
     QString iconId;
+    bool halfDeleted = false;
 };
 
 namespace {
@@ -47,22 +48,6 @@ std::unique_ptr<QLockFile> registryLock(const QString &directory)
     auto lock = std::make_unique<QLockFile>(directory + u"/profiles.lock"_s);
     lock->setStaleLockTime(0);
     return lock->tryLock() ? std::move(lock) : nullptr;
-}
-
-// Links are not followed: what they point to isn't ours.
-bool isRealDirectory(const QString &path)
-{
-    const QFileInfo info(path);
-    return info.isDir() && !info.isSymLink();
-}
-
-// Returns whether there is nothing at path any more.
-bool deleteWhatIsAt(const QString &path)
-{
-    if (isRealDirectory(path))
-        return QDir(path).removeRecursively();
-    const QFileInfo info(path);
-    return (!info.exists() && !info.isSymLink()) || QFile::remove(path);
 }
 
 bool writePicture(const QString &path, const ProfilePicture &picture)
@@ -112,7 +97,7 @@ ProfileRegistry::entriesFromJson(const QJsonObject &json)
             || hasHandle(entries, handle)) {
             return std::nullopt;
         }
-        Entry entry{*id, handle, {}, item["icon"_L1].toString()};
+        Entry entry{*id, handle, {}, item["icon"_L1].toString(), item["deleting"_L1].toBool()};
         const QJsonValue picture = item["picture"_L1];
         if (!picture.isUndefined()) {
             const std::optional<QUuid> pictureId = idFromText(picture.toString());
@@ -134,6 +119,8 @@ QJsonObject ProfileRegistry::entriesToJson(const QList<Entry> &entries)
             item.insert("picture"_L1, idToText(entry.picture));
         if (!entry.iconId.isEmpty())
             item.insert("icon"_L1, entry.iconId);
+        if (entry.halfDeleted)
+            item.insert("deleting"_L1, true);
         array.append(item);
     }
     return {{"version"_L1, formatVersion}, {"profiles"_L1, array}};
@@ -182,7 +169,7 @@ QList<Profile> ProfileRegistry::profiles() const
     for (const Entry &entry : entries()) {
         const QString picture = pathOfPicture(entry.picture);
         profiles.append({entry.id, entry.handle, QFileInfo(picture).isFile() ? picture : QString(),
-                         folderOf(entry.id), entry.iconId});
+                         folderOf(entry.id), entry.iconId, entry.halfDeleted});
     }
     return profiles;
 }
@@ -201,13 +188,13 @@ QString ProfileRegistry::folderOf(const QUuid &id) const
     return m_directory + "/profiles/"_L1 + idToText(id);
 }
 
-HandleProblem ProfileRegistry::checkHandle(const QString &handle) const
+HandleProblem ProfileRegistry::checkHandle(const QString &handle, const QUuid &except) const
 {
     HandleProblem problem = HandleProblem::None;
     const std::optional<QString> clean = cleanHandle(handle, &problem);
     const JsonFile current(m_directory + u"/profiles.json"_s);
     const auto entries = entriesFromJson(current.content()).value_or(QList<Entry>());
-    return clean && hasHandle(entries, *clean) ? HandleProblem::Taken : problem;
+    return clean && hasHandle(entries, *clean, except) ? HandleProblem::Taken : problem;
 }
 
 std::optional<QUuid> ProfileRegistry::prepareNew() const
@@ -284,25 +271,51 @@ RegistryResult ProfileRegistry::setPicture(const QUuid &id,
     return result;
 }
 
-RegistryResult ProfileRegistry::remove(const QUuid &id)
+RegistryResult ProfileRegistry::beginRemoving(const QUuid &id, const QString &handle)
 {
     const auto lock = registryLock(m_directory);
     if (!lock)
         return RegistryResult::WriteFailed;
-    QUuid picture;
-    const RegistryResult result = change([&](QList<Entry> &entries, const QUuid &) {
+    return change([&](QList<Entry> &entries, const QUuid &) {
         const qsizetype index = indexOf(entries, id);
         if (index < 0)
             return RegistryResult::UnknownProfile;
-        picture = entries.takeAt(index).picture;
+        if (!entries.at(index).halfDeleted && entries.at(index).handle != handle)
+            return RegistryResult::HandleChanged;
+        entries[index].halfDeleted = true;
         return RegistryResult::Done;
     });
-    if (result != RegistryResult::Done)
-        return result;
+}
 
-    const bool pictureGone = picture.isNull() || deleteWhatIsAt(pathOfPicture(picture));
-    const bool folderGone = deleteWhatIsAt(folderOf(id));
-    return pictureGone && folderGone ? RegistryResult::Done : RegistryResult::FilesLeft;
+RegistryResult ProfileRegistry::finishRemoving(const QUuid &id)
+{
+    const auto lock = registryLock(m_directory);
+    if (!lock)
+        return RegistryResult::WriteFailed;
+    refresh();
+    if (!m_file.isUsable())
+        return RegistryResult::FileNotUsable;
+    const QList<Entry> now = entries();
+    const qsizetype index = indexOf(now, id);
+    if (index < 0 || !now.at(index).halfDeleted)
+        return RegistryResult::UnknownProfile;
+    const QFileInfo folder(folderOf(id));
+    if (folder.exists() || folder.isSymLink())
+        return RegistryResult::FilesLeft;
+    const QUuid picture = now.at(index).picture;
+    // Whatever the list says: what another profile has isn't deleted.
+    const bool isShared = std::any_of(now.begin(), now.end(), [&](const Entry &entry) {
+        return entry.id != id && entry.picture == picture;
+    });
+    if (!picture.isNull() && !isShared && !deleteWhatIsAt(pathOfPicture(picture)))
+        return RegistryResult::FilesLeft;
+    return change([&](QList<Entry> &entries, const QUuid &) {
+        const qsizetype current = indexOf(entries, id);
+        if (current < 0)
+            return RegistryResult::UnknownProfile;
+        entries.removeAt(current);
+        return RegistryResult::Done;
+    });
 }
 
 bool ProfileRegistry::removeLeftover(const QString &path)

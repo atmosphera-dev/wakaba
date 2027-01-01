@@ -118,6 +118,7 @@ private:
             Window(m_window).click(item);
         return still;
     }
+    bool openOptions() { return click(u"Settings"_s) && click(u"Source, locking and pop-ups"_s); }
     bool chooseTime(const QString &time)
     {
         const auto shows = [&] { return control(time) != nullptr; };
@@ -405,7 +406,7 @@ private slots:
         QTRY_VERIFY(settings() && settings()->available());
         ActivityObservation firstActivity(m_engine.profiles()->context(first));
         ActivityObservation secondActivity(m_engine.profiles()->context(second));
-        QVERIFY(click(u"Settings"_s));
+        QVERIFY(openOptions());
         QVERIFY(chooseTime(u"30 minutes"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 30);
         QVERIFY(click(noticeSetting));
@@ -421,7 +422,7 @@ private slots:
         QTRY_VERIFY(settings() && settings()->available());
         QVERIFY(settings()->popupNotice());
         QCOMPARE(settings()->lockMinutes(), 15);
-        QVERIFY(click(u"Settings"_s));
+        QVERIFY(openOptions());
         QVERIFY(chooseTime(u"1 hour"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 60);
         QCOMPARE(firstActivity.count, firstBefore);
@@ -433,14 +434,14 @@ private slots:
         QVERIFY(tabs);
         QVERIFY(waitFor([&] { return tabs->isPopupBlocked(); }, profilePatience));
         QVERIFY(!Window(m_window).itemWith("text", popupMessage));
-        QVERIFY(click(u"Settings"_s));
+        QVERIFY(openOptions());
         QVERIFY(click(noticeSetting));
         QTRY_VERIFY(settings() && settings()->popupNotice());
         QVERIFY(backToBrowsing());
         QTRY_VERIFY(Window(m_window).itemWith("text", popupMessage));
         // The short idle choice is applied only for this reason/cache check,
         // not as a deadline for the preceding native-window operations.
-        QVERIFY(click(u"Settings"_s));
+        QVERIFY(openOptions());
         QVERIFY(chooseTime(u"1 minute"_s));
         QTRY_VERIFY(settings() && settings()->lockMinutes() == 1);
         QVERIFY(m_windows->sessions()->session(first)->lock(ProfileSession::LockReason::Idle));
@@ -464,6 +465,7 @@ private slots:
         QVERIFY(openCookies(u"before"_s));
         QVERIFY(!view()->isOwnPage());
         QVERIFY(click(u"Settings"_s));
+        QVERIFY(click(u"Sites for Volcano"_s));
         const auto field = [&] {
             return findItem(m_window->contentItem(), [](QQuickItem *item) {
                 return item->property("label") == u"Site to block"_s;
@@ -578,13 +580,17 @@ private slots:
         QVERIFY(openCookies(u"before"_s));
         view()->open(QUrl(u"http://127.0.0.1:%1/"_s.arg(silent.serverPort())));
         QTRY_VERIFY_WITH_TIMEOUT(silent.hasPendingConnections(), patience);
-        QVERIFY(click(u"Settings"_s));
+        QVERIFY(openOptions());
         QTRY_VERIFY(isPlaceShown());
         QQuickItem *setting = nullptr;
         QTRY_VERIFY((setting = control(noticeSetting)));
         setting->forceActiveFocus(Qt::TabFocusReason);
+        // Back to the first page of the settings, where it does nothing.
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!control(noticeSetting));
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTest::qWait(300);
+        QVERIFY(isPlaceShown());
         QVERIFY(view()->isLoading());
         QVERIFY(backToBrowsing());
         m_window->property("currentOwner").value<QQuickItem *>()->forceActiveFocus();

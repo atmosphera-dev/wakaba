@@ -58,6 +58,9 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
     connect(&m_closing, &EntryClosing::windowClosed, this, &BrowserWindows::close);
     connect(&m_closing, &EntryClosing::settled, this, &BrowserWindows::settled);
 
+    // Before any window shows it.
+    m_sessions.goOnRemoving();
+
     m_quit.setContext(Qt::ApplicationShortcut);
     m_quit.setAutoRepeat(false);
     connect(&m_quit, &QShortcut::activated, this, &BrowserWindows::quit);
@@ -75,7 +78,8 @@ BrowserWindow *BrowserWindows::openInitial(const QUrl &address, const QUrl &othe
 {
     if (!address.isEmpty())
         return open(EntryKind::NoProfile, {}, address, otherAddress);
-    const auto profiles = m_registry.profiles();
+    auto profiles = m_registry.profiles();
+    profiles.removeIf([](const Profile &profile) { return profile.halfDeleted; });
     if (!profiles.isEmpty())
         return open(EntryKind::Profile, profiles.first().id);
     return add(make(), true);

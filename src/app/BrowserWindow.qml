@@ -35,6 +35,11 @@ Window {
 
     // Whether the site records or the settings ask something.
     property bool placeAsks: false
+    // The files that are being saved from the selected profile, in all windows.
+    property string savingNames
+    function lookAtDownloads() {
+        savingNames = holders.savingIn(entries.profileId).join(", ")
+    }
 
     signal newWindowRequested()
     // A window with this place, one of WindowEntries.Kind, and a link that opens there.
@@ -53,7 +58,7 @@ Window {
     }
     // Whether the kid fills in or is asked something over the pages.
     readonly property bool occupied: shell.creating || shell.picking || pictureChooser.choosing
-                                     || placeAsks
+                                     || placeAsks || shell.managing && !shell.halfDeleted
     function canChangePlace(): bool {
         return !occupied && !(tabs?.activeAsks() ?? false)
     }
@@ -169,12 +174,20 @@ Window {
     Connections {
         target: window.entries
 
-        function onSelectionChanged() { window.showSelection() }
+        function onSelectionChanged() {
+            window.showSelection()
+            window.lookAtDownloads()
+        }
         function onLinkWaitingChanged() { window.openWaiting() }
         function onLinkOpened(address: url, otherAddress: url, text: string, started: real) {
             window.currentOwner.openLink(address, otherAddress, text, started)
         }
         function onRetiring(entry: real) { window.retire(entry) }
+    }
+    Connections {
+        target: window.holders
+
+        function onSavingChanged() { window.lookAtDownloads() }
     }
     Connections {
         target: window.closing
@@ -231,6 +244,7 @@ Window {
         anchors.fill: parent
         focus: true
         controller: window.controller
+        downloadName: window.savingNames
         kind: Theme.WindowKind.NoProfile
         guestIcon: window.computer.guestIcon
         noProfileIcon: window.computer.noProfileIcon
@@ -249,6 +263,8 @@ Window {
                 records: window.records
                 settings: window.settings
                 computer: window.computer
+                profiles: window.controller
+                downloadName: window.savingNames
                 ofProfile: shell.withProfiles
                 place: shell.place
                 handle: shell.withProfiles && !shell.locked ? window.controller.handle : ""
@@ -307,6 +323,7 @@ Window {
                 records: window.holders.recordsOf(model.entryId)
                 settings: window.holders.settingsOf(model.profileId)
                 computer: window.computer
+                Component.onCompleted: window.holders.watchDownloads(entryId, downloads)
                 onClosingAsked: (inPage) => window.showQuestion(entryId, inPage)
                 onPagesReady: (round) => window.closing.pagesReady(entryId, round)
                 onDownloadsReady: (round) => window.closing.downloadsReady(entryId, round)

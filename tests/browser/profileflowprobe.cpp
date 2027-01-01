@@ -185,6 +185,10 @@ private:
         QTest::keyClick(m_window, Qt::Key_Return);
         return waitFor([&] { return Window(m_window).itemWith("text", site) != nullptr; });
     }
+    QString sitesRow()
+    {
+        return u"Sites for %1"_s.arg(m_windows.sessions()->registry().profile(m_profile)->handle);
+    }
     // Fills the lists of the profile in its settings, takes one site out again, goes to one that
     // is on neither list, and begins to type another one. Says what was not possible.
     QString useSites(const QJsonObject &command)
@@ -193,7 +197,7 @@ private:
         const QUrl wayIn(command.value(u"address"_s).toString());
         const Window shown(m_window);
         if (!waitFor([&] { return Program::pageOf(m_shown); })
-            || !Program::press(m_shown, u"Settings"_s))
+            || !Program::openSettingsOf(m_shown, sitesRow()))
             return u"settings"_s;
         if (!addSite(u"Site to allow"_s, wayIn.host())
             || !addSite(u"Site to allow"_s, word(u"allowed"_s))
@@ -227,7 +231,8 @@ private:
         };
         if (!waitFor(isRefused))
             return u"refusal"_s;
-        if (!Program::press(m_shown, u"Settings"_s) || !type(u"Site to allow"_s, word(u"typed"_s)))
+        if (!Program::openSettingsOf(m_shown, sitesRow())
+            || !type(u"Site to allow"_s, word(u"typed"_s)))
             return u"typing"_s;
         return {};
     }
