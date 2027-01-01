@@ -494,6 +494,30 @@ private slots:
         QVERIFY(!setup.sessions.passwordChange(id));
     }
 
+    // It stays open all the time.
+    void laterChangeEndsTheDoubt_data()
+    {
+        QTest::addColumn<PasswordChange>("later");
+        QTest::addColumn<bool>("isInDoubt");
+        QTest::newRow("done") << PasswordChange::Done << false;
+        QTest::newRow("failed") << PasswordChange::Failed << false;
+        QTest::newRow("wrong password") << PasswordChange::WrongPassword << true;
+    }
+
+    void laterChangeEndsTheDoubt()
+    {
+        QFETCH(PasswordChange, later);
+        QFETCH(bool, isInDoubt);
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        for (const PasswordChange result : {PasswordChange::Unknown, later}) {
+            QVERIFY(setup.sessions.changePassword(id, rightPassword(), rightPassword(), {}));
+            setup.backend.answer(result);
+        }
+        QCOMPARE(setup.sessions.passwordChange(id),
+                 isInDoubt ? std::optional(PasswordChange::Unknown) : std::nullopt);
+    }
+
     void passwordOnlyChangesWhereItCan()
     {
         Setup setup;
