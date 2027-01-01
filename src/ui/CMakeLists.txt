@@ -107,6 +107,7 @@ qt_add_qml_module(wakaba_ui
         NumberScrubber.qml
         PageMenu.qml
         PagePane.qml
+        PageSizeReset.qml
         PaneLabel.qml
         PasswordChoice.qml
         PasswordField.qml

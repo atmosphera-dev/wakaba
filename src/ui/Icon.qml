@@ -16,6 +16,7 @@ Item {
     readonly property var drawings: ({
         about: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V17M12 7V7.1",
         add: "M12 5V19M5 12H19",
+        minus: "M5 12H19",
         alert: "M12 3L22 21H2ZM12 10V14M12 17V17.3",
         back: "M20 12H4M11 5L4 12L11 19",
         book: "M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21",

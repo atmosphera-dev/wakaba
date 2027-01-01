@@ -831,6 +831,54 @@ Item {
             compare(spy.count, 1)
         }
 
+        function test_pageSize() {
+            open(1)
+            const requests = []
+            window.pageSizeRequested.connect(step => requests.push(step))
+            window.pageSizePercent = 150
+            verify(!part(PageSizeReset))
+            window.canSizePage = true
+            const reset = part(PageSizeReset)
+            compare(reset.text, "150%")
+            verify(part(AddressField).rightPadding > reset.width)
+            mouseClick(reset)
+            window.pageSizePercent = 100
+            verify(!part(PageSizeReset))
+            window.toggleMenu()
+            const scene = root.Window.window.contentItem
+            const button = label => Finder.all(scene, i => i.Accessible.name === label)[0]
+            tryVerify(() => !!button("Larger page"))
+            waitForPolish(root.Window.window)
+            const row = button("Larger page").parent
+            mouseClick(button("Larger page"))
+            mouseClick(button("Larger page"))
+            window.pageSizePercent = 300
+            verify(!button("Larger page").enabled)
+            mouseClick(button("Smaller page"))
+            window.pageSizePercent = 50
+            verify(!button("Smaller page").enabled)
+            mouseClick(Finder.all(row, i => i instanceof PageSizeReset)[0])
+            compare(requests, [0, 1, 1, -1, 0])
+            verify(button("Larger page"))
+            window.closeMenu()
+            window.pageSizePercent = 150
+            window.toggleMenu()
+            tryVerify(() => !!button("Larger page"))
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Left)
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Return)
+            compare(requests.slice(5), [-1, 1, 0])
+            verify(button("Larger page"))
+            window.closeMenu()
+            window.canSizePage = false
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length > 0)
+            verify(!button("Larger page"))
+            window.closeMenu()
+        }
+
         function test_pageOnly_data() {
             return [{ tag: "spread", width: 1440 }, { tag: "switch", width: 720 }]
         }

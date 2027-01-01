@@ -239,6 +239,20 @@ Item {
                 verify(Qt.colorEqual(image.pixel(button.x + button.width / 2, y), Theme.card))
         }
 
+        function test_backgroundAfterSizeEnabled() {
+            open()
+            menu.close()
+            tryVerify(() => !menu.visible)
+            menu.canSizePage = true
+            open()
+            waitForPolish(root.Window.window)
+            const quit = entry("Quit")
+            const spot = quit.mapToItem(null, quit.width / 2, quit.height / 2)
+            const image = grabImage(root.Window.window.contentItem)
+            verify(Qt.colorEqual(image.pixel(spot.x, spot.y), Theme.card))
+            menu.canSizePage = false
+        }
+
         function test_findWithKeyboard() {
             openWithKeyboard()
             keyClick(Qt.Key_Down)

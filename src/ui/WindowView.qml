@@ -60,6 +60,12 @@ FocusScope {
     property alias canCloseTabs: top.canCloseTabs
 
     property alias address: addressRow.address
+    property bool canSizePage: false
+    property int pageSizePercent: 100
+    readonly property bool sizing: canSizePage && hasPage && !pageOnly && !locked && !covered && !placeShown
+    signal pageSizeRequested(int step)
+    onPageSizePercentChanged: if (sizing)
+        Accessible.announce(qsTr("Page size %1%").arg(pageSizePercent), Accessible.Polite)
     property alias canGoBack: addressRow.canGoBack
     property alias canGoForward: addressRow.canGoForward
     property alias canReload: addressRow.canReload
@@ -291,6 +297,9 @@ FocusScope {
         deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
         canFind: hasSource && view.hasPage
+        canSizePage: view.sizing
+        pageSizePercent: view.pageSizePercent
+        onPageSizeRequested: step => view.pageSizeRequested(step)
         onFindRequested: view.findRequested()
         hasSource: !view.locked && !view.placeShown && !view.covered
         sourceShown: view.sides.source
@@ -428,6 +437,9 @@ FocusScope {
 
                     AddressRow {
                         id: addressRow
+                        canSizePage: view.sizing
+                        pageSizePercent: view.pageSizePercent
+                        onResetSizeRequested: view.pageSizeRequested(0)
 
                         visible: !view.placeShown && !view.pageOnly
                         compact: view.narrow
