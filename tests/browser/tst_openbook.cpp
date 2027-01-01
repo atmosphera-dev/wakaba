@@ -1733,6 +1733,22 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(book->sourceTextNow().contains(u"ERR_TOO_MANY_REDIRECTS"_s),
                                   qPrintable(book->sourceTextNow()), 15000);
         QVERIFY(!book->page->isOwnPage());
+        QCOMPARE(QUrl(book->page->shownAddress()).path(), u"/circle"_s);
+        book->page->goBack();
+        QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
+    }
+
+    // The engine refuses these without asking anybody.
+    void portOfSomethingElse()
+    {
+        const auto book = open(u"volcano.html"_s, u"</body>"_s);
+        QVERIFY(book);
+        const QUrl address(u"http://localhost:6000/a"_s);
+        book->page->open(address);
+        QTRY_VERIFY_WITH_TIMEOUT(book->sourceTextNow().contains(u"<h1>No answer</h1>"_s), 15000);
+        QVERIFY(book->page->isOwnPage());
+        QCOMPARE(book->page->shownAddress(), address.toString());
+        QTRY_VERIFY(book->page->canGoBack());
         book->page->goBack();
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
     }

@@ -172,6 +172,8 @@ std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
     case ERR_FAILED:
     case ERR_NETWORK_CHANGED:
     case ERR_EMPTY_RESPONSE:
+    // The engine doesn't connect to ports that belong to something else than web pages.
+    case ERR_UNSAFE_PORT:
         return LocalPage::NoAnswer;
     default:
         break;

@@ -74,6 +74,7 @@ private slots:
         row("network process ended", ERR_FAILED, LocalPage::NoAnswer);
         row("too slow", ERR_CONNECTION_TIMED_OUT, LocalPage::NoAnswer);
         row("closed at once", ERR_EMPTY_RESPONSE, LocalPage::NoAnswer);
+        row("port of something else", ERR_UNSAFE_PORT, LocalPage::NoAnswer);
         row("no encryption there", ERR_SSL_PROTOCOL_ERROR, LocalPage::NoAnswer);
         row("another name", ERR_CERT_COMMON_NAME_INVALID, LocalPage::NotSafe);
         row("too old", ERR_CERT_DATE_INVALID, LocalPage::NotSafe);

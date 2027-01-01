@@ -443,8 +443,12 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->popupAsked(&request);
     };
     result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
-        if (ownPages.failed(problem, destination))
+        if (ownPages.failed(problem, destination)) {
+            // The engine's message is about this address, and no page arrives for it.
+            if (ownPages.isEngineMessage())
+                setShownAddress(QString::fromLatin1(destination.toEncoded()));
             return;
+        }
         setStopped(true);
         // Otherwise Alloy tries again every second. Not from inside of its own work on the page.
         QMetaObject::invokeMethod(q, [this] { stopTrying(); }, Qt::QueuedConnection);
