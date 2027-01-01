@@ -262,20 +262,63 @@ private slots:
         QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordNone));
     }
 
+    // Every window that shows its lock page says what counts, until it is unlocked again.
     void lockedWhileItChanges()
     {
+        constexpr int none = ProfilesController::PasswordNone;
+        constexpr int done = ProfilesController::PasswordDone;
         FakeProfiles fake;
         fake.add(u"school"_s, u"meow"_s);
+        fake.add(u"home"_s, u"meow"_s);
         ProfilesController &controller = *fake.controller();
+        FakeSettingsStore store(fake.sessions());
+        ProfilesController other(fake.sessions(), store);
+        other.show(controller.selected());
         submit(u"meow"_s, [&](PasswordHandover *password) { controller.unlock(password); });
         QTRY_VERIFY(!controller.isLocked());
         change(controller, controller.profileId(), u"meow"_s, u"new"_s);
         fake.lockAll();
         QVERIFY(controller.isLocked());
-        // Who unlocks it next needs to know which one counts.
-        QTRY_COMPARE(controller.passwordResult(), int(ProfilesController::PasswordDone));
+        QCOMPARE(controller.lockedPasswordResult(), none);
+        QSignalSpy told(&other, &ProfilesController::passwordChangeChanged);
+        QTRY_COMPARE(controller.lockedPasswordResult(), done);
+        QCOMPARE(other.lockedPasswordResult(), done);
+        QVERIFY(!told.isEmpty());
         QTRY_COMPARE(controller.lockProgress(), 0);
-        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordDone));
+        // Also for who comes later, and not for another profile.
+        ProfilesController late(fake.sessions(), store);
+        late.show(controller.idOf(u"home"_s));
+        QCOMPARE(late.lockedPasswordResult(), none);
+        late.show(controller.selected());
+        QCOMPARE(late.lockedPasswordResult(), done);
+
+        submit(u"meow"_s, [&](PasswordHandover *password) { other.unlock(password); });
+        QTRY_COMPARE(other.unlockAttempt(), int(ProfilesController::UnlockRefused));
+        QCOMPARE(other.lockedPasswordResult(), done);
+        submit(u"new"_s, [&](PasswordHandover *password) { other.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+        // The settings don't say it a second time, and neither does the next lock.
+        QCOMPARE(controller.passwordResult(), none);
+        fake.lockAll();
+        for (const ProfilesController *window : {&controller, &other, &late})
+            QCOMPARE(window->lockedPasswordResult(), none);
+    }
+
+    // Who has read it in the settings reads it again on the lock page: it is still open.
+    void unknownUntilItIsUnlocked()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        fake.backend().changeEndsWith = PasswordChange::Unknown;
+        ProfilesController &controller = *fake.controller();
+        submit(u"meow"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+        change(controller, controller.profileId(), u"meow"_s, u"new"_s);
+        QTRY_COMPARE(controller.passwordResult(), int(ProfilesController::PasswordUnknown));
+        QCOMPARE(controller.lockedPasswordResult(), int(ProfilesController::PasswordNone));
+        controller.forgetPasswordResult();
+        controller.lock();
+        QCOMPARE(controller.lockedPasswordResult(), int(ProfilesController::PasswordUnknown));
     }
 
     void engineThatCannotChangePasswords()

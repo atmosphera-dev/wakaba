@@ -60,10 +60,12 @@ class ProfilesController : public QObject
     Q_PROPERTY(QString managementProblem READ managementProblem NOTIFY managementChanged)
 
     // Whether the engine can change passwords at all, whether that of this profile is being
-    // changed, in whatever window, and how it ended here.
+    // changed, in whatever window, and how it ended. Its settings say that where it was asked
+    // for, and its lock page everywhere, until it is unlocked again.
     Q_PROPERTY(bool canChangePassword READ canChangePassword CONSTANT)
     Q_PROPERTY(bool changingPassword READ isChangingPassword NOTIFY passwordChangeChanged)
     Q_PROPERTY(int passwordResult READ passwordResult NOTIFY passwordChangeChanged)
+    Q_PROPERTY(int lockedPasswordResult READ lockedPasswordResult NOTIFY passwordChangeChanged)
 
     // Its settings, or the defaults while it is locked. 0 minutes means never.
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
@@ -137,6 +139,7 @@ public:
     bool canChangePassword() const { return m_sessions.canChangePassword(); }
     bool isChangingPassword() const { return m_sessions.isChangingPassword(m_selected); }
     int passwordResult() const { return m_passwordResults.value(m_selected, PasswordNone); }
+    int lockedPasswordResult() const;
 
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }

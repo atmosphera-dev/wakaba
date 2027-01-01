@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QUuid>
 
+#include <functional>
 #include <optional>
 
 namespace wakaba {
@@ -80,6 +81,9 @@ public:
     bool isHalfDeleted(const QUuid &id) const;
 
     bool canChangePassword() const { return m_backend.canChangePassword(); }
+    // See ProfileSession. Also false when the engine can't do it, or the profile is being removed.
+    bool changePassword(const QUuid &id, Password current, Password next,
+                        std::function<void(PasswordChange)> changed);
     // Also in another window.
     bool isChangingPassword(const QUuid &id) const;
 
@@ -94,6 +98,9 @@ public:
     // again: its last changes could not be written.
     void noteChangesLost(const QUuid &id);
     bool changesLost(const QUuid &id) const { return m_changesLost.contains(id); }
+    // The same about a change of its password that ended when it was locked, or of which nobody
+    // knows how it ended.
+    std::optional<PasswordChange> passwordChange(const QUuid &id) const;
     // Kept from the time when it was unlocked: after how many minutes without use it locks.
     void noteLockMinutes(const QUuid &id, int minutes) { m_lockMinutes[id] = minutes; }
     int lockMinutes(const QUuid &id) const { return m_lockMinutes.value(id); }
@@ -143,6 +150,7 @@ private:
     };
     QHash<QUuid, Removal> m_removing;
     QSet<QUuid> m_changesLost;
+    QHash<QUuid, PasswordChange> m_passwordChanges;
     QHash<QUuid, int> m_lockMinutes;
 };
 

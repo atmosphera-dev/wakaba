@@ -286,6 +286,12 @@ void ProfilesController::setPasswordResult(const QUuid &id, PasswordResult resul
         emit passwordChangeChanged();
 }
 
+int ProfilesController::lockedPasswordResult() const
+{
+    const std::optional<PasswordChange> change = m_sessions.passwordChange(m_selected);
+    return change && isLocked() ? resultOf(*change) : PasswordNone;
+}
+
 void ProfilesController::forgetPasswordResult()
 {
     setPasswordResult(m_selected, PasswordNone);
@@ -296,18 +302,16 @@ void ProfilesController::changePassword(const QString &id, PasswordHandover *cur
 {
     Password from = current ? current->take() : Password();
     Password to = next ? next->take() : Password();
-    ProfileSession *found = m_sessions.session(m_selected);
     // While another change is under way, nobody can say that the old password still works.
-    if (!found || id != profileId() || found->isChangingPassword())
+    if (m_selected.isNull() || id != profileId() || isChangingPassword())
         return;
     setPasswordResult(m_selected, PasswordNone);
-    const bool isStarted = canChangePassword() && !isRemoving()
-            && found->changePassword(
-                    std::move(from), std::move(to),
-                    [self = QPointer(this), id = m_selected](PasswordChange result) {
-                        if (self)
-                            self->setPasswordResult(id, resultOf(result));
-                    });
+    const bool isStarted = m_sessions.changePassword(
+            m_selected, std::move(from), std::move(to),
+            [self = QPointer(this), id = m_selected](PasswordChange result) {
+                if (self)
+                    self->setPasswordResult(id, resultOf(result));
+            });
     if (!isStarted)
         setPasswordResult(m_selected, PasswordFailed);
 }
@@ -506,6 +510,7 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         m_unlocking.remove(id);
     if (changed && changed->state() == State::Unlocked) {
         m_unlocking.remove(id);
+        m_passwordResults.remove(id);
         const ProfileSettings now = m_settings.settings(id).value_or(ProfileSettings());
         m_sessions.noteLockMinutes(id, toMinutes(now.autoLock.time));
     }
@@ -513,6 +518,7 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         return;
     emit selectedChanged();
     emit settingsChanged();
+    emit passwordChangeChanged();
 }
 
 void ProfilesController::onUnlockRefused(const QUuid &id)
