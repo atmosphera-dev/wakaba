@@ -35,7 +35,9 @@ public:
     Q_INVOKABLE QUrl embedded(const QUrl &picture, int pixels) const;
     Q_INVOKABLE QColor base(const QString &id) const;
     Q_INVOKABLE QColor deep(const QString &id) const;
-    Q_INVOKABLE QVariantMap chrome(const QString &fallback, const QUrl &picture) const;
+    Q_INVOKABLE QStringList colorIds() const;
+    Q_INVOKABLE QVariantMap chrome(const QString &fallback, const QUrl &picture,
+                                   const QString &colorId = {}) const;
 
 private:
     struct Icon
@@ -46,6 +48,7 @@ private:
     };
     const Icon &find(const QString &id) const;
     QList<Icon> m_icons;
+    QList<Icon> m_places;
 };
 
 } // namespace wakaba

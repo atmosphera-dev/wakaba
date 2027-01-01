@@ -98,6 +98,7 @@ LeafPane {
     property bool showSource: true
     signal sourceRequested(bool shown)
     signal pickerRequested()
+    signal colorPickerRequested()
 
     // After how many minutes without use the profile locks, and what there is to
     // choose from. 0 means never.
@@ -228,6 +229,11 @@ LeafPane {
                             onClicked: page.pickerRequested()
                         }
                         LeafButton {
+                            text: qsTr("Pick a color")
+                            glyph: "palette"
+                            onClicked: page.colorPickerRequested()
+                        }
+                        LeafButton {
                             id: changePassword
                             visible: page.canChangePassword
                             enabled: !page.changingPassword && !page.managementBusy && page.profileId !== ""
@@ -312,12 +318,21 @@ LeafPane {
                     visible: !page.hasProfile
                     words: qsTr("Everyone on this computer shares these choices.")
                 }
-                LeafButton {
+                Flow {
                     visible: !page.hasProfile
-                    text: qsTr("Pick an icon")
-                    glyph: "picture"
+                    Layout.fillWidth: true
                     Layout.topMargin: 14
-                    onClicked: page.pickerRequested()
+                    spacing: 12
+                    LeafButton {
+                        text: qsTr("Pick an icon")
+                        glyph: "picture"
+                        onClicked: page.pickerRequested()
+                    }
+                    LeafButton {
+                        text: qsTr("Pick a color")
+                        glyph: "palette"
+                        onClicked: page.colorPickerRequested()
+                    }
                 }
                 LeafHeading {
                     section: true

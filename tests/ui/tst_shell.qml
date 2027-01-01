@@ -305,7 +305,7 @@ Item {
             const targets = Finder.all(settingsPicker, item => item instanceof FlatButton
                                        && ["school", "Guest", "No profile"].includes(item.text))
             compare(targets.length, 3)
-            for (const [i, id] of ["bunny", "waving-hand", "rainbow"].entries()) {
+            for (const [i, id] of ["bunny", "guest", "no-profile"].entries()) {
                 const image = Finder.all(targets[i], item => item instanceof RoundedPicture)[0]
                 compare(image.source, ProfileIcons.picture(id, 30))
             }
@@ -541,7 +541,9 @@ Item {
             open([])
             verify(shows(FirstStartPage))
             compare(all(item => item instanceof ProfileButton && item.selected).length, 0)
+            window.alternatePlace = true
             click("Guest")
+            window.alternatePlace = false
             verify(!shows(FirstStartPage) && shows(Book))
             verify(button("Guest").selected)
             verify(texts().includes("Guest: kept until you close this window"))

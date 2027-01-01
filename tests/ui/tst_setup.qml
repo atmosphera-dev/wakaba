@@ -166,6 +166,22 @@ Item {
             compare(setup.passwords, ["abc"])
         }
 
+        function test_draftColor() {
+            open(true)
+            const spy = spyOn("colorChosen")
+            type("school")
+            mouseClick(named("Pick a color"))
+            waitForPolish(root.Window.window)
+            verify(setup.picking)
+            verify(named("Like the picture").activeFocus)
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Return)
+            compare(spy.signalArguments[0][0], "sky")
+            verify(!setup.picking)
+            verify(named("Pick a color").activeFocus)
+            compare(setup.handle, "school")
+        }
+
         function test_create() {
             open(true)
             const spy = spyOn("createRequested")
@@ -173,6 +189,8 @@ Item {
             compare(setup.handle, "school")
             keyClick(Qt.Key_Tab)
             verify(named("Pick an icon").activeFocus)
+            keyClick(Qt.Key_Tab)
+            verify(named("Pick a color").activeFocus)
             keyClick(Qt.Key_Tab)
             verify(named("Choose a picture").activeFocus)
             keyClick(Qt.Key_Tab)

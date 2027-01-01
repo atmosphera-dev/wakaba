@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: Copyright 2027 Alex Indigo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <g fill="#344e68" stroke="#fff" stroke-width="6">
+    <path d="M9 111c1-23 25-36 55-36s54 13 55 36q0 9-10 9H19q-10 0-10-9Z"/>
+    <circle cx="64" cy="39" r="32"/>
+  </g>
+</svg>

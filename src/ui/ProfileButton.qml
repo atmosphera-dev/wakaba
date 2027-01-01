@@ -22,6 +22,7 @@ T.Button {
     required property int lockProgress
     property bool selected: false
     property bool passwordProfile: true
+    property string placeHint
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
     readonly property color ink: selected ? Theme.onDeep : Theme.ink
@@ -32,7 +33,7 @@ T.Button {
             : lockProgress === ProfileButton.LockProgress.Failed ? qsTr("Not locked yet")
             : locked ? qsTr("Locked") : qsTr("Unlocked")
     readonly property string tip: passwordProfile
-            ? qsTr("%1, %2").arg(handle).arg(stateName.toLowerCase()) : handle
+            ? qsTr("%1, %2").arg(handle).arg(stateName.toLowerCase()) : handle + ". " + placeHint
 
     implicitWidth: Theme.profileTile
     implicitHeight: Theme.profileTile
@@ -44,7 +45,7 @@ T.Button {
     z: visualFocus ? 1 : 0
 
     Accessible.name: handle
-    Accessible.description: stateName
+    Accessible.description: passwordProfile ? stateName : placeHint
     Accessible.selected: selected
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()

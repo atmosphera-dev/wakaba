@@ -91,6 +91,44 @@ Item {
             compare(count(LockPage), 1)
         }
 
+        function test_colors() {
+            open({ screen: "settings", width: 720, profileColor: "future" })
+            const original = String(window.base)
+            click("Pick a color")
+            const tile = name => Finder.all(window, it => it instanceof T.Button
+                                            && it.Accessible.name === name)[0]
+            tryVerify(() => tile("Like the picture").activeFocus)
+            verify(tile("Like the picture").Accessible.selected)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Right)
+            verify(tile("Honey").activeFocus)
+            keyClick(Qt.Key_Return)
+            compare(window.profileColor, "honey")
+            compare(String(window.base), "#fff0c7")
+            click("Pick a color")
+            tryVerify(() => tile("Honey").activeFocus)
+            click("Guest")
+            waitForPolish(root.Window.window)
+            mouseClick(tile("Rose"))
+            compare(window.guestColor, "rose")
+            compare(window.profileColor, "honey")
+            click("Pick a color")
+            click("No profile")
+            waitForPolish(root.Window.window)
+            mouseClick(tile("Mint"))
+            compare(window.noProfileColor, "mint")
+            click("Pick a color")
+            tryVerify(() => tile("Honey").activeFocus)
+            keyClick(Qt.Key_Home)
+            keyClick(Qt.Key_Space)
+            compare(String(window.base), original)
+            compare(window.profileColor, "")
+            click("Pick a color")
+            tryVerify(() => tile("Like the picture").activeFocus)
+            keyClick(Qt.Key_Escape)
+            compare(count(ColorPicker), 0)
+        }
+
         function test_backFromPicker() {
             open({})
             click("Settings")

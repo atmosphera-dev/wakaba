@@ -51,6 +51,11 @@ LeafPane {
 
     signal pictureRequested()
     signal pickerRequested()
+    signal colorPickerRequested()
+
+    function focusColorButton() {
+        colorButton.forceActiveFocus(Qt.TabFocusReason)
+    }
 
     function focusPickerButton() {
         pick.forceActiveFocus(Qt.TabFocusReason)
@@ -166,6 +171,14 @@ LeafPane {
                             enabled: !page.working
                             implicitHeight: 40
                             onClicked: page.pickerRequested()
+                        }
+                        LeafButton {
+                            id: colorButton
+                            text: qsTr("Pick a color")
+                            font: Theme.noticeFont
+                            enabled: !page.working
+                            implicitHeight: 40
+                            onClicked: page.colorPickerRequested()
                         }
                         LeafButton {
                             glyph: "picture"

@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import Wakaba.Fakes
 import Wakaba.Ui
 
 // The window view with fake data, set up like one of the frames of the approved
@@ -55,9 +58,10 @@ WindowView {
     }
     readonly property FakeSettings settingsPage: FakeSettings {
         anchors.fill: parent
-        visible: window.place === PlaceButtons.Place.Settings && !window.picking
+        visible: window.place === PlaceButtons.Place.Settings && !window.picking && !window.pickingColor
         onPickerRequested: window.picking = true
-        handle: window.profileLocked ? "" : "school"
+        onColorPickerRequested: window.pickingColor = true
+        handle: window.profileLocked || !window.withProfiles ? "" : window.selectedProfile
         picture: window.profilePicture
         showSource: !window.sourceClosed
         onSourceRequested: (shown) => window.sourceClosed = !shown
@@ -147,7 +151,36 @@ WindowView {
     stylesModel: styles
 
     property bool picking: false
-    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
+    property bool pickingColor: false
+    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) {
+        picking = false
+        pickingColor = false
+    }
+    readonly property Loader colorPicker: Loader {
+        anchors.fill: parent
+        active: window.pickingColor
+        focus: active
+        sourceComponent: ColorPicker {
+            handle: window.settingsPage.handle
+            kind: window.kind
+            profilePicture: window.profilePicture
+            guestIcon: window.guestIcon
+            noProfileIcon: window.noProfileIcon
+            profileColor: window.profileColor
+            guestColor: window.guestColor
+            noProfileColor: window.noProfileColor
+            onCloseRequested: window.pickingColor = false
+            onPicked: (kind, id) => {
+                if (kind === Theme.WindowKind.Guest)
+                    window.guestColor = id
+                else if (kind === Theme.WindowKind.NoProfile)
+                    window.noProfileColor = id
+                else
+                    window.profileColor = id
+                window.pickingColor = false
+            }
+        }
+    }
     readonly property Loader picker: Loader {
         anchors.fill: parent
         active: window.picking
@@ -159,7 +192,7 @@ WindowView {
             onPicked: window.picking = false
         }
     }
-    placeItem: [recordsPage, settingsPage, picker]
+    placeItem: [recordsPage, settingsPage, picker, colorPicker]
     backLabel: profileLocked ? "Back to " + selectedProfile : "Back to Volcanoes"
     onRecordsRequested: place = PlaceButtons.Place.Records
     onSettingsRequested: place = PlaceButtons.Place.Settings

@@ -19,6 +19,10 @@ FocusScope {
     property alias selectedProfile: choices.selectedProfile
     property alias guestIcon: choices.guestIcon
     property alias noProfileIcon: choices.noProfileIcon
+    property string profileColor
+    property string guestColor
+    property string noProfileColor
+    property alias alternatePlace: profileColumn.alternatePlace
     // Whether there is a profile that isn't locked.
     property bool canLockAll: withProfiles
     property var profileEntries: choices.list
@@ -222,8 +226,10 @@ FocusScope {
     readonly property bool locked: withProfiles && profileLocked
     readonly property bool placeShown: place === PlaceButtons.Place.Settings
                                        || place === PlaceButtons.Place.Records && !locked
+    readonly property string colorId: covered || kind === Theme.WindowKind.NoProfile ? noProfileColor
+                                     : kind === Theme.WindowKind.Guest ? guestColor : profileColor
     readonly property var chrome: ProfileIcons.chrome(modeIcon,
-                                                      withProfiles && !covered ? profilePicture : "")
+                                                      withProfiles && !covered ? profilePicture : "", colorId)
     readonly property string modeIcon: covered || kind === Theme.WindowKind.NoProfile ? noProfileIcon
                                      : kind === Theme.WindowKind.Guest ? guestIcon : Theme.defaultIcon(kind)
     readonly property color deep: chrome.deep
