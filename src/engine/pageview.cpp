@@ -160,7 +160,8 @@ struct PageView::Private
             .isPossible =
                     [this] {
                         return host() && q->isVisible() && isShown()
-                                && dialogs.kind() == PageDialogs::Kind::None;
+                                && dialogs.kind() == PageDialogs::Kind::None
+                                && files.kind() == FileRequest::Kind::None;
                     },
             .site = [this] { return siteName(QUrl(shownAddress)); },
             // Not from inside of Alloy's own work.
