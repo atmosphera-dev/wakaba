@@ -114,20 +114,7 @@ sudo mkdir -p "/opt/wakaba/$NAME/share/icons" "/opt/wakaba/$NAME/share/applicati
 sudo cp -rL build/bin "/opt/wakaba/$NAME/"
 sudo cp -r assets/logo/hicolor "/opt/wakaba/$NAME/share/icons/"
 sudo cp packages/app.atmosphera.Wakaba.service "/opt/wakaba/$NAME/share/dbus-1/services/"
-sudo tee "/opt/wakaba/$NAME/share/applications/wakaba.desktop" > /dev/null <<'END'
-[Desktop Entry]
-Type=Application
-Name=Wakaba
-Comment=A privacy focused browser for learning how the web and browsers work
-Exec=/usr/local/bin/wakaba %u
-TryExec=/usr/local/bin/wakaba
-Icon=wakaba
-Terminal=false
-Categories=Network;WebBrowser;
-MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
-StartupWMClass=wakaba
-StartupNotify=true
-END
+sudo cp packages/wakaba.desktop "/opt/wakaba/$NAME/share/applications/"
 ```
 
 ## Put it in place

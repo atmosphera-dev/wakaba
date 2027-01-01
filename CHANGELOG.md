@@ -13,9 +13,11 @@ The first release.
 
 - The page and its HTML and CSS side by side. Point at one to find it in the other, and
   change texts, colors, numbers and styles in place.
-- No profile, Guest and password profiles in one bar. Password profiles are encrypted on
-  disk, lock by themselves, can have a picture or one of 50 icons, and can be open in
-  several windows.
+- No profile, Guest and password profiles in one bar. No profile and Guest share a tile at
+  its bottom: hold Alt for Guest. Password profiles are encrypted on disk, lock by
+  themselves, and can be open in several windows.
+- One of 50 icons, and one of eight colors for the bar and the buttons, for each profile and
+  for Guest and No profile. A password profile can have a picture of your own instead.
 - Change the handle of a profile, or delete it with everything in it, also when its
   password is forgotten.
 - Site records: see what each site has stored, and forget it. Sites are forgotten by

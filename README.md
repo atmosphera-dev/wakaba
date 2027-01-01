@@ -18,7 +18,9 @@ browser remembers about you. You decide that, by choosing a profile.
 
 ## Profiles
 
-The bar on the left has them all.
+The bar on the left has your password profiles, and at its bottom one tile for
+No profile. Hold Alt and click the tile to open Guest. In a Guest window it is the other
+way around.
 
 | Profile | What Wakaba keeps about the sites you visit |
 |---|---|
@@ -33,9 +35,12 @@ picture can be seen even when it is locked.
 **If you forget its password, nobody can open it, and nobody can reset it.** You can
 still delete it.
 
-In the settings of a password profile you can change its handle and its icon, and list
-sites: allow only some, for example for school, or block some. In its Site records you
-see each site that is remembered, and can forget it with everything it has stored.
+In the settings of a password profile you can change its handle, and list sites: allow
+only some, for example for school, or block some. In its Site records you see each site
+that is remembered, and can forget it with everything it has stored.
+
+Every profile can have its own icon and its own color for the bar and the buttons, and so
+can Guest and No profile. A password profile can also have a picture of your own.
 
 ## Privacy
 
