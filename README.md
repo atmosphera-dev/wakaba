@@ -5,133 +5,84 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Wakaba
 
-A privacy focused browser for learning how the web and browsers work: the page
-on the left, its live editable source on the right.
+A privacy focused browser: the page on the left, its live editable source on the
+right.
 
-Pointing at something marks it on both sides. Drag a number in the source to
-see what changes. Wakaba tries HTTPS first and explains when it can't show a
-page. A site can open another tab only when you click it. Linux only for now.
+Point at something on the page, and its HTML lights up beside it, with a line from
+one to the other. Point at the HTML, and the page shows what it makes. Click a word, a
+color or a number in the source and change it: the page follows at once. It is only
+your copy, so nothing can break. Reload brings the original back.
+
+Wakaba is made for learning how the web and browsers work, and that includes what a
+browser remembers about you. You decide that, by choosing a profile.
+
+## Profiles
+
+The bar on the left has your password profiles, and at its bottom one tile for
+No profile. Hold Alt and click the tile to open Guest. In a Guest window it is the other
+way around.
+
+| Profile | What Wakaba keeps about the sites you visit |
+|---|---|
+| No profile | Only the addresses for Back and Forward, until you close the tab. Sites can't store data, so some don't work here |
+| Guest | What sites store, in memory only, until you close the window |
+| Password profiles, as many as you like | On disk, encrypted with your password. A site is forgotten a week after your last visit |
+
+A password profile locks when you close Wakaba, when the computer sleeps or its screen
+locks, and after 15 minutes without use. You can change the last two. Its handle and its
+picture can be seen even when it is locked.
+
+**If you forget its password, nobody can open it, and nobody can reset it.** You can
+still delete it.
+
+In the settings of a password profile you can change its handle, and list sites: allow
+only some, for example for school, or block some. In its Site records you see each site
+that is remembered, and can forget it with everything it has stored.
+
+Every profile can have its own icon and its own color for the bar and the buttons, and so
+can Guest and No profile. A password profile can also have a picture of your own.
 
 ## Privacy
 
-- Wakaba uses the lists it comes with to block ads and trackers. It tells you
-  if the lists are missing or damaged.
-- With No profile, sites can't store data. Each tab keeps only the addresses
-  for Back and Forward until you close it.
-- Each Guest window starts fresh. Its tabs share site data in memory until
-  you close the window. To open Guest, hold Alt and click No profile at the
-  bottom of the bar.
-- A password profile encrypts site data on disk. By default, it locks after
-  15 minutes without use.
-- A password profile forgets a site's record a week after your last visit.
-- You can delete a password profile with everything in it, even if you forgot its
-  password: in its settings or on its lock page.
-- In Site records, you can see what a site has stored and forget it yourself.
+- Wakaba blocks ads and trackers with the lists it comes with, and tells you if they are
+  missing or damaged.
+- It tries HTTPS first.
+- A site can open another tab only when you click.
+- Sites get no camera, microphone or location, and can't send notifications.
+- There is no search engine and no suggestions: what you type in the address row goes
+  to nobody but the site you name.
+- There is no Wakaba account.
 
-## Build and test
+## What it can't do yet
 
-Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and
-the SVG image plugin), GLib, libxcb and the Alloy SDK, which `tools/fetch_deps.py` downloads:
+- It runs on Linux on 64-bit Intel and AMD processors only.
+- Games and maps that need WebGL don't work, and neither do films with copy protection.
+- There are no bookmarks, no search in a page, no page zoom, no full screen and no printing.
+- Your tabs don't come back after a restart.
+- It doesn't open pages that are files on your computer.
+- It doesn't show PDF files. You can save them.
+- New lists against ads and trackers come only with a new Wakaba.
 
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-    -DALLOY_SDK_DIR=<value> -DWAKABA_LISTS_DIR=<value>
-cmake --build build
-ctest --test-dir build --output-on-failure
-build/bin/wakaba wikipedia.org
-```
+## Install or build it
 
-With libwayland-client, wayland-scanner and wayland-protocols, fingers that rest on a
-touchpad stop what still scrolls; without them everything else works.
+[INSTALL.md](INSTALL.md) says how to install Wakaba from a package or from source, how
+to update it, and where your data is. To work on Wakaba itself, see
+[docs/building.md](docs/building.md). Programs that open links can offer your profiles:
+[docs/dbus.md](docs/dbus.md). What is new is in [CHANGELOG.md](CHANGELOG.md).
 
-The `browserwindow`, `dialogs`, `downloads`, `openbook`, `pageedits`, `quitting`, `stopmessages`, `tabs`,
-`tabquestions` and `windowdownloads`
-tests open windows and need a desktop session, and `openbook` and `tabquestions` the `openssl`
-command; `program` and `bus` need the niri desktop and are skipped elsewhere, `bus` also without `dbus-daemon` and `busctl`. There is one Wakaba for each
-session, so tests that run several programs give each a runtime folder of its own.
-`clipboardbridge` is skipped without a Wayland desktop with an X server,
-`wl-clipboard` and `xclip`. `clipboardwait` and `sharedclipboard` start X servers
-of their own with `Xvfb`, one of them with `openbox`, and are skipped without
-these; the second one also needs `xclip`. `downloads` tries out a full disk only when
-`WAKABA_SMALL_DISK` names a directory on a disk of about 1 MB.
-`clipboardbridge` also skips headless Wayland seats with neither keyboard nor pointer, which cannot provide a clipboard input serial.
-`quit` is opt-in (`WAKABA_TEST_UINPUT=1`): it needs niri, Python evdev and writable `/dev/uinput` in an isolated test session, and skips otherwise.
-Kernel input is not confined to the test window; Wakaba's focus is checked before every key.
-
-`profiles` checks password profiles with the real engine, without a screen. It takes
-about ten minutes; its tests of a full disk need `sudo` without a password and
-`e2fsprogs` for the ext4 fixture, and are skipped without permission to mount it.
-
-`contexts` and `lists` check with the real engine, without a screen, what is left of a
-closed window and what is blocked. They give the program a network of its own with
-`unshare` and are skipped where that is not allowed. For `lists`,
-`WAKABA_IDLE_SECONDS` says how long it watches a window that does nothing.
-`tests/browser/test_lists.py --installed <wakaba>` checks an installed executable and
-its launcher symlink on an AT-SPI-enabled niri desktop, with Python AT-SPI bindings.
-
-Without `ALLOY_SDK_DIR`, or with `-DWAKABA_BUILD_BROWSER=OFF`, only the core
-logic and the look are built, with their tests. With `-DWAKABA_BUILD_UI=OFF` as
-well, only the core logic is. Tests require Qt's Core and Test, Python 3.12+,
-`zstd` and `git`, including in this reduced build.
-
-The dependency cache must be owned by this user or root and not writable by
-other users. Reuse checks the extracted tree, including links and executable
-bits. Each checksum has its own path: fetching another pin never replaces a
-tree an existing build uses. A changed or incomplete entry is refused, not
-silently repaired. This does not defend against the trusted cache owner
-changing both the files and their verification metadata.
-
-To see the window with a made-up page (frames 1 to 6 and 11 to 18), one of Wakaba's
-own screens, or to write Wakaba's own pages, such as "No such place", to files for
-any browser:
-
-```sh
-build/tests/ui/wakaba_preview --frame 1
-build/tests/ui/wakaba_preview --screen records
-build/tests/ui/wakaba_preview --screen new-profiles
-build/tests/ui/wakaba_preview --write-pages .
-```
-
-## Dependencies
-
-`packages/debian-13.txt` lists what the built program needs to run on Debian 13:
-
-```sh
-sudo apt-get install $(grep -v '^#' packages/debian-13.txt)
-```
-
-`pins.json` lists what else Wakaba needs, with checksums. Fetching it needs
-Python 3.12+ and the `zstd` and `git` commands:
-
-```sh
-tools/fetch_deps.py --repository <copy of wakaba-lists>
-```
-
-It prints the values of `ALLOY_SDK_DIR` and `WAKABA_LISTS_DIR` to use. The lists,
-which say what is an ad or a tracker, have no public address yet, so they come from
-a local copy of their Git repository; only the pinned commit is used.
-
-Wakaba expects the lists in `wakaba-lists/` next to the program and checks them at
-each start. When they are missing, damaged, or not the ones it was built for, it
-blocks no ads and trackers, and the window says so. Their licenses are in the same
-folder.
-
-The commit shown in "About Wakaba" comes from git. Source without its history needs
-`-DWAKABA_COMMIT=<commit>`.
+Wakaba is made with [Qt](https://www.qt.io) and
+[Alloy](https://github.com/atmosphera-dev/alloy), an engine from Chromium and Brave.
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). The fonts in `src/ui/fonts` are under
-the SIL Open Font License; their notices are beside them. `tools/make_fonts.py`
-made them from DM Sans, Source Serif 4 and JetBrains Mono. The files in
-`src/thirdparty/interactive` are InterActive's, under LGPL-3.0-or-later; see the README
-there.
+The program is free software under the GNU General Public License, version 3 or later:
+see [LICENSE](LICENSE). Some parts have terms of their own:
 
-The GPL does not cover the 50 profile icons in `assets/profile-icons`. They were
-generated with Qwen-Image-2.1-Turbo and are for non-commercial use only, under terms of
-their own: [assets/profile-icons/LICENSE](assets/profile-icons/LICENSE).
+| Part | Terms |
+|---|---|
+| **The 50 profile icons**, `assets/profile-icons` | **Non-commercial use only**: [LICENSE](assets/profile-icons/LICENSE). Generated with Qwen-Image-2.1-Turbo |
+| **The logo and the desktop icons**, `assets/logo` | **Non-commercial use only**: [LICENSE](assets/logo/LICENSE). Made with Ideogram-4.6-dev, refined with Qwen-Image-2.1-Turbo |
+| The fonts, `src/ui/fonts` | SIL Open Font License; the notices are beside them. Made from DM Sans, Source Serif 4 and JetBrains Mono with `tools/make_fonts.py` |
+| InterActive, `src/thirdparty/interactive` | LGPL-3.0-or-later; see the README there |
 
-The Wakaba logo and desktop icons are also outside the GPL. They were made with
-Ideogram-4.6-dev and refined with Qwen-Image-2.1-Turbo. Use them only for
-non-commercial purposes, or replace them for other uses. See
-[assets/logo/LICENSE](assets/logo/LICENSE).
+For any commercial use, replace the icons and the logo with others.
