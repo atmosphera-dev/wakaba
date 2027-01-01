@@ -640,7 +640,9 @@ private slots:
             QCOMPARE(passwordInputs(window->window()).size(), 1);
         }
         QCOMPARE(Program::pageOf(third), guest.data());
-        QTRY_VERIFY(!Window(third->window()).itemWith("label", u"Lock all"_s));
+        auto *lockAll = Window(third->window()).itemWith("label", u"Lock all"_s);
+        QVERIFY(lockAll);
+        QTRY_VERIFY(!lockAll->isEnabled());
     }
 
     // Line 8.

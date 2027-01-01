@@ -119,14 +119,17 @@ Grid {
                     compare(tile.contentItem.width, 42)
                     for (let x = 5; x < 37; x += 4) {
                         const color = pixel(image, tile.contentItem, x, 12)
-                        compare(color.r, color.g, pair.label)
-                        compare(color.g, color.b, pair.label)
+                        // The picture is neutral; the bar shows through it.
+                        const base = pair.chrome.base
+                        fuzzyCompare(color.r - color.g, 0.22 * (base.r - base.g), 0.01, pair.label)
+                        fuzzyCompare(color.g - color.b, 0.22 * (base.g - base.b), 0.01, pair.label)
                     }
                     const marks = Finder.all(tile, item => item instanceof ProfileLock)
                     compare(marks.length, 1)
-                    // Half-transparent black over a white picture on a white tile.
+                    // The lock keeps its own opacity over the softened picture.
                     if (pair === white && !tile.selected)
-                        fuzzyCompare(pixel(image, marks[0], 7, 16).r, 0.5, 0.01)
+                        fuzzyCompare(pixel(image, marks[0], 7, 16).r,
+                                     pixel(image, tile.contentItem, 12, 12).r / 2, 0.01)
                     const ratio = contrast(image, marks[0])
                     verify(Number.isFinite(ratio), pair.label)
                     if (ratio < worst) {

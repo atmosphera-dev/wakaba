@@ -104,7 +104,8 @@ private slots:
         QVERIFY(!shownOwner(window));
         QVERIFY(!m_engine.profiles()->context(opened->controller()->selected()));
         QVERIFY(Window(window).button(u"Unlock Volcano"_s));
-        QVERIFY(!Window(window).itemWith("label", u"Lock all"_s));
+        auto *lockAll = Window(window).itemWith("label", u"Lock all"_s);
+        QVERIFY(lockAll && !lockAll->isEnabled());
         QVERIFY(!Window(window).itemWith("label", u"Settings"_s));
         window->requestActivate();
         QTRY_VERIFY(window->isActive());
@@ -163,12 +164,13 @@ private slots:
                 profilePatience));
         QVERIFY(controller->isLocked());
         QVERIFY(controller->canLockAll());
-        QVERIFY(Window(window).itemWith("label", u"Lock all"_s));
+        auto *lockAll = Window(window).itemWith("label", u"Lock all"_s);
+        QVERIFY(lockAll && lockAll->isEnabled());
         QVERIFY(!Window(window).itemWith("label", u"Settings"_s));
         QVERIFY(sessions->session(first)->lock(ProfileSession::LockReason::Kid));
         QVERIFY(waitFor([&] { return sessions->allLocked(); }, profilePatience));
         QVERIFY(!controller->canLockAll());
-        QTRY_VERIFY(!Window(window).itemWith("label", u"Lock all"_s));
+        QTRY_VERIFY(lockAll->isVisible() && !lockAll->isEnabled());
         QCOMPARE(controller->selected(), second);
         // An unselected profile unlocking must restore the action, too.
         QString password = u"startup-test"_s;
@@ -177,11 +179,11 @@ private slots:
         QVERIFY(waitFor([&] {
             return sessions->session(first)->state() == ProfileSession::State::Unlocked;
         }));
-        QTRY_VERIFY(Window(window).itemWith("label", u"Lock all"_s));
+        QTRY_VERIFY(lockAll->isVisible() && lockAll->isEnabled());
         QCOMPARE(controller->selected(), second);
-        Window(window).click(Window(window).itemWith("label", u"Lock all"_s));
+        Window(window).click(lockAll);
         QVERIFY(waitFor([&] { return sessions->allLocked(); }));
-        QTRY_VERIFY(!Window(window).itemWith("label", u"Lock all"_s));
+        QTRY_VERIFY(lockAll->isVisible() && !lockAll->isEnabled());
     }
 
 private:

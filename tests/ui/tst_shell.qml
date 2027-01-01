@@ -132,7 +132,7 @@ Item {
         function checkSetupMenu() {
             verify(shows(ProfileColumn) && shows(TopRow) && nothingOpen())
             verify(!shows(TabItem))
-            verify(texts().includes("No profile: nothing kept"))
+            verify(texts().includes("No profile: nothing saved"))
             const entries = () => Finder.all(window.T.Overlay.overlay, item => item instanceof MenuEntry)
                                         .map(item => item.text)
             const before = root.Window.activeFocusItem
@@ -503,9 +503,18 @@ Item {
             unlock("meow")
             tryVerify(() => shows(Book))
 
+            const lock = button("Lock all")
+            const before = Finder.placeIn(lock, window)
+            const place = Finder.placeIn(button("No profile"), window)
             click("Lock all")
             tryCompare(window.controller, "lockProgress", 0)
             tryVerify(() => states().every((state) => state.endsWith(": Locked")))
+            tryCompare(lock, "enabled", false)
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(button("Lock all"), window), before)
+            compare(Finder.placeIn(button("No profile"), window), place)
+            mouseClick(window, before.x + before.width / 2, before.y + before.height / 2)
+            compare(window.kind, Theme.WindowKind.Profiles)
             verify(nothingOpen())
         }
 
