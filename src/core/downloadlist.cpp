@@ -8,6 +8,7 @@
 #include "savepublications.h"
 
 #include <QDir>
+#include <QFileInfo>
 
 #include <algorithm>
 #include <utility>
@@ -116,7 +117,7 @@ QStringList DownloadList::savingNames() const
     QStringList names;
     for (const Entry &entry : m_entries) {
         if (entry.phase == Saving)
-            names.append(entry.fileName);
+            names.append(QFileInfo(entry.path).fileName());
     }
     return names;
 }

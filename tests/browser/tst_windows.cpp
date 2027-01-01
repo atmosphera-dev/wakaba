@@ -1185,6 +1185,36 @@ private slots:
             QCOMPARE(before->title(), u"Form"_s);
     }
 
+    // For the question before a profile is deleted, which can be asked in any of them.
+    void laterWindowKnowsWhatIsBeingSaved()
+    {
+        Program &p = *m_program;
+        BrowserWindow *first = openPlace(EntryKind::Profile);
+        QVERIFY(first);
+        const auto *owner = first->window()->property("currentOwner").value<QObject *>();
+        QVERIFY(owner);
+        auto *downloads = owner->property("downloads").value<DownloadList *>();
+        QVERIFY(downloads);
+        const auto id = downloads->add({.fileName = u"a.pdf"_s,
+                                        .size = 10,
+                                        .save = [](const QString &folder, const QString &name)
+                                                -> std::variant<QString, SaveProblem> {
+                                            return QString(folder + u'/' + name);
+                                        },
+                                        .cancel = [] {},
+                                        .source = {}});
+        downloads->save(id, u"homework.pdf"_s, 0);
+        const auto savedIn = [](const BrowserWindow *window) {
+            return window->window()->property("savingNames").toString();
+        };
+        QCOMPARE(savedIn(first), u"homework.pdf"_s);
+        const BrowserWindow *second = p.windows->openAs(*first);
+        QVERIFY(Program::isShown(second));
+        QCOMPARE(savedIn(second), u"homework.pdf"_s);
+        downloads->cancel(id);
+        QCOMPARE(savedIn(second), QString());
+    }
+
     // Two locked profiles, too: what waits for one isn't lost because of the other.
     void quickLinksForDifferentPlaces()
     {
