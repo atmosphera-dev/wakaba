@@ -213,13 +213,52 @@ Item {
             verify(sites().includes("wikipedia.org"))
             verify(control("Forgetting...").visible)
             keyClick(Qt.Key_Escape)
-            page.choose("atlas.example")
-            compare(page.chosenSite, "wikipedia.org")
+            page.ask("wikipedia.org")
+            compare(page.question, SiteRecordsPage.Question.ForgetSite)
             tryVerify(() => !sites().includes("wikipedia.org"))
             tryCompare(page, "chosenSite", "")
             verify(!texts().some((text) => text.includes("wikipedia")))
             // The keyboard goes on in the list.
             verify(sites().includes(focusedName()), focusedName())
+        }
+
+        // The next one can be picked and confirmed while the first is still in work.
+        function test_forgetSeveral() {
+            open()
+            const spy = spyOn("forgetConfirmed")
+            page.ask("wikipedia.org")
+            page.forgetConfirmed("wikipedia.org")
+            waitForPolish(root.Window.window)
+            compare(page.chosenProgress, ForgetQuestion.Progress.Working)
+            mouseClick(control("Forget fieldbook.example"))
+            compare(page.chosenSite, "fieldbook.example")
+            verify(texts().includes("Forget fieldbook.example?"))
+            compare(page.chosenProgress, ForgetQuestion.Progress.Idle)
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Return)
+            compare(spy.count, 2)
+            compare(page.chosenProgress, ForgetQuestion.Progress.Working)
+            const forgetting = all((item) => item instanceof SiteRow && item.forgetting)
+                               .map((row) => row.site)
+            compare(forgetting.sort(), ["fieldbook.example", "wikipedia.org"])
+            tryVerify(() => !sites().includes("wikipedia.org") && !sites().includes("fieldbook.example"))
+            compare(sites().length, 2)
+        }
+
+        // Only while the mouse is on its way.
+        function test_rowsAreHeld() {
+            open()
+            verify(!page.rowsHeld)
+            const list = all((item) => item instanceof ListView)[0]
+            mouseMove(list, 200, 300)
+            tryVerify(() => page.rowsHeld)
+            mouseMove(list, 210, 310)
+            verify(page.rowsHeld)
+            tryVerify(() => !page.rowsHeld, 8000)
+            mouseMove(list, 200, 300)
+            tryVerify(() => page.rowsHeld)
+            mouseMove(root, root.width - 1, 0)
+            tryVerify(() => !page.rowsHeld, 2000)
         }
 
         function test_escapeKeeps() {
@@ -249,7 +288,7 @@ Item {
         }
         function test_pendingRow(data) {
             open("wikipedia.org", data.width, 600)
-            page.forgettingSite = "wikipedia.org"
+            page.forgettingSites = ["wikipedia.org"]
             page.progress = ForgetQuestion.Progress.Working
             focusRow(1)
             const pending = all((item) => item instanceof SiteRow)

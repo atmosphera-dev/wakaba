@@ -30,10 +30,13 @@ Item {
     property string handle
     // Gives the icon of a site.
     property var glyphOf: (site) => "globe"
-    property string forgettingSite
+    property list<string> forgettingSites
     property bool forgettingAll: false
     property string problem
     property bool loading: false
+    // Whether the kid is on the way to a row with the mouse. Meanwhile none should move. Who only
+    // rests there wants to see what is true.
+    readonly property bool rowsHeld: pointer.hovered && aiming.running
 
     signal siteChosen(string site)
     signal forgetRequested(string site)
@@ -153,6 +156,18 @@ Item {
                 event.accepted = true
             }
 
+            HoverHandler {
+                id: pointer
+
+                onHoveredChanged: aiming.restart()
+                onPointChanged: aiming.restart()
+            }
+            Timer {
+                id: aiming
+
+                interval: 3000
+            }
+
             T.ScrollBar.vertical: ThinScrollBar {
                 onPressedChanged: list.scrolled = !list.atYBeginning
             }
@@ -265,7 +280,7 @@ Item {
                 current: ListView.isCurrentItem
                 narrow: view.narrow
                 decays: !view.guest
-                forgetting: view.forgettingAll || site === view.forgettingSite
+                forgetting: view.forgettingAll || view.forgettingSites.includes(site)
                 // See ScrollArea.
                 onFocusedChanged: if (focused && !mouse.pressed) {
                     list.currentIndex = index

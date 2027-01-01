@@ -395,9 +395,8 @@ private slots:
         const auto context = m_engine.profiles()->context(m_id)->native().context;
         AlloyCalls calls;
         calls.open = [native](const QString &) { return CefRefPtr<AlloyProfile>(native); };
-        calls.makeContext = [context](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
-            ready(true, context);
-        };
+        calls.makeContext = [context](CefRefPtr<AlloyProfile>, AlloyCalls::Sites,
+                                      AlloyCalls::ContextReady ready) { ready(true, context); };
         QThreadPool workers;
         EncryptedProfile profile(m_folder, calls, ProfileTimes(), workers);
         std::optional<bool> opened;
@@ -678,7 +677,7 @@ private slots:
         m_engine.profiles()->forgetAll(m_id, [&](bool ok) { first = ok; });
         m_records->forget(u"127.0.0.1"_s);
         QCOMPARE(m_records->progress(), 1);
-        QCOMPARE(m_records->forgettingSite(), u"127.0.0.1"_s);
+        QCOMPARE(m_records->forgettingSites(), QStringList({u"127.0.0.1"_s}));
         QCOMPARE(m_records->rowCount(), 1);
         QVERIFY(waitFor([&] {
             return first.has_value() && m_records->progress() == 0 && m_records->rowCount() == 0;
@@ -727,11 +726,12 @@ int main(int argc, char **argv)
                                                       AlloyCalls::Sites sites,
                                                       AlloyCalls::ContextReady ready) {
         contextGate.submit([&, profile, sites, ready, make] {
-            make(profile, sites, [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
-                if (ok)
-                    native = profile;
-                ready(ok, context);
-            });
+            make(profile, sites,
+                 [&, profile, ready](bool ok, CefRefPtr<CefRequestContext> context) {
+                     if (ok)
+                         native = profile;
+                     ready(ok, context);
+                 });
         });
     };
     Engine engine(std::make_unique<AlloyProfileBackend>(calls, ProfileTimes()));

@@ -223,14 +223,106 @@ private slots:
             model.forget(u"alpha.test"_s);
         QCOMPARE(model.progress(), 1);
         QCOMPARE(model.forgettingAll(), all);
-        QCOMPARE(model.forgettingSite(), all ? QString() : u"alpha.test"_s);
+        QCOMPARE(model.forgettingSites(), all ? QStringList() : QStringList({u"alpha.test"_s}));
         backend.listings.takeFirst()(QList<SiteRecord>{});
         QCOMPARE(model.rowCount(), 2);
-        model.forgetAll();
+        // Once more changes nothing.
+        if (all)
+            model.forgetAll();
+        else
+            model.forget(u"alpha.test"_s);
         QCOMPARE(backend.deletions.size(), 1);
         backend.deletions.takeFirst()(ok);
         QCOMPARE(model.rowCount(), ok ? (all ? 0 : 1) : 2);
         QCOMPARE(model.progress(), ok ? 0 : 2);
+    }
+
+    void severalAreForgottenInTurn()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        model.forget(u"alpha.test"_s);
+        model.forget(u"alpha.test"_s);
+        model.forget(u"beta.test"_s);
+        model.forget(u"beta.test"_s);
+        QCOMPARE(backend.deletions.size(), 1);
+        QCOMPARE(model.forgettingSites(), QStringList({u"alpha.test"_s, u"beta.test"_s}));
+        // The kid is at the next one by now, so this has to be said elsewhere.
+        model.choose(u"beta.test"_s);
+        backend.deletions.takeFirst()(false);
+        QVERIFY(!model.problem().isEmpty());
+        QCOMPARE(backend.forgottenSite, u"beta.test"_s);
+        QCOMPARE(model.progress(), 1);
+        QCOMPARE(model.forgettingSites(), QStringList({u"beta.test"_s}));
+        QCOMPARE(model.rowCount(), 2);
+        backend.deletions.takeFirst()(true);
+        QCOMPARE(model.progress(), 0);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.index(0).data(SiteRecordsModel::Site), u"alpha.test"_s);
+        QVERIFY(model.forgettingSites().isEmpty());
+    }
+
+    void allAreForgottenAfterTheOneInWork()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        model.forget(u"alpha.test"_s);
+        model.forgetAll();
+        QVERIFY(model.forgettingAll());
+        QCOMPARE(backend.deletions.size(), 1);
+        backend.deletions.takeFirst()(true);
+        QCOMPARE(backend.forgottenSite, QString());
+        QCOMPARE(backend.deletions.size(), 1);
+        backend.deletions.takeFirst()(true);
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(!model.forgettingAll());
+        QCOMPARE(model.progress(), 0);
+    }
+
+    void rowsStayWhileTheyAreHeld()
+    {
+        Records backend;
+        SiteRecordsModel model(backend, QUuid::createUuid());
+        // The first ones come all the same.
+        model.setHeld(true);
+        model.refresh();
+        backend.listings.takeFirst()(sample());
+        QCOMPARE(model.rowCount(), 2);
+        model.setHeld(false);
+        // On its way when they are held.
+        QCOMPARE(backend.listings.size(), 1);
+        model.setHeld(true);
+        backend.listings.takeFirst()(QList<SiteRecord>{});
+        QCOMPARE(model.rowCount(), 2);
+        model.refresh();
+        QVERIFY(backend.listings.isEmpty());
+
+        QSignalSpy moved(&model, &QAbstractItemModel::rowsMoved);
+        QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+        model.forget(u"alpha.test"_s);
+        backend.deletions.takeFirst()(true);
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.progress(), 0);
+        QCOMPARE(model.forgettingSites(), QStringList({u"alpha.test"_s}));
+        // Not once more.
+        model.forget(u"alpha.test"_s);
+        QVERIFY(backend.deletions.isEmpty());
+        QVERIFY(moved.isEmpty() && removed.isEmpty());
+
+        model.setHeld(false);
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.forgettingSites().isEmpty());
+        QCOMPARE(backend.listings.size(), 1);
+
+        // Nothing is left to click on.
+        model.setHeld(true);
+        model.forgetAll();
+        backend.deletions.takeFirst()(true);
+        QCOMPARE(model.rowCount(), 0);
     }
 
     void retireClearsAndRejectsLateAnswers()

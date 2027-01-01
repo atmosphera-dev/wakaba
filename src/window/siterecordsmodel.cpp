@@ -6,6 +6,7 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <utility>
 
 namespace wakaba {
 
@@ -141,7 +142,7 @@ void SiteRecordsModel::replace(const QList<SiteRecord> &records)
 
 void SiteRecordsModel::refresh()
 {
-    if (m_retired || m_reading || m_progress == 1)
+    if (m_retired || m_reading || m_progress == 1 || (m_held && m_loaded))
         return;
     m_reading = true;
     const int request = ++m_listRequest;
@@ -149,6 +150,9 @@ void SiteRecordsModel::refresh()
         if (!self || self->m_retired || self->m_listRequest != request)
             return;
         self->m_reading = false;
+        // The next one comes when they are let go.
+        if (self->m_held && self->m_loaded)
+            return;
         if (records) {
             self->m_loaded = true;
             self->m_problem.clear();
@@ -200,15 +204,69 @@ void SiteRecordsModel::invalidateDetails()
     m_readingDetails = false;
 }
 
+QStringList SiteRecordsModel::forgettingSites() const
+{
+    QStringList sites = m_gone;
+    if (!m_forgettingSite.isEmpty())
+        sites << m_forgettingSite;
+    return sites + m_waiting;
+}
+
+void SiteRecordsModel::setHeld(bool held)
+{
+    if (m_retired || m_held == held)
+        return;
+    m_held = held;
+    if (!held) {
+        for (const QString &site : std::exchange(m_gone, {})) {
+            if (const int row = rowOf(site); row >= 0)
+                removeAt(row);
+        }
+        emit changed();
+        refresh();
+    }
+    emit heldChanged();
+}
+
 void SiteRecordsModel::forget(const QString &site)
 {
-    if (!site.isEmpty() && rowOf(site) >= 0)
+    if (m_retired || forgettingAll() || site.isEmpty() || rowOf(site) < 0
+        || forgettingSites().contains(site))
+        return;
+    if (m_progress == 1) {
+        m_waiting << site;
+        emit changed();
+    } else {
         startForget(site, false);
+    }
 }
 
 void SiteRecordsModel::forgetAll()
 {
-    startForget({}, true);
+    if (m_retired || forgettingAll())
+        return;
+    if (m_progress == 1) {
+        m_waitingAll = true;
+        m_waiting.clear();
+        emit changed();
+    } else {
+        startForget({}, true);
+    }
+}
+
+void SiteRecordsModel::forgetNext()
+{
+    if (std::exchange(m_waitingAll, false)) {
+        startForget({}, true);
+        return;
+    }
+    while (!m_waiting.isEmpty()) {
+        const QString site = m_waiting.takeFirst();
+        if (rowOf(site) >= 0) {
+            startForget(site, false);
+            return;
+        }
+    }
 }
 
 void SiteRecordsModel::startForget(const QString &site, bool all)
@@ -234,16 +292,24 @@ void SiteRecordsModel::startForget(const QString &site, bool all)
 
 void SiteRecordsModel::finishForget(bool ok)
 {
-    if (ok) {
+    const QString site = std::exchange(m_forgettingSite, {});
+    const bool all = std::exchange(m_forgettingAll, false);
+    if (ok && m_held && !all) {
+        m_gone << site;
+    } else if (ok) {
         for (int row = int(m_records.size()) - 1; row >= 0; --row) {
-            if (m_forgettingAll || m_records.at(row).site == m_forgettingSite)
+            if (all || m_records.at(row).site == site)
                 removeAt(row);
         }
     }
-    m_forgettingSite.clear();
-    m_forgettingAll = false;
+    if (ok && all)
+        m_gone.clear();
     m_progress = ok ? 0 : 2;
+    // Otherwise it is said where the kid was asked.
+    if (!ok && !all && m_chosen != site)
+        m_problem = tr("Wakaba could not forget everything. Try again.");
     emit changed();
+    forgetNext();
     refresh();
 }
 
@@ -260,6 +326,10 @@ void SiteRecordsModel::retire()
     m_problem.clear();
     m_forgettingSite.clear();
     m_forgettingAll = false;
+    m_waiting.clear();
+    m_waitingAll = false;
+    m_gone.clear();
+    m_held = false;
     m_progress = 0;
     endResetModel();
     emit changed();

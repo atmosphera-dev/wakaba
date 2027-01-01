@@ -9,20 +9,17 @@ SiteRecordsPage {
     id: page
 
     readonly property FakeRecordsModel fakeRecords: FakeRecordsModel {}
-    // The sites to forget now.
-    property list<string> forgetting
-
     records: fakeRecords
     handle: "school"
     glyphOf: (site) => ({ "fieldbook.example": "mountain", "skyclub.example": "moon",
                           "atlas.example": "book" })[site] ?? "globe"
     onForgetConfirmed: (site) => {
-        forgetting = [site]
+        forgettingSites = forgettingSites.concat([site])
         progress = ForgetQuestion.Progress.Working
         answer.start()
     }
     onForgetAllConfirmed: {
-        forgetting = []
+        forgettingAll = true
         progress = ForgetQuestion.Progress.Working
         answer.start()
     }
@@ -32,12 +29,19 @@ SiteRecordsPage {
 
         interval: 300
         onTriggered: {
-            const failed = page.forgetting[0] === "skyclub.example"
-            page.progress = failed ? ForgetQuestion.Progress.Failed : ForgetQuestion.Progress.Idle
-            if (page.forgetting.length === 0)
+            const site = page.forgettingSites[0]
+            const failed = site === "skyclub.example"
+            const all = page.forgettingAll
+            page.forgettingAll = false
+            page.forgettingSites = page.forgettingSites.slice(1)
+            page.progress = page.forgettingSites.length > 0 ? ForgetQuestion.Progress.Working
+                          : failed ? ForgetQuestion.Progress.Failed : ForgetQuestion.Progress.Idle
+            if (all)
                 page.fakeRecords.forgetAll()
             else if (!failed)
-                page.fakeRecords.forget(page.forgetting[0])
+                page.fakeRecords.forget(site)
+            if (page.forgettingSites.length > 0)
+                restart()
         }
     }
 }
