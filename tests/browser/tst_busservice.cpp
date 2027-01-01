@@ -492,7 +492,7 @@ int startedForTheTest()
     HandedRequest handed;
     const auto request = handed.take();
     const QString path = qEnvironmentVariable("WAKABA_TEST_FILE");
-    QFile file(path + u".new");
+    QFile file(path + u".new"_s);
     if (!file.open(QIODevice::WriteOnly))
         return 1;
     file.write(request ? packed(*request) : QByteArray("nothing"));
