@@ -1017,6 +1017,22 @@ private slots:
         QTRY_VERIFY(iconWithKeyboard().isValid() && iconWithKeyboard() != icon);
     }
 
+    // As the page for an icon does.
+    void colorPageStaysInFront()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open();
+        QVERIFY(Program::isShown(window));
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Pick a color"_s));
+        QVERIFY(hasText(window, u"Pick a color for No profile"_s));
+        const StartAddress start = startAddress({server(u"volcano.html"_s)});
+        QCOMPARE(p.windows->openFromOutside(start), Answer::Done);
+        QCOMPARE(Program::tabsOf(window)->rowCount(), 2);
+        QTest::qWait(300);
+        QVERIFY(hasText(window, u"Pick a color for No profile"_s));
+    }
+
     // It comes after the answer, wherever that leads.
     void openedFromOutsideWhileClosing_data()
     {

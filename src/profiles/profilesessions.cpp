@@ -157,6 +157,9 @@ bool ProfileSessions::changePassword(const QUuid &id, Password current, Password
                 const ProfileSession *now = self ? self->m_sessions.value(id) : nullptr;
                 if (now && (now->state() != State::Unlocked || result == PasswordChange::Unknown))
                     self->m_passwordChanges[id] = result;
+                // Now it is known which password opens the profile. A wrong one doesn't say that.
+                else if (now && result != PasswordChange::WrongPassword)
+                    self->m_passwordChanges.remove(id);
                 if (changed)
                     changed(result);
             });
