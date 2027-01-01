@@ -136,6 +136,8 @@ struct PageView::Private
     PageCloseQuestion closeQuestion;
     // It was too busy to answer.
     bool owesAnswer = false;
+    // Where the first page of this tab was to come from, when the question ended that.
+    QUrl firstPage;
     // See hasGoneOn().
     bool goneOn = false;
 
@@ -485,6 +487,7 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
 void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     goneOn = true;
+    firstPage.clear();
     wanted = destination;
     otherwise = alternative;
     setPendingAddress(destination);
@@ -748,6 +751,7 @@ void PageView::Private::forget(bool requested)
     endRequests();
     ownPages.reset();
     processGone = false;
+    firstPage.clear();
     shownAddress.clear();
     title.clear();
     loading = {};
@@ -812,6 +816,10 @@ void PageView::Private::askQuestion(quint64 serial)
     if (retired || !browser || !closeQuestion.asking() || !closeQuestion.current(serial)
         || dialogs.kind() == PageDialogs::Kind::Close)
         return;
+    // Going there ends what is on its way. The kid can go there again from a page, but would
+    // stay with nothing in a new tab.
+    if (!hasPage)
+        firstPage = wanted;
     browser->GetMainFrame()->LoadURL(nowhere(serial).toEncoded().toStdString());
 }
 
@@ -1147,6 +1155,8 @@ void PageView::stay()
     d->dialogs.stay();
     if (d->dialogs.kind() == PageDialogs::Kind::Close)
         d->dialogs.dismiss();
+    if (const QUrl first = std::exchange(d->firstPage, {}); !first.isEmpty() && !d->hasPage)
+        d->go(first, d->otherwise);
 }
 
 void PageView::retire()
