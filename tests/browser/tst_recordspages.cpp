@@ -320,6 +320,8 @@ private slots:
     void settingsControlsPersistAndRetire()
     {
         m_window->setProperty("showSettings", true);
+        QVERIFY(waitFor([&] { return text(u"Source, locking and pop-ups"_s); }));
+        click(text(u"Source, locking and pop-ups"_s));
         // The times open in their row, and move what is below.
         const auto openTimes = [&](bool open) {
             const auto shows = [&] { return text(u"8 hours"_s) != nullptr; };
@@ -658,6 +660,8 @@ private slots:
         QVERIFY(m_settings->popupNotice());
         QVERIFY(!m_settings->lockProblem().isEmpty());
         QVERIFY(!m_settings->popupProblem().isEmpty());
+        QVERIFY(waitFor([&] { return text(u"Source, locking and pop-ups"_s); }));
+        click(text(u"Source, locking and pop-ups"_s));
         QVERIFY(waitFor([&] { return text(u"This setting could not be saved. Try again."_s); }));
         for (const QSize size : {QSize(1440, 900), QSize(900, 600)})
             QVERIFY(capture(u"settings-save-refused"_s, size));

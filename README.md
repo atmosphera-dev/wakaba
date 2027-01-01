@@ -23,6 +23,8 @@ page. A site can open another tab only when you click it. Linux only for now.
 - A password profile encrypts site data on disk. By default, it locks after
   15 minutes without use.
 - A password profile forgets a site's record a week after your last visit.
+- You can delete a password profile with everything in it, even if you forgot its
+  password: in its settings or on its lock page.
 - In Site records, you can see what a site has stored and forget it yourself.
 
 ## Build and test

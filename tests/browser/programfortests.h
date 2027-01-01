@@ -119,6 +119,11 @@ public:
         return true;
     }
 
+    // One of the pages behind the settings of a profile.
+    static bool openSettingsOf(const BrowserWindow *window, const QString &row)
+    {
+        return press(window, u"Settings"_s) && pressControl(window, row);
+    }
     // What a screen reader calls it; a switch has its text beside it.
     static QQuickItem *control(const BrowserWindow *window, const QString &name)
     {

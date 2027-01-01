@@ -8,6 +8,8 @@ SettingsPage {
     id: page
 
     required property ProfileSettingsEditor controller
+    // For its handle and its deletion.
+    property ProfilesController profiles: null
 
     lockChoices: controller?.lockChoices ?? []
     lockMinutes: controller?.lockMinutes ?? 15
@@ -19,6 +21,15 @@ SettingsPage {
     sourceProblem: controller?.sourceProblem ?? ""
     enabled: controller?.available ?? false
     groups: []
+    profileId: profiles?.profileId ?? ""
+    picture: profiles ? Theme.profileImage(profiles.iconId, profiles.picture, 128) : ""
+    sitesSummary: controller?.sitesSentence(handle, controller.allowedSites, controller.blockedSites) ?? ""
+    checkHandle: (text) => profiles?.newHandleProblem(text) ?? 0
+    managementBusy: profiles?.removing ?? false
+    managementProblem: profiles?.managementProblem ?? ""
+    onRenameRequested: (id, old, next) => profiles?.rename(id, old, next)
+    onDeleteRequested: (id, confirmed) => profiles?.remove(id, confirmed)
+    onManagementCanceled: profiles?.forgetManagementProblem()
     siteLists: SiteSettings {
         handle: page.handle
         allowed: page.controller?.allowedSites ?? []

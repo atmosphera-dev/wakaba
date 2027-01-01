@@ -51,6 +51,15 @@ QStringList bar(const BrowserWindow *window)
     return names;
 }
 
+// The same without Guest and No profile, which are always there.
+QStringList places(const BrowserWindow *window)
+{
+    QStringList names = bar(window);
+    names.removeAll(u"Guest"_s);
+    names.removeAll(u"No profile"_s);
+    return names;
+}
+
 bool isSourceShown(const BrowserWindow *window)
 {
     return Window(window->window()).itemWith("objectName", u"sourceLines"_s);
@@ -201,6 +210,38 @@ private:
                 return true;
         }
         return false;
+    }
+    static QQuickItem *field(const BrowserWindow *window, const QString &label)
+    {
+        return findItem(window->window()->contentItem(), [&](QQuickItem *item) {
+            return item->inherits("QQuickTextField") && item->property("label") == label;
+        });
+    }
+    // Answers the question about deleting a profile. Nothing but the button does it.
+    bool confirmDeletion(const BrowserWindow *window, const QString &handle)
+    {
+        const auto profiles = [this] {
+            return m_program->windows->sessions()->registry().profiles();
+        };
+        const auto before = profiles();
+        const QString label = u"Type %1 to confirm"_s.arg(handle);
+        if (!Program::pressControl(window, u"Delete profile"_s)
+            || !waitFor([&] { return field(window, label); }))
+            return false;
+        const QString final = u"Delete %1 for good"_s.arg(handle);
+        const Window shown(window->window());
+        for (const QString &typed : {handle.first(1), handle}) {
+            QTest::keyClick(window->window(), Qt::Key_A, Qt::ControlModifier);
+            typeInto(field(window, label), typed);
+            QTest::keyClick(window->window(), Qt::Key_Return);
+            QTest::qWait(50);
+            const QQuickItem *button = shown.button(final);
+            if (!button || button->isEnabled() != (typed == handle) || profiles() != before)
+                return false;
+        }
+        window->window()->grabWindow();
+        shown.click(shown.button(final));
+        return true;
     }
     BrowserWindow *openPlace(EntryKind kind)
     {
@@ -360,6 +401,89 @@ private slots:
         QTRY_VERIFY(bar(window).contains(u"home locked"_s));
         QVERIFY(Program::choose(window, u"home"_s));
         QVERIFY(hasText(window, u"You locked it"_s));
+    }
+
+    // Two windows, tabs in both, and one of them asks when it is closed. Nobody asks here.
+    void deletingAProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        BrowserWindow *second = openAnother(window);
+        QVERIFY(second);
+        QVERIFY(p.open(second, u"volcano.html"_s, u"Volcanoes"_s));
+        QVERIFY(ask(second));
+        QVERIFY(Program::press(second, u"Settings"_s));
+        const QStringList left{u"school locked"_s};
+        const QString folder = p.windows->sessions()->registry().folderOf(m_home);
+        QVERIFY(QDir(folder).exists());
+
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(confirmDeletion(window, u"home"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(places(window) == left, Program::profilePatience);
+        for (const BrowserWindow *shown : {window, second}) {
+            QCOMPARE(shown->entries()->kind(), WindowEntries::NoProfile);
+            QTRY_VERIFY(Program::pageOf(shown) && Program::pageOf(shown)->isEmpty());
+            QCOMPARE(places(shown), left);
+            QVERIFY(!Window(shown->window()).itemWith("text", u"Profile settings"_s));
+        }
+        QVERIFY(!QDir(folder).exists());
+        QVERIFY(!isWrittenDown("home"));
+        // The engine writes nothing there later, and the next start knows nothing of it.
+        QTest::qWait(1500);
+        QVERIFY(!QDir(folder).exists());
+        p.start();
+        QCOMPARE(p.windows->sessions()->registry().profiles().size(), 1);
+    }
+
+    // Its password is forgotten: nobody needs it for that.
+    void deletingALockedProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window));
+        BrowserWindow *other =
+                p.windows->openLink(EntryKind::Profile, m_home, QUrl(server(u"volcano.html"_s)));
+        QVERIFY(Program::isShown(other));
+        p.server.clear();
+        const QStringList left{u"school locked"_s};
+        const QString folder = p.windows->sessions()->registry().folderOf(m_home);
+        QVERIFY(Program::pressControl(window, u"Forgot your password?"_s));
+        QVERIFY(confirmDeletion(window, u"home"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(places(window) == left, Program::profilePatience);
+        QCOMPARE(window->entries()->kind(), WindowEntries::NoProfile);
+        QCOMPARE(other->entries()->kind(), WindowEntries::NoProfile);
+        QVERIFY(!QDir(folder).exists());
+        QCOMPARE(p.server.requests(), QStringList());
+    }
+
+    void renamingAProfile()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        BrowserWindow *second = openAnother(window);
+        QVERIFY(second);
+        const PageView *page = Program::pageOf(window);
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Change handle"_s));
+        QTRY_VERIFY(field(window, u"New handle"_s));
+        QQuickItem *input = field(window, u"New handle"_s);
+        QCOMPARE(input->property("text").toString(), u"home"_s);
+        QTest::keyClick(window->window(), Qt::Key_A, Qt::ControlModifier);
+        typeInto(input, u"School"_s);
+        QTest::keyClick(window->window(), Qt::Key_Return);
+        QCOMPARE(places(window), QStringList({u"home"_s, u"school locked"_s}));
+        QTest::keyClick(window->window(), Qt::Key_A, Qt::ControlModifier);
+        typeInto(input, u"den"_s);
+        QTest::keyClick(window->window(), Qt::Key_Return);
+        for (const BrowserWindow *shown : {window, second})
+            QTRY_COMPARE(places(shown), QStringList({u"den"_s, u"school locked"_s}));
+        QTRY_VERIFY(!field(window, u"New handle"_s));
+        QVERIFY(hasText(window, u"Profile settings"_s));
+        QVERIFY(p.isUnlocked(m_home));
+        QCOMPARE(Program::pageOf(window), page);
+        QCOMPARE(window->entries()->profile(), m_home);
     }
 
     // Line 4.
@@ -601,7 +725,7 @@ private slots:
         Program &p = *m_program;
         BrowserWindow *window = openProfile(m_home);
         QVERIFY(window);
-        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::openSettingsOf(window, u"Sites for home"_s));
         const auto field = [&] {
             return Window(window->window()).itemWith("label", u"Site to allow"_s);
         };
@@ -1248,7 +1372,7 @@ private slots:
         QVERIFY(p.open(second, u"strict.html"_s, u"Strict"_s));
         QTRY_VERIFY(isSourceShown(second));
         QTRY_VERIFY(isSourceShown(window));
-        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::openSettingsOf(window, u"Source, locking and pop-ups"_s));
         QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
         const auto stored = [&] { return m_engine.profiles()->settings(m_home); };
         QTRY_VERIFY(stored() && !stored()->showSource);

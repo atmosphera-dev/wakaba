@@ -94,6 +94,10 @@ WindowView {
     profileLocked: controller.locked
     lockProgress: controller.lockProgress
     changesLost: controller.changesLost
+    profileId: controller.profileId
+    managementBusy: controller.removing
+    managementProblem: controller.managementProblem
+    halfDeleted: controller.halfDeleted
     lockReason: LockReasons.reasonText(controller.lockReason, controller.idleMinutes)
     unlockAttempt: controller.unlockAttempt
     popupNotice: controller.popupNotice
@@ -104,6 +108,8 @@ WindowView {
     onNoProfileChosen: leavePages()
     onUnlockRequested: (password) => controller.unlock(password)
     onLockRequested: controller.lock()
+    onDeleteRequested: (id, handle) => controller.remove(id, handle)
+    onManagementCanceled: controller.forgetManagementProblem()
     onAddProfileRequested: creating = true
     onRecordsRequested: place = PlaceButtons.Place.Records
     onSettingsRequested: place = PlaceButtons.Place.Settings

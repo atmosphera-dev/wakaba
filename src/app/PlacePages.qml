@@ -14,12 +14,15 @@ Item {
     required property SiteRecordsModel records
     required property ProfileSettingsEditor settings
     required property ComputerSettings computer
+    required property ProfilesController profiles
+    required property string downloadName
     required property bool ofProfile
     required property int place
     required property string handle
-    // Whether the kid is asked something here.
+    // Whether the kid is asked something here, or fills it in.
     readonly property bool asking: siteRecords.visible
                                    && siteRecords.question !== SiteRecordsPage.Question.None
+                                   || profileSettings.visible && profileSettings.managing
     signal pickerRequested()
 
     ProfileRecordsPage {
@@ -31,7 +34,11 @@ Item {
         handle: places.handle
     }
     ProfileSettingsPage {
+        id: profileSettings
+
         anchors.fill: parent
+        profiles: places.profiles
+        downloadName: places.downloadName
         visible: places.place === PlaceButtons.Place.Settings && places.ofProfile
         controller: places.settings
         onPickerRequested: places.pickerRequested()
