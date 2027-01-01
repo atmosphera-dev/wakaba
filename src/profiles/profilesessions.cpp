@@ -47,7 +47,7 @@ ProfileSession *ProfileSessions::sessionForLock(const QUuid &id) const
 
 ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
                                                       const std::optional<ProfilePicture> &picture,
-                                                      Password password)
+                                                      Password password, const QString &colorId)
 {
     if (m_new)
         return CreateResult::Busy;
@@ -65,7 +65,7 @@ ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
     if (!id)
         return CreateResult::Failed;
 
-    m_new = NewProfile{*id, handle, picture, makeSession(*id)};
+    m_new = NewProfile{*id, handle, picture, colorId, makeSession(*id)};
     m_new->session->create(std::move(password),
                            [this, id = *id](bool ok) { finishCreating(id, ok); });
     return CreateResult::Created;
@@ -243,7 +243,7 @@ void ProfileSessions::finishCreating(const QUuid &id, bool ok)
     const NewProfile created = *std::exchange(m_new, std::nullopt);
     CreateResult result = CreateResult::Failed;
     if (ok) {
-        switch (m_registry.add(created.id, created.handle, created.picture)) {
+        switch (m_registry.add(created.id, created.handle, created.picture, created.colorId)) {
         case RegistryResult::Done:
             result = CreateResult::Created;
             break;

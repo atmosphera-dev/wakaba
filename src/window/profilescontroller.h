@@ -41,6 +41,8 @@ class ProfilesController : public QObject
     Q_PROPERTY(QString handle READ handle NOTIFY selectedChanged)
     Q_PROPERTY(QUrl picture READ picture NOTIFY selectedChanged)
     Q_PROPERTY(QString iconId READ iconId NOTIFY selectedChanged)
+    // See Profile::colorId. Also while it is locked.
+    Q_PROPERTY(QString colorId READ colorId NOTIFY selectedChanged)
     // Whether nothing of it can be shown. True for every state but Unlocked.
     Q_PROPERTY(bool locked READ isLocked NOTIFY selectedChanged)
     Q_PROPERTY(int lockProgress READ lockProgress NOTIFY selectedChanged)
@@ -76,6 +78,7 @@ class ProfilesController : public QObject
     // The profile that is being made; see CreateProfilePage.
     Q_PROPERTY(QUrl newPicture READ newPicture NOTIFY newProfileChanged)
     Q_PROPERTY(QString newIconId READ newIconId NOTIFY newProfileChanged)
+    Q_PROPERTY(QString newColorId READ newColorId NOTIFY newProfileChanged)
     Q_PROPERTY(int newPictureProblem READ newPictureProblem NOTIFY newProfileChanged)
     Q_PROPERTY(int createAttempt READ createAttempt NOTIFY newProfileChanged)
 
@@ -124,6 +127,7 @@ public:
     QString handle() const;
     QUrl picture() const;
     QString iconId() const;
+    QString colorId() const;
     bool isLocked() const;
     int lockProgress() const;
     int lockReason() const;
@@ -148,6 +152,7 @@ public:
 
     QUrl newPicture() const;
     QString newIconId() const;
+    QString newColorId() const { return m_newColorId; }
     int newPictureProblem() const { return int(m_newPictureProblem); }
     int createAttempt() const { return m_createAttempt; }
 
@@ -178,6 +183,9 @@ public:
     Q_INVOKABLE void choosePicture(const QUrl &file);
     Q_INVOKABLE void chooseIcon(const QString &id);
     Q_INVOKABLE bool setIcon(const QString &id);
+    // An empty one goes with the picture.
+    Q_INVOKABLE void chooseColor(const QString &id);
+    Q_INVOKABLE bool setColor(const QString &id);
     Q_INVOKABLE bool replacePicture(const QUrl &file);
     Q_INVOKABLE void create(const QString &handle, wakaba::PasswordHandover *password);
     // The kid starts over with a new profile, or doesn't want one.
@@ -202,6 +210,7 @@ private:
     {
         QString handle;
         std::optional<ProfilePicture> picture;
+        QString colorId;
         Password password;
         quint64 generation;
     };
@@ -238,6 +247,7 @@ private:
 
     QSet<QString> m_otherIcons;
     std::optional<ProfilePicture> m_newPicture;
+    QString m_newColorId;
     PictureProblem m_newPictureProblem = PictureProblem::None;
     CreateAttempt m_createAttempt = CreateIdle;
     // The profile that is being created is that of this window.

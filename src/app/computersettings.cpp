@@ -17,11 +17,17 @@ namespace {
 
 const QString noProfileKey = u"noProfileIcon"_s;
 const QString guestKey = u"guestIcon"_s;
+const QString noProfileColorKey = u"noProfileColor"_s;
+const QString guestColorKey = u"guestColor"_s;
 const QString sourceKey = u"showSource"_s;
 
 QList<SettingDeclaration> declarations()
 {
-    return {{noProfileKey, u"rainbow"_s}, {guestKey, u"waving-hand"_s}, {sourceKey, true}};
+    return {{noProfileKey, u"rainbow"_s},
+            {guestKey, u"waving-hand"_s},
+            {noProfileColorKey, QString()},
+            {guestColorKey, QString()},
+            {sourceKey, true}};
 }
 
 } // namespace
@@ -54,6 +60,16 @@ QString ComputerSettings::guestIcon() const
     return icon(guestKey);
 }
 
+QString ComputerSettings::noProfileColor() const
+{
+    return std::get<QString>(*m_settings.value(noProfileColorKey));
+}
+
+QString ComputerSettings::guestColor() const
+{
+    return std::get<QString>(*m_settings.value(guestColorKey));
+}
+
 bool ComputerSettings::showSource() const
 {
     return std::get<bool>(*m_settings.value(sourceKey));
@@ -74,6 +90,22 @@ void ComputerSettings::pickIcon(const QString &key, const QString &id)
     if (!m_isIcon(id))
         return;
     m_iconProblem = store(key, id);
+    emit changed();
+}
+
+void ComputerSettings::pickNoProfileColor(const QString &id)
+{
+    pickColor(noProfileColorKey, id);
+}
+
+void ComputerSettings::pickGuestColor(const QString &id)
+{
+    pickColor(guestColorKey, id);
+}
+
+void ComputerSettings::pickColor(const QString &key, const QString &id)
+{
+    m_colorProblem = store(key, id);
     emit changed();
 }
 

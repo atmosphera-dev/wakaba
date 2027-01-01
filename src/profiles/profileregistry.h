@@ -28,6 +28,9 @@ struct Profile
     QString picture;
     QString folder;
     QString iconId;
+    // The color of the window around the page, by its name. Empty for the one that goes with the
+    // picture, and so is one that this version doesn't know.
+    QString colorId;
     // Its files are being deleted, or that has failed. It can't be used any more, only deleted.
     bool halfDeleted = false;
 
@@ -83,10 +86,13 @@ public:
     std::optional<QUuid> prepareNew() const;
     // Adds a profile whose folder exists.
     RegistryResult add(const QUuid &id, const QString &handle,
-                       const std::optional<ProfilePicture> &picture = {});
+                       const std::optional<ProfilePicture> &picture = {},
+                       const QString &colorId = {});
     RegistryResult setHandle(const QUuid &id, const QString &handle);
     // Without a picture, the profile goes back to the default.
     RegistryResult setPicture(const QUuid &id, const std::optional<ProfilePicture> &picture);
+    // Stays when the picture is changed. An empty one goes back to the one of the picture.
+    RegistryResult setColor(const QUuid &id, const QString &colorId);
     // Deleting a profile, which must be locked. First it is only marked, if it still has this
     // handle; for one that is marked already, that was asked before. Then somebody deletes its folder; after that, its picture goes, and it leaves the
     // list. Whatever fails or ends in between, it stays in the list as half deleted, and both can

@@ -67,7 +67,7 @@ public:
     // Starts creating a profile, which is unlocked afterwards. Returns Created when
     // it was started; createFinished() then says how it ended.
     CreateResult create(const QString &handle, const std::optional<ProfilePicture> &picture,
-                        Password password);
+                        Password password, const QString &colorId = {});
     // Locks a profile, if it still has this handle or is half deleted, and deletes it with
     // everything in it.
     // Nobody is asked about its pages. Returns Removed when it was started; removeFinished()
@@ -123,6 +123,7 @@ private:
         QUuid id;
         QString handle;
         std::optional<ProfilePicture> picture;
+        QString colorId;
         ProfileSession *session = nullptr;
     };
 

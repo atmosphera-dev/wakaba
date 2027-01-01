@@ -101,6 +101,12 @@ QString ProfilesController::iconId() const
     return selected ? selected->iconId : QString();
 }
 
+QString ProfilesController::colorId() const
+{
+    const auto selected = profile();
+    return selected ? selected->colorId : QString();
+}
+
 int ProfilesController::lockProgress() const
 {
     const ProfileSession *found = session();
@@ -182,6 +188,19 @@ bool ProfilesController::setIcon(const QString &id)
         return false;
     return m_sessions.registry().setPicture(m_selected, ProfilePicture::icon(id))
             == RegistryResult::Done;
+}
+
+void ProfilesController::chooseColor(const QString &id)
+{
+    if (m_createAttempt == CreateWorking)
+        return;
+    m_newColorId = id;
+    emit newProfileChanged();
+}
+
+bool ProfilesController::setColor(const QString &id)
+{
+    return !isLocked() && m_sessions.registry().setColor(m_selected, id) == RegistryResult::Done;
 }
 
 bool ProfilesController::replacePicture(const QUrl &file)
@@ -399,8 +418,8 @@ void ProfilesController::create(const QString &handle, PasswordHandover *passwor
 {
     if (m_createAttempt == CreateWorking || !password)
         return;
-    auto request = std::make_shared<PendingCreate>(
-            PendingCreate{handle, m_newPicture, password->take(), ++m_createGeneration});
+    auto request = std::make_shared<PendingCreate>(PendingCreate{
+            handle, m_newPicture, m_newColorId, password->take(), ++m_createGeneration});
     m_pendingCreate = request;
     m_createAttempt = CreateWorking;
     emit newProfileChanged();
@@ -440,8 +459,8 @@ void ProfilesController::startCreating(const std::shared_ptr<PendingCreate> &req
     emit createStarted();
     if (!request->picture)
         request->picture = ProfilePicture::icon(newIconId());
-    const auto started =
-            m_sessions.create(request->handle, request->picture, std::move(request->password));
+    const auto started = m_sessions.create(request->handle, request->picture,
+                                           std::move(request->password), request->colorId);
     if (started != ProfileSessions::CreateResult::Created) {
         m_createsHere = false;
         m_createAttempt = CreateFailed;
@@ -455,6 +474,7 @@ void ProfilesController::forgetNewProfile()
         return;
     m_newPicture.reset();
     m_newPictureProblem = PictureProblem::None;
+    m_newColorId.clear();
     m_createAttempt = CreateIdle;
     emit newProfileChanged();
 }

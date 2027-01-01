@@ -101,6 +101,47 @@ private slots:
         QCOMPARE(settings.guestIcon(), u"rabbit"_s);
     }
 
+    void colors()
+    {
+        {
+            ComputerSettings settings(m_path, isIcon);
+            QVERIFY(settings.noProfileColor().isEmpty() && settings.guestColor().isEmpty());
+            QSignalSpy changed(&settings, &ComputerSettings::changed);
+            settings.pickGuestColor(u"mint"_s);
+            settings.pickNoProfileColor(u"rose"_s);
+            QCOMPARE(changed.size(), 2);
+            QVERIFY(settings.colorProblem().isEmpty());
+        }
+        {
+            ComputerSettings settings(m_path, isIcon);
+            QCOMPARE(settings.guestColor(), u"mint"_s);
+            QCOMPARE(settings.noProfileColor(), u"rose"_s);
+            // Another icon keeps the color, and the other way round.
+            settings.pickGuestIcon(u"rabbit"_s);
+            QCOMPARE(settings.guestColor(), u"mint"_s);
+            settings.pickGuestColor({});
+            QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+        }
+        QVERIFY(ComputerSettings(m_path, isIcon).guestColor().isEmpty());
+        // One from a later Wakaba stays.
+        QVERIFY(writeFile(m_path, R"({"guestColor":"plaid","noProfileColor":7})"));
+        ComputerSettings settings(m_path, isIcon);
+        QCOMPARE(settings.guestColor(), u"plaid"_s);
+        QVERIFY(settings.noProfileColor().isEmpty());
+        settings.setShowSource(false);
+        QCOMPARE(stored().value(u"guestColor"_s), u"plaid"_s);
+    }
+
+    void colorThatCouldNotBeSaved()
+    {
+        QVERIFY(QDir().mkpath(m_path));
+        ComputerSettings settings(m_path, isIcon);
+        settings.pickGuestColor(u"mint"_s);
+        QVERIFY(!settings.colorProblem().isEmpty());
+        QVERIFY(settings.iconProblem().isEmpty());
+        QVERIFY(settings.guestColor().isEmpty());
+    }
+
     // Wakaba can run twice.
     void anotherProgramsChoiceSurvives()
     {
