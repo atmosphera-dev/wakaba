@@ -27,6 +27,7 @@ private:
         int wentBack = 0;
         QList<OtherPlaces::Place> places;
         QList<std::pair<QString, QUrl>> chosen;
+        QList<std::pair<QUrl, std::function<void(bool)>>> questions;
         QList<QUrl> messages;
         int changes = 0;
         OwnPages pages{{
@@ -37,6 +38,10 @@ private:
                 .placesAsked = [this](OtherPlaces &others) { others.list = places; },
                 .placeChosen = [this](const OtherPlaces::Place &place,
                                       const QUrl &site) { chosen.append({place.name, site}); },
+                .damageAsked =
+                        [this](const QUrl &site, const std::function<void(bool)> &answer) {
+                            questions.append({site, answer});
+                        },
                 .engineSaid = [this](const QUrl &address) { messages << address; },
                 .changed = [this] { ++changes; },
         }};
@@ -242,6 +247,50 @@ private slots:
         setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isEngineMessage());
         QCOMPARE(setup.changes, 2);
+    }
+
+    void damagedOrRefused_data()
+    {
+        QTest::addColumn<bool>("isDamaged");
+        QTest::addColumn<LocalPage>("page");
+        QTest::newRow("damaged") << true << LocalPage::Damaged;
+        QTest::newRow("a firewall") << false << LocalPage::NoAnswer;
+    }
+
+    // Alloy has one answer for both.
+    void damagedOrRefused()
+    {
+        QFETCH(bool, isDamaged);
+        QFETCH(LocalPage, page);
+        Setup setup;
+        setup.failAt(m_site, ERR_NETWORK_ACCESS_DENIED);
+        QCOMPARE(setup.questions.size(), 1);
+        QCOMPARE(setup.questions.first().first, m_site);
+        // Nobody sees the engine's message meanwhile.
+        QVERIFY(setup.pages.isComing());
+        QVERIFY(setup.loaded.isEmpty());
+        QVERIFY(setup.messages.isEmpty());
+        setup.questions.first().second(isDamaged);
+        const QUrl address = OwnPages::addressOf(page, m_site);
+        QCOMPARE(setup.loaded, QList<QUrl>{address});
+        QVERIFY(setup.request(address));
+        setup.pages.arrived(address);
+        QVERIFY(setup.pages.isShown());
+        // Seeing it again asks the site again. By then it may be forgotten.
+        QVERIFY(!setup.pages.allows(address, Source::Wakaba));
+        QCOMPARE(setup.followed, QList<QUrl>{m_site});
+    }
+
+    void answerAboutDamageComesTooLate()
+    {
+        Setup setup;
+        setup.failAt(m_site, ERR_NETWORK_ACCESS_DENIED);
+        setup.pages.cancel();
+        setup.request(m_other);
+        setup.questions.first().second(true);
+        QVERIFY(setup.loaded.isEmpty());
+        setup.pages.arrived(m_other);
+        QVERIFY(!setup.pages.isShown());
     }
 
     void goingBack_data()
@@ -456,7 +505,7 @@ private slots:
         QSet<QUrl> addresses;
         for (const LocalPage page :
              {LocalPage::NotAnAddress, LocalPage::NoSuchPlace, LocalPage::NoAnswer,
-              LocalPage::NotSafe, LocalPage::Blocked, LocalPage::Stopped}) {
+              LocalPage::Damaged, LocalPage::NotSafe, LocalPage::Blocked, LocalPage::Stopped}) {
             const QUrl address = OwnPages::addressOf(page, m_site);
             QVERIFY(OwnPages::isOwnAddress(address));
             QVERIFY(!OwnPages::isForSites(address));
@@ -468,7 +517,7 @@ private slots:
             QVERIFY(handler);
             QVERIFY(!handler->GetResourceHandler(nullptr, nullptr, nullptr));
         }
-        QCOMPARE(addresses.size(), 6);
+        QCOMPARE(addresses.size(), 7);
         QCOMPARE(OwnPages::siteOf(OwnPages::notAnAddress()), std::nullopt);
         QCOMPARE(OwnPages::siteOf(m_site), std::nullopt);
     }

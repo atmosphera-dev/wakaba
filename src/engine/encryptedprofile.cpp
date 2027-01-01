@@ -55,6 +55,24 @@ private:
     IMPLEMENT_REFCOUNTING(LockReply);
 };
 
+class DamageReply : public AlloySiteRecordDetailsCallback
+{
+public:
+    explicit DamageReply(std::function<void(bool isDamaged)> answer) : m_answer(std::move(answer))
+    {
+    }
+
+    void OnComplete(alloy_site_settings_result_t result, CefRefPtr<AlloySiteRecordDetails>) override
+    {
+        m_answer(result == ALLOY_SETTINGS_INTEGRITY);
+    }
+
+private:
+    const std::function<void(bool isDamaged)> m_answer;
+
+    IMPLEMENT_REFCOUNTING(DamageReply);
+};
+
 class FlushReply : public CefCompletionCallback
 {
 public:
@@ -555,6 +573,14 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     native->pageChange = [self = QPointer(this), opening = m_opening] {
         if (self && self->m_opening == opening)
             self->saveCookiesSoon();
+    };
+    native->damageAsked = [self = QPointer(this), opening = m_opening](
+                                  const QUrl &site, const std::function<void(bool)> &answer) {
+        const CefRefPtr<AlloyProfile> open =
+                self && self->m_opening == opening ? self->unlocked() : nullptr;
+        if (!open
+            || !open->GetSiteRecordDetails(site.toEncoded().toStdString(), new DamageReply(answer)))
+            answer(false);
     };
     // Before any page can be opened.
     native->sites = sites;

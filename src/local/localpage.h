@@ -18,6 +18,8 @@ enum class LocalPage {
     NoSuchPlace,
     // The computer does not answer.
     NoAnswer,
+    // What the site has stored in the profile can't be read.
+    Damaged,
     // The certificate is not good. There is no way around it.
     NotSafe,
     // The profile's own lists don't let it open.

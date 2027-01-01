@@ -110,6 +110,9 @@ public:
         std::function<void(OtherPlaces &)> placesAsked;
         // The kid chose one of them for this site; the same as with followed.
         std::function<void(const OtherPlaces::Place &, const QUrl &)> placeChosen;
+        // Whether what this site has stored can't be read. Has to be answered once, now or later,
+        // and not after this object has gone.
+        std::function<void(const QUrl &, std::function<void(bool isDamaged)>)> damageAsked;
         // The engine shows its own message about this address.
         std::function<void(const QUrl &)> engineSaid;
         // isShown() or isEngineMessage() has changed.
@@ -209,6 +212,8 @@ private:
     bool m_shown = false;
     bool m_engineMessage = false;
     bool m_coming = false;
+    // Goes up whenever something is given up, so that an answer about that comes too late.
+    quint64 m_question = 0;
     // Between the start of a navigation and the arrival of its page.
     bool m_underWay = false;
     // Where the newest navigation leads by now, in Alloy's own words. Empty until Alloy has

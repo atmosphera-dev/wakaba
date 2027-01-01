@@ -177,6 +177,18 @@ struct PageView::Private
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
                     },
+            .damageAsked =
+                    [this](const QUrl &site, const std::function<void(bool)> &answer) {
+                        const auto ask = context ? context->native().damageAsked : nullptr;
+                        if (!ask) {
+                            answer(false);
+                            return;
+                        }
+                        ask(site, [self = QPointer(q), answer](bool isDamaged) {
+                            if (self)
+                                answer(isDamaged);
+                        });
+                    },
             // No page arrives for it.
             .engineSaid =
                     [this](const QUrl &address) {
