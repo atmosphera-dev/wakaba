@@ -221,6 +221,38 @@ Item {
                 compare(spy.signalArguments[0][0], data.argument)
         }
 
+        function test_passwordResultOnLock() {
+            open(4)
+            const input = named("Password for personal")
+            const position = () => Finder.placeIn(input, window).y
+            const original = position()
+            const result = SettingsPage.PasswordResult
+            const old = "Your password was not changed. Use the old one."
+            const messages = [
+                [result.Done, "Your password was changed. Use the new one."],
+                [result.WrongPassword, old],
+                [result.Failed, old],
+                [result.Unknown, "Wakaba can't tell which password counts. Try the new one first, then the old one."]
+            ]
+            for (const [value, words] of messages) {
+                window.passwordResult = value
+                waitForPolish(root.Window.window)
+                const notice = Finder.all(window, it => it.Accessible.name === words)
+                compare(notice.length, 1)
+                compare(notice[0].Accessible.role, Accessible.StaticText)
+                const bounds = Finder.placeIn(notice[0], window)
+                verify(bounds.y + bounds.height < position())
+                verify(input.Accessible.description.includes(words))
+            }
+            window.passwordResult = result.None
+            waitForPolish(root.Window.window)
+            compare(position(), original)
+            compare(input.Accessible.description, "Password for personal")
+            window.passwordResult = result.Unknown
+            window.personalLocked = false
+            compare(Finder.all(window, it => it.Accessible.name === messages[3][1]).length, 0)
+        }
+
         // Nothing inside the locked profile is visible.
         function test_lockedProfile() {
             open(4)

@@ -33,6 +33,7 @@ Rectangle {
     // Why it is locked, for example "Locked after 15 minutes without use".
     property string reason
     property int attempt: LockPage.Attempt.Idle
+    property int passwordResult: SettingsPage.PasswordResult.None
     // How locking goes; see ProfileButton.
     property int lockProgress: ProfileButton.LockProgress.Done
     property bool changesLost: false
@@ -47,6 +48,20 @@ Rectangle {
 
     readonly property bool checking: attempt === LockPage.Attempt.Checking
     readonly property bool refused: attempt === LockPage.Attempt.Refused
+
+    function passwordAdvice(): string {
+        switch (passwordResult) {
+        case SettingsPage.PasswordResult.Done:
+            return qsTr("Your password was changed. Use the new one.")
+        case SettingsPage.PasswordResult.WrongPassword:
+        case SettingsPage.PasswordResult.Failed:
+            return qsTr("Your password was not changed. Use the old one.")
+        case SettingsPage.PasswordResult.Unknown:
+            return qsTr("Wakaba can't tell which password counts. Try the new one first, then the old one.")
+        default:
+            return ""
+        }
+    }
 
     // Nothing of another profile, or of the last visit here, is left.
     function startOver() {
@@ -175,6 +190,18 @@ Rectangle {
                 page.lockRequested()
         }
         UiText {
+            id: advice
+
+            text: page.done && form.visible ? page.passwordAdvice() : ""
+            visible: text !== ""
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            onTextChanged: if (text) Accessible.announce(text, Accessible.Polite)
+        }
+        UiText {
             visible: page.done
             text: qsTr("Password")
             font: Theme.fieldLabelFont
@@ -190,9 +217,9 @@ Rectangle {
                 focusInput()
             readOnly: page.checking
             selectionColor: page.actionFill
-            description: page.refused ? qsTr("Password for %1. %2").arg(page.handle)
-                                                                   .arg(refusal.text)
-                                      : qsTr("Password for %1").arg(page.handle)
+            description: qsTr("Password for %1").arg(page.handle)
+                         + (advice.text ? ". " + advice.text : "")
+                         + (page.refused ? (advice.text ? " " : ". ") + refusal.text : "")
             Layout.fillWidth: true
             onEntered: submit()
             onSubmitted: (typed) => page.unlockRequested(typed)

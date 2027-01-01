@@ -43,6 +43,7 @@ FocusScope {
     signal managementCanceled()
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
+    property alias passwordResult: lockPage.passwordResult
     property alias lockProgress: lockPage.lockProgress
     property alias changesLost: lockPage.changesLost
 

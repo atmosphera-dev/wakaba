@@ -53,6 +53,7 @@ qt_add_qml_module(wakaba_ui
         BrandMark.qml
         BusyCard.qml
         CardPlate.qml
+        ChangePasswordPage.qml
         ChoiceList.qml
         CodeText.qml
         ColorMixer.qml
@@ -96,6 +97,7 @@ qt_add_qml_module(wakaba_ui
         PageMenu.qml
         PagePane.qml
         PaneLabel.qml
+        PasswordChoice.qml
         PasswordField.qml
         PlaceButtons.qml
         PlaceEntry.qml
@@ -107,6 +109,7 @@ qt_add_qml_module(wakaba_ui
         Dots.qml
         ProblemText.qml
         ProfileAction.qml
+        ProfileEntry.qml
         ProfileIdentity.qml
         ProfileLink.qml
         ProfileNavigationPress.qml

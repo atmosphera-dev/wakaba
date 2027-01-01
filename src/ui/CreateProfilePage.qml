@@ -3,7 +3,6 @@
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Templates as T
 
 import "Fields.js" as Fields
 
@@ -63,7 +62,7 @@ LeafPane {
     readonly property bool working: attempt === CreateProfilePage.Attempt.Working
     // Only for what was sent since the page was opened.
     readonly property bool failed: sent && attempt === CreateProfilePage.Attempt.Failed
-    property int passwordProblem: CreateProfilePage.PasswordProblem.None
+    property alias passwordProblem: choice.problem
     // Whether the kid tried to create the profile. An empty field is no problem
     // before that.
     property bool tried: false
@@ -72,13 +71,9 @@ LeafPane {
     // Nothing of the last profile is left.
     function startOver() {
         Fields.replaceText(handleBox, "")
-        password.startOver()
-        again.startOver()
-        warning.checked = false
-        warningProblem.visible = false
+        choice.startOver()
         tried = false
         sent = false
-        passwordProblem = CreateProfilePage.PasswordProblem.None
         if (visible)
             handleBox.forceActiveFocus(Qt.OtherFocusReason)
     }
@@ -90,12 +85,7 @@ LeafPane {
     }
 
     function confirmedPasswordWarning(): bool {
-        if (warning.checked)
-            return true
-        warningProblem.visible = true
-        warning.forceActiveFocus(Qt.TabFocusReason)
-        goOn(warningProblem)
-        return false
+        return choice.confirmedPasswordWarning()
     }
 
     // Creates the profile, or goes to the first field that needs a change.
@@ -106,44 +96,17 @@ LeafPane {
         if (handleProblem !== CreateProfilePage.HandleProblem.None) {
             handleBox.forceActiveFocus(Qt.OtherFocusReason)
             goOn(handleText)
-        } else if (password.isEmpty()) {
-            passwordProblem = CreateProfilePage.PasswordProblem.Empty
-            password.focusInput()
-            goOn(passwordText)
-        } else if (!again.hasSameText(password)) {
-            passwordProblem = CreateProfilePage.PasswordProblem.Different
-            again.focusInput()
-            goOn(againText)
-        } else {
-            passwordProblem = CreateProfilePage.PasswordProblem.None
-            again.startOver()
+        } else if (choice.valid()) {
             sent = true
-            password.submit()
+            choice.submit(null)
         }
     }
 
     onVisibleChanged: startOver()
     Component.onCompleted: startOver()
     onFailedChanged: if (failed && visible) {
-        password.focusInput()
+        choice.focusPassword()
         goOn(failure)
-    }
-
-    component Entry: GridLayout {
-        property alias label: caption.text
-
-        Layout.fillWidth: true
-        Layout.topMargin: 18
-        columns: width >= 600 ? 2 : 1
-        columnSpacing: 16
-        rowSpacing: 8
-
-        FieldLabel {
-            id: caption
-            Layout.topMargin: 0
-            Layout.bottomMargin: 0
-            Layout.preferredWidth: 158
-        }
     }
 
     LeafColumn {
@@ -161,7 +124,7 @@ LeafPane {
             LeafText {
                 words: qsTr("Pick a handle and a picture you recognize.")
             }
-            Entry {
+            ProfileEntry {
                 label: qsTr("Handle")
                 TextBox {
                     id: handleBox
@@ -180,7 +143,7 @@ LeafPane {
                 tried: page.tried
                 Layout.topMargin: 8
             }
-            Entry {
+            ProfileEntry {
                 label: qsTr("Picture")
                 RowLayout {
                     spacing: 18
@@ -240,102 +203,12 @@ LeafPane {
             LeafText {
                 words: qsTr("This password unlocks just this profile.")
             }
-            T.CheckBox {
-                id: warning
-
-                text: qsTr("I know: only my password opens this profile. If I forget it, nobody can open it for me.")
-                enabled: !page.working
-                focusPolicy: Qt.StrongFocus
-                activeFocusOnTab: true
-                Layout.fillWidth: true
-                Layout.topMargin: 16
-                implicitHeight: implicitContentHeight + topPadding + bottomPadding
-                padding: 12
-                readonly property rect revealRectangle: Qt.rect(0, 0, width,
-                    warningProblem.visible ? warningProblem.y + warningProblem.height - y : height)
-                Accessible.role: Accessible.CheckBox
-                Accessible.name: text
-                Accessible.checkable: true
-                Accessible.checked: checked
-                Accessible.description: warningProblem.visible ? warningProblem.text : ""
-                Accessible.onToggleAction: click()
-                onCheckedChanged: if (checked) warningProblem.visible = false
-
-                background: Rectangle {
-                    color: Theme.current
-                    radius: Theme.controlRadius
-                    FocusRing { visible: warning.visualFocus }
-                }
-                contentItem: RowLayout {
-                    spacing: 12
-                    Rectangle {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        radius: 5
-                        color: warning.checked ? Theme.blue : Theme.card
-                        border.color: Theme.blue
-                        border.width: 2
-                        Layout.alignment: Qt.AlignTop
-                        Icon {
-                            anchors.centerIn: parent
-                            visible: warning.checked
-                            name: "check"
-                            size: 18
-                            color: Theme.onDeep
-                        }
-                    }
-                    LeafText {
-                        words: warning.text
-                        Layout.topMargin: 0
-                        Accessible.ignored: true
-                    }
-                }
-            }
-            ProblemText {
-                id: warningProblem
-                visible: false
-                text: qsTr("Please read this first")
-                Layout.topMargin: 8
-            }
-            Entry {
-                label: qsTr("Password")
-                PasswordField {
-                    id: password
-
-                    description: qsTr("Password") + (passwordText.text ? ". " + passwordText.text : "")
-                    readOnly: page.working
-                    Layout.fillWidth: true
-                    onEntered: page.submit()
-                    onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
-                    onSubmitted: (typed) => page.createRequested(handleBox.text, typed)
-                }
-            }
-            ProblemText {
-                id: passwordText
-
-                text: page.passwordProblem === CreateProfilePage.PasswordProblem.Empty
-                      ? qsTr("Type a password.") : ""
-                Layout.topMargin: 8
-            }
-            Entry {
-                label: qsTr("Type it again")
-                PasswordField {
-                    id: again
-
-                    description: qsTr("Type the password again")
-                                 + (againText.text ? ". " + againText.text : "")
-                    readOnly: page.working
-                    Layout.fillWidth: true
-                    onEntered: page.submit()
-                    onEdited: page.passwordProblem = CreateProfilePage.PasswordProblem.None
-                }
-            }
-            ProblemText {
-                id: againText
-
-                text: page.passwordProblem === CreateProfilePage.PasswordProblem.Different
-                      ? qsTr("The passwords are not the same.") : ""
-                Layout.topMargin: 8
+            PasswordChoice {
+                id: choice
+                working: page.working
+                onAttention: message => page.goOn(message)
+                onEntered: page.submit()
+                onSubmitted: typed => page.createRequested(handleBox.text, typed)
             }
             ProblemText {
                 id: failure
