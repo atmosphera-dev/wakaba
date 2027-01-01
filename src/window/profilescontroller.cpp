@@ -36,6 +36,12 @@ ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSetting
     });
     connect(&m_sessions, &ProfileSessions::createFinished, this,
             &ProfilesController::onCreateFinished);
+    connect(&m_sessions, &ProfileSessions::removeStarted, this, [this](const QUuid &id) {
+        if (id == m_selected)
+            setManagementProblem({});
+    });
+    connect(&m_sessions, &ProfileSessions::removeFinished, this,
+            &ProfilesController::onRemoveFinished);
     onProfilesChanged();
 }
 
@@ -95,6 +101,11 @@ int ProfilesController::unlockAttempt() const
     if (found && found->state() == State::Unlocking)
         return UnlockChecking;
     return m_refused.contains(m_selected) ? UnlockRefused : UnlockIdle;
+}
+
+QString ProfilesController::profileId() const
+{
+    return m_selected.isNull() ? QString() : idToText(m_selected);
 }
 
 QList<int> ProfilesController::lockChoices() const
@@ -176,7 +187,7 @@ bool ProfilesController::isHandleOf(const QString &handle, const QString &id) co
 void ProfilesController::unlock(PasswordHandover *password)
 {
     ProfileSession *found = m_sessions.session(m_selected);
-    if (!found || !password)
+    if (!found || !password || isRemoving() || isHalfDeleted())
         return;
     m_refused.remove(m_selected);
     if (found->unlock(password->take())) {
@@ -218,6 +229,83 @@ void ProfilesController::setPopupNotice(bool on)
 int ProfilesController::handleProblem(const QString &handle) const
 {
     return int(m_sessions.registry().checkHandle(handle));
+}
+
+int ProfilesController::newHandleProblem(const QString &handle) const
+{
+    return int(m_sessions.registry().checkHandle(handle, m_selected));
+}
+
+bool ProfilesController::isSelected(const QString &id, const QString &handle) const
+{
+    const std::optional<Profile> found = profile();
+    return found && idToText(found->id) == id && found->handle == handle;
+}
+
+void ProfilesController::setManagementProblem(const QString &problem)
+{
+    m_managementProblem = problem;
+    emit managementChanged();
+}
+
+void ProfilesController::forgetManagementProblem()
+{
+    setManagementProblem({});
+}
+
+bool ProfilesController::rename(const QString &id, const QString &handle, const QString &newHandle)
+{
+    if (isLocked())
+        return false;
+    if (!isSelected(id, handle)) {
+        setManagementProblem(tr("This profile was changed in another window. Nothing is changed "
+                                "here."));
+        return false;
+    }
+    const RegistryResult result = m_sessions.registry().setHandle(m_selected, newHandle);
+    const bool isDone = result == RegistryResult::Done;
+    setManagementProblem(isDone ? QString()
+                                 : result == RegistryResult::HandleTaken
+                                 ? tr("Another profile has this handle.")
+                                 : tr("Wakaba couldn't save this handle. The old one stays."));
+    return isDone;
+}
+
+void ProfilesController::remove(const QString &id, const QString &handle)
+{
+    if ((id != profileId() || !isHalfDeleted()) && !isSelected(id, handle)) {
+        onRemoveFinished(ProfileSessions::RemoveResult::UnknownProfile, m_selected);
+        return;
+    }
+    const auto started = m_sessions.remove(m_selected, handle);
+    if (started != ProfileSessions::RemoveResult::Removed)
+        onRemoveFinished(started, m_selected);
+    else
+        emit managementChanged();
+}
+
+void ProfilesController::onRemoveFinished(ProfileSessions::RemoveResult result, const QUuid &id)
+{
+    if (id != m_selected || id.isNull())
+        return;
+    switch (result) {
+    case ProfileSessions::RemoveResult::Removed:
+    // See halfDeleted.
+    case ProfileSessions::RemoveResult::FilesLeft:
+        setManagementProblem({});
+        return;
+    case ProfileSessions::RemoveResult::NotLocked:
+        setManagementProblem(tr("Wakaba could not lock this profile. Nothing is deleted. You can "
+                                "try again."));
+        return;
+    case ProfileSessions::RemoveResult::UnknownProfile:
+        setManagementProblem(tr("This profile was changed in another window. Nothing is deleted."));
+        return;
+    case ProfileSessions::RemoveResult::NotStarted:
+        setManagementProblem(tr("Wakaba couldn't begin to delete this profile. Nothing is deleted. "
+                                "You can try again."));
+        return;
+    }
 }
 
 void ProfilesController::choosePicture(const QUrl &file)
@@ -318,6 +406,7 @@ void ProfilesController::selectId(const QUuid &id)
         return;
     m_refused.remove(m_selected);
     m_selected = id;
+    setManagementProblem({});
     emit selectedChanged();
     emit settingsChanged();
 }
@@ -332,6 +421,7 @@ void ProfilesController::onProfilesChanged()
     emit lockAvailabilityChanged();
     // The handle or the picture can be another one.
     emit selectedChanged();
+    emit managementChanged();
 }
 
 void ProfilesController::onSessionChanged(const QUuid &id)

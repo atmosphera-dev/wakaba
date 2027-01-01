@@ -45,6 +45,10 @@ public:
     {
         lock(folder, std::move(answer));
     }
+
+    // Lets go of a locked profile and deletes its folder. True means that nothing is there any
+    // more, also if there was nothing before. Otherwise it can be asked again.
+    virtual void remove(const QString &folder, Answer answer) = 0;
 };
 
 } // namespace wakaba

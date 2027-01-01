@@ -106,6 +106,29 @@ private slots:
         QTRY_COMPARE(setup.answers, QList<bool>{true});
     }
 
+    void removes()
+    {
+        Setup setup;
+        QVERIFY(QDir().mkpath(setup.folder()));
+        QVERIFY(setup.open());
+        setup.answers.clear();
+        const auto answer = [&](bool ok) { setup.answers << ok; };
+        setup.backend.lock(setup.folder(), answer);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.answers, QList<bool>{true});
+        setup.backend.remove(setup.folder(), answer);
+        QTRY_COMPARE(setup.answers, QList<bool>({true, true}));
+        QVERIFY(!QDir(setup.folder()).exists());
+        QVERIFY(setup.alloy->HasOneRef());
+
+        // Not named by an id: nothing of ours.
+        const QString other = setup.directory.filePath(u"other"_s);
+        QVERIFY(QDir().mkpath(other));
+        setup.backend.remove(other, answer);
+        QTRY_COMPARE(setup.answers, QList<bool>({true, true, false}));
+        QVERIFY(QDir(other).exists());
+    }
+
     void onlyFoldersNamedByAnId()
     {
         Setup setup;

@@ -97,6 +97,90 @@ private slots:
         QCOMPARE(p.sessions.session(home)->lockReason(), LockReason::Idle);
     }
 
+    // Two windows, tabs and a waiting link: nothing of it is left anywhere.
+    void deletedProfileIsNowhere()
+    {
+        FakeProgram p;
+        const QUuid home = p.add(u"home"_s);
+        const QUuid school = p.add(u"school"_s);
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        WindowEntries third(p.entries);
+        QVERIFY(p.unlock(first, home));
+        second.selectAs(first);
+        third.select(EntryKind::Profile, school);
+        third.addLink(QUrl(u"https://a.example/"_s));
+        third.show({EntryKind::Profile, home});
+        QCOMPARE(p.sessions.remove(home, u"home"_s), ProfileSessions::RemoveResult::Removed);
+        // The lock lets go of it first, everywhere.
+        QVERIFY(!p.entries.isHeld(home));
+        QTRY_VERIFY(!p.registry.profile(home));
+        QVERIFY(!QDir(p.registry.folderOf(home)).exists());
+        for (const WindowEntries *window : {&first, &second, &third}) {
+            QCOMPARE(window->kind(), WindowEntries::NoProfile);
+            QVERIFY(window->selectedEntry());
+        }
+        // That was not the kid's choice.
+        third.show({EntryKind::Profile, school});
+        QVERIFY(third.isLinkWaiting());
+
+        QCOMPARE(p.sessions.remove(school, u"school"_s), ProfileSessions::RemoveResult::Removed);
+        QTRY_VERIFY(!p.registry.profile(school));
+        third.show({EntryKind::Profile, school});
+        QVERIFY(!third.isLinkWaiting());
+    }
+
+    void profileThatCannotBeDeletedStaysSelected()
+    {
+        FakeProgram p;
+        const QUuid home = p.add(u"home"_s);
+        WindowEntries window(p.entries);
+        QVERIFY(p.unlock(window, home));
+        p.backend.failsToRemove = true;
+        QSignalSpy finished(&p.sessions, &ProfileSessions::removeFinished);
+        QCOMPARE(p.sessions.remove(home, u"home"_s), ProfileSessions::RemoveResult::Removed);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(window.profileId(), idToText(home));
+        QVERIFY(p.registry.profile(home)->halfDeleted);
+        p.backend.failsToRemove = false;
+        QCOMPARE(p.sessions.remove(home, u"home"_s), ProfileSessions::RemoveResult::Removed);
+        QTRY_COMPARE(window.kind(), WindowEntries::NoProfile);
+    }
+
+    void saysWhatIsBeingSavedInAllWindows()
+    {
+        FakeProgram p;
+        const QUuid home = p.add(u"home"_s);
+        WindowEntries first(p.entries);
+        WindowEntries second(p.entries);
+        QVERIFY(p.unlock(first, home));
+        second.selectAs(first);
+        QTemporaryDir folder;
+        const auto listFor = [&](const WindowEntries &window, const QString &name) {
+            auto list = std::make_unique<DownloadList>(QStringList{folder.path()});
+            p.holders.watchDownloads(window.selectedEntry(), list.get());
+            const auto id = list->add({.fileName = name,
+                                       .size = 10,
+                                       .save = [](const QString &in, const QString &safe)
+                                               -> std::variant<QString, SaveProblem> {
+                                           return QString(in + u'/' + safe);
+                                       },
+                                       .cancel = [] {},
+                                       .source = {}});
+            list->save(id, name, 0);
+            return list;
+        };
+        QSignalSpy changed(&p.holders, &ProfileHolders::savingChanged);
+        const auto one = listFor(first, u"a.pdf"_s);
+        const auto two = listFor(second, u"b.pdf"_s);
+        QCOMPARE(p.holders.savingIn(idToText(home)), QStringList({u"a.pdf"_s, u"b.pdf"_s}));
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(p.holders.savingIn({}).isEmpty());
+        p.entries.end({second.selectedEntry()}, OpenEntries::End::Closed);
+        QCOMPARE(p.holders.savingIn(idToText(home)), QStringList(u"a.pdf"_s));
+        QCOMPARE(changed.size(), 3);
+    }
+
     void unlockedProfileOpensWhereItWasUnlocked()
     {
         FakeProgram p;

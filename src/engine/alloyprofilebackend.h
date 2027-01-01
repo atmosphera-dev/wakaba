@@ -50,6 +50,7 @@ public:
     void unlock(const QString &folder, Password password, Answer answer) override;
     void lock(const QString &folder, Answer answer) override;
     void lockGracefully(const QString &folder, Answer answer) override;
+    void remove(const QString &folder, Answer answer) override;
 
     // Has the new cookies of all open profiles written now, and not some time later.
     void saveCookies();

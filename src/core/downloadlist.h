@@ -101,6 +101,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int saving() const;
+    // The names of these files.
+    QStringList savingNames() const;
 
     // For the user's answers. An answer that doesn't fit the phase is ignored.
     Q_INVOKABLE void save(qint64 id, const QString &fileName, int folder);

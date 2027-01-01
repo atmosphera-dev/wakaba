@@ -4,6 +4,7 @@
 #include "place.h"
 
 #include "profileregistry.h"
+#include "../removeprofile.h"
 
 #include <QDir>
 #include <QTemporaryDir>
@@ -44,7 +45,7 @@ private slots:
         // The same one under another name.
         QCOMPARE(registry.setHandle(*id, u"Krakatoa"_s), RegistryResult::Done);
         QCOMPARE(placeIn(registry, place)->profile, *id);
-        QCOMPARE(registry.remove(*id), RegistryResult::Done);
+        QCOMPARE(removeProfile(registry, *id), RegistryResult::Done);
         QVERIFY(!placeIn(registry, place));
         QVERIFY(placeIn(registry, u"none"_s));
         QVERIFY(placeIn(registry, u"guest"_s));

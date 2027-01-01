@@ -947,6 +947,32 @@ private slots:
         QVERIFY(!setup.alloy->handler);
         QVERIFY(setup.alloy->HasOneRef());
     }
+
+    // The folder goes last, or Alloy would write to it again when it lets go.
+    void removes()
+    {
+        Setup setup;
+        QVERIFY(QDir().mkpath(setup.folder() + u"/records"_s));
+        QVERIFY(setup.open());
+        QList<bool> removed;
+        const auto remove = [&] { setup.profile.remove([&](bool ok) { removed << ok; }); };
+        remove();
+        QTRY_COMPARE(removed, QList<bool>{false});
+        QVERIFY(QDir(setup.folder()).exists());
+
+        setup.lock();
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        remove();
+        QTRY_COMPARE(removed, QList<bool>({false, true}));
+        QVERIFY(!QDir(setup.folder()).exists());
+        QVERIFY(!setup.alloy->handler);
+        QVERIFY(setup.alloy->HasOneRef());
+        // Nothing is there any more, and that is what was asked for.
+        remove();
+        QTRY_COMPARE(removed.size(), 3);
+        QVERIFY(removed.last());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestEncryptedProfile)

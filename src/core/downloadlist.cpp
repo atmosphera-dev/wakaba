@@ -111,6 +111,16 @@ int DownloadList::saving() const
     return int(std::ranges::count(m_entries, Saving, &Entry::phase));
 }
 
+QStringList DownloadList::savingNames() const
+{
+    QStringList names;
+    for (const Entry &entry : m_entries) {
+        if (entry.phase == Saving)
+            names.append(entry.fileName);
+    }
+    return names;
+}
+
 void DownloadList::save(qint64 id, const QString &fileName, int folder)
 {
     const int row = rowOf(id, Asking);

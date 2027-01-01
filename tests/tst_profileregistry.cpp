@@ -3,6 +3,7 @@
 
 #include "idtext.h"
 #include "profileregistry.h"
+#include "removeprofile.h"
 #include "testfiles.h"
 #include "testpictures.h"
 
@@ -267,13 +268,13 @@ private slots:
         const QString homePicture = registry.profile(home)->picture;
         QSignalSpy changed(&registry, &ProfileRegistry::changed);
 
-        QCOMPARE(registry.remove(school), RegistryResult::Done);
-        QCOMPARE(changed.count(), 1);
+        QCOMPARE(removeProfile(registry, school), RegistryResult::Done);
+        QVERIFY(!changed.isEmpty());
         QCOMPARE(handlesOf(registry), QStringList(u"home"_s));
         QCOMPARE(namesIn(foldersPath()), QStringList(idToText(home)));
         QCOMPARE(namesIn(picturesPath()), QStringList(QFileInfo(homePicture).fileName()));
         QVERIFY(!readFile(listPath()).contains("school"));
-        QCOMPARE(registry.remove(school), RegistryResult::UnknownProfile);
+        QCOMPARE(removeProfile(registry, school), RegistryResult::UnknownProfile);
         // The handle is free again.
         QCOMPARE(registry.checkHandle(u"school"_s), HandleProblem::None);
     }
@@ -288,13 +289,13 @@ private slots:
 
         // Inside the folder, and in place of it.
         QVERIFY(QFile::link(outside, registry.folderOf(id) + u"/link"_s));
-        QCOMPARE(registry.remove(id), RegistryResult::Done);
+        QCOMPARE(removeProfile(registry, id), RegistryResult::Done);
         QCOMPARE(readFile(outside + u"/precious"_s), QByteArray("data"));
 
         const QUuid replaced = add(registry, u"school"_s);
         QVERIFY(QDir(registry.folderOf(replaced)).removeRecursively());
         QVERIFY(QFile::link(outside, registry.folderOf(replaced)));
-        QCOMPARE(registry.remove(replaced), RegistryResult::Done);
+        QCOMPARE(removeProfile(registry, replaced), RegistryResult::Done);
         QCOMPARE(readFile(outside + u"/precious"_s), QByteArray("data"));
         QVERIFY(namesIn(foldersPath()).isEmpty());
     }
@@ -304,34 +305,152 @@ private slots:
         ProfileRegistry registry(m_path);
         const QUuid id = add(registry, u"school"_s);
         QVERIFY(QDir(registry.folderOf(id)).removeRecursively());
-        QCOMPARE(registry.remove(id), RegistryResult::Done);
+        QCOMPARE(removeProfile(registry, id), RegistryResult::Done);
         QVERIFY(registry.profiles().isEmpty());
     }
 
-    void filesThatCannotBeDeletedAreReported()
+    void filesThatCannotBeDeletedKeepTheProfileInTheList()
     {
+        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
         ProfileRegistry registry(m_path);
-        const QUuid id = add(registry, u"school"_s);
+        const QUuid id = add(registry, u"school"_s, picture(Qt::red));
         const QString inside = registry.folderOf(id) + u"/records"_s;
         QVERIFY(QFile::setPermissions(inside, QFile::ReadOwner | QFile::ExeOwner));
         if (writeFile(inside + u"/test"_s, "")) {
-            QVERIFY(QFile::setPermissions(inside,
-                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            QVERIFY(QFile::setPermissions(inside, all));
             QSKIP("this user can write everywhere");
         }
-
-        QCOMPARE(registry.remove(id), RegistryResult::FilesLeft);
-        QVERIFY(registry.profiles().isEmpty());
+        QCOMPARE(removeProfile(registry, id), RegistryResult::FilesLeft);
+        QVERIFY(registry.profile(id)->halfDeleted);
 
         ProfileRegistry next(m_path);
-        QCOMPARE(next.leftovers(), QList<QString>({next.folderOf(id)}));
-        QVERIFY(!next.removeLeftover(next.folderOf(id)));
-        QCOMPARE(next.leftovers().size(), 1);
-        QVERIFY(QFile::setPermissions(inside,
-                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(next.removeLeftover(next.folderOf(id)));
+        QVERIFY(next.profile(id)->halfDeleted);
         QVERIFY(next.leftovers().isEmpty());
+        QCOMPARE(removeProfile(next, id), RegistryResult::FilesLeft);
+        QVERIFY(QFile::setPermissions(inside, all));
+        QCOMPARE(removeProfile(next, id), RegistryResult::Done);
+        QVERIFY(next.profiles().isEmpty());
         QVERIFY(namesIn(foldersPath()).isEmpty());
+        QVERIFY(namesIn(picturesPath()).isEmpty());
+    }
+
+    void pictureThatCannotBeDeletedKeepsTheProfileInTheList()
+    {
+        const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
+        ProfileRegistry registry(m_path);
+        const QUuid id = add(registry, u"school"_s, picture(Qt::red));
+        QVERIFY(QFile::setPermissions(picturesPath(), QFile::ReadOwner | QFile::ExeOwner));
+        if (writeFile(picturesPath() + u"/test"_s, "")) {
+            QVERIFY(QFile::setPermissions(picturesPath(), all));
+            QSKIP("this user can write everywhere");
+        }
+        QCOMPARE(removeProfile(registry, id), RegistryResult::FilesLeft);
+        QVERIFY(registry.profile(id)->halfDeleted);
+        QVERIFY(QFile::setPermissions(picturesPath(), all));
+        QCOMPARE(removeProfile(registry, id), RegistryResult::Done);
+        QVERIFY(namesIn(picturesPath()).isEmpty());
+    }
+
+    // Wakaba ends after each step. The next one always knows how to go on.
+    void removingGoesOnAfterAnEnd_data()
+    {
+        QTest::addColumn<bool>("folderIsGone");
+        QTest::addColumn<bool>("pictureIsGone");
+        QTest::newRow("only marked") << false << false;
+        QTest::newRow("folder is gone") << true << false;
+        QTest::newRow("picture is gone") << true << true;
+    }
+
+    void removingGoesOnAfterAnEnd()
+    {
+        QFETCH(bool, folderIsGone);
+        QFETCH(bool, pictureIsGone);
+        QUuid id;
+        {
+            ProfileRegistry registry(m_path);
+            id = add(registry, u"school"_s, picture(Qt::red));
+            add(registry, u"home"_s);
+            QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::Done);
+            if (folderIsGone)
+                QVERIFY(deleteWhatIsAt(registry.folderOf(id)));
+            if (pictureIsGone)
+                QVERIFY(deleteWhatIsAt(registry.profile(id)->picture));
+        }
+        ProfileRegistry next(m_path);
+        QVERIFY(next.profile(id)->halfDeleted);
+        QVERIFY(!next.profiles().last().halfDeleted);
+        QCOMPARE(removeProfile(next, id), RegistryResult::Done);
+        QCOMPARE(handlesOf(next), QStringList(u"home"_s));
+        QVERIFY(namesIn(picturesPath()).isEmpty());
+        QCOMPARE(namesIn(foldersPath()).size(), 1);
+    }
+
+    void removesOnlyWhatWasAskedAbout()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid id = add(registry, u"school"_s);
+        for (const QString &other : {u"School"_s, u"school "_s, u"home"_s, QString()}) {
+            QCOMPARE(registry.beginRemoving(id, other), RegistryResult::HandleChanged);
+            QVERIFY(!registry.profile(id)->halfDeleted);
+        }
+        // Nobody has begun, and the folder is there.
+        QCOMPARE(registry.finishRemoving(id), RegistryResult::UnknownProfile);
+        ProfileRegistry other(m_path);
+        QCOMPARE(other.setHandle(id, u"home"_s), RegistryResult::Done);
+        QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::HandleChanged);
+        QCOMPARE(registry.beginRemoving(QUuid::createUuid(), u"home"_s),
+                 RegistryResult::UnknownProfile);
+        QCOMPARE(readFile(registry.folderOf(id) + u"/records/data"_s), QByteArray("encrypted"));
+        QCOMPARE(handlesOf(ProfileRegistry(m_path)), QStringList(u"home"_s));
+        // That was asked already.
+        QCOMPARE(registry.beginRemoving(id, u"home"_s), RegistryResult::Done);
+        QCOMPARE(registry.beginRemoving(id, {}), RegistryResult::Done);
+    }
+
+    // An older Wakaba knows nothing of the mark, and reads the list all the same.
+    void markIsOnlyOneMoreKey()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid id = add(registry, u"school"_s);
+        const QJsonObject before = onDisk();
+        QVERIFY(!readFile(listPath()).contains("deleting"));
+        QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::Done);
+        QJsonObject after = onDisk();
+        QJsonObject entry = after[u"profiles"_s].toArray().first().toObject();
+        QCOMPARE(entry.take(u"deleting"_s), QJsonValue(true));
+        after[u"profiles"_s] = QJsonArray{entry};
+        QCOMPARE(after, before);
+    }
+
+    // Whatever the list says.
+    void pictureOfAnotherProfileStays()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid school = add(registry, u"school"_s, picture(Qt::red));
+        const QUuid home = add(registry, u"home"_s);
+        QJsonObject list = onDisk();
+        QJsonArray profiles = list[u"profiles"_s].toArray();
+        QJsonObject second = profiles[1].toObject();
+        second[u"picture"_s] = profiles[0].toObject()[u"picture"_s];
+        profiles[1] = second;
+        list[u"profiles"_s] = profiles;
+        QVERIFY(writeFile(listPath(), QJsonDocument(list).toJson()));
+        QCOMPARE(removeProfile(registry, school), RegistryResult::Done);
+        QVERIFY(!registry.profile(home)->picture.isEmpty());
+        QCOMPARE(namesIn(picturesPath()).size(), 1);
+    }
+
+    void handleCanBeCheckedForAProfile()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid school = add(registry, u"school"_s);
+        add(registry, u"home"_s);
+        QCOMPARE(registry.checkHandle(u"School"_s), HandleProblem::Taken);
+        QCOMPARE(registry.checkHandle(u"School"_s, school), HandleProblem::None);
+        QCOMPARE(registry.checkHandle(u"HOME"_s, school), HandleProblem::Taken);
+        QCOMPARE(registry.checkHandle(u" "_s, school), HandleProblem::Empty);
+        QCOMPARE(registry.setHandle(school, u"School"_s), RegistryResult::Done);
+        QCOMPARE(handlesOf(registry), QStringList({u"School"_s, u"home"_s}));
     }
 
     void reportsLeftoversAndKeepsThem()
@@ -435,7 +554,8 @@ private slots:
         const QUuid id(u"11111111-2222-4333-8444-555555555555"_s);
         QCOMPARE(registry.add(id, u"school"_s, picture(Qt::red)), RegistryResult::FileNotUsable);
         QCOMPARE(registry.setHandle(id, u"new"_s), RegistryResult::FileNotUsable);
-        QCOMPARE(registry.remove(id), RegistryResult::FileNotUsable);
+        QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::FileNotUsable);
+        QCOMPARE(registry.finishRemoving(id), RegistryResult::FileNotUsable);
         QCOMPARE(readFile(listPath()), bytes);
         QVERIFY(QFile::exists(folder));
         QVERIFY(namesIn(picturesPath()).isEmpty());
@@ -463,7 +583,7 @@ private slots:
         QCOMPARE(handlesOf(first), QStringList({u"school"_s, u"home"_s}));
         QVERIFY(namesIn(picturesPath()).isEmpty());
 
-        QCOMPARE(second.remove(school), RegistryResult::Done);
+        QCOMPARE(removeProfile(second, school), RegistryResult::Done);
         QCOMPARE(first.setHandle(school, u"new"_s), RegistryResult::UnknownProfile);
         QCOMPARE(first.profiles().size(), 1);
         QCOMPARE(first.profiles().first().id, home);
@@ -475,7 +595,7 @@ private slots:
         const QUuid home = add(first, u"home"_s);
         const QUuid school = add(first, u"school"_s);
         ProfileRegistry second(m_path);
-        QCOMPARE(second.remove(school), RegistryResult::Done);
+        QCOMPARE(removeProfile(second, school), RegistryResult::Done);
         QCOMPARE(first.checkHandle(u"school"_s), HandleProblem::None);
         QCOMPARE(first.setHandle(home, u"school"_s), RegistryResult::Done);
         QCOMPARE(first.profile(home)->handle, u"school"_s);
@@ -522,7 +642,7 @@ private slots:
         const QUuid id = add(registry, u"school"_s);
         QVERIFY(writeFile(listPath(), "hello"));
         QSignalSpy changed(&registry, &ProfileRegistry::changed);
-        QCOMPARE(registry.remove(id), RegistryResult::FileNotUsable);
+        QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::FileNotUsable);
         QCOMPARE(changed.count(), 1);
         QVERIFY(registry.profiles().isEmpty());
         QVERIFY(QFile::exists(registry.folderOf(id)));
@@ -547,7 +667,7 @@ private slots:
         QCOMPARE(registry.add(other, u"other"_s, picture(Qt::blue)), RegistryResult::WriteFailed);
         QCOMPARE(registry.setHandle(id, u"new"_s), RegistryResult::WriteFailed);
         QCOMPARE(registry.setPicture(id, {}), RegistryResult::WriteFailed);
-        QCOMPARE(registry.remove(id), RegistryResult::WriteFailed);
+        QCOMPARE(registry.beginRemoving(id, u"school"_s), RegistryResult::WriteFailed);
         QVERIFY(QFile::setPermissions(m_path, all));
 
         QCOMPARE(changed.count(), 0);

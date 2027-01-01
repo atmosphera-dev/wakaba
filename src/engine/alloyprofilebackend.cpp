@@ -410,6 +410,26 @@ void AlloyProfileBackend::lockGracefully(const QString &folder, Answer answer)
     });
 }
 
+void AlloyProfileBackend::remove(const QString &folder, Answer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer)] {
+        EncryptedProfile *profile = profileIn(folder);
+        if (!profile) {
+            QMetaObject::invokeMethod(this, [answer] { answer(false); }, Qt::QueuedConnection);
+            return;
+        }
+        const QUuid id = d->profiles.key(profile);
+        profile->remove([this, id, profile, answer](bool ok) {
+            // Nothing is left of it here, either.
+            if (ok && d->profiles.value(id) == profile) {
+                d->profiles.remove(id);
+                profile->deleteLater();
+            }
+            answer(ok);
+        });
+    });
+}
+
 void AlloyProfileBackend::saveCookies()
 {
     for (EncryptedProfile *profile : std::as_const(d->profiles))

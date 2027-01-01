@@ -104,6 +104,8 @@ private:
     bool isSelected(const Entry &entry) const;
     void add(const Entry &entry);
     void remove(const Entry &entry, OpenEntries::End how);
+    // Goes to No profile if it was selected. What waits for other places goes on waiting.
+    void forgetProfile(const QUuid &profile);
     void openSelected();
     void change(const Place &place);
     Place selected() const { return {m_kind, m_profile}; }

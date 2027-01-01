@@ -28,6 +28,8 @@ struct Profile
     QString picture;
     QString folder;
     QString iconId;
+    // Its files are being deleted, or that has failed. It can't be used any more, only deleted.
+    bool halfDeleted = false;
 
     bool operator==(const Profile &) const = default;
 };
@@ -43,7 +45,9 @@ enum class RegistryResult {
     // The list is unreadable or invalid; see ProfileRegistry::reset().
     FileNotUsable,
     WriteFailed,
-    // The profile is removed from the list, but some of its files are still there.
+    // It is another handle than the one that was asked about.
+    HandleChanged,
+    // Some files of the profile are still there, so it stays in the list.
     FilesLeft,
 };
 
@@ -71,8 +75,8 @@ public:
     // Where the data of a profile is, whether it is in the list or not.
     QString folderOf(const QUuid &id) const;
 
-    // Why a new profile could not have this handle now.
-    HandleProblem checkHandle(const QString &handle) const;
+    // Why a new profile, or the one with this id, could not have this handle now.
+    HandleProblem checkHandle(const QString &handle, const QUuid &except = {}) const;
 
     // Returns the id for a new profile, whose folder can then be created. Returns
     // nothing if the list is not usable or there can't be any folders.
@@ -83,8 +87,12 @@ public:
     RegistryResult setHandle(const QUuid &id, const QString &handle);
     // Without a picture, the profile goes back to the default.
     RegistryResult setPicture(const QUuid &id, const std::optional<ProfilePicture> &picture);
-    // Deletes the profile with all its data. It must be locked.
-    RegistryResult remove(const QUuid &id);
+    // Deleting a profile, which must be locked. First it is only marked, if it still has this
+    // handle; for one that is marked already, that was asked before. Then somebody deletes its folder; after that, its picture goes, and it leaves the
+    // list. Whatever fails or ends in between, it stays in the list as half deleted, and both can
+    // be called again.
+    RegistryResult beginRemoving(const QUuid &id, const QString &handle);
+    RegistryResult finishRemoving(const QUuid &id);
 
     // Folders of profiles and pictures that were not in the list when it was read,
     // for example because Wakaba stopped while creating or removing a profile. A

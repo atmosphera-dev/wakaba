@@ -72,6 +72,8 @@ public:
     // To be called when a profile may have been locked or unlocked. Ends its entries in all
     // windows if they can't be used any more.
     void profileChanged(const QUuid &profile);
+    // The same when it was deleted: there is no such place any more.
+    void profileRemoved(const QUuid &profile);
 
     const Entry *entry(EntryId id) const;
     // In the order in which they were opened.
@@ -86,6 +88,7 @@ signals:
     void ended(const wakaba::Entry &entry, wakaba::OpenEntries::End how);
     // It was unlocked, and can be opened.
     void available(const QUuid &profile);
+    void removed(const QUuid &profile);
 
 private:
     void take(const QList<Entry> &entries, End how);

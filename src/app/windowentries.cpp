@@ -24,6 +24,7 @@ WindowEntries::WindowEntries(OpenEntries &entries, QObject *parent)
         if (m_kind == EntryKind::Profile && profile == m_profile)
             openSelected();
     });
+    connect(&m_entries, &OpenEntries::removed, this, &WindowEntries::forgetProfile);
 }
 
 WindowEntries::~WindowEntries()
@@ -174,6 +175,17 @@ void WindowEntries::remove(const Entry &entry, OpenEntries::End how)
         selectNoProfile();
     else if (wasSelected)
         emit selectionChanged();
+}
+
+void WindowEntries::forgetProfile(const QUuid &profile)
+{
+    const Place place{EntryKind::Profile, profile};
+    const bool isForgotten =
+            m_links.removeIf([&](const Waiting &one) { return one.place == place; }) > 0;
+    if (selected() == place)
+        change({});
+    if (isForgotten)
+        emit linkWaitingChanged();
 }
 
 BrowsingContext *WindowEntries::usedContext() const

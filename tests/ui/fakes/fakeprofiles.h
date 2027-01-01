@@ -27,6 +27,7 @@ public:
     void create(const QString &folder, Password password, Answer answer) override;
     void unlock(const QString &folder, Password password, Answer answer) override;
     void lock(const QString &folder, Answer answer) override;
+    void remove(const QString &folder, Answer answer) override;
 
     QHash<QString, QString> passwords;
     // Every password that got here, in this order.
@@ -34,6 +35,7 @@ public:
     int delay = 0;
     bool refusesToCreate = false;
     bool failsToLock = false;
+    bool failsToRemove = false;
 
 private:
     void answerLater(const Answer &answer, bool ok);
@@ -66,6 +68,8 @@ class FakeProfiles : public QObject
     Q_PROPERTY(bool failsToLock MEMBER failsToLock WRITE setFailsToLock NOTIFY failsToLockChanged)
     Q_PROPERTY(bool refusesToCreate READ refusesToCreate WRITE setRefusesToCreate NOTIFY
                        refusesToCreateChanged)
+    Q_PROPERTY(bool failsToRemove READ failsToRemove WRITE setFailsToRemove NOTIFY
+                       failsToRemoveChanged)
     Q_PROPERTY(bool failsToStore READ failsToStore WRITE setFailsToStore NOTIFY failsToStoreChanged)
 
 public:
@@ -77,6 +81,8 @@ public:
     void setFailsToLock(bool fails);
     bool refusesToCreate() const { return m_backend.refusesToCreate; }
     void setRefusesToCreate(bool refuses);
+    bool failsToRemove() const { return m_backend.failsToRemove; }
+    void setFailsToRemove(bool fails);
     bool failsToStore() const { return m_settings.failsToStore; }
     void setFailsToStore(bool fails);
 
@@ -98,6 +104,7 @@ signals:
     void delayChanged();
     void failsToLockChanged();
     void refusesToCreateChanged();
+    void failsToRemoveChanged();
     void failsToStoreChanged();
 
 private:

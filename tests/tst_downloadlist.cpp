@@ -189,6 +189,19 @@ private slots:
         QCOMPARE(started.size(), 4);
     }
 
+    void saysWhatIsBeingSaved()
+    {
+        const auto first = add(u"a.pdf"_s);
+        const auto second = add(u"b.pdf"_s);
+        QVERIFY(m_list->savingNames().isEmpty());
+        m_list->save(first, u"a.pdf"_s, 0);
+        QCOMPARE(m_list->savingNames(), QStringList(u"a.pdf"_s));
+        m_list->save(second, u"b.pdf"_s, 0);
+        QCOMPARE(m_list->savingNames(), QStringList({u"a.pdf"_s, u"b.pdf"_s}));
+        m_list->setSaved(first, u"/saved/a.pdf"_s);
+        QCOMPARE(m_list->savingNames(), QStringList(u"b.pdf"_s));
+    }
+
     // Only the folder for downloads is made when it is missing.
     void missingFolder()
     {

@@ -3,6 +3,7 @@
 
 #include "fakeprofilebackend.h"
 #include "profilesessions.h"
+#include "removeprofile.h"
 #include "testfiles.h"
 #include "testpictures.h"
 
@@ -66,6 +67,12 @@ private:
                     .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         }
     };
+
+    static RegistryResult removedByOthers(const Setup &setup, const QUuid &id)
+    {
+        ProfileRegistry other(setup.directory.path());
+        return removeProfile(other, id);
+    }
 
 private slots:
     void lockTargetsIncludeCreationBeforeItIsListed()
@@ -338,22 +345,138 @@ private slots:
         QCOMPARE(setup.backend.requests.last().kind, Kind::Lock);
     }
 
-    void removesOnlyLockedProfiles()
+    void locksAndRemoves()
     {
         Setup setup;
         const QUuid id = setup.create(u"school"_s);
-        QCOMPARE(setup.sessions.remove(id), RemoveResult::NotLocked);
-        setup.sessions.lockAll(Reason::Kid);
-        QCOMPARE(setup.sessions.remove(id), RemoveResult::NotLocked);
+        const QPointer<ProfileSession> session = setup.sessions.session(id);
+        QSignalSpy removed(&setup.sessions, &ProfileSessions::removeFinished);
+        QCOMPARE(setup.sessions.remove(id, u"home"_s), RemoveResult::UnknownProfile);
+        QCOMPARE(setup.stateOf(id), State::Unlocked);
+
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        // Asked for in another window, too: that is the same one.
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        QCOMPARE(setup.stateOf(id), State::Locking);
+        QCOMPARE(setup.backend.requests.last().kind, Kind::Lock);
         QCOMPARE(setup.folders().size(), 1);
+        QVERIFY(!setup.registry.profile(id)->halfDeleted);
         setup.backend.answer(true);
 
-        const QPointer<ProfileSession> session = setup.sessions.session(id);
-        QCOMPARE(setup.sessions.remove(id), RemoveResult::Removed);
+        QCOMPARE(setup.backend.requests.last().kind, Kind::Remove);
+        QCOMPARE(setup.backend.requests.last().folder, setup.registry.folderOf(id));
+        QVERIFY(setup.registry.profile(id)->halfDeleted);
+        QVERIFY(setup.sessions.isRemoving(id));
+        QVERIFY(removed.isEmpty());
+        setup.backend.answer(true);
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(removed.first().at(0).value<RemoveResult>(), RemoveResult::Removed);
+        QCOMPARE(removed.first().at(1).toUuid(), id);
+        QVERIFY(!setup.sessions.isRemoving(id));
         QVERIFY(!setup.sessions.session(id));
         QVERIFY(setup.folders().isEmpty());
         QTRY_VERIFY(!session);
-        QCOMPARE(setup.sessions.remove(id), RemoveResult::UnknownProfile);
+        QCOMPARE(setup.backend.waiting(), 0);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::UnknownProfile);
+    }
+
+    void removesALockedOneWithoutItsPassword()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        setup.sessions.lockAll(Reason::Kid);
+        setup.backend.answer(true);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        QCOMPARE(setup.backend.kinds(), QList<Kind>({Kind::Create, Kind::Lock, Kind::Remove}));
+        setup.backend.answer(true);
+        QVERIFY(setup.registry.profiles().isEmpty());
+    }
+
+    // While it is being unlocked in another window, or locked already.
+    void removesWhateverStateItIsIn()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        setup.sessions.lockAll(Reason::Sleep);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        while (setup.backend.waiting())
+            setup.backend.answer(true);
+        QVERIFY(setup.registry.profiles().isEmpty());
+
+        const QUuid next = setup.create(u"home"_s);
+        setup.sessions.lockAll(Reason::Kid);
+        setup.backend.answer(true);
+        QVERIFY(setup.sessions.session(next)->unlock(rightPassword()));
+        QCOMPARE(setup.sessions.remove(next, u"home"_s), RemoveResult::Removed);
+        while (setup.backend.waiting())
+            setup.backend.answer(true);
+        QVERIFY(setup.registry.profiles().isEmpty());
+        QVERIFY(setup.folders().isEmpty());
+    }
+
+    void nothingIsDeletedUnlessItIsLocked()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        QSignalSpy removed(&setup.sessions, &ProfileSessions::removeFinished);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        setup.backend.answer(false);
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(removed.first().at(0).value<RemoveResult>(), RemoveResult::NotLocked);
+        QVERIFY(!setup.registry.profile(id)->halfDeleted);
+        // Nobody waits for that any more.
+        setup.sessions.backendLocked(id, Reason::None);
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(id), State::Locked);
+        QCOMPARE(setup.folders().size(), 1);
+        QCOMPARE(setup.backend.waiting(), 0);
+
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        setup.backend.answer(true);
+        QVERIFY(setup.registry.profiles().isEmpty());
+    }
+
+    void renamedWhileItLocks()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        QSignalSpy removed(&setup.sessions, &ProfileSessions::removeFinished);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        QCOMPARE(setup.registry.setHandle(id, u"home"_s), RegistryResult::Done);
+        setup.backend.answer(true);
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(removed.first().at(0).value<RemoveResult>(), RemoveResult::UnknownProfile);
+        QVERIFY(!setup.registry.profile(id)->halfDeleted);
+        QCOMPARE(setup.folders().size(), 1);
+    }
+
+    // Also after another start.
+    void goesOnWithWhatIsLeft()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        setup.create(u"home"_s);
+        setup.sessions.lockAll(Reason::Kid);
+        while (setup.backend.waiting())
+            setup.backend.answer(true);
+        QSignalSpy removed(&setup.sessions, &ProfileSessions::removeFinished);
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        setup.backend.answer(false);
+        QCOMPARE(removed.last().at(0).value<RemoveResult>(), RemoveResult::FilesLeft);
+        QVERIFY(setup.registry.profile(id)->halfDeleted);
+        QVERIFY(setup.sessions.session(id));
+
+        FakeProfileBackend backend;
+        ProfileRegistry registry(setup.directory.path());
+        ProfileSessions next(registry, backend);
+        QVERIFY(backend.requests.isEmpty());
+        next.goOnRemoving();
+        QCOMPARE(backend.kinds(), QList<Kind>{Kind::Remove});
+        QCOMPARE(backend.requests.first().folder, registry.folderOf(id));
+        backend.answer(true);
+        QCOMPARE(registry.profiles().size(), 1);
+        QCOMPARE(registry.profiles().first().handle, u"home"_s);
+        QCOMPARE(setup.folders().size(), 1);
     }
 
     // For example by another Wakaba.
@@ -363,7 +486,7 @@ private slots:
         const QUuid id = setup.create(u"school"_s);
         const QUuid home = setup.create(u"home"_s);
         const QPointer<ProfileSession> session = setup.sessions.session(id);
-        QCOMPARE(ProfileRegistry(setup.directory.path()).remove(id), RegistryResult::Done);
+        QCOMPARE(removedByOthers(setup, id), RegistryResult::Done);
         QCOMPARE(setup.registry.setHandle(home, u"new"_s), RegistryResult::Done);
         QVERIFY(!setup.sessions.session(id));
 
