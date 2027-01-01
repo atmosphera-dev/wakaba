@@ -165,7 +165,11 @@ Window {
     minimumHeight: 320
     visible: true
     title: !view || view.title === "" ? "Wakaba" : qsTr("%1 - Wakaba").arg(view.title)
-    Component.onCompleted: showSelection()
+    Component.onCompleted: {
+        showSelection()
+        // Another window may be saving something from the same profile.
+        lookAtDownloads()
+    }
     onClosing: (close) => {
         close.accepted = false
         closing.closeWindow(entries.window)

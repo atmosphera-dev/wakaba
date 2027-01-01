@@ -177,6 +177,11 @@ struct PageView::Private
                         };
                         QMetaObject::invokeMethod(q, go, Qt::QueuedConnection);
                     },
+            // No page arrives for it.
+            .engineSaid =
+                    [this](const QUrl &address) {
+                        setShownAddress(QString::fromLatin1(address.toEncoded()));
+                    },
             .changed =
                     [this] {
                         emit q->ownPageChanged();
@@ -445,12 +450,8 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->popupAsked(&request);
     };
     result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
-        if (ownPages.failed(problem, destination)) {
-            // The engine's message is about this address, and no page arrives for it.
-            if (ownPages.isEngineMessage())
-                setShownAddress(QString::fromLatin1(destination.toEncoded()));
+        if (ownPages.failed(problem, destination))
             return;
-        }
         setStopped(true);
         // Otherwise Alloy tries again every second. Not from inside of its own work on the page.
         QMetaObject::invokeMethod(q, [this] { stopTrying(); }, Qt::QueuedConnection);
@@ -565,9 +566,8 @@ void PageView::Private::navigate(const QUrl &destination)
         browser->GetMainFrame()->LoadURL(destination.toEncoded().toStdString());
 }
 
-// How far back the last page of a site is; 0 if there is none. With fromHere, the page that is
-// there counts, too. Before one of Wakaba's pages there can be the try to reach the site that it
-// is about, which would only lead to it again. Those that are refused count only as Past::Closed.
+// How far back the last page is; see OwnPages::stepsBack(). Those that are refused count only as
+// Past::Closed.
 int PageView::Private::stepsBack(Past what, bool fromHere) const
 {
     class Visitor : public CefNavigationEntryVisitor
@@ -587,22 +587,9 @@ int PageView::Private::stepsBack(Past what, bool fromHere) const
     const CefRefPtr<Visitor> visitor = new Visitor;
     if (browser)
         browser->GetHost()->GetNavigationEntries(visitor, false);
-    const QList<QUrl> &entries = visitor->before;
-    QList<QUrl> tried;
-    for (int steps = 0; steps < entries.size(); ++steps) {
-        const QUrl &address = entries.at(entries.size() - 1 - steps);
-        if (OwnPages::isOwnAddress(address)) {
-            if (!OwnPages::closedSite(address))
-                tried << OwnPages::siteOf(address).value_or(QUrl());
-            continue;
-        }
-        // A new tab begins with an empty page.
-        const bool isPage = !address.isEmpty() && address.scheme() != u"about";
-        if (isPage && (steps > 0 || fromHere) && !tried.contains(address)
-            && (what == Past::Closed || ownPages.answers()->mayShow(address) == SiteAnswer::Opens))
-            return fromHere ? steps + 1 : steps;
-    }
-    return 0;
+    return OwnPages::stepsBack(visitor->before, fromHere, [&](const QUrl &site) {
+        return what == Past::Closed || ownPages.answers()->mayShow(site) == SiteAnswer::Opens;
+    });
 }
 
 void PageView::Private::goBack(Past what)

@@ -140,6 +140,9 @@ int main(int argc, char **argv)
     }
     // Qt has taken its own options by now, and the engine needs none.
     arguments.wipe();
+    // A Wakaba that runs already wouldn't even answer.
+    if (request.place.toUtf8().size() > StartRequest::longestPlace)
+        return sayThatPlaceIsUnknown(handed.get());
     if (!program->claim()) {
         const Outcome outcome = handOver(*program, request);
         if (outcome == Outcome::Refused)

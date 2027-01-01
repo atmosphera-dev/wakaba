@@ -343,8 +343,9 @@ class TestProgram(unittest.TestCase):
         wait_for(lambda: len(run.windows()) == 2, 'another window')
         wait_for(lambda: self.pages.asked == ['/3'], 'the page')
         gone = '6a1f0f58-7a3b-4c55-9e0c-1d2f3a4b5c6d'
-        self.assertEqual(self.dismiss(start('--place', gone)), 4)
-        self.assertEqual(self.pages.asked, [])
+        for unknown in gone, 'x' * 65:
+            self.assertEqual(self.dismiss(start('--place', unknown)), 4)
+            self.assertEqual(self.pages.asked, [])
         self.assertEqual(len(run.windows()), 2)
         run.process.terminate()
         run.process.wait(timeout=30)

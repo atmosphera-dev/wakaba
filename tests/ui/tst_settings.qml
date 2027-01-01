@@ -111,6 +111,25 @@ Item {
             }
         }
 
+        // By another window, while this one still shows the form.
+        function test_handleIsFreeMeanwhile() {
+            const taken = ["science"]
+            open({ checkHandle: value => taken.includes(value) ? CreateProfilePage.HandleProblem.Taken
+                                                               : CreateProfilePage.HandleProblem.None })
+            const spy = spyOn("renameRequested")
+            mouseClick(control("Change handle"))
+            waitForPolish(root.Window.window)
+            const input = root.Window.activeFocusItem as TextBox
+            input.text = "science"
+            keyClick(Qt.Key_Return)
+            verify(texts().includes("Another profile has this handle."))
+            compare(spy.count, 0)
+            taken.pop()
+            keyClick(Qt.Key_Return)
+            compare(spy.count, 1)
+            verify(!texts().includes("Another profile has this handle."))
+        }
+
         function test_rename() {
             open({ checkHandle: value => value === "taken" ? CreateProfilePage.HandleProblem.Taken
                                     : value === "" ? CreateProfilePage.HandleProblem.Empty

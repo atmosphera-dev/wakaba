@@ -268,6 +268,9 @@ target_link_libraries(tst_busservice
 wakaba_use_alloy_runtime(tst_busservice)
 add_test(NAME busservice COMMAND ${on_own_bus} $<TARGET_FILE:tst_busservice>)
 set_tests_properties(busservice PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(DBUS_RUN_SESSION)
+    set_property(TEST busservice APPEND PROPERTY ENVIRONMENT "WAKABA_TEST_OWN_BUS=1")
+endif()
 add_test(NAME bus
     COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_bus.py $<TARGET_FILE:wakaba>
 )

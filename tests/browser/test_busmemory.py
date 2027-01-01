@@ -212,7 +212,7 @@ class LinksOverTheBus(MemorySearch):
 
     def open(self, place, address=None):
         open_link(self.bus, self.ids.get(place, place),
-                  address or self.site.address(self.site.word))
+                  self.site.address(self.site.word) if address is None else address)
 
     def close(self, name, *events):
         """Closes the selected place, and waits until it is forgotten."""

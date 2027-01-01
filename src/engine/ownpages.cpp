@@ -332,6 +332,25 @@ void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
     m_answers = new OwnPageAnswers(std::move(sites));
 }
 
+int OwnPages::stepsBack(const QList<QUrl> &history, bool fromHere,
+                        const std::function<bool(const QUrl &)> &counts)
+{
+    for (qsizetype i = history.size() - 1; i >= 0; --i) {
+        const QUrl &address = history.at(i);
+        if (const std::optional<QUrl> site = siteOf(address)) {
+            if (!closedSite(address) && i > 0 && history.at(i - 1) == *site)
+                --i;
+            continue;
+        }
+        const bool isHere = i == history.size() - 1;
+        // A new tab begins with an empty page.
+        const bool isPage = !address.isEmpty() && address.scheme() != "about"_L1;
+        if (isPage && (!isHere || fromHere) && (isOwnAddress(address) || counts(address)))
+            return int(history.size() - 1 - i) + (fromHere ? 1 : 0);
+    }
+    return 0;
+}
+
 bool OwnPages::isForSites(const QUrl &address)
 {
     return !isOwnAddress(address) && address.host() != backHost && address.host() != placeHost;
@@ -509,10 +528,12 @@ bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
     }
     giveUp();
     const auto page = pageAbout(problem);
-    if (page && !linkTarget(address).isEmpty())
+    if (page && !linkTarget(address).isEmpty()) {
         show(*page, address);
-    else
+    } else {
         setShown(false, true);
+        m_callbacks.engineSaid(address);
+    }
     return true;
 }
 

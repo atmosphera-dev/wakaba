@@ -29,7 +29,12 @@ LeafColumn {
 
     readonly property bool ready: visible && enabled && !busy && profileId !== "" && handle !== ""
     readonly property bool canDelete: ready && !renaming && (retryOnly || input.text === handle)
-    readonly property int handleProblem: validate(input.text)
+    // Another window can change who has a handle, which nothing here hears of.
+    property int checks: 0
+    readonly property int handleProblem: {
+        void checks
+        return validate(input.text)
+    }
 
     function validate(candidate) {
         const check = checkHandle
@@ -41,6 +46,7 @@ LeafColumn {
         if (!ready || !renaming || input.text === handle || typeof checkHandle !== "function")
             return
         tried = true
+        ++checks
         if (handleProblem === CreateProfilePage.HandleProblem.None)
             renameRequested(profileId, handle, input.text)
         else {
