@@ -466,6 +466,9 @@ private slots:
         QVERIFY(second);
         const PageView *page = Program::pageOf(window);
         QVERIFY(Program::press(window, u"Settings"_s));
+        QTRY_VERIFY(Program::control(window, u"Change handle"_s));
+        QCOMPARE(Program::control(window, u"Change password"_s) != nullptr,
+                 m_engine.profiles()->canChangePassword());
         QVERIFY(Program::pressControl(window, u"Change handle"_s));
         QTRY_VERIFY(field(window, u"New handle"_s));
         QQuickItem *input = field(window, u"New handle"_s);

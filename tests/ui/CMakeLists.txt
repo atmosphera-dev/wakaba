@@ -83,6 +83,11 @@ qt_add_executable(tst_passwordpath tst_passwordpath.cpp)
 target_link_libraries(tst_passwordpath PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
 wakaba_add_ui_test(passwordpath tst_passwordpath)
 
+# The same with the pages around it, in two windows.
+qt_add_executable(tst_passwordwindows tst_passwordwindows.cpp)
+target_link_libraries(tst_passwordwindows PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
+wakaba_add_ui_test(passwordwindows tst_passwordwindows)
+
 qt_add_executable(tst_profilescontroller tst_profilescontroller.cpp)
 target_link_libraries(tst_profilescontroller PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
 wakaba_add_ui_test(profilescontroller tst_profilescontroller)

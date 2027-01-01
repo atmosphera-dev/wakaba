@@ -98,6 +98,7 @@ WindowView {
     managementBusy: controller.removing
     managementProblem: controller.managementProblem
     halfDeleted: controller.halfDeleted
+    passwordResult: controller.lockedPasswordResult
     lockReason: LockReasons.reasonText(controller.lockReason, controller.idleMinutes)
     unlockAttempt: controller.unlockAttempt
     popupNotice: controller.popupNotice
