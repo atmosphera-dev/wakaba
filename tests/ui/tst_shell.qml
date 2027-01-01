@@ -342,6 +342,59 @@ Item {
             compare(button("school").picture, controller.picture)
         }
 
+        function test_usualPicture() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            click("Settings")
+            const picks = []
+            window.pickModeIcon = (kind, id) => {
+                picks.push([kind, id])
+                return ""
+            }
+            for (const [name, kind] of [["Guest", Theme.WindowKind.Guest],
+                                        ["No profile", Theme.WindowKind.NoProfile]]) {
+                click("Pick an icon")
+                waitForPolish(root.Window.window)
+                const panel = all(item => item instanceof IconPicker)[0]
+                const tiles = () => Finder.all(panel, it => it instanceof T.Button && it.iconId !== undefined)
+                compare(tiles().length, 50)
+                const target = Finder.all(panel, it => it instanceof FlatButton && it.text === name)[0]
+                mouseClick(target)
+                waitForPolish(root.Window.window)
+                compare(panel.kind, kind)
+                const choices = tiles()
+                compare(choices.length, 51)
+                const first = choices[0]
+                compare(first.Accessible.name, "The usual picture")
+                compare(Finder.all(first, it => it instanceof UiText).length, 0)
+                compare(Finder.all(first, it => it instanceof RoundedPicture)[0].source,
+                        ProfileIcons.picture(Theme.defaultIcon(kind), 64))
+                verify(first.Accessible.selected)
+                const property = kind === Theme.WindowKind.Guest ? "guestIcon" : "noProfileIcon"
+                window[property] = ""
+                verify(first.Accessible.selected)
+                window[property] = "bunny"
+                verify(!first.Accessible.selected)
+                compare(choices.filter(it => it.Accessible.selected).map(it => it.iconId), ["bunny"])
+                if (kind === Theme.WindowKind.Guest) {
+                    mouseClick(first)
+                } else {
+                    panel.focusChoice()
+                    keyClick(Qt.Key_End)
+                    verify(choices[50].activeFocus)
+                    keyClick(Qt.Key_Home)
+                    verify(first.activeFocus)
+                    keyClick(Qt.Key_Right)
+                    verify(choices[1].activeFocus)
+                    keyClick(Qt.Key_Left)
+                    keyClick(Qt.Key_Return)
+                }
+                compare(picks.pop(), [kind, ""])
+                verify(!shows(IconPicker))
+            }
+        }
+
         function test_color() {
             open([])
             keyClick(Qt.Key_Return)
