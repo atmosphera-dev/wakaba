@@ -23,8 +23,8 @@ const QString sourceKey = u"showSource"_s;
 
 QList<SettingDeclaration> declarations()
 {
-    return {{noProfileKey, u"rainbow"_s},
-            {guestKey, u"waving-hand"_s},
+    return {{noProfileKey, u"no-profile"_s},
+            {guestKey, u"guest"_s},
             {noProfileColorKey, QString()},
             {guestColorKey, QString()},
             {sourceKey, true}};

@@ -19,7 +19,7 @@ namespace {
 
 bool isIcon(const QString &id)
 {
-    return QStringList{u"rainbow"_s, u"waving-hand"_s, u"rabbit"_s, u"rocket"_s}.contains(id);
+    return QStringList{u"no-profile"_s, u"guest"_s, u"rabbit"_s, u"rocket"_s}.contains(id);
 }
 
 } // namespace
@@ -47,8 +47,8 @@ private slots:
     {
         {
             ComputerSettings settings(m_path, isIcon);
-            QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
-            QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+            QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
+            QCOMPARE(settings.guestIcon(), u"guest"_s);
             QVERIFY(settings.showSource());
             QVERIFY(settings.iconProblem().isEmpty() && settings.sourceProblem().isEmpty());
         }
@@ -63,7 +63,7 @@ private slots:
             settings.pickGuestIcon(u"rabbit"_s);
             QCOMPARE(changed.size(), 1);
             QCOMPARE(settings.guestIcon(), u"rabbit"_s);
-            QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
+            QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
             QCOMPARE(stored(), QJsonObject({{u"guestIcon"_s, u"rabbit"_s}}));
             settings.setShowSource(false);
             settings.pickNoProfileIcon(u"rocket"_s);
@@ -92,12 +92,28 @@ private slots:
         QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
         QVERIFY(writeFile(m_path, R"({"guestIcon":"dragon","noProfileIcon":7,"later":true})"));
         ComputerSettings settings(m_path, isIcon);
-        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
-        QCOMPARE(settings.noProfileIcon(), u"rainbow"_s);
+        QCOMPARE(settings.guestIcon(), u"guest"_s);
+        QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
         settings.setShowSource(false);
         QCOMPARE(stored().value(u"guestIcon"_s), u"dragon"_s);
         QCOMPARE(stored().value(u"later"_s), true);
         settings.pickGuestIcon(u"rabbit"_s);
+        QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+    }
+
+    // What was the usual icon before is no choice, unless somebody has picked it.
+    void iconsOfAnEarlierVersion()
+    {
+        QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
+        QVERIFY(writeFile(m_path, R"({"showSource":false})"));
+        {
+            const ComputerSettings settings(m_path, isIcon);
+            QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
+            QCOMPARE(settings.guestIcon(), u"guest"_s);
+        }
+        QVERIFY(writeFile(m_path, R"({"guestIcon":"rabbit"})"));
+        const ComputerSettings settings(m_path, isIcon);
+        QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
         QCOMPARE(settings.guestIcon(), u"rabbit"_s);
     }
 
@@ -158,7 +174,7 @@ private slots:
         QVERIFY(QDir().mkpath(QFileInfo(m_path).path()));
         QVERIFY(writeFile(m_path, "not a settings file"));
         ComputerSettings settings(m_path, isIcon);
-        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        QCOMPARE(settings.guestIcon(), u"guest"_s);
         QVERIFY(settings.showSource());
         // Not before somebody picks something.
         QCOMPARE(readFile(m_path), "not a settings file");
@@ -177,7 +193,7 @@ private slots:
         QVERIFY(!settings.iconProblem().isEmpty());
         QVERIFY(settings.sourceProblem().isEmpty());
         // It shows what is true.
-        QCOMPARE(settings.guestIcon(), u"waving-hand"_s);
+        QCOMPARE(settings.guestIcon(), u"guest"_s);
         settings.setShowSource(false);
         QVERIFY(!settings.sourceProblem().isEmpty());
         QVERIFY(settings.showSource());

@@ -27,6 +27,7 @@ WindowView {
             handle: window.locked || !window.withProfiles ? "" : window.selectedProfile
             showSource: !window.sourceClosed
             onPickerRequested: window.pickIcon()
+            onColorPickerRequested: window.pickColor()
             onSourceRequested: (shown) => window.sourceClosed = !shown
             lockChoices: window.controller.lockChoices
             lockMinutes: window.controller.lockMinutes
@@ -44,28 +45,45 @@ WindowView {
     // There is a new profile, and whether the kid still waits for it.
     signal profileCreated(var id, bool wanted)
 
-    // Stores an icon for Guest or No profile, and returns what went wrong.
+    // Store an icon or a color for Guest or No profile, and return what went wrong.
     property var pickModeIcon: (kind, id) => ""
+    property var pickModeColor: (kind, id) => ""
+    // An icon or a picture is picked, or a color. Never both.
     property bool picking: false
+    property bool pickingColor: false
     property string pictureProblem
     readonly property FocusKeeper previous: FocusKeeper {}
 
     function pickIcon() {
+        openPicker(false)
+    }
+    function pickColor() {
+        openPicker(true)
+    }
+    function openPicker(forColor: bool) {
         if (locked || place !== PlaceButtons.Place.Settings)
             return
         previous.note(window)
         pictureProblem = ""
-        picking = true
+        picking = !forColor
+        pickingColor = forColor
+    }
+    function closePickers() {
+        picking = false
+        pickingColor = false
     }
     function finishPick(problem: string) {
         pictureProblem = problem
         if (problem === "") {
-            picking = false
+            closePickers()
             previous.giveBack()
         }
     }
     function pickedText(saved: bool): string {
         return saved ? "" : qsTr("Wakaba couldn't save this picture.")
+    }
+    function pickedColorText(saved: bool): string {
+        return saved ? "" : qsTr("Wakaba couldn't save this color.")
     }
     function replacePicture(file: url) {
         if (picking)
@@ -81,16 +99,17 @@ WindowView {
         creating = false
         controller.forgetNewProfile()
     }
-    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) picking = false
-    onKindChanged: picking = false
-    onSelectedProfileChanged: picking = false
-    onCoveredChanged: picking = false
+    onPlaceChanged: if (place !== PlaceButtons.Place.Settings) closePickers()
+    onKindChanged: closePickers()
+    onSelectedProfileChanged: closePickers()
+    onCoveredChanged: closePickers()
 
     kind: Theme.WindowKind.Profiles
     profiles: controller.profiles
     canLockAll: controller.canLockAll
     selectedProfile: controller.handle
     profilePicture: Theme.profileImage(controller.iconId, controller.picture, 128)
+    profileColor: controller.colorId
     profileLocked: controller.locked
     lockProgress: controller.lockProgress
     changesLost: controller.changesLost
@@ -141,6 +160,8 @@ WindowView {
         iconId: window.controller.newIconId
         picture: Theme.profileImage(iconId, window.controller.newPicture, 48)
         onIconChosen: (id) => window.controller.chooseIcon(id)
+        colorId: window.controller.newColorId
+        onColorChosen: (id) => window.controller.chooseColor(id)
         pictureProblem: window.controller.newPictureProblem
         attempt: window.controller.createAttempt
         onStarted: window.creating = true
@@ -154,7 +175,7 @@ WindowView {
         anchors.fill: parent
         Loader {
             anchors.fill: parent
-            visible: !window.picking
+            visible: !window.picking && !window.pickingColor
             sourceComponent: window.places
         }
         Loader {
@@ -175,6 +196,28 @@ WindowView {
                 onPicked: (kind, id) => window.finishPick(kind === Theme.WindowKind.Profiles
                         ? window.pickedText(window.controller.setIcon(id))
                         : window.pickModeIcon(kind, id))
+            }
+        }
+        Loader {
+            anchors.fill: parent
+            active: window.pickingColor
+            focus: active
+            sourceComponent: ColorPicker {
+                handle: window.withProfiles ? window.selectedProfile : ""
+                kind: window.kind
+                profileIcon: window.controller.iconId
+                profilePicture: window.controller.picture
+                guestIcon: window.guestIcon
+                noProfileIcon: window.noProfileIcon
+                profileColor: window.profileColor
+                guestColor: window.guestColor
+                noProfileColor: window.noProfileColor
+                problem: window.pictureProblem
+                onTargetChosen: window.pictureProblem = ""
+                onCloseRequested: window.finishPick("")
+                onPicked: (kind, id) => window.finishPick(kind === Theme.WindowKind.Profiles
+                        ? window.pickedColorText(window.controller.setColor(id))
+                        : window.pickModeColor(kind, id))
             }
         }
     }

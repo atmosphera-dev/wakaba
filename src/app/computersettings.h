@@ -20,7 +20,7 @@ class ComputerSettings : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The program has one.")
-    // Names from the picture book.
+    // Names from the picture book, or the two pictures that only these have until one is picked.
     Q_PROPERTY(QString noProfileIcon READ noProfileIcon NOTIFY changed)
     Q_PROPERTY(QString guestIcon READ guestIcon NOTIFY changed)
     // Names of colors for the window around the page. Empty for the one that goes with the

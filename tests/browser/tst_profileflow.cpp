@@ -261,7 +261,7 @@ private slots:
     void createdProfileDoesNotJumpToTheFront()
     {
         QVERIFY(beginProfile(m_window, u"Volcano"_s, u"created-behind-test"_s));
-        Window(m_window).click(Window(m_window).button(u"Guest"_s));
+        QVERIFY(Window(m_window).choosePlace(u"Guest"_s));
         QCOMPARE(m_opened->entries()->kind(), WindowEntries::Guest);
         QVERIFY(waitFor([&] { return controller()->hasProfiles(); }, profilePatience));
         QTRY_COMPARE(m_opened->entries()->rowCount(), 3);

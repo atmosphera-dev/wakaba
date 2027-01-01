@@ -19,7 +19,8 @@ page. A site can open another tab only when you click it. Linux only for now.
 - With No profile, sites can't store data. Each tab keeps only the addresses
   for Back and Forward until you close it.
 - Each Guest window starts fresh. Its tabs share site data in memory until
-  you close the window.
+  you close the window. To open Guest, hold Alt and click No profile at the
+  bottom of the bar.
 - A password profile encrypts site data on disk. By default, it locks after
   15 minutes without use.
 - A password profile forgets a site's record a week after your last visit.

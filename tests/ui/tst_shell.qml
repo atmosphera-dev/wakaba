@@ -342,6 +342,65 @@ Item {
             compare(button("school").picture, controller.picture)
         }
 
+        function test_color() {
+            open([])
+            keyClick(Qt.Key_Return)
+            const controller = window.controller
+            type("school")
+            click("Pick a color")
+            click("Rose")
+            compare(controller.newColorId, "rose")
+            mouseClick(all(item => item instanceof T.CheckBox)[0])
+            for (const field of all(item => item instanceof PasswordInput)) {
+                field.forceActiveFocus()
+                type("abc")
+            }
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(Book))
+            compare(controller.colorId, "rose")
+            const rose = ProfileIcons.chrome("", "", "rose").deep
+            compare(window.deep, rose)
+            click("Settings")
+            const settings = button("Pick a color")
+            settings.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(ColorPicker))
+            verify(!shows(IconPicker))
+            keyClick(Qt.Key_Escape)
+            verify(!shows(ColorPicker))
+            verify(button("Pick a color").activeFocus)
+            compare(controller.colorId, "rose")
+            click("Pick a color")
+            click("Like the picture")
+            verify(!shows(ColorPicker))
+            compare(controller.colorId, "")
+            verify(!Qt.colorEqual(window.deep, rose))
+            // What is picked for another place changes nothing of this one. When it can't be saved
+            // the page stays and says so.
+            const stored = []
+            let problem = "Not saved."
+            window.pickModeColor = (kind, id) => {
+                stored.push([kind, id])
+                return problem
+            }
+            click("Pick a color")
+            waitForPolish(root.Window.window)
+            const panel = all(item => item instanceof ColorPicker)[0]
+            mouseClick(Finder.all(panel, item => item instanceof FlatButton && item.text === "Guest")[0])
+            click("Mint")
+            compare(stored, [[Theme.WindowKind.Guest, "mint"]])
+            verify(shows(ColorPicker))
+            compare(panel.problem, problem)
+            problem = ""
+            click("Mint")
+            verify(!shows(ColorPicker))
+            compare(controller.colorId, "")
+            // Something else of the bar was chosen.
+            click("Pick a color")
+            controller.lock()
+            tryVerify(() => !shows(ColorPicker))
+        }
+
         function test_picture() {
             open([])
             const spy = createTemporaryObject(spyComponent, root, { target: window,
