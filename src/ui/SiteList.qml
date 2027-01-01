@@ -156,18 +156,6 @@ Item {
                 event.accepted = true
             }
 
-            HoverHandler {
-                id: pointer
-
-                onHoveredChanged: aiming.restart()
-                onPointChanged: aiming.restart()
-            }
-            Timer {
-                id: aiming
-
-                interval: 3000
-            }
-
             T.ScrollBar.vertical: ThinScrollBar {
                 onPressedChanged: list.scrolled = !list.atYBeginning
             }
@@ -321,6 +309,23 @@ Item {
         ink: Theme.danger
         onActiveFocusChanged: if (activeFocus) list.positionViewAtEnd()
         onClicked: view.forgetAllRequested()
+    }
+    // Above the rows, because a button keeps to itself that the mouse is over it.
+    Item {
+        anchors.fill: parent
+
+        HoverHandler {
+            id: pointer
+
+            enabled: !view.askingAll
+            onHoveredChanged: aiming.restart()
+            onPointChanged: aiming.restart()
+        }
+    }
+    Timer {
+        id: aiming
+
+        interval: 3000
     }
     PressWatch {
         id: mouse

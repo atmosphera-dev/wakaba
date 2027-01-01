@@ -255,7 +255,9 @@ Item {
             mouseMove(list, 210, 310)
             verify(page.rowsHeld)
             tryVerify(() => !page.rowsHeld, 8000)
-            mouseMove(list, 200, 300)
+            // Most of all on the button.
+            const forget = control("Forget fieldbook.example")
+            mouseMove(forget, 10, 10)
             tryVerify(() => page.rowsHeld)
             mouseMove(root, root.width - 1, 0)
             tryVerify(() => !page.rowsHeld, 2000)
