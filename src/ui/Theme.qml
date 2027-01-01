@@ -17,8 +17,8 @@ QtObject {
     }
 
     function defaultIcon(kind: int): string {
-        return kind === Theme.WindowKind.Guest ? "waving-hand"
-             : kind === Theme.WindowKind.NoProfile ? "rainbow" : "open-book"
+        return kind === Theme.WindowKind.Guest ? "guest"
+             : kind === Theme.WindowKind.NoProfile ? "no-profile" : "open-book"
     }
     function baseColor(kind: int): color {
         return ProfileIcons.base(defaultIcon(kind))
