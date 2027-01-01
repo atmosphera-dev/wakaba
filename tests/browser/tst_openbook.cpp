@@ -1717,7 +1717,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(book->rowWith(u"How volcanoes form"_s) >= 0, 15000);
         QVERIFY(!book->page->isOwnPage());
         QVERIFY(book->itemWith("kind", u"HTML"_s));
-        QTRY_VERIFY(!book->page->canGoBack());
+        QTRY_VERIFY(!book->page->canGoBack() && book->page->canGoForward());
         book->page->goForward();
         QTRY_VERIFY_WITH_TIMEOUT(book->sourceTextNow().contains(heading), 15000);
         QVERIFY(book->page->isOwnPage());

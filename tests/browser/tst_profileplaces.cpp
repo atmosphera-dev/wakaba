@@ -457,6 +457,41 @@ private slots:
         QVERIFY(settings()->popupNotice());
     }
 
+    // Neither the name nor Wakaba's page about it counts as a visit. Alloy 0.3.6 still keeps an
+    // empty record for the try to get there.
+    void mistypedAddressIsNoVisit()
+    {
+        QVERIFY(openCookies(u"here"_s));
+        QVERIFY(click(u"Site records"_s));
+        QVERIFY(recordCount(1));
+        QVERIFY(backToBrowsing());
+        for (int round = 0; round < 2; ++round) {
+            view()->open(QUrl(u"https://volcanoe.invalid/lava"_s));
+            QVERIFY(waitFor([&] { return view()->isOwnPage() && !view()->isLoading(); },
+                            profilePatience));
+            QCOMPARE(view()->shownAddress(), u"https://volcanoe.invalid/lava"_s);
+        }
+        view()->showNotAnAddress();
+        QVERIFY(waitFor([&] { return view()->isOwnPage() && view()->shownAddress().isEmpty(); }));
+        QVERIFY(click(u"Site records"_s));
+        records()->refresh();
+        QTest::qWait(1500);
+        QStringList visited;
+        for (int row = 0; row < records()->rowCount(); ++row) {
+            const QModelIndex record = records()->index(row);
+            if (record.data(SiteRecordsModel::LastVisit).isValid())
+                visited << record.data(SiteRecordsModel::Site).toString();
+        }
+        QCOMPARE(visited, QStringList({u"127.0.0.1"_s}));
+        QVERIFY(backToBrowsing());
+        // All of that is one step.
+        QTRY_VERIFY(view()->canGoBack());
+        view()->goBack();
+        QVERIFY(waitFor([&] { return !view()->isOwnPage() && !view()->isLoading(); }));
+        QCOMPARE(QUrl(view()->shownAddress()).query(), u"here"_s);
+        QTRY_VERIFY(!view()->canGoBack());
+    }
+
     // From the settings to the page, and back again.
     void blockedSiteClosesItsPage()
     {

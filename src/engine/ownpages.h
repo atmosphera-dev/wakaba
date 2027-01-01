@@ -63,8 +63,6 @@ public:
     void expect(const QString &html = {});
     // A page is about to be requested, and the answer is to look at another address.
     void expectRedirect(const QUrl &destination);
-    // Whether that request was answered here with a page.
-    bool wasAnswered() const;
 
     // Null when the site itself should answer. Called on Alloy's IO thread. A site that may not
     // be shown never does, whatever was expected: requests can come out of order.
@@ -79,20 +77,16 @@ private:
     SiteAnswer m_refusal = SiteAnswer::Opens;
     QByteArray m_html;
     QUrl m_redirect;
-    bool m_answered = false;
 
     IMPLEMENT_REFCOUNTING(OwnPageAnswers);
 };
 
 // Shows Wakaba's own pages in one page view, where the page of a site can't be shown.
 //
-// Such a page is loaded from the address it is about, so Back, Forward and Reload work as
-// for every page. It can't act for the site: it has an origin of its own.
-//
-// Only the page about a site that may not be shown is somewhere else, at an address that no
-// site can have; see closedAddress(). The site could have left something behind that answers
-// at its own address, and the page names the other profiles. It isn't on the web at all, or
-// Alloy would keep a record of it.
+// Such a page has an address of its own, that no site can have; see addressOf(). At the address
+// of the site, something that the site left behind could answer, and Alloy would keep a record
+// of a site that isn't there. In the history it comes after the site, so whoever goes back has to
+// go past both. Coming back to it asks the site again.
 class OwnPages
 {
 public:
@@ -122,11 +116,15 @@ public:
 
     explicit OwnPages(Callbacks callbacks);
 
-    // The address of the page "not an address". It exists nowhere else.
+    // Where such a page is, and which site it is about if there is one. No site can have such an
+    // address, and Alloy keeps no record of it.
+    static QUrl addressOf(LocalPage page, const QUrl &site = {});
+    static std::optional<QUrl> siteOf(const QUrl &address);
+    // What was typed isn't one, so there is nothing that this page is about.
     static QUrl notAnAddress();
     // To be called in every process when Alloy asks for them.
     static void registerScheme(CefRawPtr<CefSchemeRegistrar> registrar);
-    // Where the page about a site that may not be shown is, and which site one is about.
+    // The same for the page about a site that may not be shown.
     static QUrl closedAddress(const QUrl &site);
     static std::optional<QUrl> closedSite(const QUrl &address);
 
@@ -209,8 +207,6 @@ private:
     // Where the newest navigation leads by now, in Alloy's own words. Empty until Alloy has
     // begun with it, and nothing when none is on its way.
     std::optional<QUrl> m_newest;
-    // Whether the page asked for before that one is Wakaba's.
-    bool m_earlierIsOwn = false;
     bool m_wayBack = false;
     // The page about a site that may not be shown, and that site. Whoever has a hold on its
     // window, like the page that opened it, can send it to an address, but doesn't know the mark.

@@ -235,6 +235,11 @@ struct PageView::Private
     void load();
     void navigate(const QUrl &destination);
     enum class Past { Closed, Refused };
+    // What Back goes past from the page that is there.
+    Past pastHere() const
+    {
+        return ownPages.refusal() == SiteAnswer::Opens ? Past::Closed : Past::Refused;
+    }
     int stepsBack(Past what, bool fromHere = false) const;
     void goBack(Past what);
     void showClosed(const QUrl &site);
@@ -377,6 +382,8 @@ PageClient::Callbacks PageView::Private::callbacks()
             return;
         }
         const bool ended = std::exchange(loading, state).loading && !state.loading;
+        // For Alloy, the try to reach a site counts as well.
+        loading.canGoBack = loading.canGoBack && stepsBack(pastHere()) > 0;
         if (!state.loading)
             dialogs.loadingEnded();
         // Without a page it was given up, or it was no page but a file.
@@ -539,18 +546,21 @@ void PageView::Private::load()
 
 void PageView::Private::navigate(const QUrl &destination)
 {
-    // Going to where the view is would add a step to the history, and with a place in the
-    // address it would only be a jump inside an own page.
-    const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment)
-            && ownPages.refusal() == SiteAnswer::Opens;
-    if (isHere && (processGone || ownPages.isShown()) && !hasSentForm())
+    // Going to where the view is would add a step to the history. One of Wakaba's pages is
+    // somewhere else than the site that it is about.
+    const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    const bool isHere = entry
+            && destination.matches(QUrl::fromEncoded(entry->GetURL().ToString().c_str()),
+                                   QUrl::RemoveFragment);
+    if (isHere && processGone && !hasSentForm())
         browser->Reload();
     else
         browser->GetMainFrame()->LoadURL(destination.toEncoded().toStdString());
 }
 
-// How far back the last page is that isn't Wakaba's about a closed site, or not at such a site
-// either; 0 if there is none. With fromHere, the page that is there counts, too.
+// How far back the last page of a site is; 0 if there is none. With fromHere, the page that is
+// there counts, too. Before one of Wakaba's pages there can be the try to reach the site that it
+// is about, which would only lead to it again. Those that are refused count only as Past::Closed.
 int PageView::Private::stepsBack(Past what, bool fromHere) const
 {
     class Visitor : public CefNavigationEntryVisitor
@@ -571,10 +581,17 @@ int PageView::Private::stepsBack(Past what, bool fromHere) const
     if (browser)
         browser->GetHost()->GetNavigationEntries(visitor, false);
     const QList<QUrl> &entries = visitor->before;
-    for (int steps = fromHere ? 0 : 1; steps < entries.size(); ++steps) {
+    QList<QUrl> tried;
+    for (int steps = 0; steps < entries.size(); ++steps) {
         const QUrl &address = entries.at(entries.size() - 1 - steps);
+        if (OwnPages::isOwnAddress(address)) {
+            if (!OwnPages::closedSite(address))
+                tried << OwnPages::siteOf(address).value_or(QUrl());
+            continue;
+        }
         // A new tab begins with an empty page.
-        if (!address.isEmpty() && address.scheme() != u"about" && !OwnPages::closedSite(address)
+        const bool isPage = !address.isEmpty() && address.scheme() != u"about";
+        if (isPage && (steps > 0 || fromHere) && !tried.contains(address)
             && (what == Past::Closed || ownPages.answers()->mayShow(address) == SiteAnswer::Opens))
             return fromHere ? steps + 1 : steps;
     }
@@ -1069,8 +1086,7 @@ void PageView::goBack()
     if (!d->browser || !canGoBack())
         return;
     // Before Wakaba's page can be the site itself, and before the site that page.
-    d->goBack(d->ownPages.refusal() == SiteAnswer::Opens ? Private::Past::Closed
-                                                         : Private::Past::Refused);
+    d->goBack(d->pastHere());
 }
 
 void PageView::goForward()
