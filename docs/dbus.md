@@ -21,7 +21,8 @@ something changes that a caller has to know; new options can come without that.
 
 ## Members
 
-**`ListPlaces() -> a(sss)`**: id, kind and name of each place, in the order of Wakaba's bar.
+**`ListPlaces() -> a(sss)`**: id, kind and name of each place: first "No profile" and "Guest", then
+the profiles in the order of Wakaba's bar.
 
 - The id is `none`, `guest`, or a text of its own for each profile. It stays the same when the
   profile is renamed. Keep the id, not the name.

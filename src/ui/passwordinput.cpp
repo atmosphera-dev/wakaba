@@ -106,6 +106,25 @@ void PasswordInput::submit()
         handover->withdraw();
 }
 
+void PasswordInput::submitWith(PasswordInput *next)
+{
+    if (!next || next == this || m_readOnly || next->m_readOnly || isEmpty() || next->isEmpty())
+        return;
+
+    const QPointer<PasswordHandover> current = &m_handover;
+    const QPointer<PasswordHandover> replacement = &next->m_handover;
+    current->offer(m_text.take());
+    replacement->offer(next->m_text.take());
+    refresh();
+    next->refresh();
+    emit pairSubmitted(current, replacement);
+    // The receiver may have closed the window.
+    if (current)
+        current->withdraw();
+    if (replacement)
+        replacement->withdraw();
+}
+
 void PasswordInput::wipe()
 {
     m_text.wipe();

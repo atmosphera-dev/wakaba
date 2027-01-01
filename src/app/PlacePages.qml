@@ -24,6 +24,7 @@ Item {
                                    && siteRecords.question !== SiteRecordsPage.Question.None
                                    || profileSettings.visible && profileSettings.managing
     signal pickerRequested()
+    signal colorPickerRequested()
 
     ProfileRecordsPage {
         id: siteRecords
@@ -42,6 +43,7 @@ Item {
         visible: places.place === PlaceButtons.Place.Settings && places.ofProfile
         controller: places.settings
         onPickerRequested: places.pickerRequested()
+        onColorPickerRequested: places.colorPickerRequested()
         handle: places.handle
     }
     SettingsPage {
@@ -50,6 +52,7 @@ Item {
         showSource: places.computer.showSource
         sourceProblem: places.computer.sourceProblem
         onPickerRequested: places.pickerRequested()
+        onColorPickerRequested: places.colorPickerRequested()
         onSourceRequested: (shown) => places.computer.setShowSource(shown)
     }
 }

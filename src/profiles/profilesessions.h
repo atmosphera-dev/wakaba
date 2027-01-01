@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QUuid>
 
+#include <functional>
 #include <optional>
 
 namespace wakaba {
@@ -41,6 +42,8 @@ public:
         Removed,
         // It could not be locked. Nothing is deleted.
         NotLocked,
+        // Its password is being changed. Nothing is deleted.
+        Busy,
         // There is no such profile, or it has another handle by now. Nothing is deleted.
         UnknownProfile,
         // The list could not be written. Nothing is deleted.
@@ -64,7 +67,7 @@ public:
     // Starts creating a profile, which is unlocked afterwards. Returns Created when
     // it was started; createFinished() then says how it ended.
     CreateResult create(const QString &handle, const std::optional<ProfilePicture> &picture,
-                        Password password);
+                        Password password, const QString &colorId = {});
     // Locks a profile, if it still has this handle or is half deleted, and deletes it with
     // everything in it.
     // Nobody is asked about its pages. Returns Removed when it was started; removeFinished()
@@ -77,6 +80,13 @@ public:
     // the first one is still at work.
     bool isHalfDeleted(const QUuid &id) const;
 
+    bool canChangePassword() const { return m_backend.canChangePassword(); }
+    // See ProfileSession. Also false when the engine can't do it, or the profile is being removed.
+    bool changePassword(const QUuid &id, Password current, Password next,
+                        std::function<void(PasswordChange)> changed);
+    // Also in another window.
+    bool isChangingPassword(const QUuid &id) const;
+
     void lockAll(ProfileSession::LockReason reason);
     // To be called when the backend locked a profile by itself, or finished locking one
     // after it had said that it failed. The reason of a lock that was asked for stays.
@@ -88,6 +98,9 @@ public:
     // again: its last changes could not be written.
     void noteChangesLost(const QUuid &id);
     bool changesLost(const QUuid &id) const { return m_changesLost.contains(id); }
+    // The same about a change of its password that ended when it was locked, or of which nobody
+    // knows how it ended.
+    std::optional<PasswordChange> passwordChange(const QUuid &id) const;
     // Kept from the time when it was unlocked: after how many minutes without use it locks.
     void noteLockMinutes(const QUuid &id, int minutes) { m_lockMinutes[id] = minutes; }
     int lockMinutes(const QUuid &id) const { return m_lockMinutes.value(id); }
@@ -96,6 +109,7 @@ signals:
     // The profiles in the list, or what is known about them, changed.
     void profilesChanged();
     void sessionChanged(const QUuid &id);
+    void changingPasswordChanged(const QUuid &id);
     void unlockRefused(const QUuid &id);
     void changesLostChanged(const QUuid &id);
     // id is null when there is no new profile in the list.
@@ -109,6 +123,7 @@ private:
         QUuid id;
         QString handle;
         std::optional<ProfilePicture> picture;
+        QString colorId;
         ProfileSession *session = nullptr;
     };
 
@@ -136,6 +151,7 @@ private:
     };
     QHash<QUuid, Removal> m_removing;
     QSet<QUuid> m_changesLost;
+    QHash<QUuid, PasswordChange> m_passwordChanges;
     QHash<QUuid, int> m_lockMinutes;
 };
 

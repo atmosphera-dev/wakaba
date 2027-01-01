@@ -51,6 +51,7 @@ private slots:
     void cleanup();
     void submits();
     void submitsOnce();
+    void submitsPair();
     void givesTheOnlyCopy();
     void takesBackWhatNobodyTook();
     void mayBeDeletedWhileSubmitting();
@@ -141,6 +142,39 @@ QImage TestPasswordInput::picture()
     QPainter painter(&image);
     m_input->paint(&painter);
     return image;
+}
+
+void TestPasswordInput::submitsPair()
+{
+    PasswordInput next;
+    PasswordHandover *first = nullptr;
+    PasswordHandover *second = nullptr;
+    int calls = 0;
+    connect(m_input, &PasswordInput::pairSubmitted, this,
+            [&](PasswordHandover *current, PasswordHandover *replacement) {
+                first = current;
+                second = replacement;
+                QVERIFY(m_input->isEmpty());
+                QVERIFY(next.isEmpty());
+                if (++calls == 1) {
+                    QVERIFY(current->take().text() == u"before");
+                    QVERIFY(replacement->take().text() == u"after");
+                    QVERIFY(current->take().isEmpty());
+                    QVERIFY(replacement->take().isEmpty());
+                }
+            });
+    for (int i = 0; i < 2; ++i) {
+        type(u"before"_s);
+        m_input->submitWith(&next);
+        QVERIFY(!m_input->isEmpty());
+        QInputMethodEvent event;
+        event.setCommitString(u"after"_s);
+        QCoreApplication::sendEvent(&next, &event);
+        m_input->submitWith(&next);
+        QCOMPARE(calls, i + 1);
+        QVERIFY(first->take().isEmpty());
+        QVERIFY(second->take().isEmpty());
+    }
 }
 
 void TestPasswordInput::submits()

@@ -4,9 +4,12 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace wakaba {
+
+class HeldKeys;
 
 // Whether Alt is held, also when it was pressed before anybody asked. The keyboard focus
 // doesn't matter, as long as it is in a window of this program.
@@ -22,20 +25,21 @@ class AltKey : public QObject
 
 public:
     using QObject::QObject;
+    ~AltKey() override;
 
     bool isWatching() const { return m_watching; }
     void setWatching(bool watching);
     bool isHeld() const { return m_held; }
-
-    bool eventFilter(QObject *receiver, QEvent *event) override;
 
 signals:
     void watchingChanged();
     void heldChanged();
 
 private:
-    void setHeld(bool held);
+    void update();
 
+    // While it watches.
+    QPointer<HeldKeys> m_keys;
     bool m_watching = false;
     bool m_held = false;
 };

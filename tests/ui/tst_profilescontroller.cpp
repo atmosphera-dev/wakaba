@@ -262,6 +262,42 @@ private slots:
         QTRY_VERIFY(fake.sessions().allLocked());
     }
 
+    void colorOfAProfile()
+    {
+        FakeProfiles fake;
+        ProfilesController &controller = *fake.controller();
+        QSignalSpy created(&controller, &ProfilesController::created);
+        controller.chooseColor(u"rose"_s);
+        QCOMPARE(controller.newColorId(), u"rose"_s);
+        controller.forgetNewProfile();
+        QVERIFY(controller.newColorId().isEmpty());
+        controller.chooseColor(u"mint"_s);
+        type(u"meow"_s,
+             [&](PasswordHandover *password) { controller.create(u"school"_s, password); });
+        // Too late for that one.
+        controller.chooseColor(u"rose"_s);
+        QTRY_COMPARE(created.size(), 1);
+        QVERIFY(controller.newColorId().isEmpty());
+        QVERIFY(controller.colorId().isEmpty());
+        controller.show(created.first().first().toUuid());
+        QCOMPARE(controller.colorId(), u"mint"_s);
+
+        // A second window hears of it at once.
+        FakeSettingsStore store(fake.sessions());
+        ProfilesController second(fake.sessions(), store);
+        second.show(controller.selected());
+        QSignalSpy changed(&second, &ProfilesController::selectedChanged);
+        QVERIFY(controller.setColor(u"violet"_s));
+        QCOMPARE(second.colorId(), u"violet"_s);
+        QVERIFY(!changed.isEmpty());
+        // While it is locked the bar still has its color, and nobody changes it.
+        fake.sessions().lockAll(ProfileSession::LockReason::Closing);
+        QTRY_VERIFY(controller.isLocked());
+        QCOMPARE(controller.colorId(), u"violet"_s);
+        QVERIFY(!controller.setColor(u"rose"_s));
+        QCOMPARE(controller.colorId(), u"violet"_s);
+    }
+
     void newIconIsNoneThatIsShownElsewhere()
     {
         FakeProfiles fake;

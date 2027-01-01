@@ -27,9 +27,16 @@ SettingsPage {
     checkHandle: (text) => profiles?.newHandleProblem(text) ?? 0
     managementBusy: profiles?.removing ?? false
     managementProblem: profiles?.managementProblem ?? ""
+    canChangePassword: profiles?.canChangePassword ?? false
+    changingPassword: profiles?.changingPassword ?? false
+    passwordResult: profiles?.passwordResult ?? SettingsPage.PasswordResult.None
     onRenameRequested: (id, old, next) => profiles?.rename(id, old, next)
     onDeleteRequested: (id, confirmed) => profiles?.remove(id, confirmed)
-    onManagementCanceled: profiles?.forgetManagementProblem()
+    onChangePasswordRequested: (id, current, next) => profiles?.changePassword(id, current, next)
+    onManagementCanceled: {
+        profiles?.forgetManagementProblem()
+        profiles?.forgetPasswordResult()
+    }
     siteLists: SiteSettings {
         handle: page.handle
         allowed: page.controller?.allowedSites ?? []

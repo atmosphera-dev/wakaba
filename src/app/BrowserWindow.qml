@@ -238,6 +238,10 @@ Window {
         }
     }
 
+    OtherPlaceKey {
+        id: otherPlace
+    }
+
     ShellView {
         id: shell
 
@@ -255,6 +259,17 @@ Window {
                 window.computer.pickNoProfileIcon(id)
             return window.computer.iconProblem
         }
+        guestColor: window.computer.guestColor
+        noProfileColor: window.computer.noProfileColor
+        pickModeColor: (kind, id) => {
+            if (kind === Theme.WindowKind.Guest)
+                window.computer.pickGuestColor(id)
+            else
+                window.computer.pickNoProfileColor(id)
+            return window.computer.colorProblem
+        }
+        // Only where the keyboard is.
+        alternatePlace: otherPlace.held && window.active
         backLabel: qsTr("Back to %1").arg(window.view?.title || (shell.withProfiles ? window.controller.handle
                    : shell.kind === Theme.WindowKind.Guest ? qsTr("Guest") : qsTr("No profile")))
         popupNotice: window.settings?.popupNotice ?? true
@@ -269,6 +284,7 @@ Window {
                 place: shell.place
                 handle: shell.withProfiles && !shell.locked ? window.controller.handle : ""
                 onPickerRequested: shell.pickIcon()
+                onColorPickerRequested: shell.pickColor()
                 onAskingChanged: window.placeAsks = asking
             }
         }

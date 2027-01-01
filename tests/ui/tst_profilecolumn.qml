@@ -65,6 +65,10 @@ Item {
         function init() {
             root.height = 560
             column.canLockAll = true
+            column.alternatePlace = false
+            choices.kind = Theme.WindowKind.Profiles
+            choices.guestIcon = Theme.defaultIcon(Theme.WindowKind.Guest)
+            choices.noProfileIcon = Theme.defaultIcon(Theme.WindowKind.NoProfile)
             choices.selectedProfile = "one"
             fill(3)
             area().scrollTo(0)
@@ -151,7 +155,7 @@ Item {
         }
 
         function test_mouse_data() {
-            return [{ tag: "three", count: 3, height: 480 }, { tag: "seven", count: 7, height: 560 },
+            return [{ tag: "three", count: 3, height: 360 }, { tag: "seven", count: 7, height: 560 },
                     { tag: "seven, very low", count: 7, height: 480 }]
         }
         function test_mouse(data) {
@@ -259,13 +263,54 @@ Item {
         function test_modesAndSelection() {
             const names = () => Finder.all(column, item => item instanceof ProfileButton)
                                      .map(item => item.handle)
-            compare(names(), ["No profile", "Guest", "one", "two", "three"])
+            compare(names(), ["one", "two", "three", "No profile"])
             verify(button("one").selected)
             choices.selectedProfile = "two"
             verify(button("two").selected && !button("one").selected)
-            mouseClick(button("Guest"))
+            const tile = button("No profile")
+            compare(tile.tip, "No profile. Hold Alt for Guest")
+            tile.forceActiveFocus(Qt.TabFocusReason)
+            column.alternatePlace = true
+            compare(button("Guest"), tile)
+            verify(tile.activeFocus)
+            compare(tile.Accessible.description, "Release Alt for No profile")
+            keyClick(Qt.Key_Return, Qt.AltModifier)
             compare(Array.from(chosen.signalArguments.pop()), [Theme.WindowKind.Guest, "Guest"])
+            choices.kind = Theme.WindowKind.Guest
             mouseClick(button("No profile"))
+            compare(Array.from(chosen.signalArguments.pop()), [Theme.WindowKind.NoProfile, "No profile"])
+            column.alternatePlace = false
+            verify(button("Guest").selected)
+            compare(tile.tip, "Guest. Hold Alt for No profile")
+            column.alternatePlace = true
+            keyClick(Qt.Key_Space, Qt.AltModifier)
+            compare(Array.from(chosen.signalArguments.pop()), [Theme.WindowKind.NoProfile, "No profile"])
+        }
+
+        function test_pinnedPlace() {
+            root.height = 420
+            fill(7)
+            const tile = button("No profile")
+            const at = Finder.placeIn(tile, column)
+            verify(at.y > Finder.placeIn(area(), column).bottom)
+            area().scrollTo(area().contentLength)
+            column.alternatePlace = true
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(button("Guest"), column), at)
+            const lock = Finder.all(column, it => it instanceof FlatButton && it.label === "Lock all")[0]
+            verify(at.bottom < Finder.placeIn(lock, column).y)
+        }
+
+        function test_otherPlaceAction() {
+            choices.noProfileIcon = "rainbow"
+            choices.guestIcon = "waving-hand"
+            const tile = button("No profile")
+            compare(tile.picture, ProfileIcons.picture("rainbow", 42))
+            tile.Accessible.toggleAction()
+            compare(Array.from(chosen.signalArguments.pop()), [Theme.WindowKind.Guest, "Guest"])
+            choices.kind = Theme.WindowKind.Guest
+            compare(tile.picture, ProfileIcons.picture("waving-hand", 42))
+            tile.Accessible.toggleAction()
             compare(Array.from(chosen.signalArguments.pop()), [Theme.WindowKind.NoProfile, "No profile"])
         }
 

@@ -7,8 +7,10 @@
 
 #include "computersettings.h"
 #include "onlyprogram.h"
+#include "profileicons.h"
 #include "profilepicture.h"
 #include "profileregistry.h"
+#include "roundedpicture.h"
 #include "../removeprofile.h"
 #include "startwakaba.h"
 #include "untiltheend.h"
@@ -199,6 +201,8 @@ private slots:
         QCOMPARE(told, 3);
         // Not of the list: that is nobody's business.
         m_computer->setShowSource(false);
+        m_computer->pickGuestColor(u"mint"_s);
+        QCOMPARE(m_registry->setColor(m_volcano, u"rose"_s), RegistryResult::Done);
         QCOMPARE(told, 3);
         QCOMPARE(removeProfile(*m_registry, m_volcano), RegistryResult::Done);
         QCOMPARE(told, 4);
@@ -234,6 +238,12 @@ private slots:
             QCOMPARE(picture(id, 48).size(), QSize(48, 48));
             QCOMPARE(picture(id, 5000).size(), QSize(256, 256));
         }
+        const ProfileIcons icons;
+        for (const auto &[id, icon] :
+             {std::pair(u"none"_s, u"no-profile"_s), {u"guest"_s, u"guest"_s}})
+            QCOMPARE(picture(id, 64),
+                     loadPicture(icons.picture(icon, 64), {64, 64})
+                             .convertToFormat(QImage::Format_ARGB32));
         QVERIFY(picture(u"none"_s, 64) != picture(u"guest"_s, 64));
         const QImage shown = picture(idOf({EntryKind::Profile, red}), 32);
         QCOMPARE(shown.size(), QSize(32, 32));

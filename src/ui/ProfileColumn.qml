@@ -13,6 +13,10 @@ Rectangle {
     id: column
 
     required property var entries
+    property bool alternatePlace: false
+    readonly property var guest: entries.find(entry => entry.kind === Theme.WindowKind.Guest)
+    readonly property var none: entries.find(entry => entry.kind === Theme.WindowKind.NoProfile)
+    readonly property bool showGuest: Boolean(guest?.selected) !== alternatePlace
     property bool canLockAll: false
     property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
 
@@ -78,7 +82,7 @@ Rectangle {
                 Repeater {
                     id: list
 
-                    model: column.entries
+                    model: column.entries.filter(entry => entry.kind === Theme.WindowKind.Profiles)
                     ProfileButton {
                         id: profile
 
@@ -110,6 +114,24 @@ Rectangle {
         Item {
             Layout.fillHeight: true
             Layout.preferredHeight: 0
+        }
+        ProfileButton {
+            id: place
+
+            readonly property var shown: column.showGuest ? column.guest : column.none
+            readonly property var other: column.showGuest ? column.none : column.guest
+            visible: !!shown
+            handle: shown?.name ?? ""
+            picture: shown?.picture ?? ""
+            selected: shown?.selected ?? false
+            selectedFill: column.selectedFill
+            passwordProfile: false
+            locked: false
+            lockProgress: ProfileButton.LockProgress.Done
+            placeHint: (column.alternatePlace ? qsTr("Release Alt for %1") : qsTr("Hold Alt for %1"))
+                       .arg(other?.name ?? "")
+            onClicked: column.chosen(shown.kind, handle)
+            Accessible.onToggleAction: if (other) column.chosen(other.kind, other.name)
         }
         Rectangle {
             visible: column.canLockAll

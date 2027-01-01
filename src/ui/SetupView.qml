@@ -22,9 +22,16 @@ FocusScope {
     property alias pictureProblem: createPage.pictureProblem
     property alias attempt: createPage.attempt
     property string iconId
-    property bool picking: false
-    onCreatingChanged: picking = false
+    property string colorId
+    property bool pickingIcon: false
+    property bool pickingColor: false
+    readonly property bool picking: pickingIcon || pickingColor
+    onCreatingChanged: {
+        pickingIcon = false
+        pickingColor = false
+    }
     signal iconChosen(string iconId)
+    signal colorChosen(string colorId)
 
     // The kid wants a profile, and the form for it.
     signal started()
@@ -59,14 +66,35 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onPictureRequested: view.pictureRequested()
-            onPickerRequested: view.picking = true
+            onPickerRequested: view.pickingIcon = true
+            onColorPickerRequested: view.pickingColor = true
             onCreateRequested: (handle, password) => view.createRequested(handle, password)
             onCanceled: view.canceled()
         }
     }
     Loader {
         anchors.fill: parent
-        active: view.picking
+        active: view.pickingColor
+        focus: active
+        sourceComponent: ColorPicker {
+            creating: true
+            handle: view.handle
+            profileIcon: view.iconId
+            profilePicture: view.picture
+            profileColor: view.colorId
+            onPicked: (kind, id) => {
+                view.colorChosen(id)
+                closeRequested()
+            }
+            onCloseRequested: {
+                view.pickingColor = false
+                createPage.focusColorButton()
+            }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: view.pickingIcon
         focus: active
         sourceComponent: IconPicker {
             creating: true
@@ -81,7 +109,7 @@ FocusScope {
                 view.pictureRequested()
             }
             onCloseRequested: {
-                view.picking = false
+                view.pickingIcon = false
                 createPage.focusPickerButton()
             }
         }

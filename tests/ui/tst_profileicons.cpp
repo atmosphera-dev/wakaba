@@ -27,6 +27,47 @@ class TestProfileIcons : public QObject
     Q_OBJECT
 
 private slots:
+    void placeDefaults()
+    {
+        const ProfileIcons icons;
+        for (const auto &id : {u"no-profile"_s, u"guest"_s}) {
+            for (int side : {26, 40, 128}) {
+                const auto source = icons.picture(id, side);
+                const auto image = loadPicture(source, {side, side});
+                QCOMPARE(image.size(), QSize(side, side));
+                QVERIFY(image.pixelColor(side / 2, side / 3).alpha() > 0);
+                QCOMPARE(icons.chrome({}, source), icons.chrome(id, {}));
+                QCOMPARE(loadPicture(icons.embedded(source, side), {side, side}).size(), image.size());
+            }
+            QVERIFY(whiteContrast(icons.deep(id)) >= 4.5);
+            QVERIFY(whiteContrast(QColor(0x152f2b)) / whiteContrast(icons.base(id)) >= 4.5);
+        }
+        QVERIFY(icons.picture(u"guest"_s, 40) != icons.picture(u"no-profile"_s, 40));
+    }
+
+    void windowColors()
+    {
+        const ProfileIcons icons;
+        const auto ids = icons.colorIds();
+        QCOMPARE(ids.size(), 8);
+        const auto picture = icons.picture(u"bunny"_s, 42);
+        QCOMPARE(icons.chrome({}, picture, u"unknown"_s), icons.chrome({}, picture));
+        QSet<QRgb> bases;
+        for (const auto &id : ids) {
+            const auto colors = icons.chrome({}, picture, id);
+            QCOMPARE(colors, icons.chrome(u"guest"_s, {}, id));
+            const auto base = colors.value(u"base"_s).value<QColor>();
+            const auto deep = colors.value(u"deep"_s).value<QColor>();
+            QVERIFY(base.isValid() && deep.isValid());
+            QVERIFY(whiteContrast(deep) >= 4.5);
+            QVERIFY(whiteContrast(QColor(0x152f2b)) / whiteContrast(base) >= 4.5);
+            QVERIFY(whiteContrast(deep) / whiteContrast(base) >= 4.5);
+            QVERIFY(whiteContrast(QColor(0x215bdf)) / whiteContrast(base) >= 3);
+            bases.insert(base.rgb());
+        }
+        QCOMPARE(bases.size(), ids.size());
+    }
+
     void useEveryIconBeforeRepeating()
     {
         ProfileIcons icons;

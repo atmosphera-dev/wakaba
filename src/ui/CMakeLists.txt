@@ -14,6 +14,11 @@ qt_add_resources(wakaba_ui logo
     FILES "${logo_dir}/wakaba_mark.svg"
           "${logo_dir}/wakaba_lockup.svg"
 )
+set(place_dir "${PROJECT_SOURCE_DIR}/assets/places")
+qt_add_resources(wakaba_ui place_icons
+    PREFIX "/places" BASE "${place_dir}"
+    FILES "${place_dir}/no-profile.svg" "${place_dir}/guest.svg"
+)
 set(icon_dir "${PROJECT_SOURCE_DIR}/assets/profile-icons")
 file(GLOB icons CONFIGURE_DEPENDS
     "${icon_dir}/png/64/*.png" "${icon_dir}/png/128/*.png" "${icon_dir}/png/256/*.png")
@@ -29,8 +34,10 @@ qt_add_qml_module(wakaba_ui
     SOURCES
         altkey.cpp altkey.h
         codewrap.cpp codewrap.h
+        heldkeys.cpp heldkeys.h
         matchedrows.cpp matchedrows.h
         tagrows.cpp tagrows.h
+        otherplacekey.cpp otherplacekey.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
@@ -53,9 +60,11 @@ qt_add_qml_module(wakaba_ui
         BrandMark.qml
         BusyCard.qml
         CardPlate.qml
+        ChangePasswordPage.qml
         ChoiceList.qml
         CodeText.qml
         ColorMixer.qml
+        ColorPicker.qml
         Colors.js
         ColorSlider.qml
         CreateProfilePage.qml
@@ -78,6 +87,7 @@ qt_add_qml_module(wakaba_ui
         HiddenNote.qml
         Icon.qml
         IconPicker.qml
+        PickerTargets.qml
         InfoBar.qml
         JoiningLine.qml
         LeafButton.qml
@@ -96,6 +106,7 @@ qt_add_qml_module(wakaba_ui
         PageMenu.qml
         PagePane.qml
         PaneLabel.qml
+        PasswordChoice.qml
         PasswordField.qml
         PlaceButtons.qml
         PlaceEntry.qml
@@ -107,6 +118,7 @@ qt_add_qml_module(wakaba_ui
         Dots.qml
         ProblemText.qml
         ProfileAction.qml
+        ProfileEntry.qml
         ProfileIdentity.qml
         ProfileLink.qml
         ProfileNavigationPress.qml

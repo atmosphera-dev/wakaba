@@ -334,8 +334,7 @@ private slots:
         QCOMPARE(cookies(first, u"stone=lava"_s), QString());
         BrowserWindow *second = p.windows->open();
         QVERIFY(Program::isShown(second));
-        QCOMPARE(bar(second),
-                 QStringList({u"No profile"_s, u"Guest"_s, u"home"_s, u"school locked"_s}));
+        QCOMPARE(bar(second), QStringList({u"home"_s, u"school locked"_s, u"No profile"_s}));
         QVERIFY(Program::choose(second, u"home"_s));
         QTRY_VERIFY(second->entries()->profile() == m_home && Program::pageOf(second));
         QVERIFY(passwordInputs(second->window()).isEmpty());
@@ -466,6 +465,9 @@ private slots:
         QVERIFY(second);
         const PageView *page = Program::pageOf(window);
         QVERIFY(Program::press(window, u"Settings"_s));
+        QTRY_VERIFY(Program::control(window, u"Change handle"_s));
+        QCOMPARE(Program::control(window, u"Change password"_s) != nullptr,
+                 m_engine.profiles()->canChangePassword());
         QVERIFY(Program::pressControl(window, u"Change handle"_s));
         QTRY_VERIFY(field(window, u"New handle"_s));
         QQuickItem *input = field(window, u"New handle"_s);
@@ -1286,6 +1288,104 @@ private slots:
         QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
     }
 
+    // Guest and No profile: one tile, which shows the other one while the key is held.
+    void oneTileForTwoPlaces()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(EntryKind::NoProfile);
+        QVERIFY(window && Program::use(window));
+        const auto tile = [&] { return bar(window).last(); };
+        QCOMPARE(tile(), u"No profile"_s);
+        for (const Qt::Key key : {Qt::Key_Alt, Qt::Key_Meta}) {
+            QTest::keyPress(window->window(), key);
+            QCOMPARE(tile(), u"Guest"_s);
+            QTest::keyRelease(window->window(), key);
+            QCOMPARE(tile(), u"No profile"_s);
+        }
+        // Showing it chooses nothing.
+        QCOMPARE(window->entries()->kind(), WindowEntries::NoProfile);
+
+        // With the keyboard.
+        QQuickItem *button = Window(window->window()).button(u"No profile"_s);
+        QVERIFY(button);
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyPress(window->window(), Qt::Key_Alt);
+        QTest::keyClick(window->window(), Qt::Key_Return, Qt::AltModifier);
+        QCOMPARE(window->entries()->kind(), WindowEntries::Guest);
+        QTest::keyRelease(window->window(), Qt::Key_Alt);
+        // Where the window is, and the way back behind the key.
+        QCOMPARE(tile(), u"Guest"_s);
+        QVERIFY(button->property("selected").toBool());
+        // The keyboard has gone to the address, as in every new place.
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyPress(window->window(), Qt::Key_Alt);
+        QCOMPARE(tile(), u"No profile"_s);
+        QVERIFY(!button->property("selected").toBool());
+        QTest::keyClick(window->window(), Qt::Key_Space, Qt::AltModifier);
+        QTest::keyRelease(window->window(), Qt::Key_Alt);
+        QCOMPARE(window->entries()->kind(), WindowEntries::NoProfile);
+
+        // It is let go where this window doesn't hear of it.
+        QTest::keyPress(window->window(), Qt::Key_Alt);
+        QCOMPARE(tile(), u"Guest"_s);
+        BrowserWindow *other = p.windows->open();
+        QVERIFY(Program::isShown(other) && Program::use(other));
+        QTRY_COMPARE(tile(), u"No profile"_s);
+        QVERIFY(Program::use(window));
+        QCOMPARE(tile(), u"No profile"_s);
+    }
+
+    void colorOfAPlace_data()
+    {
+        QTest::addColumn<EntryKind>("kind");
+        QTest::newRow("No profile") << EntryKind::NoProfile;
+        QTest::newRow("Guest") << EntryKind::Guest;
+        QTest::newRow("profile") << EntryKind::Profile;
+    }
+
+    // At once in all windows that show the place, and it stays.
+    void colorOfAPlace()
+    {
+        QFETCH(EntryKind, kind);
+        Program &p = *m_program;
+        BrowserWindow *window = openPlace(kind);
+        QVERIFY(window);
+        BrowserWindow *second = openAnother(window);
+        QVERIFY(second);
+        const auto deep = [](const BrowserWindow *from) {
+            return Window(from->window())
+                    .itemWith("covered", false)
+                    ->property("deep")
+                    .value<QColor>();
+        };
+        const QColor before = deep(window);
+        QCOMPARE(deep(second), before);
+        const auto pick = [&](const QString &name) {
+            return Program::press(window, u"Settings"_s)
+                    && Program::pressControl(window, u"Pick a color"_s)
+                    && Program::pressControl(window, name);
+        };
+        QVERIFY(pick(u"Mint"_s));
+        const QColor mint(0x11, 0x63, 0x4f);
+        QTRY_COMPARE(deep(window), mint);
+        QCOMPARE(deep(second), mint);
+        if (kind == EntryKind::Profile) {
+            p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+            QVERIFY(p.allLock());
+            QCOMPARE(deep(window), mint);
+            QCOMPARE(deep(second), mint);
+            QCOMPARE(ProfileRegistry(p.folder.path()).profile(m_home)->colorId, u"mint"_s);
+            QVERIFY(Program::unlock(window));
+        } else {
+            const ComputerSettings stored(p.folder.path());
+            QCOMPARE(kind == EntryKind::Guest ? stored.guestColor() : stored.noProfileColor(),
+                     u"mint"_s);
+        }
+        QVERIFY(pick(u"Like the picture"_s));
+        QTRY_COMPARE(deep(window), before);
+        QCOMPARE(deep(second), before);
+    }
+
     // The settings of the computer: stored, used by all windows, and how a place begins.
     void settingsOfTheComputer()
     {
@@ -1300,15 +1400,19 @@ private slots:
         QVERIFY(Program::press(window, u"Settings"_s));
         QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
         const Window shown(window->window());
+        const auto colorOf = [](const BrowserWindow *from) {
+            return Window(from->window()).itemWith("covered", false)->property("deep");
+        };
+        const QVariant usual = colorOf(window);
         QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
         QTRY_VERIFY(!p.windows->computer()->showSource());
         QTRY_VERIFY(!isSourceShown(other));
         QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
         QVERIFY(hasText(window, u"Pick an icon for Guest"_s));
         window->window()->grabWindow();
-        // The keyboard is on the choice of now.
+        // Nothing has been picked yet, so the keyboard is on the usual picture.
         QTRY_VERIFY(window->window()->activeFocusItem()
-                    && window->window()->activeFocusItem()->property("iconId") == u"waving-hand"_s);
+                    && window->window()->activeFocusItem()->property("iconId") == u""_s);
         window->window()->grabWindow();
         QQuickItem *rocket = nullptr;
         QTRY_VERIFY((rocket = shown.itemWith("iconId", u"rocket"_s)));
@@ -1317,10 +1421,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(rocket, "clicked"));
         QTRY_COMPARE(p.windows->computer()->guestIcon(), u"rocket"_s);
         QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
-        const auto colorOf = [](const BrowserWindow *from) {
-            return Window(from->window()).itemWith("covered", false)->property("deep");
-        };
         const QVariant deep = colorOf(window);
+        QVERIFY(deep != usual);
         QVERIFY(deep != colorOf(other));
         // The setting also applied to the window where it was changed.
         QVERIFY(Program::pressControl(window, u"Back to Strict"_s));
@@ -1341,6 +1443,15 @@ private slots:
         QTRY_VERIFY(isSourceShown(next));
         QVERIFY(Program::choose(next, u"Guest"_s));
         QTRY_VERIFY(!isSourceShown(next));
+
+        // Back to the usual picture, in every window.
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
+        QVERIFY(Program::pressControl(window, u"The usual picture"_s));
+        QTRY_COMPARE(p.windows->computer()->guestIcon(), u"guest"_s);
+        QTRY_COMPARE(colorOf(window), usual);
+        QCOMPARE(colorOf(next), usual);
+        QCOMPARE(ComputerSettings(p.folder.path()).guestIcon(), u"guest"_s);
     }
 
     // The one it gets by itself, whatever No profile and Guest show at that moment.

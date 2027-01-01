@@ -436,6 +436,77 @@ private slots:
         QVERIFY(setup.registry.profiles().isEmpty());
     }
 
+    void nothingIsDeletedWhileItsPasswordChanges()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        const QUuid other = setup.create(u"home"_s);
+        QSignalSpy changing(&setup.sessions, &ProfileSessions::changingPasswordChanged);
+        QVERIFY(setup.sessions.changePassword(id, rightPassword(), rightPassword(), {}));
+        QCOMPARE(changing.size(), 1);
+        QCOMPARE(changing.first().first().toUuid(), id);
+        QVERIFY(setup.sessions.isChangingPassword(id));
+        QVERIFY(!setup.sessions.isChangingPassword(other));
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Busy);
+        QVERIFY(!setup.sessions.isRemoving(id));
+        QCOMPARE(setup.stateOf(id), State::Unlocked);
+        setup.backend.answer(PasswordChange::Done);
+        QVERIFY(!setup.sessions.isChangingPassword(id));
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+    }
+
+    void keepsWhatTheLockPageSaysAboutThePassword_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::newRow("done") << PasswordChange::Done;
+        QTest::newRow("wrong password") << PasswordChange::WrongPassword;
+        QTest::newRow("failed") << PasswordChange::Failed;
+        QTest::newRow("unknown") << PasswordChange::Unknown;
+    }
+
+    void keepsWhatTheLockPageSaysAboutThePassword()
+    {
+        QFETCH(PasswordChange, result);
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        const auto change = [&] {
+            return setup.sessions.changePassword(id, rightPassword(), rightPassword(), {});
+        };
+        // Who is told while it is open needs to hear it again only if it is still open what counts.
+        QVERIFY(change());
+        setup.backend.answer(result);
+        const bool isUnknown = result == PasswordChange::Unknown;
+        QCOMPARE(setup.sessions.passwordChange(id).has_value(), isUnknown);
+
+        QVERIFY(change());
+        setup.sessions.lockAll(Reason::Sleep);
+        setup.backend.answer(result);
+        QCOMPARE(setup.sessions.passwordChange(id), std::optional(result));
+        setup.backend.answer(true);
+        QCOMPARE(setup.stateOf(id), State::Locked);
+        QCOMPARE(setup.sessions.passwordChange(id), std::optional(result));
+        // A wrong password says nothing about it.
+        QVERIFY(setup.sessions.session(id)->unlock(rightPassword()));
+        setup.backend.answer(false);
+        QCOMPARE(setup.sessions.passwordChange(id), std::optional(result));
+        QVERIFY(setup.sessions.session(id)->unlock(rightPassword()));
+        setup.backend.answer(true);
+        QVERIFY(!setup.sessions.passwordChange(id));
+    }
+
+    void passwordOnlyChangesWhereItCan()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        QVERIFY(!setup.sessions.changePassword(QUuid::createUuid(), rightPassword(),
+                                               rightPassword(), {}));
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+        QVERIFY(!setup.sessions.changePassword(id, rightPassword(), rightPassword(), {}));
+        while (setup.backend.waiting())
+            setup.backend.answer(true);
+        QCOMPARE(setup.backend.kinds(), QList<Kind>({Kind::Create, Kind::Lock, Kind::Remove}));
+    }
+
     void renamedWhileItLocks()
     {
         Setup setup;

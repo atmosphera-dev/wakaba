@@ -146,6 +146,20 @@ public:
         });
     }
     QQuickItem *button(const QString &text) const { return buttonIn(window->contentItem(), text); }
+    // A place of the bar. Guest and No profile share a tile, which shows the other one of them as
+    // long as Alt is held.
+    bool choosePlace(const QString &name) const
+    {
+        const bool isOther = !button(name);
+        if (isOther)
+            QTest::keyPress(window, Qt::Key_Alt);
+        const QQuickItem *tile = button(name);
+        if (tile)
+            click(tile);
+        if (isOther)
+            QTest::keyRelease(window, Qt::Key_Alt);
+        return tile;
+    }
     // An answer in the question that is shown; elsewhere there may be a button with the same
     // text. Only once an answer is taken at all, which is late when the window draws slowly.
     bool press(const QString &text) const

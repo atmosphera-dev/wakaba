@@ -29,6 +29,12 @@ private:
             result.makeContext = [](CefRefPtr<AlloyProfile>, AlloyCalls::Sites, AlloyCalls::ContextReady ready) {
                 ready(true, nullptr);
             };
+            if (canChangePassword)
+                result.changePassword = [](CefRefPtr<AlloyProfile>, const CefString &current,
+                                           const CefString &) {
+                    return current.ToString() == "right" ? PasswordChange::Done
+                                                         : PasswordChange::WrongPassword;
+                };
             result.flushCookies = [this](CefRefPtr<CefRequestContext>, std::function<void()> done) {
                 flushes.push_back(std::move(done));
                 return true;
@@ -65,6 +71,15 @@ private:
                 backend.forget(id, u"wikipedia.org"_s, answer);
         }
 
+        void changePassword(const QString &path, QString current)
+        {
+            QString next = u"new"_s;
+            backend.changePassword(path, Password::take(current), Password::take(next),
+                                   [this](PasswordChange result) { changes << result; });
+        }
+
+        bool canChangePassword = true;
+        QList<PasswordChange> changes;
         const QUuid id = QUuid::createUuid();
         QTemporaryDir directory;
         CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
@@ -104,6 +119,29 @@ private slots:
         QVERIFY(setup.answers.isEmpty());
         setup.backend.start();
         QTRY_COMPARE(setup.answers, QList<bool>{true});
+    }
+
+    void changesPasswords()
+    {
+        Setup setup;
+        QVERIFY(setup.backend.canChangePassword());
+        QVERIFY(!AlloyProfileBackend().canChangePassword());
+        // It waits for the engine, like everything.
+        setup.changePassword(setup.folder(), u"right"_s);
+        QTest::qWait(30);
+        QVERIFY(setup.changes.isEmpty());
+        QVERIFY(setup.open());
+        // That came first, while it was locked.
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
+        setup.changePassword(setup.folder(), u"wrong"_s);
+        QTRY_COMPARE(setup.changes.size(), 2);
+        QCOMPARE(setup.changes.last(), PasswordChange::WrongPassword);
+        setup.changePassword(setup.folder(), u"right"_s);
+        QTRY_COMPARE(setup.changes.size(), 3);
+        QCOMPARE(setup.changes.last(), PasswordChange::Done);
+        setup.changePassword(u"not-a-profile-id"_s, u"right"_s);
+        QTRY_COMPARE(setup.changes.size(), 4);
+        QCOMPARE(setup.changes.last(), PasswordChange::Failed);
     }
 
     void removes()

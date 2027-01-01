@@ -28,6 +28,9 @@ public:
     void unlock(const QString &folder, Password password, Answer answer) override;
     void lock(const QString &folder, Answer answer) override;
     void remove(const QString &folder, Answer answer) override;
+    bool canChangePassword() const override { return canChange; }
+    void changePassword(const QString &folder, Password current, Password next,
+                        PasswordAnswer answer) override;
 
     QHash<QString, QString> passwords;
     // Every password that got here, in this order.
@@ -36,6 +39,10 @@ public:
     bool refusesToCreate = false;
     bool failsToLock = false;
     bool failsToRemove = false;
+    // False like an engine that has no call for it.
+    bool canChange = true;
+    // In place of Done.
+    PasswordChange changeEndsWith = PasswordChange::Done;
 
 private:
     void answerLater(const Answer &answer, bool ok);

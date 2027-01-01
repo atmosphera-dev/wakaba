@@ -47,7 +47,7 @@ ProfileSession *ProfileSessions::sessionForLock(const QUuid &id) const
 
 ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
                                                       const std::optional<ProfilePicture> &picture,
-                                                      Password password)
+                                                      Password password, const QString &colorId)
 {
     if (m_new)
         return CreateResult::Busy;
@@ -65,7 +65,7 @@ ProfileSessions::CreateResult ProfileSessions::create(const QString &handle,
     if (!id)
         return CreateResult::Failed;
 
-    m_new = NewProfile{*id, handle, picture, makeSession(*id)};
+    m_new = NewProfile{*id, handle, picture, colorId, makeSession(*id)};
     m_new->session->create(std::move(password),
                            [this, id = *id](bool ok) { finishCreating(id, ok); });
     return CreateResult::Created;
@@ -79,6 +79,8 @@ ProfileSessions::RemoveResult ProfileSessions::remove(const QUuid &id, const QSt
         return RemoveResult::UnknownProfile;
     if (m_removing.contains(id))
         return RemoveResult::Removed;
+    if (found->isChangingPassword())
+        return RemoveResult::Busy;
     m_removing.insert(id, {handle, listed->halfDeleted});
     emit removeStarted(id);
     // Not if it is being locked already. Whoever shows it lets go of it, as with every lock.
@@ -142,6 +144,36 @@ void ProfileSessions::finishRemoving(const QUuid &id, RemoveResult result)
     emit removeFinished(result, id);
 }
 
+bool ProfileSessions::changePassword(const QUuid &id, Password current, Password next,
+                                     std::function<void(PasswordChange)> changed)
+{
+    ProfileSession *found = session(id);
+    if (!found || !canChangePassword() || m_removing.contains(id))
+        return false;
+    return found->changePassword(
+            std::move(current), std::move(next),
+            [self = QPointer(this), id, changed = std::move(changed)](PasswordChange result) {
+                // Before anybody is told that it has ended.
+                const ProfileSession *now = self ? self->m_sessions.value(id) : nullptr;
+                if (now && (now->state() != State::Unlocked || result == PasswordChange::Unknown))
+                    self->m_passwordChanges[id] = result;
+                if (changed)
+                    changed(result);
+            });
+}
+
+std::optional<PasswordChange> ProfileSessions::passwordChange(const QUuid &id) const
+{
+    const auto found = m_passwordChanges.constFind(id);
+    return found == m_passwordChanges.cend() ? std::nullopt : std::optional(*found);
+}
+
+bool ProfileSessions::isChangingPassword(const QUuid &id) const
+{
+    const ProfileSession *found = m_sessions.value(id);
+    return found && found->isChangingPassword();
+}
+
 void ProfileSessions::lockAll(ProfileSession::LockReason reason)
 {
     // Locking can change the list of sessions.
@@ -173,6 +205,8 @@ ProfileSession *ProfileSessions::makeSession(const QUuid &id)
         emit sessionChanged(id);
         goOnRemoving(id);
     });
+    connect(session, &ProfileSession::changingPasswordChanged, this,
+            [this, id] { emit changingPasswordChanged(id); });
     connect(session, &ProfileSession::unlockRefused, this, [this, id] { emit unlockRefused(id); });
     return session;
 }
@@ -194,6 +228,7 @@ void ProfileSessions::dropUnlisted()
         if (isNew || item.value()->state() != State::Locked || m_registry.profile(item.key()))
             return false;
         m_changesLost.remove(item.key());
+        m_passwordChanges.remove(item.key());
         m_lockMinutes.remove(item.key());
         // It can be the one that is telling us something right now.
         item.value()->deleteLater();
@@ -208,7 +243,7 @@ void ProfileSessions::finishCreating(const QUuid &id, bool ok)
     const NewProfile created = *std::exchange(m_new, std::nullopt);
     CreateResult result = CreateResult::Failed;
     if (ok) {
-        switch (m_registry.add(created.id, created.handle, created.picture)) {
+        switch (m_registry.add(created.id, created.handle, created.picture, created.colorId)) {
         case RegistryResult::Done:
             result = CreateResult::Created;
             break;
@@ -233,8 +268,11 @@ void ProfileSessions::noteChangesLost(const QUuid &id)
 
 void ProfileSessions::onSessionChanged(const QUuid &id)
 {
-    if (const auto *changed = m_sessions.value(id); changed && changed->state() == State::Unlocked)
+    const auto *changed = m_sessions.value(id);
+    if (changed && changed->state() == State::Unlocked) {
         m_changesLost.remove(id);
+        m_passwordChanges.remove(id);
+    }
     emit sessionChanged(id);
     dropUnlisted();
     goOnRemoving(id);

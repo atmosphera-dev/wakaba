@@ -305,7 +305,7 @@ Item {
             const targets = Finder.all(settingsPicker, item => item instanceof FlatButton
                                        && ["school", "Guest", "No profile"].includes(item.text))
             compare(targets.length, 3)
-            for (const [i, id] of ["bunny", "waving-hand", "rainbow"].entries()) {
+            for (const [i, id] of ["bunny", "guest", "no-profile"].entries()) {
                 const image = Finder.all(targets[i], item => item instanceof RoundedPicture)[0]
                 compare(image.source, ProfileIcons.picture(id, 30))
             }
@@ -340,6 +340,118 @@ Item {
             verify(!shows(IconPicker))
             compare(controller.iconId, "")
             compare(button("school").picture, controller.picture)
+        }
+
+        function test_usualPicture() {
+            open(["school"])
+            unlock("meow")
+            tryVerify(() => shows(Book))
+            click("Settings")
+            const picks = []
+            window.pickModeIcon = (kind, id) => {
+                picks.push([kind, id])
+                return ""
+            }
+            for (const [name, kind] of [["Guest", Theme.WindowKind.Guest],
+                                        ["No profile", Theme.WindowKind.NoProfile]]) {
+                click("Pick an icon")
+                waitForPolish(root.Window.window)
+                const panel = all(item => item instanceof IconPicker)[0]
+                const tiles = () => Finder.all(panel, it => it instanceof T.Button && it.iconId !== undefined)
+                compare(tiles().length, 50)
+                const target = Finder.all(panel, it => it instanceof FlatButton && it.text === name)[0]
+                mouseClick(target)
+                waitForPolish(root.Window.window)
+                compare(panel.kind, kind)
+                const choices = tiles()
+                compare(choices.length, 51)
+                const first = choices[0]
+                compare(first.Accessible.name, "The usual picture")
+                compare(Finder.all(first, it => it instanceof UiText).length, 0)
+                compare(Finder.all(first, it => it instanceof RoundedPicture)[0].source,
+                        ProfileIcons.picture(Theme.defaultIcon(kind), 64))
+                verify(first.Accessible.selected)
+                const property = kind === Theme.WindowKind.Guest ? "guestIcon" : "noProfileIcon"
+                window[property] = ""
+                verify(first.Accessible.selected)
+                window[property] = "bunny"
+                verify(!first.Accessible.selected)
+                compare(choices.filter(it => it.Accessible.selected).map(it => it.iconId), ["bunny"])
+                if (kind === Theme.WindowKind.Guest) {
+                    mouseClick(first)
+                } else {
+                    panel.focusChoice()
+                    keyClick(Qt.Key_End)
+                    verify(choices[50].activeFocus)
+                    keyClick(Qt.Key_Home)
+                    verify(first.activeFocus)
+                    keyClick(Qt.Key_Right)
+                    verify(choices[1].activeFocus)
+                    keyClick(Qt.Key_Left)
+                    keyClick(Qt.Key_Return)
+                }
+                compare(picks.pop(), [kind, ""])
+                verify(!shows(IconPicker))
+            }
+        }
+
+        function test_color() {
+            open([])
+            keyClick(Qt.Key_Return)
+            const controller = window.controller
+            type("school")
+            click("Pick a color")
+            click("Rose")
+            compare(controller.newColorId, "rose")
+            mouseClick(all(item => item instanceof T.CheckBox)[0])
+            for (const field of all(item => item instanceof PasswordInput)) {
+                field.forceActiveFocus()
+                type("abc")
+            }
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(Book))
+            compare(controller.colorId, "rose")
+            const rose = ProfileIcons.chrome("", "", "rose").deep
+            compare(window.deep, rose)
+            click("Settings")
+            const settings = button("Pick a color")
+            settings.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => shows(ColorPicker))
+            verify(!shows(IconPicker))
+            keyClick(Qt.Key_Escape)
+            verify(!shows(ColorPicker))
+            verify(button("Pick a color").activeFocus)
+            compare(controller.colorId, "rose")
+            click("Pick a color")
+            click("Like the picture")
+            verify(!shows(ColorPicker))
+            compare(controller.colorId, "")
+            verify(!Qt.colorEqual(window.deep, rose))
+            // What is picked for another place changes nothing of this one. When it can't be saved
+            // the page stays and says so.
+            const stored = []
+            let problem = "Not saved."
+            window.pickModeColor = (kind, id) => {
+                stored.push([kind, id])
+                return problem
+            }
+            click("Pick a color")
+            waitForPolish(root.Window.window)
+            const panel = all(item => item instanceof ColorPicker)[0]
+            mouseClick(Finder.all(panel, item => item instanceof FlatButton && item.text === "Guest")[0])
+            click("Mint")
+            compare(stored, [[Theme.WindowKind.Guest, "mint"]])
+            verify(shows(ColorPicker))
+            compare(panel.problem, problem)
+            problem = ""
+            click("Mint")
+            verify(!shows(ColorPicker))
+            compare(controller.colorId, "")
+            // Something else of the bar was chosen.
+            click("Pick a color")
+            controller.lock()
+            tryVerify(() => !shows(ColorPicker))
         }
 
         function test_picture() {
@@ -541,7 +653,9 @@ Item {
             open([])
             verify(shows(FirstStartPage))
             compare(all(item => item instanceof ProfileButton && item.selected).length, 0)
+            window.alternatePlace = true
             click("Guest")
+            window.alternatePlace = false
             verify(!shows(FirstStartPage) && shows(Book))
             verify(button("Guest").selected)
             verify(texts().includes("Guest: kept until you close this window"))

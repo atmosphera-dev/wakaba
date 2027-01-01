@@ -16,6 +16,7 @@ Rectangle {
 
     // The password, on its way to whoever takes it; see PasswordHandover.
     signal submitted(PasswordHandover password)
+    signal pairSubmitted(PasswordHandover current, PasswordHandover next)
     // Return was pressed.
     signal entered()
     signal edited()
@@ -25,6 +26,9 @@ Rectangle {
     // Sends the password and forgets it.
     function submit() {
         input.submit()
+    }
+    function submitWith(next: PasswordField) {
+        input.submitWith(next.input)
     }
     function startOver() {
         input.wipe()
@@ -72,6 +76,7 @@ Rectangle {
             Keys.onReturnPressed: field.entered()
             Keys.onEnterPressed: field.entered()
             onSubmitted: (password) => field.submitted(password)
+            onPairSubmitted: (current, next) => field.pairSubmitted(current, next)
             onEdited: field.edited()
         }
         FlatButton {

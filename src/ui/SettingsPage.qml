@@ -34,10 +34,18 @@ LeafPane {
     signal deleteRequested(string profileId, string handle)
     signal managementCanceled()
 
-    enum Section { Overview, Sites, Options, Rename, Delete }
+    enum PasswordResult { None, Done, WrongPassword, Failed, Unknown }
+    property bool canChangePassword: false
+    property bool changingPassword: false
+    property int passwordResult: SettingsPage.PasswordResult.None
+    signal changePasswordRequested(string profileId, PasswordHandover current, PasswordHandover next)
+
+    enum Section { Overview, Sites, Options, Rename, Delete, Password }
     property int section: SettingsPage.Section.Overview
+    readonly property bool passwordOpen: section === SettingsPage.Section.Password
+    property bool passwordChanged: false
     readonly property bool managing: section === SettingsPage.Section.Rename
-                                     || section === SettingsPage.Section.Delete
+                                     || section === SettingsPage.Section.Delete || passwordOpen
 
     function openSection(to: int, byKeyboard: bool) {
         section = to
@@ -45,13 +53,14 @@ LeafPane {
     }
 
     function back(byKeyboard: bool) {
-        if (managementBusy)
+        if (managementBusy || (passwordOpen && changingPassword))
             return
         const previous = section
         const cancel = managing
         section = SettingsPage.Section.Overview
         const origin = previous === SettingsPage.Section.Sites ? sites
                      : previous === SettingsPage.Section.Options ? options
+                     : previous === SettingsPage.Section.Password ? changePassword
                      : previous === SettingsPage.Section.Rename ? rename : remove
         origin.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
         if (cancel)
@@ -66,9 +75,17 @@ LeafPane {
         return qsTr("%1 %2").arg(source).arg(lock)
     }
 
-    onProfileIdChanged: section = SettingsPage.Section.Overview
-    onHandleChanged: section = SettingsPage.Section.Overview
-    onVisibleChanged: if (!visible) section = SettingsPage.Section.Overview
+    function resetSection() {
+        section = SettingsPage.Section.Overview
+        passwordChanged = false
+    }
+
+    onProfileIdChanged: resetSection()
+    onHandleChanged: resetSection()
+    onVisibleChanged: if (!visible) resetSection()
+    onCanChangePasswordChanged: if (!canChangePassword && passwordOpen) resetSection()
+    onSectionChanged: passwordChanged = false
+    onGlobalChanged: if (global) resetSection()
     Keys.onEscapePressed: event => {
         event.accepted = section !== SettingsPage.Section.Overview
         if (event.accepted)
@@ -81,6 +98,7 @@ LeafPane {
     property bool showSource: true
     signal sourceRequested(bool shown)
     signal pickerRequested()
+    signal colorPickerRequested()
 
     // After how many minutes without use the profile locks, and what there is to
     // choose from. 0 means never.
@@ -111,14 +129,28 @@ LeafPane {
                                    && (scope === SettingsPage.Scope.Global || !hasProfile)
     readonly property var group: groups[chosenGroup] ?? null
 
+    ChangePasswordPage {
+        anchors.fill: parent
+        visible: page.passwordOpen && page.canChangePassword && page.hasProfile
+        handle: page.handle
+        busy: page.managementBusy || page.changingPassword
+        result: page.passwordResult
+        onCanceled: byKeyboard => page.back(byKeyboard)
+        onRequested: (current, next) => page.changePasswordRequested(page.profileId, current, next)
+        onDone: {
+            page.section = SettingsPage.Section.Overview
+            page.passwordChanged = true
+            changePassword.forceActiveFocus(Qt.OtherFocusReason)
+        }
+    }
     ProfileAction {
         anchors.fill: parent
-        visible: page.managing
+        visible: page.managing && !page.passwordOpen
         profileId: page.profileId
         handle: page.handle
         picture: page.picture
         downloadName: page.downloadName
-        busy: page.managementBusy
+        busy: page.managementBusy || page.changingPassword
         problem: page.managementProblem
         renaming: page.section === SettingsPage.Section.Rename
         checkHandle: page.checkHandle
@@ -186,6 +218,7 @@ LeafPane {
                         spacing: 12
                         LeafButton {
                             id: rename
+                            enabled: !page.changingPassword
                             text: qsTr("Change handle")
                             glyph: "pencil"
                             onClicked: page.section = SettingsPage.Section.Rename
@@ -195,6 +228,24 @@ LeafPane {
                             glyph: "picture"
                             onClicked: page.pickerRequested()
                         }
+                        LeafButton {
+                            text: qsTr("Pick a color")
+                            glyph: "palette"
+                            onClicked: page.colorPickerRequested()
+                        }
+                        LeafButton {
+                            id: changePassword
+                            visible: page.canChangePassword
+                            enabled: !page.changingPassword && !page.managementBusy && page.profileId !== ""
+                            text: qsTr("Change password")
+                            glyph: "lock"
+                            onClicked: page.section = SettingsPage.Section.Password
+                        }
+                    }
+                    LeafText {
+                        visible: page.passwordChanged && !page.global
+                        words: qsTr("Your new password works from now on.")
+                        onVisibleChanged: if (visible) Accessible.announce(words, Accessible.Polite)
                     }
                     LeafHeading {
                         section: true
@@ -234,6 +285,7 @@ LeafPane {
                     LeafRule { Layout.topMargin: 40 }
                     DeleteProfileButton {
                         id: remove
+                        enabled: !page.changingPassword
                         onClicked: page.section = SettingsPage.Section.Delete
                     }
                 }
@@ -266,12 +318,21 @@ LeafPane {
                     visible: !page.hasProfile
                     words: qsTr("Everyone on this computer shares these choices.")
                 }
-                LeafButton {
+                Flow {
                     visible: !page.hasProfile
-                    text: qsTr("Pick an icon")
-                    glyph: "picture"
+                    Layout.fillWidth: true
                     Layout.topMargin: 14
-                    onClicked: page.pickerRequested()
+                    spacing: 12
+                    LeafButton {
+                        text: qsTr("Pick an icon")
+                        glyph: "picture"
+                        onClicked: page.pickerRequested()
+                    }
+                    LeafButton {
+                        text: qsTr("Pick a color")
+                        glyph: "palette"
+                        onClicked: page.colorPickerRequested()
+                    }
                 }
                 LeafHeading {
                     section: true

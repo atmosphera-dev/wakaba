@@ -352,7 +352,7 @@ Item {
             verify(texts().includes("Settings for Guest and No profile"))
             verify(!texts().includes("Locking") && !texts().includes("Pop-ups"))
             compare(all((item) => item instanceof T.AbstractButton).map((item) => item.Accessible.name),
-                    ["Pick an icon", "Show the source beside the page"])
+                    ["Pick an icon", "Pick a color", "Show the source beside the page"])
             page.sourceProblem = "This setting could not be saved. Try again."
             verify(texts().includes(page.sourceProblem))
         }

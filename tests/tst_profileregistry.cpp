@@ -223,6 +223,57 @@ private slots:
         QVERIFY(ProfileRegistry(m_path).profile(id)->iconId.isEmpty());
     }
 
+    void colorSurvivesReopening()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid id = add(registry, u"school"_s);
+        QVERIFY(registry.profile(id)->colorId.isEmpty());
+        // Nothing says that none was picked.
+        QCOMPARE(keysOf(onDisk().value(u"profiles"_s)[0]), QSet<QString>({u"id"_s, u"handle"_s}));
+        QSignalSpy changed(&registry, &ProfileRegistry::changed);
+        QCOMPARE(registry.setColor(id, u"mint"_s), RegistryResult::Done);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(ProfileRegistry(m_path).profile(id)->colorId, u"mint"_s);
+        // It is no part of the picture or the handle.
+        QCOMPARE(registry.setPicture(id, ProfilePicture::icon(u"bunny"_s)), RegistryResult::Done);
+        QCOMPARE(registry.setHandle(id, u"home"_s), RegistryResult::Done);
+        QCOMPARE(registry.setPicture(id, std::nullopt), RegistryResult::Done);
+        QCOMPARE(ProfileRegistry(m_path).profile(id)->colorId, u"mint"_s);
+        QCOMPARE(registry.setColor(id, {}), RegistryResult::Done);
+        QCOMPARE(keysOf(onDisk().value(u"profiles"_s)[0]), QSet<QString>({u"id"_s, u"handle"_s}));
+        QCOMPARE(registry.setColor(QUuid::createUuid(), u"mint"_s), RegistryResult::UnknownProfile);
+    }
+
+    void newProfileWithAColor()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid id = makeFolder(registry);
+        QCOMPARE(registry.add(id, u"school"_s, {}, u"rose"_s), RegistryResult::Done);
+        QCOMPARE(ProfileRegistry(m_path).profile(id)->colorId, u"rose"_s);
+    }
+
+    // One from a later Wakaba is not lost by using this one, and no odd one costs the list.
+    void oddColors()
+    {
+        ProfileRegistry registry(m_path);
+        const QUuid school = add(registry, u"school"_s);
+        const QUuid home = add(registry, u"home"_s);
+        QJsonObject content = onDisk();
+        QJsonArray profiles = content.value(u"profiles"_s).toArray();
+        QJsonObject first = profiles.at(0).toObject();
+        QJsonObject second = profiles.at(1).toObject();
+        first.insert(u"color"_s, u"plaid"_s);
+        second.insert(u"color"_s, 7);
+        content.insert(u"profiles"_s, QJsonArray{first, second});
+        QVERIFY(writeFile(listPath(), QJsonDocument(content).toJson()));
+        ProfileRegistry reopened(m_path);
+        QCOMPARE(reopened.fileStatus(), JsonFileStatus::Ok);
+        QCOMPARE(reopened.profile(school)->colorId, u"plaid"_s);
+        QCOMPARE(reopened.profile(home)->colorId, QString());
+        QCOMPARE(reopened.setHandle(home, u"house"_s), RegistryResult::Done);
+        QCOMPARE(ProfileRegistry(m_path).profile(school)->colorId, u"plaid"_s);
+    }
+
     void changesThePicture()
     {
         ProfileRegistry registry(m_path);

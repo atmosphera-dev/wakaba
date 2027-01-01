@@ -11,6 +11,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
+#include <QPointer>
 
 #include <memory>
 
@@ -19,6 +21,15 @@ using namespace Qt::StringLiterals;
 using namespace std::chrono_literals;
 
 using LockReason = ProfileSession::LockReason;
+
+namespace {
+
+Password passwordOf(QString text)
+{
+    return Password::take(text);
+}
+
+} // namespace
 
 class TestEncryptedProfile : public QObject
 {
@@ -30,11 +41,16 @@ private:
     // One profile, with everything it asks Alloy for in the test's hands.
     struct Setup
     {
-        explicit Setup(const ProfileTimes &times = {}) : profile(folder(), calls(), times, workers)
+        explicit Setup(const ProfileTimes &times = {}, bool canChange = true)
+            : canChangePassword(canChange), profile(folder(), calls(), times, workers)
         {
         }
 
-        ~Setup() { workers.waitForDone(); }
+        ~Setup()
+        {
+            mayChange.release(10);
+            workers.waitForDone();
+        }
 
         QString folder() const { return directory.filePath(u"one"_s); }
 
@@ -53,6 +69,20 @@ private:
                 ++opened;
                 return openWorks ? CefRefPtr<AlloyProfile>(alloy) : nullptr;
             };
+            if (canChangePassword) {
+                // In a worker, like in the engine.
+                result.changePassword = [this](CefRefPtr<AlloyProfile> profile,
+                                               const CefString &current, const CefString &next) {
+                    changeThread = QThread::currentThread();
+                    changed = profile.get() == alloy.get();
+                    passwords = {current.c_str(), next.c_str()};
+                    texts = {QString::fromStdU16String(current.ToString16()),
+                             QString::fromStdU16String(next.ToString16())};
+                    changeStarted.release();
+                    mayChange.acquire();
+                    return changeEndsWith;
+                };
+            }
             result.makeContext = [this](CefRefPtr<AlloyProfile>, AlloyCalls::Sites,
                                         AlloyCalls::ContextReady ready) {
                 contexts.push_back(ready);
@@ -80,6 +110,12 @@ private:
             profile.create(Password::take(text), [this](bool ok) { answers << ok; });
         }
 
+        void change()
+        {
+            profile.changePassword(passwordOf(u"right"_s), passwordOf(u"new"_s),
+                                   [this](PasswordChange result) { changes << result; });
+        }
+
         void lock()
         {
             profile.lock([this](bool ok) { lockAnswers << ok; });
@@ -105,6 +141,15 @@ private:
         QTemporaryDir directory;
         QThreadPool workers;
         CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
+        const bool canChangePassword;
+        QThread *changeThread = nullptr;
+        bool changed = false;
+        std::pair<const char16_t *, const char16_t *> passwords;
+        QStringList texts;
+        QSemaphore changeStarted;
+        QSemaphore mayChange;
+        PasswordChange changeEndsWith = PasswordChange::Done;
+        QList<PasswordChange> changes;
         bool createWorks = true;
         bool openWorks = true;
         std::atomic<int> opened = 0;
@@ -946,6 +991,132 @@ private slots:
         setup.workers.waitForDone();
         QVERIFY(!setup.alloy->handler);
         QVERIFY(setup.alloy->HasOneRef());
+    }
+
+    void changesThePassword_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::newRow("done") << PasswordChange::Done;
+        QTest::newRow("wrong password") << PasswordChange::WrongPassword;
+        QTest::newRow("failed") << PasswordChange::Failed;
+        QTest::newRow("unknown") << PasswordChange::Unknown;
+    }
+
+    void changesThePassword()
+    {
+        QFETCH(PasswordChange, result);
+        Setup setup;
+        QVERIFY(setup.open());
+        const QPointer<BrowsingContext> context = setup.profile.context();
+        Password current = passwordOf(u"right"_s);
+        Password next = passwordOf(u"new"_s);
+        const std::pair memory{current.text().utf16(), next.text().utf16()};
+        setup.changeEndsWith = result;
+        setup.profile.changePassword(std::move(current), std::move(next),
+                                     [&](PasswordChange change) { setup.changes << change; });
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        // The engine gets them where they are, and nobody waits for it here.
+        QVERIFY(setup.changed);
+        QCOMPARE(setup.passwords, memory);
+        QCOMPARE(setup.texts, QStringList({u"right"_s, u"new"_s}));
+        QVERIFY(setup.changeThread != thread());
+        QVERIFY(setup.changes.isEmpty());
+        setup.mayChange.release();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{result});
+        // It goes on with its pages.
+        QVERIFY(context);
+        QCOMPARE(setup.profile.context(), context.data());
+        QVERIFY(setup.profile.unlocked());
+        QCOMPARE(setup.alloy->activities, 0);
+        QCOMPARE(setup.alloy->lockTries, 0);
+    }
+
+    void changesOneAtATime()
+    {
+        Setup setup;
+        setup.change();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
+        QVERIFY(setup.open());
+        setup.change();
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        setup.change();
+        QTRY_COMPARE(setup.changes.size(), 2);
+        QCOMPARE(setup.changes.last(), PasswordChange::Failed);
+        setup.mayChange.release();
+        QTRY_COMPARE(setup.changes.size(), 3);
+        QCOMPARE(setup.changes.last(), PasswordChange::Done);
+        QCOMPARE(setup.changeStarted.available(), 0);
+    }
+
+    void engineThatCannotChangePasswords()
+    {
+        Setup setup({}, false);
+        QVERIFY(setup.open());
+        setup.change();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
+        QVERIFY(setup.profile.unlocked());
+        QVERIFY(!AlloyCalls::real().changePassword);
+    }
+
+    // Asked for or not: it only counts as locked when nobody writes any more.
+    void lockedWhileThePasswordChanges_data()
+    {
+        QTest::addColumn<QString>("how");
+        for (const char *how : {"asked", "gracefully", "by Alloy"})
+            QTest::newRow(how) << QString::fromLatin1(how);
+    }
+
+    void lockedWhileThePasswordChanges()
+    {
+        QFETCH(QString, how);
+        Setup setup;
+        QVERIFY(setup.open());
+        setup.acceptsFlush = false;
+        setup.change();
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        if (how == u"by Alloy") {
+            setup.alloy->state = ALLOY_PROFILE_LOCKED;
+            setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+            setup.lock();
+        } else if (how == u"gracefully") {
+            setup.profile.lockGracefully([&](bool ok) { setup.lockAnswers << ok; });
+        } else {
+            setup.lock();
+        }
+        // Nothing of it is shown any more, from the first moment.
+        QVERIFY(!setup.profile.context());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTest::qWait(60);
+        QVERIFY(!setup.profile.isLocked());
+        QVERIFY(setup.lockAnswers.isEmpty());
+
+        setup.mayChange.release();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Done});
+        QTRY_VERIFY(!setup.alloy->waitingLocks.empty());
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QVERIFY(setup.profile.isLocked());
+        QCOMPARE(setup.changes.size(), 1);
+    }
+
+    void lockedBeforeTheChangeBegins()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSemaphore mayBegin;
+        const auto releaseWorker = qScopeGuard([&] {
+            mayBegin.release();
+            setup.workers.waitForDone();
+        });
+        setup.workers.setMaxThreadCount(1);
+        setup.workers.start([&] { mayBegin.acquire(); });
+        setup.change();
+        setup.lock();
+        mayBegin.release();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
+        QCOMPARE(setup.changeStarted.available(), 0);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
     }
 
     // The folder goes last, or Alloy would write to it again when it lets go.

@@ -11,34 +11,33 @@ import QtQuick.Templates as T
 LeafPane {
     id: picker
 
-    property string handle
-    property string profileIcon
-    property url profilePicture
-    property string guestIcon: Theme.defaultIcon(Theme.WindowKind.Guest)
-    property string noProfileIcon: Theme.defaultIcon(Theme.WindowKind.NoProfile)
-    property int kind: Theme.WindowKind.Profiles
+    property alias handle: targets.handle
+    property alias profileIcon: targets.profileIcon
+    property alias profilePicture: targets.profilePicture
+    property alias guestIcon: targets.guestIcon
+    property alias noProfileIcon: targets.noProfileIcon
+    property alias kind: targets.kind
     property bool creating: false
     property string problem
     // What went wrong with a pick is about the one it was for.
     signal targetChosen()
-    readonly property string selected: kind === Theme.WindowKind.Guest ? guestIcon
-            : kind === Theme.WindowKind.NoProfile ? noProfileIcon : profileIcon
-    readonly property string targetName: kind === Theme.WindowKind.Guest ? qsTr("Guest")
-            : kind === Theme.WindowKind.NoProfile ? qsTr("No profile") : handle
+    readonly property alias selected: targets.selected
+    readonly property alias targetName: targets.targetName
 
     signal picked(int kind, string iconId)
     signal pictureRequested()
     signal closeRequested()
 
-    function focusChoice() {
-        for (let index = 0; index < icons.count; ++index) {
-            const tile = icons.itemAt(index) as T.Button
-            if (tile?.Accessible.selected) {
-                tile.forceActiveFocus(Qt.OtherFocusReason)
-                return
-            }
+    function selectedIndex(): int {
+        for (let index = 0; index < grid.count; ++index) {
+            if (grid.tileAt(index)?.Accessible.selected)
+                return index
         }
-        icons.itemAt(0)?.forceActiveFocus(Qt.OtherFocusReason)
+        return 0
+    }
+
+    function focusChoice() {
+        grid.tileAt(selectedIndex())?.forceActiveFocus(Qt.OtherFocusReason)
     }
 
     glyph: "picture"
@@ -57,66 +56,33 @@ LeafPane {
         LeafHeading {
             text: picker.targetName ? qsTr("Pick an icon for %1").arg(picker.targetName) : qsTr("Pick an icon")
         }
-        Flow {
+        PickerTargets {
+            id: targets
             visible: !picker.creating
-            Layout.fillWidth: true
-            Layout.topMargin: 18
-            spacing: 8
-
-            Repeater {
-                model: [Theme.WindowKind.Profiles, Theme.WindowKind.Guest, Theme.WindowKind.NoProfile]
-                FlatButton {
-                    id: target
-
-                    required property int modelData
-                    readonly property string choice: modelData === Theme.WindowKind.Profiles ? picker.profileIcon
-                            : modelData === Theme.WindowKind.Guest ? picker.guestIcon : picker.noProfileIcon
-                    visible: modelData !== Theme.WindowKind.Profiles || picker.handle !== ""
-                    width: Math.min(implicitWidth, sheet.width - 2 * sheet.sideMargin)
-                    horizontalPadding: 14
-                    implicitHeight: 46
-                    text: modelData === Theme.WindowKind.Profiles ? picker.handle
-                          : modelData === Theme.WindowKind.Guest ? qsTr("Guest") : qsTr("No profile")
-                    Accessible.selected: modelData === picker.kind
-                    fill: Accessible.selected ? Theme.current : Theme.card
-                    edge: Accessible.selected ? Theme.blue : Theme.quietButtonBorder
-                    onClicked: {
-                        picker.kind = modelData
-                        picker.targetChosen()
-                    }
-                    contentItem: RowLayout {
-                        spacing: 10
-                        RoundedPicture {
-                            source: Theme.profileImage(target.choice, picker.profilePicture,
-                                                       Math.ceil(30 * Screen.devicePixelRatio))
-                            radius: 6
-                            Layout.preferredWidth: 30
-                            Layout.preferredHeight: 30
-                        }
-                        UiText {
-                            text: target.text
-                            color: target.shownInk
-                            font: Theme.profileFont
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
+            onChosen: {
+                grid.current = picker.selectedIndex()
+                picker.targetChosen()
             }
         }
         LeafText {
-            words: qsTr("The window takes its color from your choice.")
+            words: qsTr("With \"Like the picture\", the window takes its color from your choice.")
         }
         GridLayout {
             id: grid
 
             readonly property int pictureSize: 64
             readonly property int tileSize: pictureSize + 2 * 5
+            readonly property int firstIcon: picker.kind === Theme.WindowKind.Profiles ? 0 : 1
+            readonly property int count: firstIcon + icons.count
             property int current: 0
 
+            function tileAt(index: int): T.Button {
+                return index < firstIcon ? usual : icons.itemAt(index - firstIcon) as T.Button
+            }
+
             function focusIcon(index: int) {
-                if (index >= 0 && index < icons.count)
-                    icons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason)
+                if (index >= 0 && index < count)
+                    tileAt(index)?.forceActiveFocus(Qt.TabFocusReason)
             }
 
             Keys.onLeftPressed: focusIcon(current - 1)
@@ -125,7 +91,7 @@ LeafPane {
             Keys.onDownPressed: focusIcon(current + columns)
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                    focusIcon(event.key === Qt.Key_Home ? 0 : icons.count - 1)
+                    focusIcon(event.key === Qt.Key_Home ? 0 : count - 1)
                     event.accepted = true
                 }
             }
@@ -139,47 +105,60 @@ LeafPane {
             columnSpacing: 26
             rowSpacing: 18
 
+            component Tile: T.Button {
+                id: tile
+
+                required property string iconId
+                required property string label
+                required property int index
+                readonly property int position: index + grid.firstIcon
+                // Opening settings keeps the heading in view. Keyboard moves
+                // still start at the choice and reveal their destination.
+                readonly property bool revealAtStart: !picker.creating && focusReason === Qt.OtherFocusReason
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredWidth: grid.tileSize
+                Layout.preferredHeight: grid.tileSize
+                focusPolicy: Qt.StrongFocus
+                activeFocusOnTab: position === grid.current
+                onActiveFocusChanged: if (activeFocus) grid.current = position
+                hoverEnabled: true
+                Accessible.name: label
+                Accessible.selected: picker.selected === iconId
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
+                onClicked: picker.picked(picker.kind, iconId)
+                background: Rectangle {
+                    radius: 13
+                    color: tile.Accessible.selected || tile.hovered ? Theme.current : "transparent"
+                    border.width: tile.Accessible.selected ? 2 : 1
+                    border.color: tile.Accessible.selected ? Theme.blue
+                                  : tile.hovered ? Theme.quietButtonBorder : "transparent"
+                    FocusRing { visible: tile.visualFocus }
+                }
+                contentItem: Item {
+                    RoundedPicture {
+                        anchors.centerIn: parent
+                        width: grid.pictureSize
+                        height: width
+                        radius: 12
+                        source: ProfileIcons.picture(tile.iconId || Theme.defaultIcon(picker.kind),
+                                                     Math.ceil(width * Screen.devicePixelRatio))
+                    }
+                }
+            }
+            Tile {
+                id: usual
+
+                visible: grid.firstIcon === 1
+                index: -1
+                iconId: ""
+                label: qsTr("The usual picture")
+                Accessible.selected: !picker.selected || picker.selected === Theme.defaultIcon(picker.kind)
+            }
             Repeater {
                 id: icons
                 model: ProfileIcons
-                T.Button {
-                    id: tile
-
-                    required property string iconId
-                    required property string label
-                    required property int index
-                    // Opening settings keeps the heading in view. Keyboard moves
-                    // still start at the choice and reveal their destination.
-                    readonly property bool revealAtStart: !picker.creating && focusReason === Qt.OtherFocusReason
-                    Layout.alignment: Qt.AlignCenter
-                    Layout.preferredWidth: grid.tileSize
-                    Layout.preferredHeight: grid.tileSize
-                    focusPolicy: Qt.StrongFocus
-                    activeFocusOnTab: index === grid.current
-                    onActiveFocusChanged: if (activeFocus) grid.current = index
-                    hoverEnabled: true
-                    Accessible.name: label
-                    Accessible.selected: picker.selected === iconId
-                    Keys.onReturnPressed: click()
-                    Keys.onEnterPressed: click()
-                    onClicked: picker.picked(picker.kind, iconId)
-                    background: Rectangle {
-                        radius: 13
-                        color: tile.Accessible.selected || tile.hovered ? Theme.current : "transparent"
-                        border.width: tile.Accessible.selected ? 2 : 1
-                        border.color: tile.Accessible.selected ? Theme.blue : tile.hovered ? Theme.quietButtonBorder : "transparent"
-                        FocusRing { visible: tile.visualFocus }
-                    }
-                    contentItem: Item {
-                        RoundedPicture {
-                            anchors.centerIn: parent
-                            width: grid.pictureSize
-                            height: width
-                            radius: 12
-                            source: ProfileIcons.picture(tile.iconId, Math.ceil(width * Screen.devicePixelRatio))
-                        }
-                    }
-                }
+                delegate: Tile {}
             }
         }
         LeafButton {

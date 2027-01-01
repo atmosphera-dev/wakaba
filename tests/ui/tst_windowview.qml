@@ -73,11 +73,20 @@ Item {
                 compare(part(ProfileColumn).selectedFill, ProfileIcons.deep(id))
             }
             window.kind = Theme.WindowKind.NoProfile
-            compare(window.base, ProfileIcons.base("rainbow"))
-            compare(window.deep, ProfileIcons.deep("rainbow"))
+            compare(window.base, ProfileIcons.base("no-profile"))
+            compare(window.deep, ProfileIcons.deep("no-profile"))
+            window.noProfileColor = "sky"
+            compare(window.base, Qt.color("#dceffc"))
             window.kind = Theme.WindowKind.Guest
-            compare(window.base, ProfileIcons.base("waving-hand"))
-            compare(window.deep, ProfileIcons.deep("waving-hand"))
+            compare(window.base, ProfileIcons.base("guest"))
+            compare(window.deep, ProfileIcons.deep("guest"))
+            window.guestColor = "rose"
+            compare(window.deep, Qt.color("#962953"))
+            window.kind = Theme.WindowKind.Profiles
+            window.profileColor = "mint"
+            window.profileLocked = true
+            compare(part(ProfileColumn).color, Qt.color("#d9f2e8"))
+            compare(part(LockPage).actionFill, Qt.color("#11634f"))
         }
 
         function test_controls_data() {
@@ -86,19 +95,19 @@ Item {
             return [
                 { tag: "profiles", frame: 1, controls: [
                     "Add profile", "school", "personal", "general", "Lock all",
-                    "Guest", "No profile",
+                    "No profile",
                     "Volcanoes", "Close Volcanoes", "World atlas", "Close World atlas",
                     "Rock types", "Close Rock types", "Loading", "Close Loading", "Add tab",
                     "school: encrypted on disk", "Menu",
                     "Back", "Forward", "Reload", "Address", "Close school", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
-                    "No profile", "Guest", "school", "personal", "general", "Add profile",
+                    "No profile", "school", "personal", "general", "Add profile",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
                     "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Settings", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
-                    "No profile", "Guest", "school", "personal", "general", "Add profile",
+                    "Guest", "school", "personal", "general", "Add profile",
                     "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
                     "Back", "Forward", "Reload", "Address", "Close Guest", "Site records", "Settings",
                     "Fold between page and source"
@@ -208,6 +217,7 @@ Item {
         }
         function test_signals(data) {
             open(1)
+            window.alternatePlace = data.tag === "Guest"
             const spy = createTemporaryObject(spyComponent, root, { target: window,
                                                                    signalName: data.name })
             const control = named(data.tag)
@@ -221,12 +231,44 @@ Item {
                 compare(spy.signalArguments[0][0], data.argument)
         }
 
+        function test_passwordResultOnLock() {
+            open(4)
+            const input = named("Password for personal")
+            const position = () => Finder.placeIn(input, window).y
+            const original = position()
+            const result = SettingsPage.PasswordResult
+            const old = "Your password was not changed. Use the old one."
+            const messages = [
+                [result.Done, "Your password was changed. Use the new one."],
+                [result.WrongPassword, old],
+                [result.Failed, old],
+                [result.Unknown, "Wakaba can't tell which password counts. Try the new one first, then the old one."]
+            ]
+            for (const [value, words] of messages) {
+                window.passwordResult = value
+                waitForPolish(root.Window.window)
+                const notice = Finder.all(window, it => it.Accessible.name === words)
+                compare(notice.length, 1)
+                compare(notice[0].Accessible.role, Accessible.StaticText)
+                const bounds = Finder.placeIn(notice[0], window)
+                verify(bounds.y + bounds.height < position())
+                verify(input.Accessible.description.includes(words))
+            }
+            window.passwordResult = result.None
+            waitForPolish(root.Window.window)
+            compare(position(), original)
+            compare(input.Accessible.description, "Password for personal")
+            window.passwordResult = result.Unknown
+            window.personalLocked = false
+            compare(Finder.all(window, it => it.Accessible.name === messages[3][1]).length, 0)
+        }
+
         // Nothing inside the locked profile is visible.
         function test_lockedProfile() {
             open(4)
             compare(names().sort(), [
                 "About Wakaba",
-                "Add profile", "school", "personal", "general", "Lock all", "Guest",
+                "Add profile", "school", "personal", "general", "Lock all",
                 "No profile", "Menu", "Password for personal", "Show password",
                 "Unlock personal", "Forgot your password?"].sort())
             verify(named("Password for personal").activeFocus)
@@ -501,9 +543,12 @@ Item {
             const inSource = ["Fold between page and source", "Undo", "Source",
                               "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.slice().sort())
-            for (const name of ["Close school", "Site records", "Lock all", "Guest",
-                                "No profile", "Add profile"])
+            for (const name of ["Close school", "Site records", "Lock all", "Add profile"])
                 compare(named(name).tip, name)
+            compare(named("No profile").tip, "No profile. Hold Alt for Guest")
+            window.alternatePlace = true
+            compare(named("Guest").tip, "Guest. Release Alt for No profile")
+            window.alternatePlace = false
             resize(700)
             compare(names().sort(), wide.filter((name) => !inSource.includes(name))
                                         .concat("Page").sort())
@@ -513,8 +558,7 @@ Item {
         function test_centersInANarrowWindow() {
             open(1)
             resize(900)
-            for (const name of ["Add profile", "personal", "general", "Lock all",
-                                 "Guest", "No profile"])
+            for (const name of ["Add profile", "personal", "general", "Lock all", "No profile"])
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)
         }
@@ -667,7 +711,7 @@ Item {
                    "Menu"])
             level(["Back", "Forward", "Reload", "Address", "Close school", "Site records", "Settings"])
 
-            const column = ["school", "personal", "general", "Lock all", "Guest", "No profile"]
+            const column = ["school", "personal", "general", "Lock all", "No profile"]
             for (const name of column)
                 fuzzyCompare(Finder.centerX(named(name), window),
                              Finder.centerX(named("school"), window), 0.51, name)

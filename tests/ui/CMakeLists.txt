@@ -65,13 +65,13 @@ target_link_libraries(tst_ui PRIVATE
 )
 foreach(name controls functions scrollarea matchedrows sourceview stylesview book lockpage tabstrip
         profilecolumn lockmark colormixer downloadstrip windowview words setup records
-        settings sitesettings places shell questioncard busycard pagemenu appmenu aboutcard compact)
+        settings changepassword sitesettings places shell questioncard busycard pagemenu appmenu aboutcard compact)
     wakaba_add_ui_test(${name} tst_ui -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_${name}.qml)
 endforeach()
 
 set_property(TEST ui_records APPEND PROPERTY ENVIRONMENT "LC_ALL=en_US.UTF-8")
 
-foreach(name altkey codewrap fonts passwordinput pointeraim profileicons quickdialogsurface roundedpicture rowheights
+foreach(name altkey codewrap fonts heldkeys passwordinput pointeraim profileicons quickdialogsurface roundedpicture rowheights
         rowview secrettext sourcemeasure sourceplaces tagrows wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE Qt6::Test Qt6::Quick wakaba_ui wakaba_uiplugin)
@@ -82,6 +82,11 @@ endforeach()
 qt_add_executable(tst_passwordpath tst_passwordpath.cpp)
 target_link_libraries(tst_passwordpath PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
 wakaba_add_ui_test(passwordpath tst_passwordpath)
+
+# The same with the pages around it, in two windows.
+qt_add_executable(tst_passwordwindows tst_passwordwindows.cpp)
+target_link_libraries(tst_passwordwindows PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)
+wakaba_add_ui_test(passwordwindows tst_passwordwindows)
 
 qt_add_executable(tst_profilescontroller tst_profilescontroller.cpp)
 target_link_libraries(tst_profilescontroller PRIVATE Qt6::Test wakaba_fakes wakaba_fakesplugin)

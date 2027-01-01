@@ -33,9 +33,45 @@ QVariantMap pictureColors(const QImage &picture)
     return {{u"base"_s, base}, {u"deep"_s, deep}};
 }
 
-QVariantMap ProfileIcons::chrome(const QString &fallback, const QUrl &picture) const
+namespace {
+struct WindowColor
 {
+    QString id;
+    QColor base, deep;
+};
+
+const WindowColor palette[] = {
+    {u"sky"_s, QColor(0xdceffc), QColor(0x075985)},
+    {u"mint"_s, QColor(0xd9f2e8), QColor(0x11634f)},
+    {u"lime"_s, QColor(0xe9f3cf), QColor(0x456510)},
+    {u"honey"_s, QColor(0xfff0c7), QColor(0x855000)},
+    {u"coral"_s, QColor(0xffe1d8), QColor(0xa33623)},
+    {u"rose"_s, QColor(0xfbe0ec), QColor(0x962953)},
+    {u"violet"_s, QColor(0xece3ff), QColor(0x6237a2)},
+    {u"slate"_s, QColor(0xe1e8f0), QColor(0x384f68)},
+};
+} // namespace
+
+QStringList ProfileIcons::colorIds() const
+{
+    QStringList ids;
+    for (const auto &color : palette)
+        ids.append(color.id);
+    return ids;
+}
+
+QVariantMap ProfileIcons::chrome(const QString &fallback, const QUrl &picture,
+                                const QString &colorId) const
+{
+    for (const auto &color : palette) {
+        if (color.id == colorId)
+            return {{u"base"_s, color.base}, {u"deep"_s, color.deep}};
+    }
     if (!picture.isEmpty()) {
+        for (const auto &place : m_places) {
+            if (picture == place.small)
+                return {{u"base"_s, place.base}, {u"deep"_s, place.deep}};
+        }
         for (const auto &icon : m_icons) {
             if (picture == icon.small || picture == icon.medium || picture == icon.large)
                 return {{u"base"_s, icon.base}, {u"deep"_s, icon.deep}};
@@ -50,6 +86,11 @@ QVariantMap ProfileIcons::chrome(const QString &fallback, const QUrl &picture) c
 
 ProfileIcons::ProfileIcons(QObject *parent) : QAbstractListModel(parent)
 {
+    // Defaults only: never offered as a profile icon or drawn by nextIcon().
+    const QUrl none(u"qrc:/places/no-profile.svg"_s);
+    const QUrl guest(u"qrc:/places/guest.svg"_s);
+    m_places = {{u"no-profile"_s, {}, {}, QColor(0xe1e8f0), QColor(0x344e68), none, none, none},
+                {u"guest"_s, {}, {}, QColor(0xffe7d6), QColor(0x963915), guest, guest, guest}};
     QFile file(u":/profile-icons/manifest.json"_s);
     if (!file.open(QIODevice::ReadOnly)) {
         qWarning() << file.errorString();
@@ -119,6 +160,9 @@ QVariant ProfileIcons::data(const QModelIndex &index, int role) const
 
 const ProfileIcons::Icon &ProfileIcons::find(const QString &id) const
 {
+    for (const auto &place : m_places)
+        if (place.id == id)
+            return place;
     for (const auto &icon : m_icons)
         if (icon.id == id)
             return icon;

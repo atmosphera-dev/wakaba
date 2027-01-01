@@ -271,6 +271,88 @@ private slots:
         }
     }
 
+    void passwordOnlyChangesWhileUnlocked_data()
+    {
+        QTest::addColumn<Situation>("situation");
+        const QMetaEnum all = QMetaEnum::fromType<Situation>();
+        for (int i = 0; i < all.keyCount(); ++i)
+            QTest::newRow(all.key(i)) << Situation(all.value(i));
+    }
+
+    void passwordOnlyChangesWhileUnlocked()
+    {
+        QFETCH(Situation, situation);
+        enter(situation);
+        const State before = m_session->state();
+        const qsizetype sent = m_backend->requests.size();
+        const bool isPossible = situation == Situation::Unlocked;
+        int told = 0;
+        const auto count = [&](PasswordChange) { ++told; };
+        QVERIFY(!m_session->changePassword({}, rightPassword(), count));
+        QVERIFY(!m_session->changePassword(rightPassword(), {}, count));
+        QCOMPARE(m_session->changePassword(rightPassword(), passwordOf(u"new"_s), count),
+                 isPossible);
+        QCOMPARE(m_session->isChangingPassword(), isPossible);
+        QCOMPARE(m_backend->requests.size(), sent + (isPossible ? 1 : 0));
+        QCOMPARE(m_session->state(), before);
+        QCOMPARE(told, 0);
+    }
+
+    void passwordChanges_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::newRow("done") << PasswordChange::Done;
+        QTest::newRow("wrong password") << PasswordChange::WrongPassword;
+        QTest::newRow("failed") << PasswordChange::Failed;
+        QTest::newRow("unknown") << PasswordChange::Unknown;
+    }
+
+    void passwordChanges()
+    {
+        QFETCH(PasswordChange, result);
+        enter(Situation::Unlocked);
+        QSignalSpy state(m_session.get(), &ProfileSession::stateChanged);
+        QSignalSpy changing(m_session.get(), &ProfileSession::changingPasswordChanged);
+        QList<PasswordChange> told;
+        const auto tell = [&](PasswordChange change) {
+            QVERIFY(!m_session->isChangingPassword());
+            told << change;
+        };
+        QVERIFY(m_session->changePassword(rightPassword(), passwordOf(u"new"_s), tell));
+        QCOMPARE(m_backend->requests.last().kind, Kind::ChangePassword);
+        QCOMPARE(m_backend->requests.last().folder, m_folder);
+        QVERIFY(m_backend->requests.last().hasRightPassword);
+        // One after the other.
+        QVERIFY(!m_session->changePassword(rightPassword(), passwordOf(u"other"_s), tell));
+        QCOMPARE(changing.size(), 1);
+        m_backend->answer(result);
+        QCOMPARE(told, QList<PasswordChange>{result});
+        QCOMPARE(changing.size(), 2);
+        // It stays unlocked, whatever came out of it.
+        QCOMPARE(m_session->state(), State::Unlocked);
+        QCOMPARE(state.size(), 0);
+        QVERIFY(m_session->changePassword(rightPassword(), passwordOf(u"new"_s), tell));
+        m_backend->answer(result);
+        QCOMPARE(told.size(), 2);
+    }
+
+    // The lock begins at once. What counts is still said.
+    void lockedWhileThePasswordChanges()
+    {
+        enter(Situation::Unlocked);
+        QList<PasswordChange> told;
+        QVERIFY(m_session->changePassword(rightPassword(), passwordOf(u"new"_s),
+                                          [&](PasswordChange change) { told << change; }));
+        QVERIFY(m_session->lock(Reason::Sleep));
+        QCOMPARE(m_session->state(), State::Locking);
+        QCOMPARE(m_backend->requests.last().kind, Kind::Lock);
+        m_backend->answer(PasswordChange::Done);
+        QCOMPARE(told, QList<PasswordChange>{PasswordChange::Done});
+        QCOMPARE(m_session->state(), State::Locking);
+        m_backend->answer(true);
+        QCOMPARE(m_session->state(), State::Locked);
+    }
+
     void everyRequestInEverySituation_data()
     {
         QTest::addColumn<Situation>("situation");

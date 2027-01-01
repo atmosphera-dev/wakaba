@@ -72,6 +72,13 @@ public:
     bool create(Password password, std::function<void(bool ok)> created = {});
     bool unlock(Password password);
 
+    // Needs an unlocked profile and two passwords that are not empty, and returns false
+    // otherwise, or while another change is under way. Both passwords are gone in any case.
+    // changed is told how it went, also if the profile was locked meanwhile.
+    bool changePassword(Password current, Password next,
+                        std::function<void(PasswordChange)> changed);
+    bool isChangingPassword() const { return m_changingPassword; }
+
     // Locks the profile, or stops unlocking it. Returns false when there is nothing
     // to do. After a failure it can be called again; the first reason stays,
     // except that a safety lock supersedes a graceful lock. For a profile the
@@ -86,6 +93,7 @@ signals:
     void lockFinished(bool locked);
     // Locking failed, or is tried again. Everything else comes with stateChanged().
     void lockProgressChanged();
+    void changingPasswordChanged();
 
 private:
     // The only way for a password to the backend, for creating and for unlocking.
@@ -107,6 +115,7 @@ private:
     quint64 m_request = 0;
     bool m_waitingForLock = false;
     bool m_waitingGracefully = false;
+    bool m_changingPassword = false;
 };
 
 } // namespace wakaba

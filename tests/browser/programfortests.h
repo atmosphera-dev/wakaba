@@ -102,12 +102,7 @@ public:
     // The place with this name in the bar.
     static bool choose(const BrowserWindow *window, const QString &name)
     {
-        const Window shown(window->window());
-        const QQuickItem *button = shown.button(name);
-        if (!button || !use(window))
-            return false;
-        shown.click(button);
-        return true;
+        return use(window) && Window(window->window()).choosePlace(name);
     }
     static bool press(const BrowserWindow *window, const QString &label)
     {

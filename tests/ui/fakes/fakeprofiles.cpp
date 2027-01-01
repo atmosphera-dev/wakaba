@@ -37,6 +37,18 @@ void RememberingBackend::remove(const QString &folder, Answer answer)
     answerLater(answer, !failsToRemove && QDir(folder).removeRecursively());
 }
 
+void RememberingBackend::changePassword(const QString &folder, Password current, Password next,
+                                        PasswordAnswer answer)
+{
+    received << current.text().toString() << next.text().toString();
+    const PasswordChange result = passwords.value(folder) != current.text()
+            ? PasswordChange::WrongPassword
+            : changeEndsWith;
+    if (result == PasswordChange::Done)
+        passwords[folder] = received.last();
+    QTimer::singleShot(delay, this, [answer, result] { answer(result); });
+}
+
 void RememberingBackend::answerLater(const Answer &answer, bool ok)
 {
     QTimer::singleShot(delay, this, [answer, ok] { answer(ok); });

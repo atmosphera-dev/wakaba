@@ -17,6 +17,25 @@ namespace wakaba {
 using State = ProfileSession::State;
 using LockReason = ProfileSession::LockReason;
 
+namespace {
+
+ProfilesController::PasswordResult resultOf(PasswordChange change)
+{
+    switch (change) {
+    case PasswordChange::Done:
+        return ProfilesController::PasswordDone;
+    case PasswordChange::WrongPassword:
+        return ProfilesController::PasswordWrong;
+    case PasswordChange::Failed:
+        return ProfilesController::PasswordFailed;
+    case PasswordChange::Unknown:
+        break;
+    }
+    return ProfilesController::PasswordUnknown;
+}
+
+} // namespace
+
 ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
                                        QObject *parent)
     : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions)
@@ -42,6 +61,10 @@ ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSetting
     });
     connect(&m_sessions, &ProfileSessions::removeFinished, this,
             &ProfilesController::onRemoveFinished);
+    connect(&m_sessions, &ProfileSessions::changingPasswordChanged, this, [this](const QUuid &id) {
+        if (id == m_selected)
+            emit passwordChangeChanged();
+    });
     onProfilesChanged();
 }
 
@@ -76,6 +99,12 @@ QString ProfilesController::iconId() const
 {
     const auto selected = profile();
     return selected ? selected->iconId : QString();
+}
+
+QString ProfilesController::colorId() const
+{
+    const auto selected = profile();
+    return selected ? selected->colorId : QString();
 }
 
 int ProfilesController::lockProgress() const
@@ -159,6 +188,19 @@ bool ProfilesController::setIcon(const QString &id)
         return false;
     return m_sessions.registry().setPicture(m_selected, ProfilePicture::icon(id))
             == RegistryResult::Done;
+}
+
+void ProfilesController::chooseColor(const QString &id)
+{
+    if (m_createAttempt == CreateWorking)
+        return;
+    m_newColorId = id;
+    emit newProfileChanged();
+}
+
+bool ProfilesController::setColor(const QString &id)
+{
+    return !isLocked() && m_sessions.registry().setColor(m_selected, id) == RegistryResult::Done;
 }
 
 bool ProfilesController::replacePicture(const QUrl &file)
@@ -248,6 +290,51 @@ void ProfilesController::setManagementProblem(const QString &problem)
     emit managementChanged();
 }
 
+QString ProfilesController::busyWithPassword()
+{
+    return tr("The password of this profile is being changed. Try again in a moment.");
+}
+
+void ProfilesController::setPasswordResult(const QUuid &id, PasswordResult result)
+{
+    if (result == PasswordNone)
+        m_passwordResults.remove(id);
+    else
+        m_passwordResults[id] = result;
+    if (id == m_selected)
+        emit passwordChangeChanged();
+}
+
+int ProfilesController::lockedPasswordResult() const
+{
+    const std::optional<PasswordChange> change = m_sessions.passwordChange(m_selected);
+    return change && isLocked() ? resultOf(*change) : PasswordNone;
+}
+
+void ProfilesController::forgetPasswordResult()
+{
+    setPasswordResult(m_selected, PasswordNone);
+}
+
+void ProfilesController::changePassword(const QString &id, PasswordHandover *current,
+                                        PasswordHandover *next)
+{
+    Password from = current ? current->take() : Password();
+    Password to = next ? next->take() : Password();
+    // While another change is under way, nobody can say that the old password still works.
+    if (m_selected.isNull() || id != profileId() || isChangingPassword())
+        return;
+    setPasswordResult(m_selected, PasswordNone);
+    const bool isStarted = m_sessions.changePassword(
+            m_selected, std::move(from), std::move(to),
+            [self = QPointer(this), id = m_selected](PasswordChange result) {
+                if (self)
+                    self->setPasswordResult(id, resultOf(result));
+            });
+    if (!isStarted)
+        setPasswordResult(m_selected, PasswordFailed);
+}
+
 void ProfilesController::forgetManagementProblem()
 {
     setManagementProblem({});
@@ -260,6 +347,10 @@ bool ProfilesController::rename(const QString &id, const QString &handle, const 
     if (!isSelected(id, handle)) {
         setManagementProblem(tr("This profile was changed in another window. Nothing is changed "
                                 "here."));
+        return false;
+    }
+    if (isChangingPassword()) {
+        setManagementProblem(busyWithPassword());
         return false;
     }
     const RegistryResult result = m_sessions.registry().setHandle(m_selected, newHandle);
@@ -298,6 +389,9 @@ void ProfilesController::onRemoveFinished(ProfileSessions::RemoveResult result, 
         setManagementProblem(tr("Wakaba could not lock this profile. Nothing is deleted. You can "
                                 "try again."));
         return;
+    case ProfileSessions::RemoveResult::Busy:
+        setManagementProblem(busyWithPassword());
+        return;
     case ProfileSessions::RemoveResult::UnknownProfile:
         setManagementProblem(tr("This profile was changed in another window. Nothing is deleted."));
         return;
@@ -324,8 +418,8 @@ void ProfilesController::create(const QString &handle, PasswordHandover *passwor
 {
     if (m_createAttempt == CreateWorking || !password)
         return;
-    auto request = std::make_shared<PendingCreate>(
-            PendingCreate{handle, m_newPicture, password->take(), ++m_createGeneration});
+    auto request = std::make_shared<PendingCreate>(PendingCreate{
+            handle, m_newPicture, m_newColorId, password->take(), ++m_createGeneration});
     m_pendingCreate = request;
     m_createAttempt = CreateWorking;
     emit newProfileChanged();
@@ -365,8 +459,8 @@ void ProfilesController::startCreating(const std::shared_ptr<PendingCreate> &req
     emit createStarted();
     if (!request->picture)
         request->picture = ProfilePicture::icon(newIconId());
-    const auto started =
-            m_sessions.create(request->handle, request->picture, std::move(request->password));
+    const auto started = m_sessions.create(request->handle, request->picture,
+                                           std::move(request->password), request->colorId);
     if (started != ProfileSessions::CreateResult::Created) {
         m_createsHere = false;
         m_createAttempt = CreateFailed;
@@ -380,6 +474,7 @@ void ProfilesController::forgetNewProfile()
         return;
     m_newPicture.reset();
     m_newPictureProblem = PictureProblem::None;
+    m_newColorId.clear();
     m_createAttempt = CreateIdle;
     emit newProfileChanged();
 }
@@ -405,8 +500,10 @@ void ProfilesController::selectId(const QUuid &id)
     if (m_selected == id)
         return;
     m_refused.remove(m_selected);
+    m_passwordResults.remove(m_selected);
     m_selected = id;
     setManagementProblem({});
+    emit passwordChangeChanged();
     emit selectedChanged();
     emit settingsChanged();
 }
@@ -433,6 +530,7 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         m_unlocking.remove(id);
     if (changed && changed->state() == State::Unlocked) {
         m_unlocking.remove(id);
+        m_passwordResults.remove(id);
         const ProfileSettings now = m_settings.settings(id).value_or(ProfileSettings());
         m_sessions.noteLockMinutes(id, toMinutes(now.autoLock.time));
     }
@@ -440,6 +538,7 @@ void ProfilesController::onSessionChanged(const QUuid &id)
         return;
     emit selectedChanged();
     emit settingsChanged();
+    emit passwordChangeChanged();
 }
 
 void ProfilesController::onUnlockRefused(const QUuid &id)

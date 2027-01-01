@@ -22,7 +22,7 @@ namespace wakaba {
 // can be read by everybody, it tells assistive programs the old text when it is
 // cleared, and Undo brings that text back.
 //
-// The password leaves only through submitted(), to the first one who takes it. There
+// The password leaves only through a submission signal, to the first one who takes it. There
 // is no property for it, no copying and no undo. It is gone after submitting, and
 // when the item is no longer visible.
 class PasswordInput : public QQuickPaintedItem
@@ -58,6 +58,8 @@ public:
 
     // Sends the password and forgets it. Does nothing when there is none.
     Q_INVOKABLE void submit();
+    // Offer both passwords for the duration of one signal, or neither.
+    Q_INVOKABLE void submitWith(wakaba::PasswordInput *next);
     Q_INVOKABLE void wipe();
     Q_INVOKABLE bool isEmpty() const { return m_text.isEmpty(); }
     // Whether the same was typed in both.
@@ -69,6 +71,7 @@ public:
 signals:
     // Only valid while this is being handled; see PasswordHandover.
     void submitted(wakaba::PasswordHandover *password);
+    void pairSubmitted(wakaba::PasswordHandover *current, wakaba::PasswordHandover *next);
     // The kid changed the text.
     void edited();
     void shownChanged();
