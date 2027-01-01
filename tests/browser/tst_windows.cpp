@@ -1181,8 +1181,10 @@ private slots:
                 Program::profilePatience));
         // It takes the first tab where that is unused.
         QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
-        if (before)
+        if (running) {
+            QVERIFY(before);
             QCOMPARE(before->title(), u"Form"_s);
+        }
     }
 
     // For the question before a profile is deleted, which can be asked in any of them.

@@ -153,8 +153,10 @@ public slots:
 private slots:
     void init()
     {
-        if (!QDBusConnection::sessionBus().isConnected())
-            QSKIP("There is no session bus");
+        // One of these tests stops the bus for a moment, which no desktop could stand.
+        if (!qEnvironmentVariableIsSet("WAKABA_TEST_OWN_BUS"))
+            QSKIP("Needs a session bus of its own; see CMakeLists.txt");
+        QVERIFY(QDBusConnection::sessionBus().isConnected());
         m_folder = std::make_unique<QTemporaryDir>();
         QVERIFY(m_folder->isValid());
         m_registry = std::make_unique<ProfileRegistry>(m_folder->path());
