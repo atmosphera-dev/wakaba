@@ -57,8 +57,9 @@ Window {
         tabs?.noteStarted(tabs.activeTab, started)
     }
     // Whether the kid fills in or is asked something over the pages.
-    readonly property bool occupied: shell.creating || shell.picking || pictureChooser.choosing
-                                     || placeAsks || shell.managing && !shell.halfDeleted
+    readonly property bool occupied: shell.creating || shell.picking || shell.pickingColor
+                                     || pictureChooser.choosing || placeAsks
+                                     || shell.managing && !shell.halfDeleted
     function canChangePlace(): bool {
         return !occupied && !(tabs?.activeAsks() ?? false)
     }
