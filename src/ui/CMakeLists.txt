@@ -75,6 +75,7 @@ qt_add_qml_module(wakaba_ui
         ExpandedBox.qml
         FieldLabel.qml
         FindBar.qml
+        FullScreenNotice.qml
         Fields.js
         FirstStartPage.qml
         FlatButton.qml

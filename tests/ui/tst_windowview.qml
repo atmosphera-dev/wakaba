@@ -831,6 +831,41 @@ Item {
             compare(spy.count, 1)
         }
 
+        function test_pageOnly_data() {
+            return [{ tag: "spread", width: 1440 }, { tag: "switch", width: 720 }]
+        }
+        function test_pageOnly(data) {
+            root.width = data.width
+            open(1)
+            window.findOpen = true
+            waitForPolish(root.Window.window)
+            const page = part(FakePage)
+            const before = Finder.placeIn(page, window)
+            const changes = createTemporaryObject(spyComponent, root,
+                                                   { target: page, signalName: "visibleChanged" })
+            page.forceActiveFocus()
+            page.z = 9000
+            window.fullScreenSite = "films.example"
+            window.pageFullScreen = true
+            ++window.fullScreenNoticeId
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(page, window), Qt.rect(0, 0, window.width, window.height))
+            verify(!part(TopRow) && !part(FindBar) && !part(SourcePane) && !part(SideSwitch))
+            const note = part(FullScreenNotice)
+            compare(note.Accessible.name, "films.example. Press Escape to leave full screen")
+            verify(page.activeFocus)
+            tryCompare(note, "visible", false, 7000)
+            ++window.fullScreenNoticeId
+            verify(note.visible)
+            window.pageFullScreen = false
+            verify(!note.visible)
+            waitForPolish(root.Window.window)
+            compare(part(FakePage), page)
+            compare(Finder.placeIn(page, window), before)
+            compare(changes.count, 0)
+            verify(page.activeFocus)
+        }
+
         function test_find_data() {
             return [{ tag: "wide", width: 1440 }, { tag: "switch", width: 720 },
                     { tag: "minimum", width: 480 }, { tag: "fold", width: 1440, fold: true }]

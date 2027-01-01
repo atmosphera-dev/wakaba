@@ -69,6 +69,14 @@ FocusScope {
     // The page goes here; see Book.
     default property alias page: pageSlot.data
     property alias hasPage: book.hasPage
+    property bool pageFullScreen: false
+    property string fullScreenSite
+    property int fullScreenNoticeId: 0
+    readonly property bool pageOnly: pageFullScreen && hasPage && !locked && !covered && !placeShown
+    onPageOnlyChanged: if (pageOnly) {
+        closeMenu()
+        resetPointer()
+    }
     property bool findOpen: false
     property string findText
     property int findCount: -1
@@ -182,7 +190,8 @@ FocusScope {
     }
     // Opens the menu for the keyboard, or closes it.
     function toggleMenu() {
-        top.toggleMenu()
+        if (!pageOnly)
+            top.toggleMenu()
     }
     function closeMenu() {
         appMenu.close()
@@ -232,7 +241,8 @@ FocusScope {
     readonly property bool oneSide: rightArea.width > 0 && rightArea.width < Theme.bothSidesFrom
     // Whether that is the source.
     property bool turned: false
-    readonly property var sides: Geometry.bookSides(oneSide, sourceClosed, turned)
+    readonly property var sides: pageOnly ? { page: true, source: false }
+                                          : Geometry.bookSides(oneSide, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     // No profile stays as long as the window.
     readonly property bool canClose: kind !== Theme.WindowKind.NoProfile
@@ -310,7 +320,7 @@ FocusScope {
     }
     Shortcut {
         sequence: "F10"
-        enabled: view.visible
+        enabled: view.visible && !view.pageOnly
         autoRepeat: false
         onActivated: view.toggleMenu()
     }
@@ -322,6 +332,7 @@ FocusScope {
 
         ProfileColumn {
             id: profileColumn
+            visible: !view.pageOnly
 
             entries: view.profileEntries
             color: view.base
@@ -345,6 +356,7 @@ FocusScope {
 
         TopRow {
             id: top
+            visible: !view.pageOnly
 
             Layout.fillWidth: true
             color: view.base
@@ -417,7 +429,7 @@ FocusScope {
                     AddressRow {
                         id: addressRow
 
-                        visible: !view.placeShown
+                        visible: !view.placeShown && !view.pageOnly
                         compact: view.narrow
                         showClose: view.canClose
                         closeTarget: view.closeTarget
@@ -454,13 +466,13 @@ FocusScope {
                     }
 
                     InfoBar {
-                        visible: view.explained && !view.locked
+                        visible: view.explained && !view.locked && !view.pageOnly
                         text: view.explanation
                         Layout.fillWidth: true
                     }
 
                     PopupNotice {
-                        visible: view.popupBlocked && view.popupNotice && !view.placeShown
+                        visible: view.popupBlocked && view.popupNotice && !view.placeShown && !view.pageOnly
                         actionFill: view.deep
                         Layout.fillWidth: true
                         onOpenRequested: view.popupOpenRequested()
@@ -472,7 +484,7 @@ FocusScope {
                     Column {
                         id: stripSlot
 
-                        visible: !view.locked
+                        visible: !view.locked && !view.pageOnly
                         Layout.fillWidth: true
                     }
 
@@ -496,6 +508,7 @@ FocusScope {
                         onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
                         onSourceTouched: view.sourceTouched()
                         showPage: view.sides.page
+                        pageOnly: view.pageOnly
                         showSource: view.sides.source
                         oneSide: view.oneSide
                         glimpse: view.narrow ? "" : view.glimpse
@@ -549,5 +562,13 @@ FocusScope {
                 }
             }
         }
+    }
+    FullScreenNotice {
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 44 }
+        width: Math.min(implicitWidth, parent.width - 32)
+        active: view.pageOnly
+        site: view.fullScreenSite
+        entry: view.fullScreenNoticeId
+        z: 1
     }
 }
