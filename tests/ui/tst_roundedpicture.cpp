@@ -21,7 +21,7 @@ private slots:
     void loadsWithoutAFile();
     void refusesOtherPlaces();
     void roundsCorners();
-    void grayscaleKeepsAlpha();
+    void lockedPicture();
     void paintsNothingWithoutAPicture();
 
 private:
@@ -94,10 +94,12 @@ void TestRoundedPicture::roundsCorners()
         QCOMPARE(image.pixelColor(inside), QColor(Qt::red));
 }
 
-void TestRoundedPicture::grayscaleKeepsAlpha()
+void TestRoundedPicture::lockedPicture()
 {
     QImage input(40, 40, QImage::Format_ARGB32);
     input.fill(QColor(240, 60, 20, 128));
+    input.setPixelColor(10, 20, Qt::black);
+    input.setPixelColor(30, 20, Qt::white);
     QByteArray png;
     QBuffer buffer(&png);
     QVERIFY(buffer.open(QIODevice::WriteOnly));
@@ -105,10 +107,17 @@ void TestRoundedPicture::grayscaleKeepsAlpha()
     const auto source = pictureAddress(png);
     const auto gray = painted(source, true);
     const auto center = gray.pixelColor(20, 20);
-    QCOMPARE(center.alpha(), 128);
+    const auto dark = gray.pixelColor(10, 20);
+    const auto light = gray.pixelColor(30, 20);
+    QVERIFY(gray.isGrayscale());
+    QVERIFY(dark.red() >= 40 && light.red() <= 215);
+    QVERIFY(light.red() - dark.red() > 120);
+    QVERIFY(dark.alpha() > 170 && dark.alpha() < 220);
+    QCOMPARE(light.alpha(), dark.alpha());
+    QVERIFY(qAbs(2 * center.alpha() - dark.alpha()) <= 2);
     QCOMPARE(center.red(), center.green());
     QCOMPARE(center.green(), center.blue());
-    QVERIFY(center.red() > 20 && center.red() < 240);
+    QVERIFY(center.red() > dark.red() && center.red() < light.red());
     QCOMPARE(gray.pixelColor(0, 0).alpha(), 0);
     QVERIFY(!painted(source).isGrayscale());
     QVERIFY(painted(m_red, true).isGrayscale());

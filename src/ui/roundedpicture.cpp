@@ -71,15 +71,16 @@ void RoundedPicture::setGrayscale(bool grayscale)
     update();
 }
 
-// Keep the alpha of user pictures, including partially transparent edges.
+// Leave room for the lock's black ink and white rim. Fade the picture
+// itself, including any translucent edges, never the lock on top.
 static void desaturate(QImage &image)
 {
-    image.convertTo(QImage::Format_ARGB32_Premultiplied);
+    image.convertTo(QImage::Format_ARGB32);
     for (int y = 0; y < image.height(); ++y) {
         auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
         for (int x = 0; x < image.width(); ++x) {
-            const int gray = qGray(row[x]);
-            row[x] = qRgba(gray, gray, gray, qAlpha(row[x]));
+            const int gray = 50 + qRound(0.60 * qGray(row[x]));
+            row[x] = qRgba(gray, gray, gray, qRound(0.78 * qAlpha(row[x])));
         }
     }
 }
