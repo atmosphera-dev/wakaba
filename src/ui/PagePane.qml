@@ -12,6 +12,7 @@ Item {
 
     // The page goes here and fills the space under the label.
     default property alias page: area.data
+    property alias headingActions: actions.data
     // The element's box in the coordinates of the page. Empty when there is none.
     property rect pointedBox
     // Whether the outline is shown at all.
@@ -31,6 +32,15 @@ Item {
                               : part
     }
 
+    Rectangle {
+        id: heading
+
+        readonly property bool stacked: actions.height > 0 && width < actions.implicitWidth
+                                        + Math.max(100, pane.titleRoom) + 3 * Theme.panePadding
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        color: Theme.pageLabel
+        height: label.height + (stacked ? actions.height : 0)
+    }
     PaneLabel {
         id: label
 
@@ -39,10 +49,17 @@ Item {
         glyph: "book"
         title: qsTr("Page")
     }
+    Column {
+        id: actions
+
+        width: Math.max(0, pane.width - 2 * Theme.panePadding)
+        anchors { right: heading.right; rightMargin: Theme.panePadding
+                  top: heading.stacked ? label.bottom : heading.top }
+    }
     Item {
         id: area
 
-        anchors { left: parent.left; right: parent.right; top: label.bottom; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
         clip: true
     }
     Item {

@@ -13,6 +13,7 @@ Item {
 
     // The page goes here; see PagePane.
     default property alias page: pagePane.page
+    property alias pageActions: pagePane.headingActions
     property alias pointedBox: pagePane.pointedBox
     // Whether the pointed element can't be seen on the page. It has no box then.
     property bool pointedHidden: false

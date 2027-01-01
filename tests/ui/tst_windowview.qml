@@ -786,9 +786,9 @@ Item {
 
         function test_menuEntries_data() {
             return [
-                { tag: "profiles", frame: 1, texts: ["New tab", "New window",
+                { tag: "profiles", frame: 1, texts: ["New tab", "New window", "Find in page",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "no profile", frame: 5, texts: ["New tab", "New window",
+                { tag: "no profile", frame: 5, texts: ["New tab", "New window", "Find in page",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "guest", frame: 6, texts: ["New tab", "New window",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
@@ -817,6 +817,7 @@ Item {
             return [
                 { tag: "New tab", name: "newTabRequested" },
                 { tag: "New window", name: "newWindowRequested" },
+                { tag: "Find in page", name: "findRequested" },
                 { tag: "Settings", name: "settingsRequested" },
                 { tag: "About Wakaba", name: "aboutRequested" },
                 { tag: "Quit", name: "quitRequested" }
@@ -828,6 +829,59 @@ Item {
                                                                    signalName: data.name })
             chooseInMenu(data.tag)
             compare(spy.count, 1)
+        }
+
+        function test_find_data() {
+            return [{ tag: "wide", width: 1440 }, { tag: "switch", width: 720 },
+                    { tag: "minimum", width: 480 }, { tag: "fold", width: 1440, fold: true }]
+        }
+        function test_find(data) {
+            root.width = data.width
+            open(1)
+            if (data.fold)
+                window.bookRatio = 0
+            const steps = []
+            const edits = []
+            let closed = false
+            window.findEdited.connect(text => { edits.push(text); window.findText = text })
+            window.findStepRequested.connect(forward => steps.push(forward))
+            window.findCloseRequested.connect(() => { closed = true; window.findOpen = false })
+            window.findOpen = true
+            window.focusFind(Qt.ShortcutFocusReason)
+            waitForPolish(root.Window.window)
+            const field = named("Find in page")
+            verify(field.activeFocus)
+            const page = part(PagePane)
+            const rect = Finder.placeIn(field, page)
+            verify(rect.width > 40 && rect.x >= 0)
+            verify(Finder.placeIn(named("Close search"), page).right <= page.width)
+            if (data.width === 720)
+                verify(rect.left > Finder.placeIn(part(SideSwitch), page).right)
+            keyClick("a")
+            compare(edits, ["a"])
+            compare(field.Accessible.description, "")
+            window.findCount = 0
+            compare(field.Accessible.description, "No matches")
+            verify(!named("Next match").enabled)
+            window.findCount = 3
+            window.findIndex = 2
+            compare(field.Accessible.description, "2 of 3")
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Enter, Qt.ShiftModifier)
+            mouseClick(named("Next match"))
+            mouseClick(named("Previous match"))
+            compare(steps, [true, false, true, false])
+            window.focusFind(Qt.ShortcutFocusReason)
+            compare(field.selectedText, "a")
+            window.activeTab = 2
+            verify(!field.canUndo)
+            window.findText = "another"
+            compare(field.text, "another")
+            compare(edits, ["a"])
+            keyClick(Qt.Key_Escape)
+            verify(closed)
+            compare(field.text, "")
+            verify(!field.canUndo)
         }
 
         function test_sourceInTheMenu_data() {

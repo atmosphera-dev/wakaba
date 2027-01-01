@@ -69,6 +69,19 @@ FocusScope {
     // The page goes here; see Book.
     default property alias page: pageSlot.data
     property alias hasPage: book.hasPage
+    property bool findOpen: false
+    property string findText
+    property int findCount: -1
+    property int findIndex: 0
+    signal findRequested()
+    signal findEdited(string text)
+    signal findStepRequested(bool forward)
+    signal findCloseRequested()
+
+    function focusFind(reason: int) {
+        if (findOpen)
+            findBar.takeFocus(reason)
+    }
     property alias darkPage: book.darkPage
     // Whether it is one of Wakaba's own pages and not a site's.
     property alias ownPage: book.ownPage
@@ -267,6 +280,8 @@ FocusScope {
 
         deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
+        canFind: hasSource && view.hasPage
+        onFindRequested: view.findRequested()
         hasSource: !view.locked && !view.placeShown && !view.covered
         sourceShown: view.sides.source
         hasSettings: view.hasSettings && !view.covered
@@ -487,6 +502,26 @@ FocusScope {
                         onCloseSourceRequested: (reason) => view.closeSource(reason)
                         onOpenSourceRequested: (reason) => view.openSource(reason)
 
+                        pageActions: FindBar {
+                            id: findBar
+
+                            visible: view.findOpen && view.hasPage && !view.locked
+                            anchors.right: parent.right
+                            width: Math.min(implicitWidth, parent.width)
+                            words: visible ? view.findText : ""
+                            count: view.findCount
+                            current: view.findIndex
+                            onEdited: text => view.findEdited(text)
+                            onStep: forward => view.findStepRequested(forward)
+                            onDismissed: view.findCloseRequested()
+                            // Equal words in different tabs must not share Undo.
+                            Connections {
+                                target: view
+                                function onActiveTabChanged() { findBar.replaceWords() }
+                                function onProfileIdChanged() { findBar.replaceWords() }
+                                function onKindChanged() { findBar.replaceWords() }
+                            }
+                        }
                         Item {
                             id: pageSlot
 

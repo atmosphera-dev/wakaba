@@ -11,6 +11,7 @@ PlainMenu {
     id: menu
 
     property bool canOpenTab: false
+    property bool canFind: false
     // Whether there is a source side that can be shown and hidden, and whether it is
     // shown now.
     property bool hasSource: false
@@ -23,6 +24,7 @@ PlainMenu {
 
     signal newTabRequested()
     signal newWindowRequested()
+    signal findRequested()
     signal sourceToggled()
     signal settingsRequested()
     signal aboutRequested()
@@ -130,6 +132,13 @@ PlainMenu {
         onTriggered: menu.chosen = menu.newWindowRequested
     }
     MenuLine {}
+    MenuEntry {
+        offered: menu.canFind
+        text: qsTr("Find in page")
+        glyph: "find"
+        keys: "Ctrl+F"
+        onTriggered: menu.chosen = menu.findRequested
+    }
     MenuEntry {
         offered: menu.hasSource
         text: menu.sourceShown ? qsTr("Hide the source") : qsTr("Show the source")
