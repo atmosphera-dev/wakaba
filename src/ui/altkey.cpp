@@ -3,62 +3,39 @@
 
 #include "altkey.h"
 
-#include <QGuiApplication>
-#include <QKeyEvent>
+#include "heldkeys.h"
 
 #include <utility>
 
 namespace wakaba {
 
-namespace {
-
-bool isHeldNow()
+AltKey::~AltKey()
 {
-    return QGuiApplication::queryKeyboardModifiers().testFlag(Qt::AltModifier);
+    if (m_keys)
+        m_keys->leaveAlt();
 }
-
-} // namespace
 
 void AltKey::setWatching(bool watching)
 {
     if (std::exchange(m_watching, watching) == watching)
         return;
-    if (watching)
-        qApp->installEventFilter(this);
-    else
-        qApp->removeEventFilter(this);
-    if (watching)
-        setHeld(isHeldNow());
+    if (watching) {
+        m_keys = &HeldKeys::instance();
+        m_keys->takeAlt();
+        m_keys->look();
+        connect(m_keys, &HeldKeys::changed, this, &AltKey::update);
+        update();
+    } else if (m_keys) {
+        m_keys->disconnect(this);
+        m_keys->leaveAlt();
+        m_keys.clear();
+    }
     emit watchingChanged();
 }
 
-bool AltKey::eventFilter(QObject *receiver, QEvent *event)
+void AltKey::update()
 {
-    switch (event->type()) {
-    case QEvent::KeyPress:
-    case QEvent::KeyRelease:
-        // The modifiers of the event are those from before it.
-        if (static_cast<QKeyEvent *>(event)->key() != Qt::Key_Alt)
-            break;
-        setHeld(event->type() == QEvent::KeyPress);
-        return true;
-    // Another program hears that it is let go.
-    case QEvent::FocusOut:
-        if (receiver->isWindowType())
-            setHeld(false);
-        break;
-    case QEvent::FocusIn:
-        if (receiver->isWindowType())
-            setHeld(isHeldNow());
-        break;
-    default:
-        break;
-    }
-    return false;
-}
-
-void AltKey::setHeld(bool held)
-{
+    const bool held = m_keys->isAltHeld();
     if (std::exchange(m_held, held) != held)
         emit heldChanged();
 }

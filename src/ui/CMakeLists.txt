@@ -29,8 +29,10 @@ qt_add_qml_module(wakaba_ui
     SOURCES
         altkey.cpp altkey.h
         codewrap.cpp codewrap.h
+        heldkeys.cpp heldkeys.h
         matchedrows.cpp matchedrows.h
         tagrows.cpp tagrows.h
+        otherplacekey.cpp otherplacekey.h
         passwordhandover.h
         passwordinput.cpp passwordinput.h
         pointeraim.cpp pointeraim.h
