@@ -173,23 +173,11 @@ LeafPane {
                     onAccepted: page.submit()
                 }
             }
-            ProblemText {
+            HandleProblemText {
                 id: handleText
 
-                text: {
-                    switch (page.handleProblem) {
-                    case CreateProfilePage.HandleProblem.Empty:
-                        return page.tried ? qsTr("Type a handle.") : ""
-                    case CreateProfilePage.HandleProblem.TooLong:
-                        return qsTr("This handle is too long.")
-                    case CreateProfilePage.HandleProblem.Unusable:
-                        return qsTr("This handle can't be used. Try other letters.")
-                    case CreateProfilePage.HandleProblem.Taken:
-                        return qsTr("Another profile has this handle.")
-                    default:
-                        return ""
-                    }
-                }
+                problem: page.handleProblem
+                tried: page.tried
                 Layout.topMargin: 8
             }
             Entry {

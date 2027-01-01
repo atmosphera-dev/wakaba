@@ -473,6 +473,7 @@ Item {
             click("Settings")
             verify(shows(SettingsPage))
             const notice = "Show a notice when a site tries to open another page."
+            click("Source, locking and pop-ups")
             verify(texts().includes("Pop-ups"))
             click("Show the source beside the page")
             verify(window.sourceClosed)
@@ -508,6 +509,7 @@ Item {
             // What could not be stored is not shown as if it was.
             window.fake.failsToStore = true
             click("Settings")
+            click("Source, locking and pop-ups")
             if (!all(item => item instanceof ChoiceList).length)
                 click("Lock after no use")
             click("1 minute")

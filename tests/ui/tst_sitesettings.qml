@@ -29,6 +29,7 @@ Item {
             property bool fromAllowed
             property string submitted
             property bool accept: true
+            settingsPage.sitesSummary: window.sentence
 
             settingsPage.siteLists: SiteSettings {
                 handle: window.settingsPage.handle
@@ -91,6 +92,9 @@ Item {
             }
             window.settle()
             waitForPolish(root.Window.window)
+            named("Sites for school").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            waitForPolish(root.Window.window)
             area = Finder.all(window.settingsPage, item => item instanceof ScrollArea)[0]
         }
         function named(name) {
@@ -152,12 +156,27 @@ Item {
             keyClick(Qt.Key_Backspace)
             compare(deleted.text, "")
             window.settingsPage.handle = "personal"
-            named("Sites for personal")
+            named("Sites for personal").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
             compare(named("Site to allow").text, "")
             compare(named("Site to block").text, "")
             // Nor with Undo.
             verify(!named("Site to block").canUndo)
             verify(!named("Site to allow").canUndo)
+        }
+
+        function test_backKeepsDraftForThisProfile() {
+            open(720, 900, false)
+            named("Site to allow").text = "classroom.google.com"
+            mouseClick(named("Back to profile settings"))
+            waitForPolish(root.Window.window)
+            const row = named("Sites for school")
+            verify(row.activeFocus)
+            compare(row.Accessible.description, window.sentence)
+            window.sentence = "Only one site opens."
+            compare(row.Accessible.description, window.sentence)
+            keyClick(Qt.Key_Return)
+            compare(named("Site to allow").text, "classroom.google.com")
         }
 
         function test_submit() {
@@ -195,9 +214,7 @@ Item {
 
         function test_rows() {
             open(480, 320, true)
-            const popup = Finder.all(window.settingsPage, item => item.Accessible.role === Accessible.CheckBox
-                                     && item.Accessible.name === "Show a notice when a site tries to open another page.")[0]
-            popup.forceActiveFocus(Qt.TabFocusReason)
+            focused("Back to profile settings")
             keyClick(Qt.Key_Tab)
             focused("Remove accounts.google.com from allowed sites")
             keyClick(Qt.Key_Down)

@@ -60,6 +60,128 @@ Item {
         function spyOn(name) {
             return createTemporaryObject(spyComponent, root, { target: page, signalName: name })
         }
+        function options() {
+            mouseClick(control("Source, locking and pop-ups"))
+            waitForPolish(root.Window.window)
+        }
+
+        function test_overview() {
+            open()
+            compare(control("Sites for school").Accessible.description, page.sitesSummary)
+            const row = control("Source, locking and pop-ups")
+            compare(row.Accessible.description, "The source is on. The profile locks after 15 minutes without use.")
+            page.showSource = false
+            page.lockMinutes = 0
+            compare(row.Accessible.description, "The source is off. The lock timer is off.")
+            row.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            verify(control("Back to profile settings").visualFocus)
+            keyClick(Qt.Key_Space)
+            verify(row.visualFocus)
+        }
+
+        function test_navigationFocus() {
+            open()
+            for (const name of ["Source, locking and pop-ups", "Sites for school"]) {
+                const row = control(name)
+                mouseClick(row)
+                waitForPolish(root.Window.window)
+                const back = control("Back to profile settings")
+                verify(back.activeFocus && !back.visualFocus)
+                verify(back.leftPadding > 0 && back.rightPadding > 0)
+                mouseClick(back)
+                waitForPolish(root.Window.window)
+                verify(row.activeFocus && !row.visualFocus)
+                keyClick(Qt.Key_Tab)
+                keyClick(Qt.Key_Backtab)
+                keyClick(Qt.Key_Return)
+                waitForPolish(root.Window.window)
+                verify(back.visualFocus)
+                mouseClick(back)
+                waitForPolish(root.Window.window)
+                verify(row.activeFocus && !row.visualFocus)
+            }
+            for (const name of ["Change handle", "Delete profile"]) {
+                const button = control(name)
+                mouseClick(button)
+                waitForPolish(root.Window.window)
+                mouseClick(control(name === "Change handle" ? "Back to profile settings" : "Cancel"))
+                waitForPolish(root.Window.window)
+                verify(button.activeFocus && !button.visualFocus)
+            }
+        }
+
+        function test_rename() {
+            open({ checkHandle: value => value === "taken" ? CreateProfilePage.HandleProblem.Taken
+                                    : value === "" ? CreateProfilePage.HandleProblem.Empty
+                                    : CreateProfilePage.HandleProblem.None })
+            const spy = spyOn("renameRequested")
+            mouseClick(control("Change handle"))
+            waitForPolish(root.Window.window)
+            const input = root.Window.activeFocusItem as TextBox
+            verify(input)
+            compare(input.Accessible.name, "New handle")
+            compare(input.selectedText, "school")
+            input.text = ""
+            keyClick(Qt.Key_Return)
+            verify(texts().includes("Type a handle."))
+            input.text = "taken"
+            verify(texts().includes("Another profile has this handle."))
+            keyClick(Qt.Key_Return)
+            compare(spy.count, 0)
+            input.text = "science"
+            waitForPolish(root.Window.window)
+            mouseClick(control("Save handle"))
+            compare(spy.count, 1)
+            compare(Array.from(spy.signalArguments[0]), ["school-id", "school", "science"])
+            compare(page.handle, "school")
+            page.handle = "science"
+            verify(!page.managing)
+            control("Sites for science")
+        }
+
+        function test_delete() {
+            open({ downloadName: "lesson.pdf" })
+            const spy = spyOn("deleteRequested")
+            const canceled = spyOn("managementCanceled")
+            mouseClick(control("Delete profile"))
+            waitForPolish(root.Window.window)
+            verify(texts().includes("Wakaba will stop saving lesson.pdf."))
+            const input = root.Window.activeFocusItem as TextBox
+            verify(input)
+            compare(input.Accessible.name, "Type school to confirm")
+            const button = control("Delete school for good")
+            for (const text of ["", "School", "school ", "school"]) {
+                input.text = text
+                compare(button.enabled, text === "school")
+                keyClick(Qt.Key_Return)
+                keyClick(Qt.Key_Enter)
+                compare(spy.count, 0)
+            }
+            page.profileId = "another-id"
+            verify(!page.managing)
+            verify(!button.enabled)
+            waitForPolish(root.Window.window)
+            mouseClick(control("Delete profile"))
+            waitForPolish(root.Window.window)
+            compare(input.text, "")
+            verify(!input.canUndo)
+            input.text = "school"
+            mouseClick(button)
+            compare(spy.count, 1)
+            compare(Array.from(spy.signalArguments[0]), ["another-id", "school"])
+            page.managementBusy = true
+            verify(!button.enabled)
+            page.managementBusy = false
+            page.managementProblem = "Some files could not be removed. Try again."
+            verify(texts().includes(page.managementProblem))
+            waitForPolish(root.Window.window)
+            mouseClick(button)
+            compare(spy.count, 2)
+            keyClick(Qt.Key_Escape)
+            compare(canceled.count, 1)
+            verify(control("Delete profile").visualFocus)
+        }
 
         function test_durationText_data() {
             return [{ minutes: 0, text: "Never" }, { minutes: 1, text: "1 minute" },
@@ -73,6 +195,7 @@ Item {
 
         function test_lockTimes() {
             open()
+            options()
             compare(all(item => item instanceof ChoiceList).length, 0)
             mouseClick(control("Lock after no use"))
             waitForPolish(root.Window.window)
@@ -92,6 +215,7 @@ Item {
 
         function test_lockTimesByKeyboard() {
             open()
+            options()
             control("Lock after no use").forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Return)
             verify(control("15 minutes").visualFocus)
@@ -118,6 +242,7 @@ Item {
         }
         function test_switches(data) {
             open()
+            options()
             verify(page[data.property])
             mouseClick(control(data.words))
             verify(!page[data.property])
@@ -130,6 +255,7 @@ Item {
 
         function test_accessibleSwitchUsesTheSettingRequest() {
             open()
+            options()
             const spy = spyOn("lockWithComputerRequested")
             control(sleepWords).Accessible.toggleAction()
             compare(spy.count, 1)
@@ -162,6 +288,7 @@ Item {
 
         function test_supportedProfileSettingsAndInlineFailure() {
             open({ showComputerLock: false })
+            options()
             compare(all((item) => item instanceof T.AbstractButton
                                   && item.Accessible.name === sleepWords).length, 0)
             page.lockProblem = "This setting could not be saved. Try again."
@@ -232,6 +359,7 @@ Item {
 
         function test_headingAndTimes() {
             open({ timesOpen: true })
+            options()
             compare(all(item => item instanceof FlatButton && item.glyph === "close").length, 0)
             const link = control("Lock after no use")
             const last = control("Never")
@@ -246,6 +374,7 @@ Item {
         }
         function test_layout(data) {
             open()
+            options()
             page.timesOpen = true
             page.width = data.width
             page.height = data.height
