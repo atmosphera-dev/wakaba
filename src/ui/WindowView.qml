@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Layouts
 
 import "Geometry.js" as Geometry
+import "Words.js" as Words
 
 // Everything in a browser window. It shows what it is given and reports what the
 // kid wants; it does nothing about it by itself.
@@ -236,7 +237,7 @@ FocusScope {
     readonly property color base: chrome.base
     readonly property string modeName: {
         if (covered || kind === Theme.WindowKind.NoProfile)
-            return qsTr("No profile: nothing kept")
+            return qsTr("No profile: nothing saved")
         if (kind === Theme.WindowKind.Guest)
             return width < 700 ? qsTr("Guest") : qsTr("Guest: kept until you close this window")
         if (locked)
@@ -254,7 +255,7 @@ FocusScope {
         case Theme.WindowKind.Guest:
             return qsTr("Kept in memory until you close this window")
         default:
-            return qsTr("Nothing about the sites you visit is kept, not even until you close the tab")
+            return Words.noProfileExplanation()
         }
     }
 

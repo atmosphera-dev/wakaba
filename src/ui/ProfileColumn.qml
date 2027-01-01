@@ -13,6 +13,7 @@ Rectangle {
     id: column
 
     required property var entries
+    readonly property var profiles: entries.filter(entry => entry.kind === Theme.WindowKind.Profiles)
     property bool alternatePlace: false
     readonly property var guest: entries.find(entry => entry.kind === Theme.WindowKind.Guest)
     readonly property var none: entries.find(entry => entry.kind === Theme.WindowKind.NoProfile)
@@ -82,7 +83,7 @@ Rectangle {
                 Repeater {
                     id: list
 
-                    model: column.entries.filter(entry => entry.kind === Theme.WindowKind.Profiles)
+                    model: column.profiles
                     ProfileButton {
                         id: profile
 
@@ -134,13 +135,14 @@ Rectangle {
             Accessible.onToggleAction: if (other) column.chosen(other.kind, other.name)
         }
         Rectangle {
-            visible: column.canLockAll
+            visible: column.profiles.length > 0
             color: Theme.line
             Layout.fillWidth: true
             Layout.preferredHeight: 1
         }
         FlatButton {
-            visible: column.canLockAll
+            visible: column.profiles.length > 0
+            enabled: column.canLockAll
             glyph: "lock"
             label: qsTr("Lock all")
             tip: label

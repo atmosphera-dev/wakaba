@@ -102,12 +102,12 @@ Item {
                     "Back", "Forward", "Reload", "Address", "Close school", "Site records", "Settings"
                 ].concat(book) },
                 { tag: "no profile", frame: 5, controls: [
-                    "No profile", "school", "personal", "general", "Add profile",
+                    "No profile", "school", "personal", "general", "Add profile", "Lock all",
                     "Night sky", "Close Night sky", "Moon phases", "Close Moon phases", "Add tab",
-                    "No profile: nothing kept", "Menu", "Back", "Forward", "Reload", "Address", "Settings", "Open", "Dismiss"
+                    "No profile: nothing saved", "Menu", "Back", "Forward", "Reload", "Address", "Settings", "Open", "Dismiss"
                 ].concat(book) },
                 { tag: "guest", frame: 6, controls: [
-                    "Guest", "school", "personal", "general", "Add profile",
+                    "Guest", "school", "personal", "general", "Add profile", "Lock all",
                     "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
                     "Back", "Forward", "Reload", "Address", "Close Guest", "Site records", "Settings",
                     "Fold between page and source"
@@ -181,7 +181,7 @@ Item {
             window.hasSettings = false
             window.canLockAll = false
             verify(!names().includes("Settings"))
-            verify(!names().includes("Lock all"))
+            verify(!named("Lock all").enabled)
             verify(names().includes("Menu"))
             window.toggleMenu()
             tryVerify(() => menuTexts().length > 0)
@@ -190,7 +190,7 @@ Item {
             window.toggleMenu()
             tryVerify(() => menuTexts().length === 0)
             window.canLockAll = true
-            verify(names().includes("Lock all"))
+            verify(named("Lock all").enabled)
             window.hasSettings = true
             keyClick(Qt.Key_F10)
             tryVerify(() => menuTexts().includes("Settings"))
@@ -686,11 +686,11 @@ Item {
             open(5)
             const bar = () => Finder.all(window, (item) => item instanceof InfoBar)[0]
             verify(bar())
-            mouseClick(named("No profile: nothing kept"))
+            mouseClick(named("No profile: nothing saved"))
             verify(!bar())
             keyClick(Qt.Key_Tab)
-            mouseClick(named("No profile: nothing kept"))
-            compare(bar().text, "Nothing about the sites you visit is kept, not even until you close the tab")
+            mouseClick(named("No profile: nothing saved"))
+            compare(bar().text, "Nothing about your visits is saved. Back and Forward work until you close the tab.")
         }
 
         function test_popupNotice() {

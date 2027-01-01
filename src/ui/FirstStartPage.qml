@@ -6,6 +6,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
+import "Words.js" as Words
+
 LeafPane {
     id: page
 
@@ -105,7 +107,7 @@ LeafPane {
         Option {
             heading: qsTr("No profile")
             picture: ProfileIcons.picture(page.noProfileIcon, 44)
-            description: qsTr("Nothing about the sites you visit is kept, not even until you close the tab.")
+            description: Words.noProfileExplanation()
             action: LeafButton {
                 text: qsTr("Use no profile")
                 onClicked: page.noProfileChosen()

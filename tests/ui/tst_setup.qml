@@ -78,6 +78,7 @@ Item {
             const logo = all(item => item instanceof Brand)[0]
             compare(logo.status, Image.Ready)
             compare(logo.Accessible.name, "Wakaba")
+            verify(texts().includes("Nothing about your visits is saved. Back and Forward work until you close the tab."))
             verify(named("Create a profile").visualFocus)
             const spy = spyOn(data.name)
             mouseClick(named(data.tag))

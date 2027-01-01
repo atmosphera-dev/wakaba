@@ -84,17 +84,20 @@ Item {
         }
 
         function test_lockAllAvailability_data() {
-            return [{ tag: "wide", width: 1440 }, { tag: "slim", width: 900 }]
+            return [{ tag: "wide", width: 1440 }, { tag: "slim", width: 720 }]
         }
         function test_lockAllAvailability(data) {
             root.width = data.width
             const lockAll = () => Finder.all(column, (item) => item instanceof FlatButton
                                                                && item.label === "Lock all")[0]
-            verify(lockAll())
+            verify(lockAll().enabled)
             column.canLockAll = false
-            verify(!lockAll())
+            verify(!lockAll().enabled)
+            compare(lockAll().shownInk, Theme.dimInk)
             column.canLockAll = true
-            verify(lockAll())
+            verify(lockAll().enabled)
+            profiles.clear()
+            verify(!lockAll())
         }
 
         function test_profilesFadeAtBothEdges() {

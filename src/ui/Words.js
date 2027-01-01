@@ -3,6 +3,10 @@
 
 .pragma library
 
+function noProfileExplanation() {
+    return qsTr("Nothing about your visits is saved. Back and Forward work until you close the tab.")
+}
+
 // Text as markup, so that nothing in it is taken for a tag.
 function escaped(text) {
     return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
