@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: Copyright 2026 Alex Indigo -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opened</title>
+</head>
+<body>
+<h1>Opened page</h1>
+<script>
+opener?.postMessage("the opened page", "*")
+addEventListener("click", () => close())
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Looping</title>
+<link rel="icon" href="data:,">
+</head><body>
+<p>Runs what it is told to by the page around it.</p>
+<script>
+const say = what => fetch('/say?' + encodeURIComponent(what));
+onmessage = event => setTimeout(event.data);
+say('frame ready');
+</script>
+</body></html>

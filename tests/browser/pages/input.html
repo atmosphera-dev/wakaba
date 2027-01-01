@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<meta charset="utf-8">
+<style>
+body { margin: 0; height: 3000px; background: #ffffff; font: 16px sans-serif }
+body > * { position: absolute; margin: 0; box-sizing: border-box }
+#button { left: 20px; top: 20px; width: 100px; height: 40px }
+#lamp { left: 140px; top: 20px; width: 40px; height: 40px; background: #808080 }
+#text { left: 20px; top: 80px; width: 200px; height: 70px }
+#word { left: 20px; top: 160px }
+#link { left: 20px; top: 200px; width: 100px; height: 30px; background: #ffff00 }
+#choice { left: 20px; top: 240px; width: 160px; height: 30px }
+#stripe { left: 300px; top: 100px; width: 50px; height: 100px; background: #c01020 }
+option { background: #00a000; color: #ffffff }
+</style>
+<button id="button">Button</button>
+<div id="lamp"></div>
+<textarea id="text"></textarea>
+<p id="word">volcano</p>
+<a id="link" href="#there">link</a>
+<select id="choice"><option>one</option><option>two</option><option>three</option></select>
+<div id="stripe"></div>
+<script>
+const say = what => fetch('/say?' + encodeURIComponent(what));
+const on = (id, type, handler) => document.getElementById(id).addEventListener(type, handler);
+on('button', 'click', event => {
+    document.getElementById('lamp').style.background = '#00a000';
+    say('click ' + event.detail);
+});
+on('text', 'input', event => say('text ' + event.target.value));
+on('text', 'compositionupdate', event => say('composing ' + event.data));
+on('word', 'dblclick', () => say('selected ' + getSelection().toString().trim()));
+on('choice', 'change', event => say('chosen ' + event.target.value));
+addEventListener('scrollend', () => say('scrolled to ' + scrollY));
+addEventListener('load', () => say('ready'));
+</script>

@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Deep</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #ffffff; font: 16px/24px sans-serif }
+p { margin: 100px 20px }
+</style>
+</head><body>
+<script>
+// A long source that starts far below, of something at the top of the page.
+const words = count => Array.from({ length: count }, (_, i) => `<b>word${i}</b> `).join('');
+document.body.insertAdjacentHTML('afterbegin',
+    `<header>${'<i></i>'.repeat(60)}</header><p>${words(60)}</p>`);
+addEventListener('load', () => fetch('/say?ready'));
+</script>
+</body></html>

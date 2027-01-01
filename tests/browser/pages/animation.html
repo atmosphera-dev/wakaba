@@ -1,0 +1,19 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<meta charset="utf-8">
+<style>
+body { margin: 0; background: #ffffff }
+#marker { position: fixed; top: 100px; left: 0; width: 20px; height: 20px; background: #c01020 }
+</style>
+<div id="marker"></div>
+<script>
+const marker = document.getElementById('marker');
+const move = time => {
+    marker.style.transform = `translateX(${Math.floor(time / 5) % 400}px)`;
+    requestAnimationFrame(move);
+};
+requestAnimationFrame(move);
+</script>

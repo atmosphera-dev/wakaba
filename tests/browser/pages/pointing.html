@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Pointing</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; height: 2000px; background: #ffffff; font: 16px/20px sans-serif }
+body > * { position: absolute; margin: 0; box-sizing: border-box; left: 20px }
+h1 { top: 20px; width: 200px; height: 40px; line-height: 40px; background: #ffd0d0 }
+p { top: 80px; width: 200px; height: 40px; background: #d0ffd0 }
+a { display: inline-block; width: 60px; background: #ffff80 }
+svg { top: 140px }
+iframe { top: 220px; border: 3px solid #808080; padding: 5px; width: 200px; height: 80px }
+wakaba-card { top: 320px; width: 200px; height: 40px }
+</style>
+</head><body>
+<h1 style="COLOR:#203040 ;;  font-size : 30px">Heading</h1>
+<p>Text with a <a href="#x">link</a> inside.</p>
+<svg width="200" height="60"><rect width="200" height="60" fill="#d0d0ff"/><circle cx="100" cy="30" r="20" fill="#4040ff"/></svg>
+<iframe srcdoc="<style>body { margin: 0 } b { position: absolute; left: 10px; top: 10px; width: 100px; height: 30px; background: #ffa0ff }</style><b>framed</b>"></iframe>
+<wakaba-card></wakaba-card>
+<script>
+const root = document.querySelector('wakaba-card').attachShadow({ mode: 'open' });
+root.innerHTML = '<i style="display: block; height: 40px; background: #a0ffff">shadowed</i>';
+addEventListener('load', () => fetch('/say?ready'));
+</script>
+</body></html>

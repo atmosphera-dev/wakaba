@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<meta charset="utf-8">
+<style>
+body { margin: 0; background: #ffff00 }
+body > * { position: absolute; left: 20px; width: 200px; height: 40px; box-sizing: border-box }
+#text { top: 20px }
+#button { top: 80px }
+#rich { top: 140px }
+#large { top: 200px }
+#mixed { top: 260px; margin: 0 }
+#picture { top: 320px; width: 60px }
+</style>
+<textarea id="text"></textarea>
+<button id="button">Copy text</button>
+<button id="rich">Copy all kinds</button>
+<button id="large">Copy a lot</button>
+<p id="mixed">mol<b>ten</b></p>
+<img id="picture" alt="" src="/picture.png">
+<script>
+// Pastes are reported as kind, length in bytes and SHA-256, so that a large one fits.
+const say = what => fetch('/say?' + encodeURIComponent(what));
+const report = async (kind, bytes) => {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hex = [...hash].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    await say(`pasted ${kind} ${bytes.byteLength} ${hex}`);
+};
+const encoded = text => new TextEncoder().encode(text);
+const picture = async color => {
+    const canvas = new OffscreenCanvas(60, 40);
+    const context = canvas.getContext('2d');
+    context.fillStyle = color;
+    context.fillRect(0, 0, 60, 40);
+    return canvas.convertToBlob({ type: 'image/png' });
+};
+const on = (id, copy) => document.getElementById(id).addEventListener('click', async () => {
+    try {
+        await copy();
+        say(id + ' copied');
+    } catch (error) {
+        say(id + ' failed ' + error);
+    }
+});
+let count = 0;
+on('button', () => navigator.clipboard.writeText('Вулкан ' + ++count));
+on('large', () => navigator.clipboard.writeText('Огонь '.repeat(480000)));
+on('rich', () => navigator.clipboard.write([new ClipboardItem({
+    'text/plain': new Blob(['volcano'], { type: 'text/plain' }),
+    'text/html': new Blob(['<b>volcano</b>'], { type: 'text/html' }),
+    'image/png': picture('#ff0000'),
+})]));
+document.addEventListener('paste', async event => {
+    event.preventDefault();
+    const data = event.clipboardData;
+    const waiting = [];
+    for (const kind of ['text/plain', 'text/html']) {
+        if (data.types.includes(kind))
+            waiting.push(report(kind, encoded(data.getData(kind))));
+    }
+    for (const file of data.files)
+        waiting.push(file.arrayBuffer().then(bytes => report(file.type, bytes)));
+    await Promise.all(waiting);
+    say('pasted all');
+});
+addEventListener('load', () => {
+    document.getElementById('text').focus();
+    say('ready');
+});
+</script>

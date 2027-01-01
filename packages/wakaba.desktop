@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Wakaba
+Comment=A privacy focused browser for learning how the web and browsers work
+Exec=/usr/local/bin/wakaba %u
+TryExec=/usr/local/bin/wakaba
+Icon=wakaba
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=wakaba
+StartupNotify=true

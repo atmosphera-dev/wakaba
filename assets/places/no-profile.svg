@@ -1,0 +1,16 @@
+<!-- SPDX-FileCopyrightText: Copyright 2027 Alex Indigo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#27bcd1"/><stop offset="1" stop-color="#07609c"/>
+    </linearGradient>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fffdf2"/><stop offset="1" stop-color="#ffe1ac"/>
+    </linearGradient>
+    <path id="person" d="M16 111C17 86 47 92 48 76L48 72Q39 65 38 56C31 55 30 40 36 41C33 4 95 4 92 41C98 40 97 55 90 56Q89 65 80 72L80 76C81 92 111 86 112 111Q112 116 106 116H22Q16 116 16 111Z"/>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="url(#sky)"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#person" y="4" fill="#064478"/>
+  <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#person" fill="url(#ivory)"/>
+</svg>

@@ -1,0 +1,52 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<meta charset="utf-8">
+<title>Downloads</title>
+<style>
+body { margin: 0; background: #ffffff }
+#start { display: block; width: 200px; height: 100px; background: #00a000 }
+</style>
+<script>
+document.cookie = 'kid=1; path=/';
+const bytes = new Uint8Array(5000).map((_, i) => i * 7);
+const blob = () => URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+const data = () => 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bytes));
+const query = new URLSearchParams(location.search);
+const target = query.get('target') ?? '/file';
+const start = document.createElement('a');
+start.id = 'start';
+const run = action => {
+    start.href = '#';
+    start.onclick = event => {
+        event.preventDefault();
+        action();
+    };
+};
+const click = (href, name) => Object.assign(document.createElement('a'), { href, download: name }).click();
+({
+    link: () => Object.assign(start, { href: target, download: 'volcano.bin' }),
+    visit: () => start.href = target,
+    blob: () => Object.assign(start, { href: blob(), download: 'volcano.bin' }),
+    blobVisit: () => start.href = blob(),
+    data: () => Object.assign(start, { href: data(), download: 'volcano.bin' }),
+    script: () => run(() => click(blob(), 'volcano.bin')),
+    form: () => run(() => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = target;
+        document.body.append(form);
+        form.submit();
+    }),
+    frame: () => run(() => document.body.append(Object.assign(document.createElement('iframe'), { src: target }))),
+    three: () => run(() => ['one', 'two', 'three'].forEach(name => click('/file?' + name, name + '.bin'))),
+    closing: () => {
+        start.href = target;
+        fetch('/hold').then(() => close());
+    },
+})[query.get('kind')]();
+addEventListener('DOMContentLoaded', () => document.body.append(start));
+setInterval(() => fetch('/tick'), 50);
+</script>
