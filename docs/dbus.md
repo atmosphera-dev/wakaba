@@ -58,7 +58,7 @@ runs. Nothing changes while it doesn't.
 |---|---|
 | `app.atmosphera.Wakaba1.Error.UnknownPlace` | There is no place with this id, perhaps not any more. Nothing was opened, and nothing opens in another place instead |
 | `app.atmosphera.Wakaba1.Error.CannotStart` | Wakaba doesn't run and couldn't be started from the bus, for example because the bus knows neither `WAYLAND_DISPLAY` nor `DISPLAY`. Nothing was opened, and nothing opens later. A program with a window of its own knows the screen: it can start `wakaba --place ID ADDRESS` |
-| `org.freedesktop.DBus.Error.InvalidArgs` | The size isn't more than 0, or the address is longer than 128 KiB |
+| `org.freedesktop.DBus.Error.InvalidArgs` | The size isn't more than 0, the address is longer than 128 KiB, or the activation token is longer than 1 KiB. Nothing was opened |
 
 ## Try it
 
