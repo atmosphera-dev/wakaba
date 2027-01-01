@@ -70,7 +70,7 @@ Item {
             for (const id of ["bunny", "open-book"]) {
                 window.profilePicture = ProfileIcons.picture(id, 42)
                 compare(part(ProfileColumn).color, ProfileIcons.base(id))
-                compare(part(ProfileColumn).selectedFill, ProfileIcons.deep(id))
+                compare(part(ProfileColumn).selectedBorder, ProfileIcons.deep(id))
             }
             window.kind = Theme.WindowKind.NoProfile
             compare(window.base, ProfileIcons.base("no-profile"))
@@ -266,6 +266,10 @@ Item {
         // Nothing inside the locked profile is visible.
         function test_lockedProfile() {
             open(4)
+            const large = Finder.all(part(LockPage), it => it instanceof RoundedPicture)[0]
+            const small = named("personal").contentItem
+            verify(small.grayscale && !large.grayscale)
+            verify(named("personal").selected)
             compare(names().sort(), [
                 "About Wakaba",
                 "Add profile", "school", "personal", "general", "Lock all",

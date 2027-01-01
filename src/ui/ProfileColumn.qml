@@ -18,7 +18,7 @@ Rectangle {
     readonly property var none: entries.find(entry => entry.kind === Theme.WindowKind.NoProfile)
     readonly property bool showGuest: Boolean(guest?.selected) !== alternatePlace
     property bool canLockAll: false
-    property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
+    property color selectedBorder: Theme.deepColor(Theme.WindowKind.Profiles)
 
     signal chosen(int kind, string name)
     signal markPressed(bool byKeyboard)
@@ -94,7 +94,7 @@ Rectangle {
                         locked: modelData.locked
                         lockProgress: modelData.lockProgress
                         selected: modelData.selected
-                        selectedFill: column.selectedFill
+                        selectedBorder: column.selectedBorder
                         onClicked: column.chosen(modelData.kind, handle)
                         onSelectedChanged: if (selected)
                                                Qt.callLater(area.revealSelection)
@@ -124,7 +124,7 @@ Rectangle {
             handle: shown?.name ?? ""
             picture: shown?.picture ?? ""
             selected: shown?.selected ?? false
-            selectedFill: column.selectedFill
+            selectedBorder: column.selectedBorder
             passwordProfile: false
             locked: false
             lockProgress: ProfileButton.LockProgress.Done

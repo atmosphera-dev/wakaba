@@ -21,10 +21,11 @@ private slots:
     void loadsWithoutAFile();
     void refusesOtherPlaces();
     void roundsCorners();
+    void grayscaleKeepsAlpha();
     void paintsNothingWithoutAPicture();
 
 private:
-    static QImage painted(const QUrl &source);
+    static QImage painted(const QUrl &source, bool grayscale = false);
 
     QTemporaryDir m_folder;
     QUrl m_red;
@@ -40,12 +41,13 @@ void TestRoundedPicture::initTestCase()
     m_red = QUrl::fromLocalFile(path);
 }
 
-QImage TestRoundedPicture::painted(const QUrl &source)
+QImage TestRoundedPicture::painted(const QUrl &source, bool grayscale)
 {
     RoundedPicture picture;
     picture.setSize({40, 40});
     picture.setSource(source);
     picture.setRadius(12);
+    picture.setGrayscale(grayscale);
     QImage image(40, 40, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter painter(&image);
@@ -90,6 +92,26 @@ void TestRoundedPicture::roundsCorners()
         QCOMPARE(image.pixelColor(corner).alpha(), 0);
     for (const QPoint inside : {QPoint(20, 20), QPoint(20, 0), QPoint(0, 20), QPoint(39, 20)})
         QCOMPARE(image.pixelColor(inside), QColor(Qt::red));
+}
+
+void TestRoundedPicture::grayscaleKeepsAlpha()
+{
+    QImage input(40, 40, QImage::Format_ARGB32);
+    input.fill(QColor(240, 60, 20, 128));
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(input.save(&buffer, "PNG"));
+    const auto source = pictureAddress(png);
+    const auto gray = painted(source, true);
+    const auto center = gray.pixelColor(20, 20);
+    QCOMPARE(center.alpha(), 128);
+    QCOMPARE(center.red(), center.green());
+    QCOMPARE(center.green(), center.blue());
+    QVERIFY(center.red() > 20 && center.red() < 240);
+    QCOMPARE(gray.pixelColor(0, 0).alpha(), 0);
+    QVERIFY(!painted(source).isGrayscale());
+    QVERIFY(painted(m_red, true).isGrayscale());
 }
 
 void TestRoundedPicture::paintsNothingWithoutAPicture()

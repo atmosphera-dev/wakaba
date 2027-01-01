@@ -309,7 +309,7 @@ FocusScope {
 
             entries: view.profileEntries
             color: view.base
-            selectedFill: view.deep
+            selectedBorder: view.deep
             canLockAll: view.canLockAll
             onMarkPressed: (byKeyboard) => view.aboutRequested(byKeyboard)
             Layout.rowSpan: 2
