@@ -29,6 +29,8 @@ struct BrowsingContext::Native
     // Empty where nobody needs to know.
     std::function<void()> activity;
     std::function<void()> pageChange;
+    // Whether what a site has stored is damaged. Empty where nothing is kept on disk.
+    std::function<void(const QUrl &site, std::function<void(bool isDamaged)>)> damageAsked;
     // Once there is a context.
     std::unique_ptr<ListsWatcher> lists;
 };

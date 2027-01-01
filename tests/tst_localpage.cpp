@@ -13,7 +13,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 const QList<LocalPage> AllPages{
-        LocalPage::NotAnAddress, LocalPage::NoSuchPlace, LocalPage::NoAnswer,
+        LocalPage::NotAnAddress, LocalPage::NoSuchPlace, LocalPage::NoAnswer, LocalPage::Damaged,
         LocalPage::NotSafe,      LocalPage::Blocked,     LocalPage::Stopped,
 };
 
@@ -102,7 +102,8 @@ void TestLocalPage::needsNothingFromOutside()
 void TestLocalPage::saysWhatItIsAbout()
 {
     QVERIFY(localPage(LocalPage::NotAnAddress).contains(u"<h1>That is not an address</h1>"_s));
-    for (const LocalPage page : {LocalPage::NoSuchPlace, LocalPage::NoAnswer, LocalPage::NotSafe})
+    for (const LocalPage page :
+         {LocalPage::NoSuchPlace, LocalPage::NoAnswer, LocalPage::Damaged, LocalPage::NotSafe})
         QVERIFY(articleOf(localPage(page, Details)).contains(u"fieldbook.example"_s));
     // Where there is nothing to go back to, there is no link.
     LocalPageDetails blocked = Details;

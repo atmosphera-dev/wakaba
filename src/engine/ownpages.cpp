@@ -146,6 +146,8 @@ QString nameOf(LocalPage page)
         return u"no-such-place"_s;
     case LocalPage::NoAnswer:
         return u"no-answer"_s;
+    case LocalPage::Damaged:
+        return u"damaged"_s;
     case LocalPage::NotSafe:
         return u"not-safe"_s;
     case LocalPage::Blocked:
@@ -384,6 +386,7 @@ void OwnPages::cancel()
 
 void OwnPages::giveUp()
 {
+    ++m_question;
     m_coming = false;
     m_redirecting = false;
 }
@@ -528,7 +531,15 @@ bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
     }
     giveUp();
     const auto page = pageAbout(problem);
-    if (page && !linkTarget(address).isEmpty()) {
+    // Alloy says the same when what the site has stored is damaged, and when a firewall refuses.
+    if (problem == ERR_NETWORK_ACCESS_DENIED && !linkTarget(address).isEmpty()) {
+        m_coming = true;
+        m_callbacks.damageAsked(address, [this, question = m_question, address](bool isDamaged) {
+            // Not when the kid is somewhere else by now.
+            if (question == m_question)
+                show(isDamaged ? LocalPage::Damaged : LocalPage::NoAnswer, address);
+        });
+    } else if (page && !linkTarget(address).isEmpty()) {
         show(*page, address);
     } else {
         setShown(false, true);

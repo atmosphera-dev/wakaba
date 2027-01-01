@@ -1183,14 +1183,15 @@ class Profiles(unittest.TestCase):
         self.pages.said.clear()
         wakaba.send("open", name="school", url=self.pages.address(SITE))
         end = time.monotonic() + PATIENCE
-        while not (page := self.page(wakaba))["stopped"] or page["loading"]:
+        while (page := self.page(wakaba))["title"] != "Damaged site records" or page["loading"]:
             self.assertLess(time.monotonic(), end, page)
             time.sleep(0.05)
         # It says so once, and doesn't go on trying.
         for _ in range(30):
             time.sleep(0.1)
             page = self.page(wakaba)
-            self.assertTrue(page["stopped"])
+            self.assertEqual(page["title"], "Damaged site records")
+            self.assertTrue(page["own"])
             self.assertFalse(page["loading"])
         self.assertEqual(self.pages.said, [])
         # Locking and unlocking doesn't help it, and does no harm.

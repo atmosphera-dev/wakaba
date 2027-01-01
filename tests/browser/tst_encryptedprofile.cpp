@@ -970,6 +970,29 @@ private slots:
         QTEST(done.join(u' '), "done");
     }
 
+    void knowsWhatIsDamaged()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        const auto &asked = setup.profile.context()->native().damageAsked;
+        QVERIFY(asked);
+        QList<bool> answers;
+        const auto ask = [&] {
+            asked(QUrl(u"https://a.example/"_s), [&](bool isDamaged) { answers << isDamaged; });
+        };
+        setup.alloy->holdListings = true;
+        for (const auto result :
+             {ALLOY_SETTINGS_INTEGRITY, ALLOY_SETTINGS_OK, ALLOY_SETTINGS_CANCELLED}) {
+            ask();
+            setup.alloy->answerListings(result);
+        }
+        QCOMPARE(answers, QList<bool>({true, false, false}));
+        setup.alloy->acceptListings = false;
+        ask();
+        QCOMPARE(answers.size(), 4);
+        QVERIFY(!answers.last());
+    }
+
     void lockedProfileHasNoSettings()
     {
         Setup setup;

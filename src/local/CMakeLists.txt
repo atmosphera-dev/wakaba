@@ -18,6 +18,7 @@ qt_add_resources(wakaba_local wakaba_local_pages
     PREFIX /wakaba/local
     FILES
         pages/blocked.html
+        pages/damaged.html
         pages/no-answer.html
         pages/no-such-place.html
         pages/not-an-address.html

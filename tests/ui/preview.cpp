@@ -38,6 +38,7 @@ bool writePages(const QDir &folder)
             {u"not-an-address"_s, localPage(LocalPage::NotAnAddress)},
             {u"no-such-place"_s, localPage(LocalPage::NoSuchPlace, misspelled)},
             {u"no-answer"_s, localPage(LocalPage::NoAnswer, site)},
+            {u"damaged"_s, localPage(LocalPage::Damaged, site)},
             {u"not-safe"_s, localPage(LocalPage::NotSafe, site)},
             {u"blocked"_s, localPage(LocalPage::Blocked, site)},
             {u"stopped"_s, localPage(LocalPage::Stopped, site)},

@@ -47,6 +47,8 @@ QString fileName(LocalPage page)
         return u"no-such-place"_s;
     case LocalPage::NoAnswer:
         return u"no-answer"_s;
+    case LocalPage::Damaged:
+        return u"damaged"_s;
     case LocalPage::NotSafe:
         return u"not-safe"_s;
     case LocalPage::Blocked:
