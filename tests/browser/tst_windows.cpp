@@ -1468,7 +1468,7 @@ private slots:
         QCOMPARE(p.server.requests(), QStringList());
     }
 
-    // What a click wouldn't follow can't be opened from the menu either.
+    // What a click wouldn't follow can't be opened or copied from the menu either.
     void linksThatLeadNowhere_data()
     {
         QTest::addColumn<int>("y");
@@ -1483,6 +1483,7 @@ private slots:
         QVERIFY(window && showLinks(window));
         QVERIFY(openLinkMenu(window, y));
         QVERIFY(!Window(window->window()).menuEntry(u"Open in new tab"_s));
+        QVERIFY(!Window(window->window()).menuEntry(u"Copy link"_s));
         QTest::keyClick(window->window(), Qt::Key_Escape);
     }
 };
