@@ -3,8 +3,12 @@
 
 .pragma library
 
+function guestExplanation() {
+    return qsTr("Sites can store things here until you close this window. Then it's all gone.")
+}
+
 function noProfileExplanation() {
-    return qsTr("Nothing about your visits is saved. Back and Forward work until you close the tab.")
+    return qsTr("Sites can't store anything here, not even while the tab is open.")
 }
 
 // Text as markup, so that nothing in it is taken for a tag.

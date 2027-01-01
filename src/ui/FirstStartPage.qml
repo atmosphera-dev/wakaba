@@ -97,7 +97,7 @@ LeafPane {
         Option {
             heading: qsTr("Guest")
             picture: ProfileIcons.picture(page.guestIcon, 44)
-            description: qsTr("Kept in memory until you close this window, then gone.")
+            description: qsTr("%1 Use Guest if you need to sign in.").arg(Words.guestExplanation())
             action: LeafButton {
                 text: qsTr("Use Guest")
                 onClicked: page.guestChosen()
@@ -107,7 +107,7 @@ LeafPane {
         Option {
             heading: qsTr("No profile")
             picture: ProfileIcons.picture(page.noProfileIcon, 44)
-            description: Words.noProfileExplanation()
+            description: qsTr("%1 Use this if you're just reading.").arg(Words.noProfileExplanation())
             action: LeafButton {
                 text: qsTr("Use no profile")
                 onClicked: page.noProfileChosen()

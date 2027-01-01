@@ -454,7 +454,7 @@ private slots:
         QVERIFY(isGuest(guest));
         QVERIFY(Window(guest).view->isEmpty());
         QVERIFY(question(guest, u"Guest starts fresh in every window."_s));
-        QVERIFY(question(guest, u"Kept in memory until you close this window"_s));
+        QVERIFY(question(guest, u"Sites can store things here until you close this window. Then it's all gone."_s));
         // It is there a little later than the window.
         QTRY_VERIFY(Window(guest).view->context());
         const QPointer<BrowsingContext> context = Window(guest).view->context();
