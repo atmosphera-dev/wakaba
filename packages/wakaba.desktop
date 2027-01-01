@@ -9,6 +9,6 @@ TryExec=/usr/local/bin/wakaba
 Icon=wakaba
 Terminal=false
 Categories=Network;WebBrowser;
-MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
 StartupWMClass=wakaba
 StartupNotify=true
