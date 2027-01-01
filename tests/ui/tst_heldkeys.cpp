@@ -112,6 +112,37 @@ private slots:
         QVERIFY(!other.isHeld());
     }
 
+    // Both were pressed before the window got the keyboard.
+    void oneOfTwoFromBefore_data()
+    {
+        QTest::addColumn<int>("first");
+        QTest::addColumn<int>("second");
+        QTest::newRow("Alt first") << int(Qt::Key_Alt) << int(Qt::Key_Super_L);
+        QTest::newRow("Super first") << int(Qt::Key_Super_L) << int(Qt::Key_Alt);
+        QTest::newRow("Meta first") << int(Qt::Key_Meta) << int(Qt::Key_Alt);
+    }
+
+    void oneOfTwoFromBefore()
+    {
+        QFETCH(int, first);
+        QFETCH(int, second);
+        KeyWindow window;
+        OtherPlaceKey other;
+        QTest::keyPress(&window, Qt::Key_A, Qt::AltModifier | Qt::MetaModifier);
+        HeldKeys::instance().look();
+        const bool isKnown =
+                QGuiApplication::queryKeyboardModifiers() == (Qt::AltModifier | Qt::MetaModifier);
+        QTest::keyRelease(&window, Qt::Key_A);
+        if (!isKnown)
+            QSKIP("This platform asks the real keyboard");
+        QVERIFY(other.isHeld());
+        send(window, QEvent::KeyRelease, first, 7);
+        QVERIFY(other.isHeld());
+        QCOMPARE(HeldKeys::instance().isAltHeld(), first != Qt::Key_Alt);
+        send(window, QEvent::KeyRelease, second, 8);
+        QVERIFY(!other.isHeld());
+    }
+
     void letGoElsewhere()
     {
         KeyWindow window;

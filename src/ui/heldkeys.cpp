@@ -62,8 +62,15 @@ void HeldKeys::note(const QKeyEvent &event)
     const quint32 place = event.nativeScanCode() ? event.nativeScanCode() : quint32(event.key());
     if (event.type() == QEvent::KeyPress)
         m_down.insert(place, event.key() == Qt::Key_Alt);
-    else if (!m_down.remove(place))
-        m_altBefore = m_superBefore = false;
+    else if (!m_down.remove(place)) {
+        // With Shift, Alt can be called Meta, too: then it could be either of them.
+        const bool both = m_altBefore && m_superBefore;
+        const bool isAlt = event.key() == Qt::Key_Alt;
+        const bool isEither =
+                event.key() == Qt::Key_Meta && event.modifiers().testFlag(Qt::ShiftModifier);
+        m_altBefore = both && !isAlt && !isEither;
+        m_superBefore = both && isAlt;
+    }
     emit changed();
 }
 
