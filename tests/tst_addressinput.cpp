@@ -91,6 +91,12 @@ private slots:
         QTest::newRow("tab in path") << u"host/a\tb"_s;
         QTest::newRow("leading hyphen") << u"-bad.com"_s;
         QTest::newRow("trailing hyphen") << u"bad-.com"_s;
+        QTest::newRow("IPv4, a part too high") << u"192.168.1.300"_s;
+        QTest::newRow("IPv4, too many parts") << u"http://1.2.3.4.5/"_s;
+        QTest::newRow("IPv4, the last of two too high") << u"1.16777216"_s;
+        QTest::newRow("IPv4, no octal number") << u"1.2.3.08"_s;
+        QTest::newRow("name that ends with a number") << u"volcano.1"_s;
+        QTest::newRow("number too high") << u"4294967296"_s;
         QTest::newRow("empty label") << u"a..b"_s;
         QTest::newRow("leading dot") << u".com"_s;
         QTest::newRow("trailing dot") << u"example.com."_s;

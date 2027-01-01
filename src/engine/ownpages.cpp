@@ -136,6 +136,26 @@ QString closedPage(const QUrl &site, SiteAnswer refusal, const OwnPageAnswers::O
 constexpr auto scheme = "wakaba"_L1;
 constexpr auto closed = "closed"_L1;
 
+// What Wakaba's page is called in its address.
+QString nameOf(LocalPage page)
+{
+    switch (page) {
+    case LocalPage::NotAnAddress:
+        return u"not-an-address"_s;
+    case LocalPage::NoSuchPlace:
+        return u"no-such-place"_s;
+    case LocalPage::NoAnswer:
+        return u"no-answer"_s;
+    case LocalPage::NotSafe:
+        return u"not-safe"_s;
+    case LocalPage::Blocked:
+        return closed;
+    case LocalPage::Stopped:
+        return u"stopped"_s;
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 } // namespace
 
 std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
@@ -152,6 +172,8 @@ std::optional<LocalPage> pageAbout(cef_errorcode_t problem)
     case ERR_FAILED:
     case ERR_NETWORK_CHANGED:
     case ERR_EMPTY_RESPONSE:
+    // The engine doesn't connect to ports that belong to something else than web pages.
+    case ERR_UNSAFE_PORT:
         return LocalPage::NoAnswer;
     default:
         break;
@@ -185,9 +207,7 @@ bool isWorthAnotherScheme(cef_errorcode_t problem)
 
 SiteAnswer OwnPageAnswers::mayShow(const QUrl &address) const
 {
-    return isSameDocument(address, OwnPages::notAnAddress()) || OwnPages::closedSite(address)
-            ? SiteAnswer::Opens
-            : m_sites->page(address);
+    return OwnPages::isOwnAddress(address) ? SiteAnswer::Opens : m_sites->page(address);
 }
 
 void OwnPageAnswers::setOffer(const Offer &offer)
@@ -207,7 +227,6 @@ void OwnPageAnswers::expect(const QString &html)
     const QMutexLocker lock(&m_mutex);
     m_html = html.toUtf8();
     m_redirect.clear();
-    m_answered = false;
 }
 
 void OwnPageAnswers::expectRedirect(const QUrl &destination)
@@ -215,13 +234,6 @@ void OwnPageAnswers::expectRedirect(const QUrl &destination)
     const QMutexLocker lock(&m_mutex);
     m_html.clear();
     m_redirect = destination;
-    m_answered = false;
-}
-
-bool OwnPageAnswers::wasAnswered() const
-{
-    const QMutexLocker lock(&m_mutex);
-    return m_answered;
 }
 
 CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &address)
@@ -237,7 +249,6 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
     if (site) {
         m_closed = address;
         m_refusal = refusal;
-        m_answered = true;
         return new Answer(closedPage(*site, refusal, m_offer).toUtf8());
     }
     if (!m_redirect.isEmpty())
@@ -246,8 +257,7 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
     if (m_html.isEmpty() && isSameDocument(address, OwnPages::notAnAddress()))
         m_html = localPage(LocalPage::NotAnAddress).toUtf8();
     if (m_html.isEmpty())
-        return nullptr;
-    m_answered = true;
+        return OwnPages::isOwnAddress(address) ? new Refusal : nullptr;
     return new Answer(std::exchange(m_html, {}));
 }
 
@@ -255,7 +265,7 @@ OwnPages::OwnPages(Callbacks callbacks) : m_callbacks(std::move(callbacks)) { }
 
 QUrl OwnPages::notAnAddress()
 {
-    return QUrl(u"https://not-an-address.invalid/"_s);
+    return addressOf(LocalPage::NotAnAddress);
 }
 
 void OwnPages::registerScheme(CefRawPtr<CefSchemeRegistrar> registrar)
@@ -264,24 +274,36 @@ void OwnPages::registerScheme(CefRawPtr<CefSchemeRegistrar> registrar)
     registrar->AddCustomScheme(scheme.data(), CEF_SCHEME_OPTION_DISPLAY_ISOLATED);
 }
 
-QUrl OwnPages::closedAddress(const QUrl &site)
+QUrl OwnPages::addressOf(LocalPage page, const QUrl &site)
 {
     QUrl address;
     address.setScheme(scheme);
-    address.setPath(closed);
-    address.setQuery(
-            QString::fromLatin1(QUrl::toPercentEncoding(QString::fromLatin1(site.toEncoded()))),
-            QUrl::StrictMode);
+    address.setPath(nameOf(page));
+    if (!site.isEmpty()) {
+        address.setQuery(
+                QString::fromLatin1(QUrl::toPercentEncoding(QString::fromLatin1(site.toEncoded()))),
+                QUrl::StrictMode);
+    }
     return address;
 }
 
-std::optional<QUrl> OwnPages::closedSite(const QUrl &address)
+std::optional<QUrl> OwnPages::siteOf(const QUrl &address)
 {
-    if (address.scheme() != scheme || address.path() != closed)
+    if (!isOwnAddress(address))
         return std::nullopt;
     const QUrl site = QUrl::fromEncoded(
             QByteArray::fromPercentEncoding(address.query(QUrl::FullyEncoded).toLatin1()));
     return linkTarget(site).isEmpty() ? std::nullopt : std::optional(site);
+}
+
+QUrl OwnPages::closedAddress(const QUrl &site)
+{
+    return addressOf(LocalPage::Blocked, site);
+}
+
+std::optional<QUrl> OwnPages::closedSite(const QUrl &address)
+{
+    return address.path() == closed ? siteOf(address) : std::nullopt;
 }
 
 bool OwnPages::isOwnAddress(const QUrl &address)
@@ -291,9 +313,9 @@ bool OwnPages::isOwnAddress(const QUrl &address)
 
 QString OwnPages::addressToShow(const QUrl &address)
 {
-    if (const std::optional<QUrl> site = closedSite(address))
+    if (const std::optional<QUrl> site = siteOf(address))
         return site->toString(QUrl::FullyEncoded);
-    return isOwnAddress(address) || address == notAnAddress() ? QString() : address.toString();
+    return isOwnAddress(address) ? QString() : address.toString();
 }
 
 QString OwnPages::titleToShow(const QString &title)
@@ -301,7 +323,7 @@ QString OwnPages::titleToShow(const QString &title)
     // Not a page that is called "Wakaba: a word".
     if (!title.startsWith(scheme + u':') || title.contains(u' '))
         return title;
-    const std::optional<QUrl> site = closedSite(QUrl(title));
+    const std::optional<QUrl> site = siteOf(QUrl(title));
     return site ? site->host() : QString();
 }
 
@@ -312,8 +334,7 @@ void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
 
 bool OwnPages::isForSites(const QUrl &address)
 {
-    return !isSameDocument(address, notAnAddress()) && !closedSite(address)
-            && address.host() != backHost && address.host() != placeHost;
+    return !isOwnAddress(address) && address.host() != backHost && address.host() != placeHost;
 }
 
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
@@ -383,12 +404,14 @@ bool OwnPages::allows(const QUrl &address, Source source)
         return false;
     if (source != Source::Wakaba && !isForSites(address))
         return false;
-    const std::optional<QUrl> site = closedSite(address);
-    // The kid came back to it, and by now the site opens.
-    if (site && m_answers->mayShow(*site) == SiteAnswer::Opens) {
-        m_callbacks.followed(*site);
+    // The kid came back to a page about a problem, or wants to see it again. By now the site may
+    // answer, or open.
+    const std::optional<QUrl> about = m_coming ? std::nullopt : siteOf(address);
+    if (about && m_answers->mayShow(*about) == SiteAnswer::Opens) {
+        m_callbacks.followed(*about);
         return false;
     }
+    const std::optional<QUrl> site = closedSite(address);
     const bool isRefused = m_answers->mayShow(address) != SiteAnswer::Opens;
     if (site) {
         OtherPlaces others;
@@ -432,7 +455,6 @@ bool OwnPages::allows(const QUrl &address, Source source)
     if (site || isSameDocument(address, notAnAddress()))
         m_address.clear();
     m_newest = address;
-    m_earlierIsOwn = m_answers->wasAnswered();
     m_underWay = true;
     // Neither could be reached: trying again starts with the first.
     const bool startsAgain =
@@ -449,23 +471,17 @@ bool OwnPages::allows(const QUrl &address, Source source)
 bool OwnPages::arrived(const QUrl &address)
 {
     if (m_newest && (m_newest->isEmpty() || !isSameDocument(*m_newest, address))) {
-        const bool hasBegun = !m_newest->isEmpty();
-        setShown(hasBegun ? m_earlierIsOwn : m_answers->wasAnswered(), false);
+        setShown(isOwnAddress(address), false);
         return false;
     }
     m_newest.reset();
     m_underWay = false;
     giveUp();
-    // Whoever has a hold on the window can empty it, and nobody is asked about that. Then
-    // nothing in it is Wakaba's any more.
-    if (address.scheme() == "about"_L1) {
-        setShown(false, false);
-        return true;
-    }
     m_refusal = m_answers->refusalAt(address);
-    if (!m_answers->wasAnswered())
+    const bool isOwn = isOwnAddress(address);
+    if (!isOwn)
         setAttempts({}, {});
-    setShown(m_answers->wasAnswered(), false);
+    setShown(isOwn, false);
     return true;
 }
 
@@ -481,7 +497,7 @@ bool OwnPages::failed(cef_errorcode_t problem, const QUrl &address)
         return true;
     m_underWay = false;
     // Never in a circle.
-    if ((m_coming && !m_redirecting) || m_answers->wasAnswered()) {
+    if ((m_coming && !m_redirecting) || isOwnAddress(address)) {
         reset();
         return false;
     }
@@ -511,10 +527,9 @@ void OwnPages::setShown(bool ownPage, bool engineMessage)
 void OwnPages::show(LocalPage page, const QUrl &address)
 {
     m_address = address;
-    // Without the place in the page, which would make the link a jump inside this one.
-    m_html = localPage(page, {.address = address.adjusted(QUrl::RemoveFragment)});
+    m_html = localPage(page, {.address = address});
     m_coming = true;
-    m_callbacks.load(address);
+    m_callbacks.load(addressOf(page, address));
 }
 
 } // namespace wakaba

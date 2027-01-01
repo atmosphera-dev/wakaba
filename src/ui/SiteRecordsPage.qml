@@ -26,10 +26,11 @@ LeafPane {
     // How forgetting goes; see ForgetQuestion. A site that was forgotten leaves the
     // model.
     property int progress: ForgetQuestion.Progress.Idle
-    property alias forgettingSite: siteList.forgettingSite
+    property alias forgettingSites: siteList.forgettingSites
     property alias forgettingAll: siteList.forgettingAll
     property alias problem: siteList.problem
     property alias loading: siteList.loading
+    readonly property alias rowsHeld: siteList.rowsHeld
     property bool historyUnavailable: false
 
     // The site whose record is shown, or empty.
@@ -39,23 +40,26 @@ LeafPane {
     signal forgetConfirmed(string site)
     signal forgetAllConfirmed()
 
-    readonly property bool working: progress === ForgetQuestion.Progress.Working
+    // How forgetting the chosen site goes. Another one may be in work.
+    readonly property int chosenProgress: forgettingAll || forgettingSites.includes(chosenSite)
+            ? ForgetQuestion.Progress.Working
+            : progress === ForgetQuestion.Progress.Working ? ForgetQuestion.Progress.Idle : progress
     readonly property bool askingAll: question === SiteRecordsPage.Question.ForgetAll
 
     function choose(site: string) {
-        if (working)
+        if (forgettingAll)
             return
         question = SiteRecordsPage.Question.None
         chosenSite = site
     }
     function ask(site: string) {
-        if (working)
+        if (forgettingAll || forgettingSites.includes(site))
             return
         chosenSite = site
         question = SiteRecordsPage.Question.ForgetSite
     }
     function askAll() {
-        if (!working)
+        if (!forgettingAll)
             question = SiteRecordsPage.Question.ForgetAll
     }
     // Nothing is forgotten; the keyboard goes back to where the question came from.
@@ -108,7 +112,7 @@ LeafPane {
             historyUnavailable: page.historyUnavailable
             guest: siteList.guest
             asking: page.question === SiteRecordsPage.Question.ForgetSite
-            progress: page.progress
+            progress: page.chosenProgress
             onForgetRequested: page.ask(page.chosenSite)
             onKept: page.keep()
             onConfirmed: page.forgetConfirmed(page.chosenSite)
@@ -122,7 +126,8 @@ LeafPane {
                 words: qsTr("Everything Wakaba remembers about all of them goes together. You will be signed out everywhere. This cannot be undone.")
                 keepText: qsTr("Keep sites")
                 forgetText: qsTr("Forget all sites")
-                progress: page.progress
+                progress: !page.forgettingAll && page.progress === ForgetQuestion.Progress.Working
+                          ? ForgetQuestion.Progress.Idle : page.progress
                 onKept: page.keep()
                 onConfirmed: page.forgetAllConfirmed()
             }

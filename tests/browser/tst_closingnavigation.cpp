@@ -45,7 +45,7 @@ public:
                             .arg(slow));
     }
 
-    void holdNextPage() { m_holdsPages = true; }
+    void holdNextPage(bool holds = true) { m_holdsPages = holds; }
     bool isHolding() const { return m_holding; }
     int requests() const { return m_requests; }
     // Called when this page is asked for, before the answer or right after it.
@@ -491,6 +491,42 @@ private slots:
         QTRY_VERIFY(!f.page->isLoading());
         QCOMPARE(f.page->pendingAddress(), QString());
         QTRY_COMPARE(QUrl(f.shownInTheRow()), there);
+    }
+
+    // A new tab has nothing else to show, so its page comes after all.
+    void firstPageComesAfterStaying_data() { anotherTabStays_data(); }
+
+    void firstPageComesAfterStaying()
+    {
+        QFETCH(bool, atOnce);
+        HoldingServer server;
+        Fixture f(m_engine, m_folder.path());
+        QVERIFY(f.open());
+        const QPointer<PageView> asking = f.page;
+        asking->open(server.address(u"page"_s, true));
+        QTRY_COMPARE_WITH_TIMEOUT(asking->title(), u"Ready"_s, firstPagePatience(f));
+        runWhenDrawn(asking, u"document.title = 'Used'"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(asking->title(), u"Used"_s, patience);
+
+        f.tabs->add();
+        f.tab = f.tabs->activeTab();
+        QTRY_VERIFY(f.window->property("view").value<PageView *>() != asking);
+        f.page = f.window->property("view").value<PageView *>();
+        const QUrl first = server.address(u"first"_s);
+        server.holdNextPage(!atOnce);
+        f.page->open(first);
+        if (!atOnce)
+            QTRY_VERIFY_WITH_TIMEOUT(server.isHolding(), patience);
+        f.window->close();
+        QTRY_COMPARE_WITH_TIMEOUT(asking->dialogs()->kind(), Kind::Close, patience);
+        server.holdNextPage(false);
+        QVERIFY(Window(f.window).press(u"Stay here"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(f.page->title(), u"Ready"_s, patience);
+        QCOMPARE(QUrl(f.page->shownAddress()), first);
+        QTRY_VERIFY(!f.page->isLoading());
+        QVERIFY(!f.page->isEmpty());
+        QVERIFY(f.isKept());
+        QCOMPARE(asking->title(), u"Used"_s);
     }
 
     // The lists are only read once in a program, so test_closingfilters.py starts one for

@@ -145,8 +145,10 @@ public:
         const auto edits = params->GetEditStateFlags();
         PageTarget::Place place;
         place.position = QPointF(params->GetXCoord(), params->GetYCoord());
-        place.link = webLink(toQString(params->GetLinkUrl()));
-        place.canFollow = OwnPages::isForSites(place.link);
+        // A link that only means something to Wakaba leads nowhere anywhere else.
+        const QUrl link = webLink(toQString(params->GetLinkUrl()));
+        place.canFollow = OwnPages::isForSites(link);
+        place.link = place.canFollow ? link : QUrl();
         place.hasPicture =
                 params->GetMediaType() == CM_MEDIATYPE_IMAGE && params->HasImageContents();
         place.canCopy = (edits & CM_EDITFLAG_CAN_COPY) && !params->GetSelectionText().empty();

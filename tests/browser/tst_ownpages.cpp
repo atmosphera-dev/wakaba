@@ -74,6 +74,7 @@ private slots:
         row("network process ended", ERR_FAILED, LocalPage::NoAnswer);
         row("too slow", ERR_CONNECTION_TIMED_OUT, LocalPage::NoAnswer);
         row("closed at once", ERR_EMPTY_RESPONSE, LocalPage::NoAnswer);
+        row("port of something else", ERR_UNSAFE_PORT, LocalPage::NoAnswer);
         row("no encryption there", ERR_SSL_PROTOCOL_ERROR, LocalPage::NoAnswer);
         row("another name", ERR_CERT_COMMON_NAME_INVALID, LocalPage::NotSafe);
         row("too old", ERR_CERT_DATE_INVALID, LocalPage::NotSafe);
@@ -93,17 +94,20 @@ private slots:
     {
         Setup setup;
         setup.failAt(m_site);
-        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        const QUrl page = OwnPages::addressOf(LocalPage::NoSuchPlace, m_site);
+        QCOMPARE(setup.loaded, QList<QUrl>{page});
         QVERIFY(setup.pages.isComing());
         QVERIFY(!setup.pages.isShown());
         QVERIFY(!setup.pages.isEngineMessage());
 
-        QVERIFY(setup.request(m_site));
-        setup.pages.arrived(m_site);
+        QVERIFY(setup.request(page));
+        setup.pages.arrived(page);
         QVERIFY(!setup.pages.isComing());
         QVERIFY(setup.pages.isShown());
 
-        // Reload asks the site again.
+        // Reload, and coming back to it, asks the site again.
+        QVERIFY(!setup.pages.allows(page, Source::Wakaba));
+        QCOMPARE(setup.followed, QList<QUrl>{m_site});
         QVERIFY(!setup.request(m_site));
         setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isShown());
@@ -160,8 +164,8 @@ private slots:
 
         // A page was there, so a problem with its address is one like all others.
         setup.failAt(m_site, ERR_CONNECTION_REFUSED);
-        QVERIFY(setup.request(m_site));
-        setup.pages.arrived(m_site);
+        QVERIFY(setup.request(setup.loaded.last()));
+        setup.pages.arrived(setup.loaded.last());
         QVERIFY(setup.pages.isShown());
     }
 
@@ -176,10 +180,11 @@ private slots:
             setup.request(m_site);
             setup.pages.allows(other, Source::Redirect);
             setup.pages.failed(ERR_CONNECTION_REFUSED, other);
-            QCOMPARE(setup.loaded, QList<QUrl>({m_site, other}));
+            const QUrl page = OwnPages::addressOf(LocalPage::NoAnswer, other);
+            QCOMPARE(setup.loaded, QList<QUrl>({m_site, page}));
             QVERIFY(setup.pages.isComing());
-            QVERIFY(setup.request(other));
-            setup.pages.arrived(other);
+            QVERIFY(setup.request(page));
+            setup.pages.arrived(page);
             QVERIFY(setup.pages.isShown());
         };
         setup.request(m_site);
@@ -211,9 +216,10 @@ private slots:
         setup.pages.setAttempts(m_site, QUrl(u"http://site.example/a"_s));
         setup.request(m_site);
         setup.pages.failed(problem, failed);
-        QCOMPARE(setup.loaded, QList<QUrl>{failed});
-        QVERIFY(setup.request(failed));
-        setup.pages.arrived(failed);
+        const QUrl page = OwnPages::addressOf(pageAbout(problem).value(), failed);
+        QCOMPARE(setup.loaded, QList<QUrl>{page});
+        QVERIFY(setup.request(page));
+        setup.pages.arrived(page);
         QVERIFY(setup.pages.isShown());
     }
 
@@ -299,11 +305,12 @@ private slots:
     {
         Setup setup;
         QVERIFY(setup.pages.showStopped(m_site));
-        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        const QUrl page = OwnPages::addressOf(LocalPage::Stopped, m_site);
+        QCOMPARE(setup.loaded, QList<QUrl>{page});
         // Once more while it is coming or shown: then there is nothing left to show.
         QVERIFY(!setup.pages.showStopped(m_site));
-        QVERIFY(setup.request(m_site));
-        setup.pages.arrived(m_site);
+        QVERIFY(setup.request(page));
+        setup.pages.arrived(page);
         QVERIFY(!setup.pages.showStopped(m_site));
         QCOMPARE(setup.loaded.size(), 1);
 
@@ -327,8 +334,8 @@ private slots:
     {
         Setup setup;
         setup.failAt(m_site);
-        QVERIFY(setup.request(m_site));
-        QVERIFY(!setup.pages.failed(ERR_FAILED, m_site));
+        QVERIFY(setup.request(setup.loaded.last()));
+        QVERIFY(!setup.pages.failed(ERR_FAILED, setup.loaded.last()));
         QVERIFY(!setup.pages.isComing());
         QCOMPARE(setup.loaded.size(), 1);
     }
@@ -396,6 +403,28 @@ private slots:
 
     // The lists of a profile don't let the site open. It isn't asked for, not even through what
     // it has stored; Wakaba's page is elsewhere.
+    void eachPageHasAnAddress()
+    {
+        QSet<QUrl> addresses;
+        for (const LocalPage page :
+             {LocalPage::NotAnAddress, LocalPage::NoSuchPlace, LocalPage::NoAnswer,
+              LocalPage::NotSafe, LocalPage::Blocked, LocalPage::Stopped}) {
+            const QUrl address = OwnPages::addressOf(page, m_site);
+            QVERIFY(OwnPages::isOwnAddress(address));
+            QVERIFY(!OwnPages::isForSites(address));
+            QCOMPARE(OwnPages::siteOf(address), std::optional(m_site));
+            QCOMPARE(OwnPages::addressToShow(address), m_site.toString());
+            addresses << address;
+            // Nobody else gets it, when there is nothing to say.
+            const auto handler = Setup().pages.answers()->handlerFor(address);
+            QVERIFY(handler);
+            QVERIFY(!handler->GetResourceHandler(nullptr, nullptr, nullptr));
+        }
+        QCOMPARE(addresses.size(), 6);
+        QCOMPARE(OwnPages::siteOf(OwnPages::notAnAddress()), std::nullopt);
+        QCOMPARE(OwnPages::siteOf(m_site), std::nullopt);
+    }
+
     void nobodySeesAnOwnAddress()
     {
         const QUrl closed = OwnPages::closedAddress(m_site);
@@ -416,7 +445,8 @@ private slots:
             QCOMPARE(OwnPages::titleToShow(other), QString());
         }
         QVERIFY(OwnPages::isOwnAddress(closed));
-        for (const QUrl &other : {m_site, OwnPages::notAnAddress(), QUrl()})
+        QVERIFY(OwnPages::isOwnAddress(OwnPages::notAnAddress()));
+        for (const QUrl &other : {m_site, QUrl()})
             QVERIFY(!OwnPages::isOwnAddress(other));
     }
 
@@ -517,10 +547,10 @@ private slots:
     {
         Setup setup;
         setup.failAt(m_other);
-        QVERIFY(setup.request(m_other));
+        QVERIFY(setup.request(setup.loaded.last()));
         setup.pages.cancel();
         setup.request(m_site);
-        QVERIFY(!setup.pages.arrived(m_other));
+        QVERIFY(!setup.pages.arrived(setup.loaded.last()));
         QVERIFY(setup.pages.isShown());
         QVERIFY(setup.pages.arrived(m_site));
         QVERIFY(!setup.pages.isShown());
@@ -542,6 +572,16 @@ private slots:
         QVERIFY(setup.pages.arrived(m_other));
     }
 
+    // Going back can bring a page without a request.
+    void pageWithoutARequest()
+    {
+        Setup setup;
+        setup.showProblem(m_site);
+        setup.pages.cancel();
+        setup.pages.arrived(m_other);
+        QVERIFY(!setup.pages.isShown());
+    }
+
     void closed()
     {
         Setup setup;
@@ -557,9 +597,7 @@ private slots:
         const CefRefPtr<OwnPageAnswers> answers = new OwnPageAnswers;
         QVERIFY(!answers->handlerFor(m_site));
         answers->expect(u"x"_s);
-        QVERIFY(!answers->wasAnswered());
         QVERIFY(answers->handlerFor(m_site));
-        QVERIFY(answers->wasAnswered());
         QVERIFY(!answers->handlerFor(m_site));
     }
 };

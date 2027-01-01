@@ -136,6 +136,8 @@ struct PageView::Private
     PageCloseQuestion closeQuestion;
     // It was too busy to answer.
     bool owesAnswer = false;
+    // Where the first page of this tab was to come from, when the question ended that.
+    QUrl firstPage;
     // See hasGoneOn().
     bool goneOn = false;
 
@@ -235,6 +237,11 @@ struct PageView::Private
     void load();
     void navigate(const QUrl &destination);
     enum class Past { Closed, Refused };
+    // What Back goes past from the page that is there.
+    Past pastHere() const
+    {
+        return ownPages.refusal() == SiteAnswer::Opens ? Past::Closed : Past::Refused;
+    }
     int stepsBack(Past what, bool fromHere = false) const;
     void goBack(Past what);
     void showClosed(const QUrl &site);
@@ -377,6 +384,8 @@ PageClient::Callbacks PageView::Private::callbacks()
             return;
         }
         const bool ended = std::exchange(loading, state).loading && !state.loading;
+        // For Alloy, the try to reach a site counts as well.
+        loading.canGoBack = loading.canGoBack && stepsBack(pastHere()) > 0;
         if (!state.loading)
             dialogs.loadingEnded();
         // Without a page it was given up, or it was no page but a file.
@@ -436,8 +445,12 @@ PageClient::Callbacks PageView::Private::callbacks()
         emit q->popupAsked(&request);
     };
     result.failed = [this](cef_errorcode_t problem, const QUrl &destination) {
-        if (ownPages.failed(problem, destination))
+        if (ownPages.failed(problem, destination)) {
+            // The engine's message is about this address, and no page arrives for it.
+            if (ownPages.isEngineMessage())
+                setShownAddress(QString::fromLatin1(destination.toEncoded()));
             return;
+        }
         setStopped(true);
         // Otherwise Alloy tries again every second. Not from inside of its own work on the page.
         QMetaObject::invokeMethod(q, [this] { stopTrying(); }, Qt::QueuedConnection);
@@ -474,6 +487,7 @@ void PageView::Private::created(CefRefPtr<CefBrowser> newBrowser)
 void PageView::Private::go(const QUrl &destination, const QUrl &alternative)
 {
     goneOn = true;
+    firstPage.clear();
     wanted = destination;
     otherwise = alternative;
     setPendingAddress(destination);
@@ -539,18 +553,21 @@ void PageView::Private::load()
 
 void PageView::Private::navigate(const QUrl &destination)
 {
-    // Going to where the view is would add a step to the history, and with a place in the
-    // address it would only be a jump inside an own page.
-    const bool isHere = destination.matches(QUrl(shownAddress), QUrl::RemoveFragment)
-            && ownPages.refusal() == SiteAnswer::Opens;
-    if (isHere && (processGone || ownPages.isShown()) && !hasSentForm())
+    // Going to where the view is would add a step to the history. One of Wakaba's pages is
+    // somewhere else than the site that it is about.
+    const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    const bool isHere = entry
+            && destination.matches(QUrl::fromEncoded(entry->GetURL().ToString().c_str()),
+                                   QUrl::RemoveFragment);
+    if (isHere && processGone && !hasSentForm())
         browser->Reload();
     else
         browser->GetMainFrame()->LoadURL(destination.toEncoded().toStdString());
 }
 
-// How far back the last page is that isn't Wakaba's about a closed site, or not at such a site
-// either; 0 if there is none. With fromHere, the page that is there counts, too.
+// How far back the last page of a site is; 0 if there is none. With fromHere, the page that is
+// there counts, too. Before one of Wakaba's pages there can be the try to reach the site that it
+// is about, which would only lead to it again. Those that are refused count only as Past::Closed.
 int PageView::Private::stepsBack(Past what, bool fromHere) const
 {
     class Visitor : public CefNavigationEntryVisitor
@@ -571,10 +588,17 @@ int PageView::Private::stepsBack(Past what, bool fromHere) const
     if (browser)
         browser->GetHost()->GetNavigationEntries(visitor, false);
     const QList<QUrl> &entries = visitor->before;
-    for (int steps = fromHere ? 0 : 1; steps < entries.size(); ++steps) {
+    QList<QUrl> tried;
+    for (int steps = 0; steps < entries.size(); ++steps) {
         const QUrl &address = entries.at(entries.size() - 1 - steps);
+        if (OwnPages::isOwnAddress(address)) {
+            if (!OwnPages::closedSite(address))
+                tried << OwnPages::siteOf(address).value_or(QUrl());
+            continue;
+        }
         // A new tab begins with an empty page.
-        if (!address.isEmpty() && address.scheme() != u"about" && !OwnPages::closedSite(address)
+        const bool isPage = !address.isEmpty() && address.scheme() != u"about";
+        if (isPage && (steps > 0 || fromHere) && !tried.contains(address)
             && (what == Past::Closed || ownPages.answers()->mayShow(address) == SiteAnswer::Opens))
             return fromHere ? steps + 1 : steps;
     }
@@ -727,6 +751,7 @@ void PageView::Private::forget(bool requested)
     endRequests();
     ownPages.reset();
     processGone = false;
+    firstPage.clear();
     shownAddress.clear();
     title.clear();
     loading = {};
@@ -791,6 +816,10 @@ void PageView::Private::askQuestion(quint64 serial)
     if (retired || !browser || !closeQuestion.asking() || !closeQuestion.current(serial)
         || dialogs.kind() == PageDialogs::Kind::Close)
         return;
+    // Going there ends what is on its way. The kid can go there again from a page, but would
+    // stay with nothing in a new tab.
+    if (!hasPage)
+        firstPage = wanted;
     browser->GetMainFrame()->LoadURL(nowhere(serial).toEncoded().toStdString());
 }
 
@@ -1069,8 +1098,7 @@ void PageView::goBack()
     if (!d->browser || !canGoBack())
         return;
     // Before Wakaba's page can be the site itself, and before the site that page.
-    d->goBack(d->ownPages.refusal() == SiteAnswer::Opens ? Private::Past::Closed
-                                                         : Private::Past::Refused);
+    d->goBack(d->pastHere());
 }
 
 void PageView::goForward()
@@ -1127,6 +1155,8 @@ void PageView::stay()
     d->dialogs.stay();
     if (d->dialogs.kind() == PageDialogs::Kind::Close)
         d->dialogs.dismiss();
+    if (const QUrl first = std::exchange(d->firstPage, {}); !first.isEmpty() && !d->hasPage)
+        d->go(first, d->otherwise);
 }
 
 void PageView::retire()

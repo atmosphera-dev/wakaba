@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <optional>
 
+using namespace Qt::StringLiterals;
+
 namespace wakaba {
 
 namespace {
@@ -135,6 +137,44 @@ bool isAsciiLabel(QStringView label)
                });
 }
 
+// As the engine reads a part of an IPv4 address: also in hex or octal.
+std::optional<quint64> ipv4Part(QStringView part)
+{
+    int base = 10;
+    if (part.startsWith("0x"_L1, Qt::CaseInsensitive)) {
+        base = 16;
+        part = part.sliced(2);
+        // That is 0.
+        if (part.isEmpty())
+            return 0;
+    } else if (part.size() > 1 && part.startsWith(u'0')) {
+        base = 8;
+    }
+    bool ok = false;
+    const quint64 value = part.toULongLong(&ok, base);
+    return ok ? std::optional(value) : std::nullopt;
+}
+
+// For the engine, a host whose last part is a number is an IPv4 address or nothing at all, like
+// 192.168.1.300. It doesn't even try to open that.
+bool isNumberWithoutAddress(const QList<QStringView> &labels)
+{
+    const QStringView last = labels.last();
+    const bool isNumber = std::all_of(last.begin(), last.end(), isAsciiDigit) || ipv4Part(last);
+    if (!isNumber)
+        return false;
+    if (labels.size() > 4)
+        return true;
+    for (qsizetype i = 0; i < labels.size(); ++i) {
+        // The last one stands for all that are left out.
+        const int bytes = i + 1 == labels.size() ? int(4 - i) : 1;
+        const auto value = ipv4Part(labels.at(i));
+        if (!value || *value >= (quint64(1) << (8 * bytes)))
+            return true;
+    }
+    return false;
+}
+
 // Also covers IPv4 addresses, which are dot-separated labels too.
 bool isHostName(QStringView host)
 {
@@ -144,7 +184,8 @@ bool isHostName(QStringView host)
     if (ascii.isEmpty() || ascii.size() > 253)
         return false;
     const QList<QStringView> labels = QStringView(ascii).split(u'.');
-    return std::all_of(labels.begin(), labels.end(), isAsciiLabel);
+    return std::all_of(labels.begin(), labels.end(), isAsciiLabel)
+            && !isNumberWithoutAddress(labels);
 }
 
 } // namespace

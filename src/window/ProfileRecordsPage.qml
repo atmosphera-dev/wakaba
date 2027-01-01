@@ -11,20 +11,23 @@ SiteRecordsPage {
 
     records: controller
     progress: controller?.progress ?? ForgetQuestion.Progress.Idle
-    forgettingSite: controller?.forgettingSite ?? ""
+    forgettingSites: controller?.forgettingSites ?? []
     forgettingAll: controller?.forgettingAll ?? false
     problem: controller?.problem ?? ""
     loading: controller?.loading ?? false
     historyUnavailable: true
     onChosenSiteChanged: if (controller) controller.chosenSite = chosenSite
+    onRowsHeldChanged: if (controller) controller.held = rowsHeld
     onForgetConfirmed: (site) => { if (controller) controller.forget(site) }
     onForgetAllConfirmed: if (controller) controller.forgetAll()
 
     function bindController() {
         if (observedController === controller)
             return
-        if (observedController)
+        if (observedController) {
             observedController.active = false
+            observedController.held = false
+        }
         // A confirmation belongs to the input that was shown when it was asked,
         // even when the new profile happens to remember the same domain.
         question = SiteRecordsPage.Question.None
@@ -32,6 +35,7 @@ SiteRecordsPage {
         observedController = controller
         if (controller) {
             controller.chosenSite = ""
+            controller.held = rowsHeld
             controller.active = visible
         }
     }
