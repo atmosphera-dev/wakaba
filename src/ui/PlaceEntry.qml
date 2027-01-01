@@ -26,7 +26,7 @@ MenuEntry {
             anchors.fill: parent
             source: entry.picture
             radius: Theme.profilePictureRadius * entry.pictureSize / Theme.profilePicture
-            opacity: entry.locked ? Theme.lockedPictureOpacity : 1
+            grayscale: entry.locked
         }
         ProfileLock {
             anchors { right: parent.right; bottom: parent.bottom; margins: -2 }

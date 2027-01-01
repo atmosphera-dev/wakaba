@@ -62,12 +62,36 @@ void RoundedPicture::setRadius(qreal radius)
     update();
 }
 
+void RoundedPicture::setGrayscale(bool grayscale)
+{
+    if (m_grayscale == grayscale)
+        return;
+    m_grayscale = grayscale;
+    emit grayscaleChanged();
+    update();
+}
+
+// Keep the alpha of user pictures, including partially transparent edges.
+static void desaturate(QImage &image)
+{
+    image.convertTo(QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < image.height(); ++y) {
+        auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const int gray = qGray(row[x]);
+            row[x] = qRgba(gray, gray, gray, qAlpha(row[x]));
+        }
+    }
+}
+
 void RoundedPicture::paint(QPainter *painter)
 {
     const qreal scale = painter->worldTransform().m11() * painter->device()->devicePixelRatioF();
-    const QImage image = loadPicture(m_source, (size() * scale).toSize());
+    QImage image = loadPicture(m_source, (size() * scale).toSize());
     if (image.isNull())
         return;
+    if (m_grayscale)
+        desaturate(image);
     // A brush and not a clip, because clips have hard edges.
     QBrush brush(image);
     brush.setTransform(QTransform::fromScale(width() / image.width(), height() / image.height()));

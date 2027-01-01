@@ -250,6 +250,8 @@ Item {
             const shown = placesIn(list)
             compare(shown.map((item) => item.text), ["Guest", "home", "school"])
             compare(shown.map((item) => item.locked), [false, false, true])
+            compare(shown.map(item => Finder.all(item, it => it instanceof RoundedPicture)[0].grayscale),
+                    [false, false, true])
             compare(shown.map((item) => Finder.all(item, (one) => one instanceof ProfileLock && one.visible).length),
                     [0, 0, 1])
             tryCompare(list, "height", 3 * Theme.control + 2 * list.padding)

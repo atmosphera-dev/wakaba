@@ -23,7 +23,7 @@ T.Button {
     property bool selected: false
     property bool passwordProfile: true
     property string placeHint
-    property color selectedFill: Theme.deepColor(Theme.WindowKind.Profiles)
+    property color selectedBorder: Theme.deepColor(Theme.WindowKind.Profiles)
 
     readonly property color ink: selected ? Theme.onDeep : Theme.ink
 
@@ -52,9 +52,9 @@ T.Button {
 
     background: Rectangle {
         radius: Theme.profileTileRadius
-        color: button.selected ? button.selectedFill : button.hovered ? Theme.card : "transparent"
-        border.width: button.hovered && !button.selected ? 1 : 0
-        border.color: Theme.cardBorder
+        color: button.hovered && !button.selected ? Theme.card : "transparent"
+        border.width: button.selected ? 3 : button.hovered ? 1 : 0
+        border.color: button.selected ? button.selectedBorder : Theme.cardBorder
 
         FocusRing {
             around: Theme.profileTileRadius
@@ -65,7 +65,7 @@ T.Button {
     contentItem: RoundedPicture {
         source: button.picture
         radius: Theme.profilePictureRadius
-        opacity: button.secured ? Theme.lockedPictureOpacity : 1
+        grayscale: button.secured
     }
     ProfileLock {
         anchors { right: parent.right; bottom: parent.bottom; margins: 2 }

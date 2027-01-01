@@ -39,7 +39,7 @@ Grid {
                     locked: true
                     lockProgress: ProfileButton.LockProgress.Done
                     selected: parent.index === 1
-                    selectedFill: pair.chrome.deep
+                    selectedBorder: pair.chrome.deep
                 }
             }
         }
@@ -117,6 +117,11 @@ Grid {
                 for (const [index, tile] of tiles.entries()) {
                     compare(tile.selected, index === 1)
                     compare(tile.contentItem.width, 42)
+                    for (let x = 5; x < 37; x += 4) {
+                        const color = pixel(image, tile.contentItem, x, 12)
+                        compare(color.r, color.g, pair.label)
+                        compare(color.g, color.b, pair.label)
+                    }
                     const marks = Finder.all(tile, item => item instanceof ProfileLock)
                     compare(marks.length, 1)
                     // Half-transparent black over a white picture on a white tile.

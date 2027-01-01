@@ -24,6 +24,7 @@ class RoundedPicture : public QQuickPaintedItem
     QML_ELEMENT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
+    Q_PROPERTY(bool grayscale READ grayscale WRITE setGrayscale NOTIFY grayscaleChanged)
 
 public:
     explicit RoundedPicture(QQuickItem *parent = nullptr);
@@ -32,16 +33,20 @@ public:
     void setSource(const QUrl &source);
     qreal radius() const { return m_radius; }
     void setRadius(qreal radius);
+    bool grayscale() const { return m_grayscale; }
+    void setGrayscale(bool grayscale);
 
     void paint(QPainter *painter) override;
 
 signals:
     void sourceChanged();
     void radiusChanged();
+    void grayscaleChanged();
 
 private:
     QUrl m_source;
     qreal m_radius = 0;
+    bool m_grayscale = false;
 };
 
 } // namespace wakaba

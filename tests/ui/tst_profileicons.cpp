@@ -40,6 +40,7 @@ private slots:
                 QCOMPARE(loadPicture(icons.embedded(source, side), {side, side}).size(), image.size());
             }
             QVERIFY(whiteContrast(icons.deep(id)) >= 4.5);
+            QVERIFY(whiteContrast(icons.deep(id)) / whiteContrast(icons.base(id)) >= 3);
             QVERIFY(whiteContrast(QColor(0x152f2b)) / whiteContrast(icons.base(id)) >= 4.5);
         }
         QVERIFY(icons.picture(u"guest"_s, 40) != icons.picture(u"no-profile"_s, 40));
@@ -104,6 +105,7 @@ private slots:
             const auto base = pair.value(u"base"_s).value<QColor>();
             QVERIFY(deep.isValid() && base.isValid());
             QVERIFY(whiteContrast(deep) >= 4.5);
+            QVERIFY(whiteContrast(deep) / whiteContrast(base) >= 3);
             QVERIFY(base.lightness() > 210);
             if (color.value() < 118)
                 QCOMPARE(deep, color);
@@ -145,6 +147,8 @@ private slots:
             QCOMPARE(index.data(ProfileIcons::Deep).value<QColor>(), icons.deep(id));
             QVERIFY(icons.base(id).isValid() && icons.deep(id).isValid());
             QVERIFY2(whiteContrast(icons.deep(id)) >= 4.5, qPrintable(id));
+            QVERIFY2(whiteContrast(icons.deep(id)) / whiteContrast(icons.base(id)) >= 3,
+                     qPrintable(id));
             for (int size : {64, 128, 256}) {
                 const auto url = icons.picture(id, size);
                 QCOMPARE(url.scheme(), u"qrc"_s);

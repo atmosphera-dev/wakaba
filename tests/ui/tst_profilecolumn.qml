@@ -105,8 +105,8 @@ Item {
             tryVerify(() => tile.selected && inView(tile))
             const view = area()
             const middle = Finder.centerY(tile, view) + view.offset
-            // Sample the solid part of the selected background beside the picture.
-            const sample = () => grabImage(root).pixel(Finder.placeIn(tile, root).x + 4,
+            // Sample the middle of the selection border, outside the transparent gap.
+            const sample = () => grabImage(root).pixel(Finder.placeIn(tile, root).x + 1,
                                                       Finder.centerY(tile, root))
             const distance = color => Math.abs(color.r - column.color.r)
                                     + Math.abs(color.g - column.color.g)
@@ -210,6 +210,30 @@ Item {
             tryVerify(() => inView(button("two")))
         }
 
+        function test_selection() {
+            const tile = button("two")
+            const bounds = Finder.placeIn(tile.contentItem, column)
+            choices.selectedProfile = "two"
+            tile.forceActiveFocus(Qt.TabFocusReason)
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(tile.contentItem, column), bounds)
+            const ring = Finder.all(tile, it => it instanceof FocusRing)[0]
+            verify(ring.visible && ring.width > tile.width)
+            const image = grabImage(column)
+            const at = Finder.placeIn(tile, column)
+            const edge = x => image.pixel(at.x + x, at.y + tile.height / 2)
+            compare(edge(-4), Theme.focus)
+            compare(edge(-1), Theme.focusGap)
+            compare(edge(1), column.selectedBorder)
+            compare(edge(4), column.color)
+            mousePress(tile)
+            verify(tile.pressed)
+            compare(tile.background.color.a, 0)
+            compare(tile.background.border.color, column.selectedBorder)
+            compare(Finder.placeIn(tile.contentItem, column), bounds)
+            mouseRelease(tile)
+        }
+
         // Pictures and locks only, but every profile still says who it is.
         function test_slim() {
             fill(7)
@@ -218,7 +242,9 @@ Item {
             const two = button("two")
             compare([two.width, two.height], [54, 54])
             compare([two.contentItem.width, two.contentItem.height], [42, 42])
-            compare(two.contentItem.opacity, 0.58)
+            compare(two.contentItem.opacity, 1)
+            verify(two.contentItem.grayscale)
+            verify(!button("one").contentItem.grayscale)
             compare(button("one").contentItem.opacity, 1)
             compare(Finder.all(button("one"), item => item instanceof Icon || item instanceof ProfileLock).length, 0)
             compare(Finder.all(two, (item) => item instanceof UiText).length, 0)

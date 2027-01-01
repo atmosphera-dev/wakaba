@@ -125,7 +125,6 @@ QtObject {
     readonly property int profileColumn: 68
     readonly property int profileTile: 54
     readonly property int profileTileRadius: 12
-    readonly property real lockedPictureOpacity: 0.58
     readonly property real lockOpacity: 0.5
     readonly property int profilePicture: 42
     readonly property int profilePictureRadius: 9
