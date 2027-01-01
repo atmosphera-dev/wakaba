@@ -3,6 +3,7 @@
 
 #include "pagesearch.h"
 
+#include <cstdlib>
 #include <utility>
 
 namespace wakaba {
@@ -18,12 +19,12 @@ void PageSearch::setWords(const QString &words)
         return;
     m_words = words;
     m_finished = false;
-    m_isOutdated = false;
+    m_steps = 0;
     if (words.isEmpty()) {
         forgetPlaces();
         m_actions.stop();
     } else {
-        m_actions.find(words, true);
+        find();
     }
     emit changed();
 }
@@ -40,23 +41,41 @@ bool PageSearch::begin()
 
 void PageSearch::next()
 {
-    go(true);
+    go(1);
 }
 
 void PageSearch::previous()
 {
-    go(false);
+    go(-1);
 }
 
-void PageSearch::go(bool forward)
+void PageSearch::go(int steps)
 {
     if (m_words.isEmpty()) {
         begin();
         return;
     }
-    if (std::exchange(m_isOutdated, false))
-        m_actions.restart(m_words);
-    m_actions.find(m_words, forward);
+    m_steps += steps;
+    if (m_isSearching)
+        return;
+    if (m_isOutdated)
+        find();
+    else
+        takeSteps();
+}
+
+void PageSearch::find()
+{
+    m_isOutdated = false;
+    m_isSearching = true;
+    m_actions.find(m_words);
+}
+
+void PageSearch::takeSteps()
+{
+    const int steps = std::exchange(m_steps, 0);
+    for (int i = 0; i < std::abs(steps); ++i)
+        m_actions.step(steps > 0);
 }
 
 void PageSearch::end()
@@ -74,6 +93,16 @@ void PageSearch::found(int count, int current, bool isLast)
     // Without words nobody waits for an answer any more.
     if (m_words.isEmpty())
         return;
+    if (isLast)
+        m_isSearching = false;
+    // The place where the steps lead is the one to tell.
+    if (m_steps != 0 && count > 0) {
+        if (isLast)
+            takeSteps();
+        return;
+    }
+    if (isLast)
+        m_steps = 0;
     m_count = count;
     m_current = count > 0 ? current : 0;
     m_finished = isLast;
@@ -85,6 +114,8 @@ void PageSearch::forgetPlaces()
     m_count = 0;
     m_current = 0;
     m_finished = false;
+    m_isSearching = false;
+    m_steps = 0;
 }
 
 } // namespace wakaba

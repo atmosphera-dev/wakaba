@@ -116,13 +116,35 @@ private slots:
         QTRY_VERIFY(!hasMarks(window));
     }
 
+    // Whatever Wakaba shows of the page beside it.
+    void pageThatChanges_data()
+    {
+        QTest::addColumn<QString>("side");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("with its source") << u"source"_s << u"lemur"_s;
+        QTest::newRow("source closed") << u"closed"_s << u"lemur"_s;
+        QTest::newRow("narrow") << u"narrow"_s << u"lemur"_s;
+        // The engine waits a little before it looks for so few letters.
+        QTest::newRow("short word") << u"source"_s << u"em"_s;
+    }
+
     void pageThatChanges()
     {
+        QFETCH(QString, side);
+        QFETCH(QString, words);
         const BrowserWindow *window = openPage();
         QVERIFY(window);
+        const auto isSourceShown = [&] {
+            return Window(window->window()).itemWith("objectName", u"sourceLines"_s) != nullptr;
+        };
+        if (side == u"closed")
+            QVERIFY(closeSource(window->window()));
+        else if (side == u"narrow")
+            Browser(window->window()).resize({560, 700});
+        QTRY_COMPARE(isSourceShown(), side == u"source");
         PageSearch *search = searchOf(window);
         QVERIFY(search->begin());
-        search->setWords(u"lemur"_s);
+        search->setWords(words);
         QVERIFY(isAt(search, u"1 of 4"_s));
         run(Program::pageOf(window),
             u"more.textContent = 'lemur lemur'; document.title = 'More'"_s);
@@ -133,6 +155,53 @@ private slots:
         QTRY_COMPARE(Program::pageOf(window)->title(), u"Fewer"_s);
         press(window, Qt::Key_F3, Qt::ShiftModifier);
         QVERIFY(isAt(search, u"1 of 4"_s));
+    }
+
+    // What is in there comes from another process, or is no part of the document.
+    void changesElsewhere_data()
+    {
+        QTest::addColumn<QString>("where");
+        QTest::newRow("frame of another site") << u"frame"_s;
+        QTest::newRow("field") << u"field"_s;
+    }
+
+    void changesElsewhere()
+    {
+        QFETCH(QString, where);
+        const BrowserWindow *window = openPage();
+        QVERIFY(window);
+        PageView *view = Program::pageOf(window);
+        const bool inFrame = where == u"frame";
+        if (inFrame) {
+            QUrl other = m_program->server.address(u"search.html"_s);
+            other.setHost(u"localhost"_s);
+            run(view,
+                u"{ const f = document.createElement('iframe'); f.id = 'other';"
+                "f.onload = () => document.title = 'framed'; f.src = '%1'; document.body.append(f) }"_s
+                        .arg(other.toString()));
+            QTRY_COMPARE(view->title(), u"framed"_s);
+        }
+        PageSearch *search = view->search();
+        QVERIFY(search->begin());
+        search->setWords(u"lemur"_s);
+        // The frame has a frame, too.
+        const int before = inFrame ? 8 : 4;
+        QVERIFY(isAt(search, u"1 of %1"_s.arg(before)));
+        press(window, Qt::Key_F3);
+        QVERIFY(isAt(search, u"2 of %1"_s.arg(before)));
+        if (inFrame)
+            run(view, u"other.contentWindow.postMessage('lemur', '*')"_s);
+        else
+            run(view, u"field.value = 'lemur'"_s);
+        QTest::qWait(1000);
+        press(window, Qt::Key_F3);
+        if (inFrame) {
+            // Only with the next search.
+            QVERIFY(isAt(search, u"3 of 8"_s));
+            search->setWords({});
+            search->setWords(u"lemur"_s);
+        }
+        QTRY_COMPARE(search->count(), before + 1);
     }
 
     void fromWhereTheKeyboardIs_data()

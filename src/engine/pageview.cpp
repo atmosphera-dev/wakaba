@@ -134,18 +134,13 @@ struct PageView::Private
     PageSearch search{{
             .isPossible = [this] { return host() && hasPage; },
             .find =
-                    [this](const QString &words, bool forward) {
-                        // Without the last one, Alloy only counts.
-                        if (const auto page = host())
-                            page->Find(words.toStdU16String(), forward, false, true);
-                    },
-            .restart =
                     [this](const QString &words) {
                         if (const auto page = host()) {
                             page->StopFinding(false);
-                            page->Find(words.toStdU16String(), true, false, true);
+                            findNext(words, true);
                         }
                     },
+            .step = [this](bool forward) { findNext(search.words(), forward); },
             .stop =
                     [this] {
                         if (browser)
@@ -255,6 +250,13 @@ struct PageView::Private
     }
 
     qreal scale() const { return q->window() ? q->window()->effectiveDevicePixelRatio() : 1; }
+
+    void findNext(const QString &words, bool forward) const
+    {
+        // Without the last one, Alloy only counts.
+        if (const auto page = host())
+            page->Find(words.toStdU16String(), forward, false, true);
+    }
 
     // Null until the page is open, and while it can't take any input.
     CefRefPtr<CefBrowserHost> host() const

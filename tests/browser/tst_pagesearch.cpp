@@ -20,9 +20,8 @@ private:
     PageSearch::Actions actions()
     {
         return {.isPossible = [this] { return m_isPossible; },
-                .find = [this](const QString &words,
-                               bool forward) { m_done << words + (forward ? u" >"_s : u" <"_s); },
-                .restart = [this](const QString &words) { m_done << words + u" anew"_s; },
+                .find = [this](const QString &words) { m_done << words; },
+                .step = [this](bool forward) { m_done << (forward ? u"next"_s : u"previous"_s); },
                 .stop = [this] { m_done << u"stop"_s; }};
     }
 
@@ -52,7 +51,7 @@ private slots:
         search.previous();
         // The same words again are no new search.
         search.setWords(u"cat"_s);
-        QCOMPARE(m_done, QStringList({u"cat >"_s, u"cat >"_s, u"cat <"_s}));
+        QCOMPARE(m_done, QStringList({u"cat"_s, u"next"_s, u"previous"_s}));
     }
 
     void findsNothing()
@@ -86,23 +85,62 @@ private slots:
         // The engine was still at it.
         search.found(3, 3, true);
         QCOMPARE(search.count(), 0);
-        QCOMPARE(m_done, QStringList({u"cat >"_s, u"stop"_s}));
+        QCOMPARE(m_done, QStringList({u"cat"_s, u"stop"_s}));
+    }
+
+    // The engine can only go on from a place once it has found that.
+    void stepsWait()
+    {
+        PageSearch search(actions());
+        QSignalSpy changed(&search, &PageSearch::changed);
+        search.begin();
+        search.setWords(u"cat"_s);
+        search.next();
+        search.next();
+        search.found(5, 0, false);
+        QCOMPARE(m_done, QStringList({u"cat"_s}));
+        changed.clear();
+        search.found(5, 1, true);
+        QCOMPARE(m_done, QStringList({u"cat"_s, u"next"_s, u"next"_s}));
+        // Nobody has to hear of the places in between.
+        QCOMPARE(changed.size(), 0);
+        search.found(5, 3, true);
+        QCOMPARE(search.current(), 3);
+
+        // There is nowhere to go.
+        search.setWords(u"dog"_s);
+        search.next();
+        search.found(0, 0, true);
+        QVERIFY(search.isFinished());
+        search.setWords(u"cat"_s);
+        m_done.clear();
+        search.found(5, 1, true);
+        QCOMPARE(search.current(), 1);
+        QCOMPARE(m_done, QStringList());
     }
 
     void pageThatChanges()
     {
         PageSearch search(actions());
         search.begin();
-        search.notePageChange();
         search.setWords(u"cat"_s);
-        search.next();
+        search.found(3, 1, true);
+        m_done.clear();
         search.notePageChange();
         search.notePageChange();
-        QCOMPARE(m_done, QStringList({u"cat >"_s, u"cat >"_s}));
+        QCOMPARE(m_done, QStringList());
+        search.previous();
+        QCOMPARE(m_done, QStringList({u"cat"_s}));
+        // What is shown stays until there is something better.
+        QVERIFY(search.isFinished());
+        QCOMPARE(search.count(), 3);
+        search.found(4, 1, true);
+        QCOMPARE(m_done, QStringList({u"cat"_s, u"previous"_s}));
+        search.found(4, 4, true);
+        QCOMPARE(search.count(), 4);
         m_done.clear();
         search.previous();
-        search.previous();
-        QCOMPARE(m_done, QStringList({u"cat anew"_s, u"cat <"_s, u"cat <"_s}));
+        QCOMPARE(m_done, QStringList({u"previous"_s}));
     }
 
     void askedForAgain()
@@ -129,7 +167,7 @@ private slots:
         QVERIFY(!search.isActive());
         QVERIFY(search.words().isEmpty());
         QCOMPARE(search.count(), 0);
-        QCOMPARE(m_done, QStringList({u"cat >"_s, u"stop"_s}));
+        QCOMPARE(m_done, QStringList({u"cat"_s, u"stop"_s}));
         // Nobody asked for these.
         search.setWords(u"dog"_s);
         QVERIFY(search.words().isEmpty());

@@ -34,10 +34,11 @@ public:
     {
         // Whether there is a page to look in.
         std::function<bool()> isPossible;
-        // To the next place with these words, or to the first one when they are new.
-        std::function<void(const QString &words, bool forward)> find;
-        // Looks for the same words anew, from the place where it is.
-        std::function<void(const QString &words)> restart;
+        // Looks for these words in the page as it is now, from where the last search was.
+        std::function<void(const QString &words)> find;
+        // To the next place or the one before. Not while find() is still at it: for a short word
+        // the engine would stay where it is, and for others it can take a wrong number.
+        std::function<void(bool forward)> step;
         // Also forgets the words.
         std::function<void()> stop;
     };
@@ -59,7 +60,8 @@ public:
     Q_INVOKABLE void end();
 
     // Something in the page changed, so there may be more places, or fewer. That shows with the
-    // next step: at once, a page that changes all the time would never keep still.
+    // next step: at once, a page that changes all the time would never keep still. Nobody tells
+    // it about a frame of another site. There the numbers can be older than the page.
     void notePageChange() { m_isOutdated = true; }
     // What the engine says about the words of now.
     void found(int count, int current, bool isLast);
@@ -70,7 +72,9 @@ signals:
     void begun();
 
 private:
-    void go(bool forward);
+    void go(int steps);
+    void find();
+    void takeSteps();
     void forgetPlaces();
 
     const Actions m_actions;
@@ -80,6 +84,9 @@ private:
     bool m_active = false;
     bool m_finished = false;
     bool m_isOutdated = false;
+    // While the engine looks for the words, and how many steps wait for that. Back is negative.
+    bool m_isSearching = false;
+    int m_steps = 0;
 };
 
 } // namespace wakaba
