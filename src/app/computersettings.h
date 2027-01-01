@@ -53,6 +53,7 @@ public:
     QString colorProblem() const { return m_colorProblem; }
     QString sourceProblem() const { return m_sourceProblem; }
 
+    // An empty one is as if nothing had been picked.
     Q_INVOKABLE void pickNoProfileIcon(const QString &id);
     Q_INVOKABLE void pickGuestIcon(const QString &id);
     Q_INVOKABLE void pickNoProfileColor(const QString &id);

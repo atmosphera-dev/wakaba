@@ -87,7 +87,8 @@ void ComputerSettings::pickGuestIcon(const QString &id)
 
 void ComputerSettings::pickIcon(const QString &key, const QString &id)
 {
-    if (!m_isIcon(id))
+    // No icon has an empty name, so the usual one counts again, in an earlier version as well.
+    if (!id.isEmpty() && !m_isIcon(id))
         return;
     m_iconProblem = store(key, id);
     emit changed();

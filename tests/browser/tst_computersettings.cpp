@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "computersettings.h"
+#include "profileicons.h"
 
 #include "testfiles.h"
 
@@ -81,7 +82,7 @@ private slots:
         ComputerSettings settings(m_path, isIcon);
         QSignalSpy changed(&settings, &ComputerSettings::changed);
         settings.pickGuestIcon(u"../../secret"_s);
-        settings.pickNoProfileIcon({});
+        settings.pickNoProfileIcon(u"dragon"_s);
         QCOMPARE(changed.size(), 0);
         QVERIFY(!QFile::exists(m_path));
     }
@@ -115,6 +116,34 @@ private slots:
         const ComputerSettings settings(m_path, isIcon);
         QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
         QCOMPARE(settings.guestIcon(), u"rabbit"_s);
+    }
+
+    void backToTheUsualIcon()
+    {
+        {
+            ComputerSettings settings(m_path, isIcon);
+            settings.pickGuestIcon(u"rabbit"_s);
+            settings.pickNoProfileIcon(u"rocket"_s);
+            settings.pickGuestColor(u"mint"_s);
+            QSignalSpy changed(&settings, &ComputerSettings::changed);
+            settings.pickGuestIcon({});
+            QCOMPARE(changed.size(), 1);
+            QVERIFY(settings.iconProblem().isEmpty());
+            QCOMPARE(settings.guestIcon(), u"guest"_s);
+            settings.pickNoProfileIcon({});
+            QCOMPARE(settings.noProfileIcon(), u"no-profile"_s);
+            QCOMPARE(settings.guestColor(), u"mint"_s);
+        }
+        const ComputerSettings again(m_path, isIcon);
+        QCOMPARE(again.guestIcon(), u"guest"_s);
+        QCOMPARE(again.noProfileIcon(), u"no-profile"_s);
+        // An earlier version doesn't know the names of the new pictures. It shows its own usual
+        // ones for what is no name of an icon.
+        QCOMPARE(stored().value(u"guestIcon"_s), QString());
+        QCOMPARE(stored().value(u"noProfileIcon"_s), QString());
+        const ProfileIcons book;
+        QVERIFY(!book.picture(u"bunny"_s, 64).isEmpty());
+        QVERIFY(book.picture({}, 64).isEmpty());
     }
 
     void colors()
