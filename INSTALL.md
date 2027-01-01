@@ -88,12 +88,11 @@ The folder may be writable only for you, which Debian doesn't do by itself:
 
 ```sh
 chmod go-w .
-tools/fetch_deps.py --repository <copy of wakaba-lists>
+tools/fetch_deps.py
 ```
 
-The lists have no public address yet, so this step needs a local copy of their Git
-repository. The command prints two lines, `ALLOY_SDK_DIR=...` and
-`WAKABA_LISTS_DIR=...`. Put their values in here:
+The command prints two lines, `ALLOY_SDK_DIR=...` and `WAKABA_LISTS_DIR=...`. Put their
+values in here:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \

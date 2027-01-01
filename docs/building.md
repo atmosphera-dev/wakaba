@@ -16,12 +16,12 @@ Alloy SDK and the filter lists. `tools/fetch_deps.py` gets them, with Python 3.1
 `zstd` and `git` commands:
 
 ```sh
-tools/fetch_deps.py --repository <copy of wakaba-lists>
+tools/fetch_deps.py
 ```
 
 It prints the values of `ALLOY_SDK_DIR` and `WAKABA_LISTS_DIR` to use. The lists, which say
-what is an ad or a tracker, have no public address yet, so they come from a local copy of
-their Git repository; only the pinned commit is used.
+what is an ad or a tracker, come from the pinned commit of
+[wakaba-lists](https://github.com/atmosphera-dev/wakaba-lists).
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \

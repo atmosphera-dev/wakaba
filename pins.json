@@ -11,7 +11,8 @@
       "name": "wakaba-lists",
       "version": "2026-12-31",
       "platform": "any",
-      "commit": "e4347abe9bd504fca169a28223a91bbd3bbc0be0",
+      "repository": "https://github.com/atmosphera-dev/wakaba-lists.git",
+      "commit": "8a3b2fcf8e5f586b3c512bae21133edc65f5dab6",
       "sha256": "a07733312bf046f944a1893e41593752a81f901e57d794a0cfbbfd8dd5848b3a"
     }
   ]
