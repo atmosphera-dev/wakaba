@@ -1000,12 +1000,13 @@ private slots:
         QVERIFY(Program::press(window, u"Settings"_s));
         QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
         QVERIFY(hasText(window, u"Pick an icon for No profile"_s));
+        // Not valid anywhere else. The usual picture has an empty one.
         const auto iconWithKeyboard = [&] {
             const QQuickItem *item = window->window()->activeFocusItem();
-            return item ? item->property("iconId").toString() : QString();
+            return item ? item->property("iconId") : QVariant();
         };
-        QTRY_VERIFY(!iconWithKeyboard().isEmpty());
-        const QString icon = iconWithKeyboard();
+        QTRY_VERIFY(iconWithKeyboard().isValid());
+        const QVariant icon = iconWithKeyboard();
         QCOMPARE(p.windows->openFromOutside(startAddress(link)), Answer::Done);
         QCOMPARE(tabs->rowCount(), 5);
         QTest::qWait(300);
@@ -1013,7 +1014,7 @@ private slots:
         // The keyboard stays there, too.
         QCOMPARE(iconWithKeyboard(), icon);
         QTest::keyClick(window->window(), Qt::Key_Right);
-        QTRY_VERIFY(!iconWithKeyboard().isEmpty() && iconWithKeyboard() != icon);
+        QTRY_VERIFY(iconWithKeyboard().isValid() && iconWithKeyboard() != icon);
     }
 
     // It comes after the answer, wherever that leads.
