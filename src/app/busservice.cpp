@@ -142,10 +142,15 @@ void BusService::Open(const QString &id, const QString &address, const QVariantM
         sendErrorReply(QDBusError::InvalidArgs, u"The address is too long."_s);
         return;
     }
+    const QByteArray activation = options.value(u"activation-token"_s).toString().toUtf8();
+    if (activation.size() > StartRequest::longestActivation) {
+        sendErrorReply(QDBusError::InvalidArgs, u"The activation token is too long."_s);
+        return;
+    }
     StartRequest request = requestFor(address);
     request.place = id;
     request.newWindow = options.value(u"new-window"_s).toBool();
-    request.activation = options.value(u"activation-token"_s).toString().toUtf8();
+    request.activation = activation;
     request.started = platform::presentMoment();
     if (!calledFromDBus()) {
         m_opener(request, [](std::optional<Answer>) { });

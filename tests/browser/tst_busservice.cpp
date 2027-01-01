@@ -278,26 +278,34 @@ private slots:
     {
         QTest::addColumn<QString>("id");
         QTest::addColumn<QString>("address");
+        QTest::addColumn<QVariantMap>("options");
         QTest::addColumn<std::optional<Answer>>("answer");
         QTest::addColumn<QString>("error");
         const QString own = u"app.atmosphera.Wakaba1.Error."_s;
-        QTest::newRow("unknown place") << idToTextOfNobody() << u"https://a.example"_s
-                                       << std::optional<Answer>() << own + u"UnknownPlace"_s;
-        QTest::newRow("a name is no id") << u"Volcano"_s << u"https://a.example"_s
+        QTest::newRow("unknown place")
+                << idToTextOfNobody() << u"https://a.example"_s << QVariantMap()
+                << std::optional<Answer>() << own + u"UnknownPlace"_s;
+        QTest::newRow("a name is no id") << u"Volcano"_s << u"https://a.example"_s << QVariantMap()
                                          << std::optional<Answer>() << own + u"UnknownPlace"_s;
         QTest::newRow("gone meanwhile")
-                << u"guest"_s << u"https://a.example"_s
+                << u"guest"_s << u"https://a.example"_s << QVariantMap()
                 << std::optional<Answer>(Answer::UnknownPlace) << own + u"UnknownPlace"_s;
-        QTest::newRow("can't start") << u"guest"_s << u"https://a.example"_s
+        QTest::newRow("can't start") << u"guest"_s << u"https://a.example"_s << QVariantMap()
                                      << std::optional<Answer>() << own + u"CannotStart"_s;
-        QTest::newRow("too long") << u"guest"_s << QString(200000, u'a') << std::optional<Answer>()
+        QTest::newRow("too long") << u"guest"_s << QString(200000, u'a') << QVariantMap()
+                                  << std::optional<Answer>()
                                   << u"org.freedesktop.DBus.Error.InvalidArgs"_s;
+        QTest::newRow("token too long")
+                << u"guest"_s << u"https://a.example"_s
+                << QVariantMap{{u"activation-token"_s, QString(1025, u'a')}}
+                << std::optional<Answer>() << u"org.freedesktop.DBus.Error.InvalidArgs"_s;
     }
 
     void openingFails()
     {
         QFETCH(QString, id);
         QFETCH(QString, address);
+        QFETCH(QVariantMap, options);
         QFETCH(std::optional<Answer>, answer);
         BusService running(
                 *m_places,
@@ -306,7 +314,7 @@ private slots:
                 },
                 BusService::Role::Browser);
         QTRY_VERIFY(running.hasName());
-        const QDBusMessage reply = call(u"Open"_s, {id, address, QVariantMap()});
+        const QDBusMessage reply = call(u"Open"_s, {id, address, options});
         QTEST(reply.errorName(), "error");
         // What somebody wanted to open is in no message.
         QVERIFY(!reply.errorMessage().contains(u"a.example"));
