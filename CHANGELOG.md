@@ -25,6 +25,9 @@ The first release.
 - Allowed and blocked sites for each password profile.
 - Ads and trackers are blocked, with lists that come with Wakaba.
 - Tabs, several windows, and downloads that ask where to save.
+- Find words in the page with Ctrl+F. Enter or F3 goes on, with Shift back.
+- Videos can fill the screen. A note says each time which site it is; Escape or F11 always
+  ends it. F11 alone is for the whole window.
 - Links open in a new tab, a new window or another profile, from the page's menu and from
   other programs. Those can ask for the profiles over D-Bus.
 - Wakaba's own pages say in plain words why a page can't be shown.

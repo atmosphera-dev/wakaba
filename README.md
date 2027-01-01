@@ -57,7 +57,7 @@ can Guest and No profile. A password profile can also have a picture of your own
 
 - It runs on Linux on 64-bit Intel and AMD processors only.
 - Games and maps that need WebGL don't work, and neither do films with copy protection.
-- There are no bookmarks, no search in a page, no page zoom, no full screen and no printing.
+- There are no bookmarks, no page zoom and no printing.
 - Your tabs don't come back after a restart.
 - It doesn't open pages that are files on your computer.
 - It doesn't show PDF files. You can save them.

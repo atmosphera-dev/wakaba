@@ -93,6 +93,63 @@ private slots:
         QCOMPARE(said(u"key Escape"_s) + said(u"key F11"_s), 0);
     }
 
+    // Only the page, and above it whose it is. Each time.
+    void whatIsSeen()
+    {
+        const BrowserWindow *window = openPage();
+        QVERIFY(window);
+        const Window shown(window->window());
+        const QString site = siteName(m_program->server.address({}));
+        const auto note = [&] { return shown.itemWith("site", site); };
+        const auto hasBars = [&] {
+            return shown.button(u"No profile"_s) && shown.itemWith("label", u"Settings"_s)
+                    && shown.itemWith("objectName", u"sourceLines"_s);
+        };
+        QVERIFY(hasBars());
+        QVERIFY(!note());
+        for (int time = 1; time <= 2; ++time) {
+            QVERIFY(fill(window));
+            QVERIFY(note());
+            QVERIFY(!shown.button(u"No profile"_s));
+            QVERIFY(!shown.itemWith("label", u"Settings"_s));
+            QVERIFY(!shown.itemWith("objectName", u"sourceLines"_s));
+            QTRY_COMPARE(shown.view->size().toSize(), window->window()->size());
+            QCOMPARE(shown.view->mapToScene({}), QPointF());
+            // It leaves again, and the page stays.
+            QTRY_VERIFY_WITH_TIMEOUT(!note(), patience);
+            QVERIFY(shown.view->fullScreen()->isActive());
+            press(window, Qt::Key_Escape);
+            QVERIFY(hasBars());
+            QVERIFY(!note());
+        }
+        // Also when it ends early.
+        QVERIFY(fill(window));
+        QVERIFY(note());
+        press(window, Qt::Key_Escape);
+        QVERIFY(!note());
+    }
+
+    // What the kid wants to use then is in the bars.
+    void keysOfTheBars_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::newRow("search") << int(Qt::Key_F);
+        QTest::newRow("address") << int(Qt::Key_L);
+    }
+
+    void keysOfTheBars()
+    {
+        QFETCH(int, key);
+        const BrowserWindow *window = openPage();
+        QVERIFY(window && fill(window));
+        press(window, key, Qt::ControlModifier);
+        QVERIFY(!Program::pageOf(window)->fullScreen()->isActive());
+        QVERIFY(!fills(window));
+        QCOMPARE(Program::pageOf(window)->search()->isActive(), key == Qt::Key_F);
+        const QQuickItem *field = window->window()->activeFocusItem();
+        QVERIFY(field && field->inherits("QQuickTextField"));
+    }
+
     void pageEndsIt()
     {
         const BrowserWindow *window = openPage();
@@ -143,11 +200,13 @@ private slots:
         const BrowserWindow *window = openPage();
         QVERIFY(window && fill(window));
         run(Program::pageOf(window),
-            u"say('hangs'); const end = Date.now() + 4000; while (Date.now() < end);"_s);
-        QTest::qWait(500);
+            u"{ const asked = new XMLHttpRequest; asked.open('GET', '/say?hangs', false);"
+            "asked.send(); const end = Date.now() + 6000; while (Date.now() < end); say('goes on') }"_s);
+        QTRY_COMPARE(said(u"hangs"_s), 1);
         press(window, Qt::Key_Escape);
         QVERIFY(!Program::pageOf(window)->fullScreen()->isActive());
         QVERIFY(!fills(window));
+        QCOMPARE(said(u"goes on"_s), 0);
         QTRY_COMPARE_WITH_TIMEOUT(said(u"not full"_s), 1, patience);
     }
 
@@ -165,7 +224,7 @@ private slots:
         const ScopedQuickDialogs inProcess;
         BrowserWindow *window = openPage();
         QVERIFY(window);
-        PageView *view = Program::pageOf(window);
+        const QPointer<PageView> view = Program::pageOf(window);
         WindowTabs *tabs = Program::tabsOf(window);
         const qint64 tab = tabs->activeTab();
         if (what == u"other tab") {

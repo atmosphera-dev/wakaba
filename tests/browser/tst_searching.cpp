@@ -116,6 +116,72 @@ private slots:
         QTRY_VERIFY(!hasMarks(window));
     }
 
+    // As the kid does it, in the bar.
+    void inTheBar()
+    {
+        const BrowserWindow *window = openPage();
+        QVERIFY(window);
+        const Window shown(window->window());
+        const auto field = [&] { return shown.itemWith("label", u"Find in page"_s); };
+        const auto type = [&](const QString &text) {
+            for (const QChar letter : text)
+                QTest::keyClick(window->window(), letter.toLatin1());
+        };
+        const auto says = [&](const QString &text) {
+            return waitFor([&] { return shown.itemWith("text", text); });
+        };
+        QVERIFY(!field());
+        press(window, Qt::Key_F, Qt::ControlModifier);
+        QVERIFY(field() && field()->hasActiveFocus());
+        type(u"lemur"_s);
+        QVERIFY(says(u"1 of 4"_s));
+        press(window, Qt::Key_Return);
+        QVERIFY(says(u"2 of 4"_s));
+        press(window, Qt::Key_Return, Qt::ShiftModifier);
+        QVERIFY(says(u"1 of 4"_s));
+        shown.click(shown.itemWith("label", u"Next match"_s));
+        QVERIFY(says(u"2 of 4"_s));
+        shown.click(shown.itemWith("label", u"Previous match"_s));
+        QVERIFY(says(u"1 of 4"_s));
+
+        // In place of what is there.
+        press(window, Qt::Key_F, Qt::ControlModifier);
+        QCOMPARE(field()->property("selectedText").toString(), u"lemur"_s);
+        type(u"zebra"_s);
+        QCOMPARE(shown.view->search()->words(), u"zebra"_s);
+        QVERIFY(says(u"No matches"_s));
+        QVERIFY(!shown.itemWith("label", u"Next match"_s)->isEnabled());
+
+        // The keyboard goes back to the page.
+        press(window, Qt::Key_Escape);
+        QVERIFY(!field());
+        QVERIFY(!shown.view->search()->isActive());
+        QVERIFY(shown.view->hasActiveFocus());
+        press(window, Qt::Key_A);
+        QTRY_VERIFY(pageHeard(u"keydown a"_s));
+        QVERIFY(!pageHeard(u"keydown Escape"_s) && !pageHeard(u"keydown z"_s));
+        // Undo in the next search brings nothing back.
+        press(window, Qt::Key_F, Qt::ControlModifier);
+        press(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(field()->property("text").toString(), QString());
+    }
+
+    void fromTheMenu()
+    {
+        const BrowserWindow *window = openPage();
+        QVERIFY(window);
+        const Window shown(window->window());
+        press(window, Qt::Key_F10);
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = shown.itemWith("text", u"Find in page"_s)));
+        window->window()->grabWindow();
+        shown.click(entry);
+        QTRY_VERIFY(shown.view->search()->isActive());
+        const QQuickItem *field = shown.itemWith("label", u"Find in page"_s);
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+    }
+
     // Whatever Wakaba shows of the page beside it.
     void pageThatChanges_data()
     {
@@ -267,6 +333,9 @@ private slots:
         press(window, Qt::Key_Tab, Qt::ControlModifier);
         QCOMPARE(searchOf(window), first);
         QCOMPARE(first->words(), u"lemur"_s);
+        const QQuickItem *field = Window(window->window()).itemWith("label", u"Find in page"_s);
+        QVERIFY(field);
+        QCOMPARE(field->property("text").toString(), u"lemur"_s);
         press(window, Qt::Key_F3);
         QVERIFY(isAt(first, u"2 of 4"_s));
         QVERIFY(isAt(second, u"1 of 1"_s));

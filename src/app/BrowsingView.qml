@@ -25,6 +25,10 @@ Item {
     readonly property PageView view: displayedOwner?.view ?? null
     readonly property LivePage livePage: displayedOwner?.livePage ?? null
     readonly property PageTarget target: displayedOwner?.target ?? null
+    readonly property PageSearch search: view?.search ?? null
+    readonly property PageFullScreen fullScreen: view?.fullScreen ?? null
+    // How often a page has filled the screen here. Each time the kid is told.
+    property int timesFilled: 0
 
     // A link should be opened in the same place, but in a window of its own.
     signal linkWindowRequested(url address)
@@ -47,7 +51,7 @@ Item {
         surface.resetPointer()
     }
     function closeTransient() {
-        view?.fullScreen.leave()
+        fullScreen?.leave()
         about.close()
         menu.close()
         surface.closeMenu()
@@ -69,10 +73,12 @@ Item {
     }
     // The site records and the settings lie over the pages. Whatever acts on a page or a tab
     // goes back there first, so that the kid sees what it does, and is told whether it had
-    // to. Nothing happens to them while something else takes the whole window.
+    // to. Nothing happens to them while something else takes the whole window. A page that fills
+    // the screen hides the bars, so it gives that back.
     function withPages(action: var) {
         if (!displayedOwner || surface.covered)
             return
+        fullScreen?.leave()
         const cameBack = surface.placeShown
         if (cameBack) {
             surface.placeLeft()
@@ -86,7 +92,7 @@ Item {
             if (!view || displayedOwner.current.asking)
                 return
             surface.showPage()
-            action(view.search)
+            action(search)
         })
     }
     onOwnerChanged: if (complete)
@@ -163,6 +169,41 @@ Item {
     }
     Binding {
         target: browser.surface
+        property: "findOpen"
+        value: browser.search?.active ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "findText"
+        value: browser.search?.words ?? ""
+    }
+    Binding {
+        target: browser.surface
+        property: "findCount"
+        value: browser.search?.finished ? browser.search.count : -1
+    }
+    Binding {
+        target: browser.surface
+        property: "findIndex"
+        value: browser.search?.current ?? 0
+    }
+    Binding {
+        target: browser.surface
+        property: "pageFullScreen"
+        value: browser.fullScreen?.active ?? false
+    }
+    Binding {
+        target: browser.surface
+        property: "fullScreenSite"
+        value: browser.fullScreen?.site ?? ""
+    }
+    Binding {
+        target: browser.surface
+        property: "fullScreenNoticeId"
+        value: browser.timesFilled
+    }
+    Binding {
+        target: browser.surface
         property: "darkPage"
         value: browser.livePage?.dark ?? false
     }
@@ -220,6 +261,21 @@ Item {
             if (browser.surface.hasPage)
                 browser.focusPage()
         }
+        function onFindRequested() { browser.searchPage((search) => search.begin()) }
+        function onFindEdited(text: string) {
+            if (browser.search)
+                browser.search.words = text
+        }
+        function onFindStepRequested(forward: bool) {
+            if (forward)
+                browser.search?.next()
+            else
+                browser.search?.previous()
+        }
+        function onFindCloseRequested() {
+            browser.search?.end()
+            browser.focusPage()
+        }
         function onExplanationToggled() {
             browser.surface.explained = !browser.surface.explained
         }
@@ -239,6 +295,16 @@ Item {
         function onSourceTouched() { browser.displayedOwner?.sourceTouched() }
     }
 
+    Connections {
+        target: browser.search
+
+        function onBegun() { browser.surface.focusFind(Qt.ShortcutFocusReason) }
+    }
+    Connections {
+        target: browser.fullScreen
+
+        function onEntered() { ++browser.timesFilled }
+    }
     AboutWakaba {
         id: wakaba
     }
@@ -311,7 +377,7 @@ Item {
     Connections {
         target: browser.displayedOwner?.downloads ?? null
 
-        function onRowsInserted() { browser.view?.fullScreen.leave() }
+        function onRowsInserted() { browser.fullScreen?.leave() }
     }
     Shortcut {
         sequence: "Ctrl+T"
