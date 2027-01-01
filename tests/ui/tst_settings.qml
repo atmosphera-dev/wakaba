@@ -75,9 +75,40 @@ Item {
             compare(row.Accessible.description, "The source is off. The lock timer is off.")
             row.forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Return)
-            verify(control("Back to profile settings").activeFocus)
+            verify(control("Back to profile settings").visualFocus)
             keyClick(Qt.Key_Space)
-            verify(row.activeFocus)
+            verify(row.visualFocus)
+        }
+
+        function test_navigationFocus() {
+            open()
+            for (const name of ["Source, locking and pop-ups", "Sites for school"]) {
+                const row = control(name)
+                mouseClick(row)
+                waitForPolish(root.Window.window)
+                const back = control("Back to profile settings")
+                verify(back.activeFocus && !back.visualFocus)
+                verify(back.leftPadding > 0 && back.rightPadding > 0)
+                mouseClick(back)
+                waitForPolish(root.Window.window)
+                verify(row.activeFocus && !row.visualFocus)
+                keyClick(Qt.Key_Tab)
+                keyClick(Qt.Key_Backtab)
+                keyClick(Qt.Key_Return)
+                waitForPolish(root.Window.window)
+                verify(back.visualFocus)
+                mouseClick(back)
+                waitForPolish(root.Window.window)
+                verify(row.activeFocus && !row.visualFocus)
+            }
+            for (const name of ["Change handle", "Delete profile"]) {
+                const button = control(name)
+                mouseClick(button)
+                waitForPolish(root.Window.window)
+                mouseClick(control(name === "Change handle" ? "Back to profile settings" : "Cancel"))
+                waitForPolish(root.Window.window)
+                verify(button.activeFocus && !button.visualFocus)
+            }
         }
 
         function test_rename() {
@@ -149,7 +180,7 @@ Item {
             compare(spy.count, 2)
             keyClick(Qt.Key_Escape)
             compare(canceled.count, 1)
-            verify(control("Delete profile").activeFocus)
+            verify(control("Delete profile").visualFocus)
         }
 
         function test_durationText_data() {

@@ -39,7 +39,12 @@ LeafPane {
     readonly property bool managing: section === SettingsPage.Section.Rename
                                      || section === SettingsPage.Section.Delete
 
-    function back() {
+    function openSection(to: int, byKeyboard: bool) {
+        section = to
+        returnButton.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
+    }
+
+    function back(byKeyboard: bool) {
         if (managementBusy)
             return
         const previous = section
@@ -48,7 +53,7 @@ LeafPane {
         const origin = previous === SettingsPage.Section.Sites ? sites
                      : previous === SettingsPage.Section.Options ? options
                      : previous === SettingsPage.Section.Rename ? rename : remove
-        origin.forceActiveFocus(Qt.TabFocusReason)
+        origin.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
         if (cancel)
             managementCanceled()
     }
@@ -67,7 +72,7 @@ LeafPane {
     Keys.onEscapePressed: event => {
         event.accepted = section !== SettingsPage.Section.Overview
         if (event.accepted)
-            back()
+            back(true)
     }
     // A SiteSettings supplied by the owner of the unlocked profile.
     property Component siteLists
@@ -117,7 +122,7 @@ LeafPane {
         problem: page.managementProblem
         renaming: page.section === SettingsPage.Section.Rename
         checkHandle: page.checkHandle
-        onCanceled: page.back()
+        onCanceled: byKeyboard => page.back(byKeyboard)
         onDeleteRequested: (id, handle) => page.deleteRequested(id, handle)
         onRenameRequested: (id, handle, next) => page.renameRequested(id, handle, next)
     }
@@ -212,10 +217,7 @@ LeafPane {
                                 id: sites
                                 text: qsTr("Sites for %1").arg(page.handle)
                                 summary: page.sitesSummary
-                                onClicked: {
-                                    page.section = SettingsPage.Section.Sites
-                                    returnButton.forceActiveFocus(Qt.TabFocusReason)
-                                }
+                                onClicked: page.openSection(SettingsPage.Section.Sites, visualFocus)
                             }
                             LeafRule {
                                 Layout.topMargin: 0
@@ -225,10 +227,7 @@ LeafPane {
                                 id: options
                                 text: qsTr("Source, locking and pop-ups")
                                 summary: page.summary()
-                                onClicked: {
-                                    page.section = SettingsPage.Section.Options
-                                    returnButton.forceActiveFocus(Qt.TabFocusReason)
-                                }
+                                onClicked: page.openSection(SettingsPage.Section.Options, visualFocus)
                             }
                         }
                     }
@@ -243,11 +242,12 @@ LeafPane {
                     visible: page.section !== SettingsPage.Section.Overview
                     text: qsTr("Back to profile settings")
                     glyph: "back"
-                    horizontalPadding: 0
+                    horizontalPadding: Theme.controlPadding
                     edge: "transparent"
                     fill: "transparent"
                     Layout.bottomMargin: 12
-                    onClicked: page.back()
+                    onClicked: page.back(visualFocus)
+                    ProfileNavigationPress {}
                 }
                 Loader {
                     active: page.hasProfile && page.siteLists !== null

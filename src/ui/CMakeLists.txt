@@ -109,6 +109,7 @@ qt_add_qml_module(wakaba_ui
         ProfileAction.qml
         ProfileIdentity.qml
         ProfileLink.qml
+        ProfileNavigationPress.qml
         ProfileButton.qml
         ProfileLock.qml
         ProfileColumn.qml

@@ -95,9 +95,9 @@ Rectangle {
             busy: page.managementBusy
             problem: page.managementProblem
             onDeleteRequested: (id, handle) => page.deleteRequested(id, handle)
-            onCanceled: {
+            onCanceled: byKeyboard => {
                 page.confirming = false
-                remove.forceActiveFocus(Qt.TabFocusReason)
+                remove.forceActiveFocus(byKeyboard ? Qt.TabFocusReason : Qt.OtherFocusReason)
                 page.managementCanceled()
             }
         }

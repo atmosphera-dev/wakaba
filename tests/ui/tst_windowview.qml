@@ -267,6 +267,7 @@ Item {
             waitForPolish(root.Window.window)
             verify(!window.managing)
             verify(named("Delete profile").activeFocus)
+            verify(!named("Delete profile").visualFocus)
             named("Password for personal").forceActiveFocus()
             keyClick(Qt.Key_Return)
             compare(unlock.count, 0)
@@ -285,6 +286,7 @@ Item {
             verify(window.managing)
             const retry = named("Delete personal for good")
             verify(retry.enabled && retry.activeFocus)
+            verify(!retry.visualFocus)
             verify(retry.Accessible.description.includes("personal"))
             for (const label of ["Password for personal", "Unlock personal", "Forgot your password?",
                                  "Back to unlock", "Cancel", "Type personal to confirm"])

@@ -23,7 +23,7 @@ LeafColumn {
     property var checkHandle
     property bool tried: false
 
-    signal canceled()
+    signal canceled(bool byKeyboard)
     signal deleteRequested(string profileId, string handle)
     signal renameRequested(string profileId, string handle, string newHandle)
 
@@ -53,7 +53,7 @@ LeafColumn {
         tried = false
         Fields.replaceText(input, visible && renaming ? handle : "")
         if (visible && retryOnly)
-            destroyButton.forceActiveFocus(Qt.TabFocusReason)
+            destroyButton.forceActiveFocus(Qt.OtherFocusReason)
         else if (visible) {
             input.forceActiveFocus()
             input.selectAll()
@@ -66,7 +66,7 @@ LeafColumn {
     onRetryOnlyChanged: reset()
     onProfileIdChanged: reset()
     onHandleChanged: reset()
-    Keys.onEscapePressed: if (!busy && !retryOnly) canceled()
+    Keys.onEscapePressed: if (!busy && !retryOnly) canceled(true)
 
     LeafButton {
         visible: !form.retryOnly
@@ -74,10 +74,11 @@ LeafColumn {
         text: form.locked ? qsTr("Back to unlock") : qsTr("Back to profile settings")
         fill: "transparent"
         edge: "transparent"
-        horizontalPadding: 0
+        horizontalPadding: Theme.controlPadding
         enabled: !form.busy
         Layout.bottomMargin: 12
-        onClicked: form.canceled()
+        onClicked: form.canceled(visualFocus)
+        ProfileNavigationPress {}
     }
     LeafHeading {
         text: form.renaming ? qsTr("Change handle") : qsTr("Delete this profile?")
@@ -154,7 +155,8 @@ LeafColumn {
             visible: !form.retryOnly
             text: qsTr("Cancel")
             enabled: !form.busy
-            onClicked: form.canceled()
+            onClicked: form.canceled(visualFocus)
+            ProfileNavigationPress {}
         }
         LeafButton {
             id: destroyButton

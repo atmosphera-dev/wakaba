@@ -19,6 +19,7 @@ T.Button {
     Accessible.description: summary
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
+    ProfileNavigationPress {}
     background: Rectangle {
         radius: Theme.controlRadius
         color: link.hovered || link.down ? Theme.current : "transparent"
