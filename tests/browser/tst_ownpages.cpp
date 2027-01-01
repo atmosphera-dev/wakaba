@@ -27,6 +27,7 @@ private:
         int wentBack = 0;
         QList<OtherPlaces::Place> places;
         QList<std::pair<QString, QUrl>> chosen;
+        QList<QUrl> messages;
         int changes = 0;
         OwnPages pages{{
                 .load = [this](const QUrl &address) { loaded << address; },
@@ -36,6 +37,7 @@ private:
                 .placesAsked = [this](OtherPlaces &others) { others.list = places; },
                 .placeChosen = [this](const OtherPlaces::Place &place,
                                       const QUrl &site) { chosen.append({place.name, site}); },
+                .engineSaid = [this](const QUrl &address) { messages << address; },
                 .changed = [this] { ++changes; },
         }};
 
@@ -231,10 +233,56 @@ private slots:
         QVERIFY(!setup.pages.isComing());
         QVERIFY(setup.pages.isEngineMessage());
         QCOMPARE(setup.changes, 1);
+        QCOMPARE(setup.messages, QList<QUrl>{m_site});
+        // It stays when something else is given up.
+        setup.failAt(m_other, ERR_ABORTED);
+        QVERIFY(setup.pages.isEngineMessage());
+        QCOMPARE(setup.messages, QList<QUrl>{m_site});
         setup.request(m_site);
         setup.pages.arrived(m_site);
         QVERIFY(!setup.pages.isEngineMessage());
         QCOMPARE(setup.changes, 2);
+    }
+
+    void goingBack_data()
+    {
+        QTest::addColumn<QStringList>("history");
+        QTest::addColumn<int>("steps");
+        const QString a = u"https://a.example/"_s;
+        const QString b = u"https://b.example/"_s;
+        const auto failed = [](const QString &site) {
+            return OwnPages::addressOf(LocalPage::NoSuchPlace, QUrl(site)).toString();
+        };
+        const QString typed = OwnPages::notAnAddress().toString();
+        const QString closed = OwnPages::closedAddress(QUrl(b)).toString();
+        QTest::newRow("nothing") << QStringList() << 0;
+        QTest::newRow("only this") << QStringList{a} << 0;
+        QTest::newRow("new tab") << QStringList{u"about:blank"_s, a} << 0;
+        QTest::newRow("a page") << QStringList{a, b} << 1;
+        QTest::newRow("from a problem") << QStringList{a, b, failed(b)} << 2;
+        QTest::newRow("only a problem") << QStringList{b, failed(b)} << 0;
+        QTest::newRow("tried twice") << QStringList{a, b, failed(b), b, failed(b)} << 4;
+        QTest::newRow("past a problem") << QStringList{a, b, failed(b), b} << 3;
+        QTest::newRow("no try in the history") << QStringList{a, failed(b)} << 1;
+        // It was there before it was gone.
+        QTest::newRow("earlier visit") << QStringList{a, b, failed(b), a, failed(a)} << 4;
+        QTest::newRow("not an address") << QStringList{typed, a} << 1;
+        QTest::newRow("from there") << QStringList{a, typed} << 1;
+        QTest::newRow("refused") << QStringList{a, closed, b} << 2;
+        QTest::newRow("refused later") << QStringList{b, closed, a} << 2;
+    }
+    void goingBack()
+    {
+        QFETCH(QStringList, history);
+        QFETCH(int, steps);
+        const QList<QUrl> addresses = QUrl::fromStringList(history);
+        const auto all = [](const QUrl &) { return true; };
+        QCOMPARE(OwnPages::stepsBack(addresses, false, all), steps);
+        // Some sites may not be shown.
+        QCOMPARE(OwnPages::stepsBack({m_site, m_other}, false,
+                                     [&](const QUrl &site) { return site != m_site; }),
+                 0);
+        QCOMPARE(OwnPages::stepsBack({m_site, m_other}, true, all), 1);
     }
 
     // Leaving before the page arrives is no problem of the site.

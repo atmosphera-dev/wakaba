@@ -110,6 +110,8 @@ public:
         std::function<void(OtherPlaces &)> placesAsked;
         // The kid chose one of them for this site; the same as with followed.
         std::function<void(const OtherPlaces::Place &, const QUrl &)> placeChosen;
+        // The engine shows its own message about this address.
+        std::function<void(const QUrl &)> engineSaid;
         // isShown() or isEngineMessage() has changed.
         std::function<void()> changed;
     };
@@ -136,6 +138,11 @@ public:
     // Wakaba's own, but the site that it is about.
     static QString addressToShow(const QUrl &address);
     static QString titleToShow(const QString &title);
+    // How many steps back the last page is, or 0. The addresses are those of the history up to the
+    // page that is there, which only counts itself with fromHere. A page about a problem isn't one
+    // to go back to, nor is the try right before it that led to it.
+    static int stepsBack(const QList<QUrl> &history, bool fromHere,
+                         const std::function<bool(const QUrl &site)> &counts);
     // Whether that is the address of a site, and not one that only means something to Wakaba.
     static bool isForSites(const QUrl &address);
 
