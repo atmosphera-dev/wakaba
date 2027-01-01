@@ -131,6 +131,27 @@ struct PageView::Private
     PageDialogs dialogs;
     PageTarget target;
     FileRequest files;
+    PageSearch search{{
+            .isPossible = [this] { return host() && hasPage; },
+            .find =
+                    [this](const QString &words, bool forward) {
+                        // Without the last one, Alloy only counts.
+                        if (const auto page = host())
+                            page->Find(words.toStdU16String(), forward, false, true);
+                    },
+            .restart =
+                    [this](const QString &words) {
+                        if (const auto page = host()) {
+                            page->StopFinding(false);
+                            page->Find(words.toStdU16String(), true, false, true);
+                        }
+                    },
+            .stop =
+                    [this] {
+                        if (browser)
+                            browser->GetHost()->StopFinding(true);
+                    },
+    }};
     QTimer closingTime;
     // The page is asked whether it may be closed, but stays open for now.
     PageCloseQuestion closeQuestion;
@@ -325,9 +346,10 @@ void PageView::Private::openWhenPossible()
 void PageView::Private::makeClient()
 {
     ownPages.setSites(context->native().sites);
-    client = new PageClient(callbacks(),
-                            {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
-                            context->native().pages, ownPages.answers());
+    client = new PageClient(
+            callbacks(),
+            {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files), handlerFor(&search)},
+            context->native().pages, ownPages.answers());
     client->setDownloads(downloads);
 }
 
@@ -709,6 +731,7 @@ void PageView::Private::close()
     dialogs.end();
     target.close();
     files.cancel();
+    search.end();
     release();
     if (closing)
         closingClient->close(closing);
@@ -770,6 +793,7 @@ void PageView::Private::endRequests()
     dialogs.pageStarted();
     target.forget();
     files.cancel();
+    search.end();
 }
 
 void PageView::Private::closeAnyway()
@@ -1269,6 +1293,11 @@ PageTarget *PageView::target() const
 FileRequest *PageView::files() const
 {
     return &d->files;
+}
+
+PageSearch *PageView::search() const
+{
+    return &d->search;
 }
 
 std::shared_ptr<ProtocolTransport> PageView::transport() const

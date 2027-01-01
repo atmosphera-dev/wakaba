@@ -43,6 +43,7 @@ target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(pagedialogs)
 wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(historywalk)
+wakaba_add_browser_test(pagesearch)
 wakaba_add_browser_test(pagetarget)
 wakaba_add_browser_test(place)
 wakaba_add_browser_test(platform)
@@ -98,6 +99,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/pointing.html
     pages/popups.html
     pages/refused.html
+    pages/search.html
     pages/strict.css
     pages/strict.html
     pages/volcano.html
@@ -219,6 +221,14 @@ wakaba_use_alloy_runtime(tst_windows)
 add_test(NAME windows COMMAND Python3::Interpreter -B
     ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py $<TARGET_FILE:tst_windows>)
 set_tests_properties(windows PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+qt_add_executable(tst_searching tst_searching.cpp pageinuse.h programfortests.h)
+target_include_directories(tst_searching PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_searching PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_searching)
+add_test(NAME searching COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_searching>)
+set_tests_properties(searching PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
 qt_add_executable(tst_startwindows tst_startwindows.cpp profilewindowfortests.h)
 target_include_directories(tst_startwindows PRIVATE ${PROJECT_SOURCE_DIR}/tests)

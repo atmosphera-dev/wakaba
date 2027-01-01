@@ -79,6 +79,15 @@ Item {
         }
         action(cameBack)
     }
+    // Only the page is searched, so it has to be seen. A question in it comes first.
+    function searchPage(action: var) {
+        withPages(() => {
+            if (!view || displayedOwner.current.asking)
+                return
+            surface.showPage()
+            action(view.search)
+        })
+    }
     onOwnerChanged: if (complete)
         showOwner()
     Component.onCompleted: {
@@ -325,6 +334,19 @@ Item {
             if (!cameBack || !browser.displayedOwner.current?.asking)
                 browser.surface.focusAddress(Qt.ShortcutFocusReason)
         })
+    }
+    Shortcut {
+        sequence: "Ctrl+F"
+        autoRepeat: false
+        onActivated: browser.searchPage((search) => search.begin())
+    }
+    Shortcut {
+        sequence: "F3"
+        onActivated: browser.searchPage((search) => search.next())
+    }
+    Shortcut {
+        sequence: "Shift+F3"
+        onActivated: browser.searchPage((search) => search.previous())
     }
     Shortcut {
         sequence: "Alt+Left"

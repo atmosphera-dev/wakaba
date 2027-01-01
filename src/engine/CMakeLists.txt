@@ -36,6 +36,7 @@ qt_add_qml_module(wakaba_engine
         pagedialogs.cpp pagedialogs.h
         pagedownloads.cpp pagedownloads.h
         pagehandlers.cpp pagehandlers.h
+        pagesearch.cpp pagesearch.h
         pagetarget.cpp pagetarget.h
         pageview.cpp pageview.h
         platform.h platform_linux.cpp

@@ -82,6 +82,7 @@ public:
         CefRefPtr<CefJSDialogHandler> dialogs;
         CefRefPtr<CefContextMenuHandler> menus;
         CefRefPtr<CefDialogHandler> files;
+        CefRefPtr<CefFindHandler> search;
     };
 
     PageClient(Callbacks callbacks, Handlers handlers, OpenPages *pages,
@@ -104,6 +105,7 @@ public:
     CefRefPtr<CefDialogHandler> GetDialogHandler() override { return m_handlers.files; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+    CefRefPtr<CefFindHandler> GetFindHandler() override { return m_handlers.search; }
     CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return m_handlers.dialogs; }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }

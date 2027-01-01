@@ -73,7 +73,8 @@ void PageClient::release()
     // What the page asks from now on is nobody's business any more.
     m_handlers = {handlerFor(static_cast<PageDialogs *>(nullptr)),
                   handlerFor(static_cast<PageTarget *>(nullptr)),
-                  handlerFor(static_cast<FileRequest *>(nullptr))};
+                  handlerFor(static_cast<FileRequest *>(nullptr)),
+                  handlerFor(static_cast<PageSearch *>(nullptr))};
 }
 
 void PageClient::close(CefRefPtr<CefBrowser> browser)

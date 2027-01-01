@@ -8,6 +8,7 @@
 #include "filerequest.h"
 #include "otherplaces.h"
 #include "pagedialogs.h"
+#include "pagesearch.h"
 #include "pagetarget.h"
 #include "popuprequest.h"
 
@@ -63,6 +64,7 @@ class PageView : public QQuickItem
     Q_PROPERTY(wakaba::PageDialogs *dialogs READ dialogs CONSTANT)
     Q_PROPERTY(wakaba::PageTarget *target READ target CONSTANT)
     Q_PROPERTY(wakaba::FileRequest *files READ files CONSTANT)
+    Q_PROPERTY(wakaba::PageSearch *search READ search CONSTANT)
 
 public:
     explicit PageView(QQuickItem *parent = nullptr);
@@ -98,6 +100,7 @@ public:
     PageDialogs *dialogs() const;
     PageTarget *target() const;
     FileRequest *files() const;
+    PageSearch *search() const;
 
     // Page zoom, 1 for 100%. Belongs to the open page.
     void setZoom(double zoom);

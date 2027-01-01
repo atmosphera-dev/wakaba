@@ -6,6 +6,7 @@
 #include "filerequest.h"
 #include "ownpages.h"
 #include "pagedialogs.h"
+#include "pagesearch.h"
 #include "pagetarget.h"
 
 #include "include/cef_browser.h"
@@ -221,6 +222,24 @@ private:
     IMPLEMENT_REFCOUNTING(FileDialogs);
 };
 
+class FindResults : public CefFindHandler
+{
+public:
+    explicit FindResults(PageSearch *search) : m_search(search) { }
+
+    void OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect &, int current,
+                      bool isLast) override
+    {
+        if (m_search)
+            m_search->found(count, current, isLast);
+    }
+
+private:
+    const QPointer<PageSearch> m_search;
+
+    IMPLEMENT_REFCOUNTING(FindResults);
+};
+
 } // namespace
 
 CefRefPtr<CefJSDialogHandler> handlerFor(PageDialogs *dialogs)
@@ -236,6 +255,11 @@ CefRefPtr<CefContextMenuHandler> handlerFor(PageTarget *target)
 CefRefPtr<CefDialogHandler> handlerFor(FileRequest *files)
 {
     return new FileDialogs(files);
+}
+
+CefRefPtr<CefFindHandler> handlerFor(PageSearch *search)
+{
+    return new FindResults(search);
 }
 
 } // namespace wakaba

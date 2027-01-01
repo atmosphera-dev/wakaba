@@ -92,6 +92,8 @@ signals:
     void pointedHiddenChanged();
     void darkChanged();
     void glimpseChanged();
+    // Something in the page is different from before.
+    void contentChanged();
     // The user chose an element outside of the page.
     void chosen();
     // The source should show where the pointed element starts.
