@@ -79,6 +79,8 @@ ProfileSessions::RemoveResult ProfileSessions::remove(const QUuid &id, const QSt
         return RemoveResult::UnknownProfile;
     if (m_removing.contains(id))
         return RemoveResult::Removed;
+    if (found->isChangingPassword())
+        return RemoveResult::Busy;
     m_removing.insert(id, {handle, listed->halfDeleted});
     emit removeStarted(id);
     // Not if it is being locked already. Whoever shows it lets go of it, as with every lock.
@@ -142,6 +144,12 @@ void ProfileSessions::finishRemoving(const QUuid &id, RemoveResult result)
     emit removeFinished(result, id);
 }
 
+bool ProfileSessions::isChangingPassword(const QUuid &id) const
+{
+    const ProfileSession *found = m_sessions.value(id);
+    return found && found->isChangingPassword();
+}
+
 void ProfileSessions::lockAll(ProfileSession::LockReason reason)
 {
     // Locking can change the list of sessions.
@@ -173,6 +181,8 @@ ProfileSession *ProfileSessions::makeSession(const QUuid &id)
         emit sessionChanged(id);
         goOnRemoving(id);
     });
+    connect(session, &ProfileSession::changingPasswordChanged, this,
+            [this, id] { emit changingPasswordChanged(id); });
     connect(session, &ProfileSession::unlockRefused, this, [this, id] { emit unlockRefused(id); });
     return session;
 }

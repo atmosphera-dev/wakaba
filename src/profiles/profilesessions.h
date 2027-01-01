@@ -41,6 +41,8 @@ public:
         Removed,
         // It could not be locked. Nothing is deleted.
         NotLocked,
+        // Its password is being changed. Nothing is deleted.
+        Busy,
         // There is no such profile, or it has another handle by now. Nothing is deleted.
         UnknownProfile,
         // The list could not be written. Nothing is deleted.
@@ -77,6 +79,10 @@ public:
     // the first one is still at work.
     bool isHalfDeleted(const QUuid &id) const;
 
+    bool canChangePassword() const { return m_backend.canChangePassword(); }
+    // Also in another window.
+    bool isChangingPassword(const QUuid &id) const;
+
     void lockAll(ProfileSession::LockReason reason);
     // To be called when the backend locked a profile by itself, or finished locking one
     // after it had said that it failed. The reason of a lock that was asked for stays.
@@ -96,6 +102,7 @@ signals:
     // The profiles in the list, or what is known about them, changed.
     void profilesChanged();
     void sessionChanged(const QUuid &id);
+    void changingPasswordChanged(const QUuid &id);
     void unlockRefused(const QUuid &id);
     void changesLostChanged(const QUuid &id);
     // id is null when there is no new profile in the list.

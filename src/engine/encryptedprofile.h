@@ -56,6 +56,10 @@ struct AlloyCalls
     // These two take their time and run in a worker thread.
     std::function<CefRefPtr<AlloyProfile>(const QString &folder, const CefString &password)> create;
     std::function<CefRefPtr<AlloyProfile>(const QString &folder)> open;
+    // So does this one. Missing when the engine can't do it.
+    std::function<PasswordChange(CefRefPtr<AlloyProfile> profile, const CefString &current,
+                                 const CefString &next)>
+            changePassword;
     // Answers later. What is asked for in the context has to keep to the lists of sites.
     using Sites = std::shared_ptr<const SiteGate>;
     std::function<void(CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready)>
@@ -103,6 +107,7 @@ public:
     void unlock(Password password, Answer answer);
     void lock(Answer answer);
     void lockGracefully(Answer answer);
+    void changePassword(Password current, Password next, ProfileBackend::PasswordAnswer answer);
 
     bool isLocked() const { return m_phase == Phase::Locked; }
     bool hasPages() const { return !m_pages.isEmpty(); }
@@ -201,7 +206,7 @@ private:
     Phase m_phase = Phase::Locked;
     // Which time it is opened, for answers that come after the next one began.
     int m_opening = 0;
-    // A worker is creating or unlocking the profile.
+    // A worker is creating or unlocking the profile, or changing its password.
     bool m_working = false;
     // Tells the worker that nobody wants the result any more.
     std::shared_ptr<std::atomic<bool>> m_cancelled;

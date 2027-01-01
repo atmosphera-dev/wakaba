@@ -17,6 +17,25 @@ namespace wakaba {
 using State = ProfileSession::State;
 using LockReason = ProfileSession::LockReason;
 
+namespace {
+
+ProfilesController::PasswordResult resultOf(PasswordChange change)
+{
+    switch (change) {
+    case PasswordChange::Done:
+        return ProfilesController::PasswordDone;
+    case PasswordChange::WrongPassword:
+        return ProfilesController::PasswordWrong;
+    case PasswordChange::Failed:
+        return ProfilesController::PasswordFailed;
+    case PasswordChange::Unknown:
+        break;
+    }
+    return ProfilesController::PasswordUnknown;
+}
+
+} // namespace
+
 ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
                                        QObject *parent)
     : QObject(parent), m_sessions(sessions), m_settings(settings), m_model(sessions)
@@ -42,6 +61,10 @@ ProfilesController::ProfilesController(ProfileSessions &sessions, ProfileSetting
     });
     connect(&m_sessions, &ProfileSessions::removeFinished, this,
             &ProfilesController::onRemoveFinished);
+    connect(&m_sessions, &ProfileSessions::changingPasswordChanged, this, [this](const QUuid &id) {
+        if (id == m_selected)
+            emit passwordChangeChanged();
+    });
     onProfilesChanged();
 }
 
@@ -248,6 +271,47 @@ void ProfilesController::setManagementProblem(const QString &problem)
     emit managementChanged();
 }
 
+QString ProfilesController::busyWithPassword()
+{
+    return tr("The password of this profile is being changed. Try again in a moment.");
+}
+
+void ProfilesController::setPasswordResult(const QUuid &id, PasswordResult result)
+{
+    if (result == PasswordNone)
+        m_passwordResults.remove(id);
+    else
+        m_passwordResults[id] = result;
+    if (id == m_selected)
+        emit passwordChangeChanged();
+}
+
+void ProfilesController::forgetPasswordResult()
+{
+    setPasswordResult(m_selected, PasswordNone);
+}
+
+void ProfilesController::changePassword(const QString &id, PasswordHandover *current,
+                                        PasswordHandover *next)
+{
+    Password from = current ? current->take() : Password();
+    Password to = next ? next->take() : Password();
+    ProfileSession *found = m_sessions.session(m_selected);
+    // While another change is under way, nobody can say that the old password still works.
+    if (!found || id != profileId() || found->isChangingPassword())
+        return;
+    setPasswordResult(m_selected, PasswordNone);
+    const bool isStarted = canChangePassword() && !isRemoving()
+            && found->changePassword(
+                    std::move(from), std::move(to),
+                    [self = QPointer(this), id = m_selected](PasswordChange result) {
+                        if (self)
+                            self->setPasswordResult(id, resultOf(result));
+                    });
+    if (!isStarted)
+        setPasswordResult(m_selected, PasswordFailed);
+}
+
 void ProfilesController::forgetManagementProblem()
 {
     setManagementProblem({});
@@ -260,6 +324,10 @@ bool ProfilesController::rename(const QString &id, const QString &handle, const 
     if (!isSelected(id, handle)) {
         setManagementProblem(tr("This profile was changed in another window. Nothing is changed "
                                 "here."));
+        return false;
+    }
+    if (isChangingPassword()) {
+        setManagementProblem(busyWithPassword());
         return false;
     }
     const RegistryResult result = m_sessions.registry().setHandle(m_selected, newHandle);
@@ -297,6 +365,9 @@ void ProfilesController::onRemoveFinished(ProfileSessions::RemoveResult result, 
     case ProfileSessions::RemoveResult::NotLocked:
         setManagementProblem(tr("Wakaba could not lock this profile. Nothing is deleted. You can "
                                 "try again."));
+        return;
+    case ProfileSessions::RemoveResult::Busy:
+        setManagementProblem(busyWithPassword());
         return;
     case ProfileSessions::RemoveResult::UnknownProfile:
         setManagementProblem(tr("This profile was changed in another window. Nothing is deleted."));
@@ -405,8 +476,10 @@ void ProfilesController::selectId(const QUuid &id)
     if (m_selected == id)
         return;
     m_refused.remove(m_selected);
+    m_passwordResults.remove(m_selected);
     m_selected = id;
     setManagementProblem({});
+    emit passwordChangeChanged();
     emit selectedChanged();
     emit settingsChanged();
 }

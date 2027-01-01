@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "fakeprofiles.h"
+#include "idtext.h"
 #include "passwordinput.h"
 
 #include <QCoreApplication>
@@ -161,6 +162,135 @@ private slots:
         QCOMPARE(got.size(), 2);
         QCOMPARE(got.first(), u"caf\u00e9"_s);
         QCOMPARE(got.last() == got.first(), opens);
+    }
+
+    // Two inputs, and what they hold goes to the controller in one call.
+    static void change(ProfilesController &controller, const QString &id, const QString &current,
+                       const QString &next)
+    {
+        submit(current, [&](PasswordHandover *from) {
+            submit(next, [&](PasswordHandover *to) { controller.changePassword(id, from, to); });
+        });
+    }
+
+    void changing()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"caf\u00e9"_s);
+        ProfilesController &controller = *fake.controller();
+        const QString id = controller.profileId();
+        QVERIFY(controller.canChangePassword());
+        // While it is locked, nothing gets there.
+        change(controller, id, u"caf\u00e9"_s, u"new"_s);
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordFailed));
+        QVERIFY(fake.receivedPasswords().isEmpty());
+        submit(u"caf\u00e9"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+
+        change(controller, id, u"cafe"_s, u"ne\u0301w"_s);
+        QVERIFY(controller.isChangingPassword());
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordNone));
+        // Nothing else can be done to it meanwhile.
+        QVERIFY(!controller.rename(id, u"school"_s, u"den"_s));
+        QVERIFY(!controller.managementProblem().isEmpty());
+        controller.forgetManagementProblem();
+        controller.remove(id, u"school"_s);
+        QVERIFY(!controller.isRemoving());
+        QVERIFY(!controller.managementProblem().isEmpty());
+        const qsizetype received = fake.receivedPasswords().size();
+        change(controller, id, u"caf\u00e9"_s, u"other"_s);
+        QCOMPARE(fake.receivedPasswords().size(), received);
+        QTRY_COMPARE(controller.passwordResult(), int(ProfilesController::PasswordWrong));
+        QVERIFY(!controller.isChangingPassword());
+        QVERIFY(!controller.isLocked());
+
+        // In one spelling, whatever keyboard it is.
+        change(controller, id, u"cafe\u0301"_s, u"ne\u0301w"_s);
+        QTRY_COMPARE(controller.passwordResult(), int(ProfilesController::PasswordDone));
+        QCOMPARE(fake.receivedPasswords().last(), u"n\u00e9w"_s);
+        controller.forgetPasswordResult();
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordNone));
+        controller.lock();
+        QTRY_COMPARE(controller.lockProgress(), 0);
+        submit(u"caf\u00e9"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_COMPARE(controller.unlockAttempt(), int(ProfilesController::UnlockRefused));
+        submit(u"n\u00e9w"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+    }
+
+    void changeEndsInWords_data()
+    {
+        QTest::addColumn<PasswordChange>("change");
+        QTest::addColumn<int>("result");
+        QTest::newRow("failed") << PasswordChange::Failed
+                                << int(ProfilesController::PasswordFailed);
+        QTest::newRow("unknown") << PasswordChange::Unknown
+                                 << int(ProfilesController::PasswordUnknown);
+    }
+
+    // Two windows: both see that it is under way, and the one that asked hears the end. It is
+    // kept until the kid is back at that profile.
+    void changeEndsInWords()
+    {
+        QFETCH(PasswordChange, change);
+        QFETCH(int, result);
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        fake.add(u"home"_s, u"meow"_s);
+        ProfilesController &controller = *fake.controller();
+        FakeSettingsStore store(fake.sessions());
+        ProfilesController other(fake.sessions(), store);
+        const QUuid school = controller.selected();
+        other.show(school);
+        submit(u"meow"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+        fake.backend().changeEndsWith = change;
+        TestPasswordPath::change(controller, controller.profileId(), u"meow"_s, u"new"_s);
+        QVERIFY(other.isChangingPassword());
+        // Of another profile, so nothing is done.
+        TestPasswordPath::change(controller, idToText(controller.idOf(u"home"_s)), u"meow"_s,
+                                 u"new"_s);
+        controller.show(controller.idOf(u"home"_s));
+        QVERIFY(!controller.isChangingPassword());
+        QTRY_VERIFY(!other.isChangingPassword());
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordNone));
+        QCOMPARE(other.passwordResult(), int(ProfilesController::PasswordNone));
+        controller.show(school);
+        QCOMPARE(controller.passwordResult(), result);
+        controller.show({});
+        controller.show(school);
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordNone));
+    }
+
+    void lockedWhileItChanges()
+    {
+        FakeProfiles fake;
+        fake.add(u"school"_s, u"meow"_s);
+        ProfilesController &controller = *fake.controller();
+        submit(u"meow"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+        change(controller, controller.profileId(), u"meow"_s, u"new"_s);
+        fake.lockAll();
+        QVERIFY(controller.isLocked());
+        // Who unlocks it next needs to know which one counts.
+        QTRY_COMPARE(controller.passwordResult(), int(ProfilesController::PasswordDone));
+        QTRY_COMPARE(controller.lockProgress(), 0);
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordDone));
+    }
+
+    void engineThatCannotChangePasswords()
+    {
+        FakeProfiles fake;
+        fake.backend().canChange = false;
+        fake.add(u"school"_s, u"meow"_s);
+        ProfilesController &controller = *fake.controller();
+        QVERIFY(!controller.canChangePassword());
+        submit(u"meow"_s, [&](PasswordHandover *password) { controller.unlock(password); });
+        QTRY_VERIFY(!controller.isLocked());
+        const qsizetype received = fake.receivedPasswords().size();
+        change(controller, controller.profileId(), u"meow"_s, u"new"_s);
+        QCOMPARE(controller.passwordResult(), int(ProfilesController::PasswordFailed));
+        QCOMPARE(fake.receivedPasswords().size(), received);
     }
 
     // Neither a property nor a signal nor a result gives it to QML.

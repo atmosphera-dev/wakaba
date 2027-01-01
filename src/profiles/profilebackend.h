@@ -12,6 +12,18 @@
 
 namespace wakaba {
 
+enum class PasswordChange {
+    // Only the new password opens the profile now.
+    Done,
+    // The present password was another one. Nothing has changed.
+    WrongPassword,
+    // Only the old password opens the profile, as before.
+    Failed,
+    // It went wrong at the very end of writing. One of the two opens the profile, but nobody
+    // knows which.
+    Unknown,
+};
+
 // The one who encrypts profiles.
 //
 // Every request is answered once: later, never before the call returns, and in the
@@ -45,6 +57,16 @@ public:
     {
         lock(folder, std::move(answer));
     }
+
+    // Whether changePassword() can do anything. It stays the same while the program runs.
+    virtual bool canChangePassword() const = 0;
+
+    // Changes the password of an unlocked profile, which stays unlocked, with its pages. When
+    // it is locked meanwhile, the lock is only answered after this has ended, and the answer to
+    // this one still says what counts.
+    using PasswordAnswer = std::function<void(PasswordChange)>;
+    virtual void changePassword(const QString &folder, Password current, Password next,
+                                PasswordAnswer answer) = 0;
 
     // Lets go of a locked profile and deletes its folder. True means that nothing is there any
     // more, also if there was nothing before. Otherwise it can be asked again.

@@ -10,6 +10,7 @@
 #include "profilesettings.h"
 
 #include <QAbstractItemModel>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -58,6 +59,12 @@ class ProfilesController : public QObject
     Q_PROPERTY(bool removing READ isRemoving NOTIFY managementChanged)
     Q_PROPERTY(QString managementProblem READ managementProblem NOTIFY managementChanged)
 
+    // Whether the engine can change passwords at all, whether that of this profile is being
+    // changed, in whatever window, and how it ended here.
+    Q_PROPERTY(bool canChangePassword READ canChangePassword CONSTANT)
+    Q_PROPERTY(bool changingPassword READ isChangingPassword NOTIFY passwordChangeChanged)
+    Q_PROPERTY(int passwordResult READ passwordResult NOTIFY passwordChangeChanged)
+
     // Its settings, or the defaults while it is locked. 0 minutes means never.
     Q_PROPERTY(QList<int> lockChoices READ lockChoices CONSTANT)
     Q_PROPERTY(int lockMinutes READ lockMinutes NOTIFY settingsChanged)
@@ -77,6 +84,15 @@ public:
     // In the order of CreateProfilePage.Attempt.
     enum CreateAttempt { CreateIdle, CreateWorking, CreateFailed };
     Q_ENUM(CreateAttempt)
+    // None, and then in the order of PasswordChange.
+    enum PasswordResult {
+        PasswordNone,
+        PasswordDone,
+        PasswordWrong,
+        PasswordFailed,
+        PasswordUnknown,
+    };
+    Q_ENUM(PasswordResult)
 
     // Both must outlive this object.
     ProfilesController(ProfileSessions &sessions, ProfileSettingsStore &settings,
@@ -118,6 +134,10 @@ public:
     bool isRemoving() const { return m_sessions.isRemoving(m_selected); }
     QString managementProblem() const { return m_managementProblem; }
 
+    bool canChangePassword() const { return m_sessions.canChangePassword(); }
+    bool isChangingPassword() const { return m_sessions.isChangingPassword(m_selected); }
+    int passwordResult() const { return m_passwordResults.value(m_selected, PasswordNone); }
+
     QList<int> lockChoices() const;
     int lockMinutes() const { return toMinutes(settings().autoLock.time); }
     bool lockWithComputer() const { return settings().autoLock.withComputer; }
@@ -143,6 +163,11 @@ public:
     // Both only do something while the selected profile is this one and still has this handle.
     // To delete the rest of a half deleted one, its id is enough.
     Q_INVOKABLE bool rename(const QString &id, const QString &handle, const QString &newHandle);
+    // Only for the selected profile, and only while it is unlocked and nothing else is being
+    // done to it. Takes both passwords in any case. passwordResult then says how it ended.
+    Q_INVOKABLE void changePassword(const QString &id, wakaba::PasswordHandover *current,
+                                    wakaba::PasswordHandover *next);
+    Q_INVOKABLE void forgetPasswordResult();
     // At once and without a question. Whoever calls it has asked.
     Q_INVOKABLE void remove(const QString &id, const QString &handle);
     Q_INVOKABLE void forgetManagementProblem();
@@ -162,6 +187,7 @@ signals:
     void settingsChanged();
     void newProfileChanged();
     void managementChanged();
+    void passwordChangeChanged();
     // From here, not from another window.
     void unlockStarted(const QUuid &id);
     void createStarted();
@@ -189,6 +215,8 @@ private:
     void onRemoveFinished(ProfileSessions::RemoveResult result, const QUuid &id);
     bool isSelected(const QString &id, const QString &handle) const;
     void setManagementProblem(const QString &problem);
+    static QString busyWithPassword();
+    void setPasswordResult(const QUuid &id, PasswordResult result);
     void onCreateFinished(ProfileSessions::CreateResult result, const QUuid &id);
 
     ProfileSessions &m_sessions;
@@ -201,6 +229,9 @@ private:
     QSet<QUuid> m_refused;
     // Of the selected profile, and only here.
     QString m_managementProblem;
+    // Of changes that were asked for here. One that ends while something else is selected waits
+    // until its profile is selected again.
+    QHash<QUuid, PasswordResult> m_passwordResults;
 
     QSet<QString> m_otherIcons;
     std::optional<ProfilePicture> m_newPicture;

@@ -31,6 +31,26 @@ bool ProfileSession::unlock(Password password)
     return open(&ProfileBackend::unlock, std::move(password), {});
 }
 
+bool ProfileSession::changePassword(Password current, Password next,
+                                    std::function<void(PasswordChange)> changed)
+{
+    if (m_state != State::Unlocked || m_changingPassword || current.isEmpty() || next.isEmpty())
+        return false;
+    m_changingPassword = true;
+    m_backend.changePassword(
+            m_folder, inOneSpelling(std::move(current)), inOneSpelling(std::move(next)),
+            [self = QPointer(this), changed = std::move(changed)](PasswordChange result) {
+                if (self)
+                    self->m_changingPassword = false;
+                if (changed)
+                    changed(result);
+                if (self)
+                    emit self->changingPasswordChanged();
+            });
+    emit changingPasswordChanged();
+    return true;
+}
+
 bool ProfileSession::lock(LockReason reason)
 {
     const bool graceful = reason == LockReason::Kid || reason == LockReason::Closing;

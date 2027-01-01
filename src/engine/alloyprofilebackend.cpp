@@ -410,6 +410,25 @@ void AlloyProfileBackend::lockGracefully(const QString &folder, Answer answer)
     });
 }
 
+bool AlloyProfileBackend::canChangePassword() const
+{
+    return bool(d->alloy.changePassword);
+}
+
+void AlloyProfileBackend::changePassword(const QString &folder, Password current, Password next,
+                                         PasswordAnswer answer)
+{
+    whenStarted([this, folder, answer = std::move(answer),
+                 current = std::make_shared<Password>(std::move(current)),
+                 next = std::make_shared<Password>(std::move(next))] {
+        if (EncryptedProfile *profile = profileIn(folder))
+            profile->changePassword(std::move(*current), std::move(*next), answer);
+        else
+            QMetaObject::invokeMethod(
+                    this, [answer] { answer(PasswordChange::Failed); }, Qt::QueuedConnection);
+    });
+}
+
 void AlloyProfileBackend::remove(const QString &folder, Answer answer)
 {
     whenStarted([this, folder, answer = std::move(answer)] {

@@ -126,6 +126,7 @@ AlloyCalls AlloyCalls::real()
         return AlloyCreateProfile(folder.toStdString(), password);
     };
     calls.open = [](const QString &folder) { return AlloyOpenProfile(folder.toStdString()); };
+    // Alloy has no call for changePassword() yet. Until this is set, nobody is offered it.
     calls.makeContext = [](CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready) {
         if (!AlloyCreateEncryptedRequestContext(profile, siteContextHandler(std::move(sites)),
                                                 new ContextReply(ready)))
@@ -232,6 +233,38 @@ void EncryptedProfile::unlock(Password password, Answer answer)
         return {opened, ok && makeRememberSitesFor(*opened, time)};
     };
     startOpening(false, work, std::move(answer));
+}
+
+void EncryptedProfile::changePassword(Password current, Password next,
+                                      ProfileBackend::PasswordAnswer answer)
+{
+    if (m_phase != Phase::Open || m_working || !m_alloy.changePassword) {
+        QMetaObject::invokeMethod(
+                this, [answer] { answer(PasswordChange::Failed); }, Qt::QueuedConnection);
+        return;
+    }
+    m_working = true;
+    m_cancelled = std::make_shared<std::atomic<bool>>(false);
+    m_workers.start([this, change = m_alloy.changePassword, profile = m_profile,
+                     cancelled = m_cancelled, answer = std::move(answer),
+                     current = std::make_shared<Password>(std::move(current)),
+                     next = std::make_shared<Password>(std::move(next))] {
+        // Nothing has been changed yet when a lock came first.
+        const PasswordChange result = *cancelled
+                ? PasswordChange::Failed
+                : change(profile, borrowed(*current), borrowed(*next));
+        current->wipe();
+        next->wipe();
+        QMetaObject::invokeMethod(
+                this,
+                [this, answer, result] {
+                    m_working = false;
+                    answer(result);
+                    // A lock has waited for this.
+                    tryLock();
+                },
+                Qt::QueuedConnection);
+    });
 }
 
 void EncryptedProfile::lock(Answer answer)

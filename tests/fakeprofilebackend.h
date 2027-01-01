@@ -16,7 +16,7 @@
 class FakeProfileBackend : public wakaba::ProfileBackend
 {
 public:
-    enum class Kind { Create, Unlock, Lock, Remove };
+    enum class Kind { Create, Unlock, Lock, Remove, ChangePassword };
 
     struct Request
     {
@@ -24,6 +24,7 @@ public:
         QString folder;
         Answer answer;
         bool hasRightPassword = false;
+        PasswordAnswer passwordAnswer = {};
     };
 
     // With a letter that can be spelled in two ways.
@@ -50,6 +51,14 @@ public:
         lock(folder, std::move(answer));
     }
 
+    bool canChangePassword() const override { return true; }
+
+    void changePassword(const QString &folder, wakaba::Password current, wakaba::Password,
+                        PasswordAnswer answer) override
+    {
+        requests.append({Kind::ChangePassword, folder, {}, isRight(current), std::move(answer)});
+    }
+
     void remove(const QString &folder, Answer answer) override
     {
         requests.append({Kind::Remove, folder, std::move(answer)});
@@ -72,6 +81,13 @@ public:
         if (request.kind == Kind::Remove && ok)
             QDir(request.folder).removeRecursively();
         request.answer(ok);
+    }
+
+    // The same for a change of the password.
+    void answer(wakaba::PasswordChange result)
+    {
+        const Request request = requests.at(m_answered++);
+        request.passwordAnswer(result);
     }
 
     int waiting() const { return int(requests.size()) - m_answered; }

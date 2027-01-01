@@ -436,6 +436,25 @@ private slots:
         QVERIFY(setup.registry.profiles().isEmpty());
     }
 
+    void nothingIsDeletedWhileItsPasswordChanges()
+    {
+        Setup setup;
+        const QUuid id = setup.create(u"school"_s);
+        const QUuid other = setup.create(u"home"_s);
+        QSignalSpy changing(&setup.sessions, &ProfileSessions::changingPasswordChanged);
+        QVERIFY(setup.sessions.session(id)->changePassword(rightPassword(), rightPassword(), {}));
+        QCOMPARE(changing.size(), 1);
+        QCOMPARE(changing.first().first().toUuid(), id);
+        QVERIFY(setup.sessions.isChangingPassword(id));
+        QVERIFY(!setup.sessions.isChangingPassword(other));
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Busy);
+        QVERIFY(!setup.sessions.isRemoving(id));
+        QCOMPARE(setup.stateOf(id), State::Unlocked);
+        setup.backend.answer(PasswordChange::Done);
+        QVERIFY(!setup.sessions.isChangingPassword(id));
+        QCOMPARE(setup.sessions.remove(id, u"school"_s), RemoveResult::Removed);
+    }
+
     void renamedWhileItLocks()
     {
         Setup setup;
