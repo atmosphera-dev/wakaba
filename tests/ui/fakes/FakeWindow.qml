@@ -58,6 +58,7 @@ WindowView {
         visible: window.place === PlaceButtons.Place.Settings && !window.picking
         onPickerRequested: window.picking = true
         handle: window.profileLocked ? "" : "school"
+        picture: window.profilePicture
         showSource: !window.sourceClosed
         onSourceRequested: (shown) => window.sourceClosed = !shown
     }
@@ -78,7 +79,6 @@ WindowView {
                 recordsPage.askAll()
         } else if (screen !== "") {
             place = PlaceButtons.Place.Settings
-            settingsPage.timesOpen = screen === "settings"
             if (screen !== "settings")
                 settingsPage.scope = SettingsPage.Scope.Global
             if (screen === "global-example")

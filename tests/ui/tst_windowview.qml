@@ -221,14 +221,14 @@ Item {
                 compare(spy.signalArguments[0][0], data.argument)
         }
 
-        // A locked profile shows nothing but the way to unlock it.
+        // Nothing inside the locked profile is visible.
         function test_lockedProfile() {
             open(4)
             compare(names().sort(), [
                 "About Wakaba",
                 "Add profile", "school", "personal", "general", "Lock all", "Guest",
                 "No profile", "Menu", "Password for personal", "Show password",
-                "Unlock personal"].sort())
+                "Unlock personal", "Forgot your password?"].sort())
             verify(named("Password for personal").activeFocus)
             compare(Finder.all(window, (item) => item instanceof TabStrip || item instanceof Book
                                                  || item instanceof AddressRow).length, 0)
@@ -236,6 +236,75 @@ Item {
                                 .map((item) => item.text)
             verify(texts.includes("personal: locked, encrypted on disk"))
             compare(texts.filter((text) => text.includes("olcano")), [])
+        }
+
+        function test_forgotPassword() {
+            open(4)
+            window.profileId = "personal-id"
+            const deletion = createTemporaryObject(spyComponent, root, { target: window,
+                                                     signalName: "deleteRequested" })
+            const unlock = createTemporaryObject(spyComponent, root, { target: window,
+                                                   signalName: "unlockRequested" })
+            keyClick("x")
+            const fold = named("Forgot your password?")
+            mouseClick(fold)
+            waitForPolish(root.Window.window)
+            compare(fold.Accessible.description, "Expanded")
+            mouseClick(named("Delete profile"))
+            waitForPolish(root.Window.window)
+            verify(window.managing)
+            verify(!names().includes("Password for personal"))
+            const input = named("Type personal to confirm")
+            verify(input.activeFocus)
+            for (const letter of "personal")
+                keyClick(letter)
+            keyClick(Qt.Key_Return)
+            compare(deletion.count, 0)
+            mouseClick(named("Delete personal for good"))
+            compare(deletion.count, 1)
+            compare(Array.from(deletion.signalArguments[0]), ["personal-id", "personal"])
+            mouseClick(named("Back to unlock"))
+            waitForPolish(root.Window.window)
+            verify(!window.managing)
+            verify(named("Delete profile").activeFocus)
+            named("Password for personal").forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(unlock.count, 0)
+            verify(window.personalLocked)
+        }
+
+        function test_halfDeleted() {
+            open(4)
+            window.profileId = "personal-id"
+            const deletion = createTemporaryObject(spyComponent, root, { target: window,
+                                                     signalName: "deleteRequested" })
+            const cancel = createTemporaryObject(spyComponent, root, { target: window,
+                                                   signalName: "managementCanceled" })
+            window.halfDeleted = true
+            waitForPolish(root.Window.window)
+            verify(window.managing)
+            const retry = named("Delete personal for good")
+            verify(retry.enabled && retry.activeFocus)
+            verify(retry.Accessible.description.includes("personal"))
+            for (const label of ["Password for personal", "Unlock personal", "Forgot your password?",
+                                 "Back to unlock", "Cancel", "Type personal to confirm"])
+                verify(!names().includes(label), label)
+            keyClick(Qt.Key_Escape)
+            compare(cancel.count, 0)
+            verify(window.managing)
+            compare(deletion.count, 0)
+            mouseClick(retry)
+            compare(deletion.count, 1)
+            compare(Array.from(deletion.signalArguments[0]), ["personal-id", "personal"])
+            window.managementBusy = true
+            verify(!retry.enabled)
+            window.managementProblem = "Wakaba couldn't remove a file. Try again."
+            window.managementBusy = false
+            compare(retry.Accessible.description, window.managementProblem)
+            verify(retry.enabled)
+            window.halfDeleted = false
+            verify(!window.managing)
+            verify(named("Password for personal").activeFocus)
         }
 
         function test_choosingAndUnlocking() {

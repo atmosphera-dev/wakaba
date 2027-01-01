@@ -33,6 +33,14 @@ FocusScope {
     // in place of everything else beside the column; see LockPage.
     property bool profileLocked: false
     property alias profilePicture: lockPage.picture
+    property alias profileId: lockPage.profileId
+    property alias halfDeleted: lockPage.halfDeleted
+    property alias downloadName: lockPage.downloadName
+    property alias managementBusy: lockPage.managementBusy
+    property alias managementProblem: lockPage.managementProblem
+    readonly property bool managing: lockPage.managing
+    signal deleteRequested(string profileId, string handle)
+    signal managementCanceled()
     property alias lockReason: lockPage.reason
     property alias unlockAttempt: lockPage.attempt
     property alias lockProgress: lockPage.lockProgress
@@ -371,6 +379,8 @@ FocusScope {
                         Layout.fillHeight: true
                         onUnlockRequested: (password) => view.unlockRequested(password)
                         onLockRequested: view.lockRequested()
+                        onDeleteRequested: (id, handle) => view.deleteRequested(id, handle)
+                        onManagementCanceled: view.managementCanceled()
                     }
                 }
 

@@ -20,6 +20,16 @@ Rectangle {
 
     property string handle
     property url picture
+    property string profileId
+    property string downloadName
+    property bool managementBusy
+    property string managementProblem
+    property bool halfDeleted: false
+    property bool expanded: false
+    property bool confirming: false
+    readonly property bool managing: confirming || halfDeleted
+    signal deleteRequested(string profileId, string handle)
+    signal managementCanceled()
     // Why it is locked, for example "Locked after 15 minutes without use".
     property string reason
     property int attempt: LockPage.Attempt.Idle
@@ -40,7 +50,11 @@ Rectangle {
 
     // Nothing of another profile, or of the last visit here, is left.
     function startOver() {
+        confirming = false
+        expanded = false
         password.startOver()
+        if (halfDeleted)
+            return
         if (visible && done)
             password.focusInput()
         else if (visible && lockFailed)
@@ -51,21 +65,47 @@ Rectangle {
 
     onVisibleChanged: startOver()
     onHandleChanged: startOver()
+    onProfileIdChanged: startOver()
+    onHalfDeletedChanged: startOver()
     onLockProgressChanged: {
         startOver()
-        if (lockFailed && visible)
+        if (lockFailed && visible && !managing)
             lockFailure.announce()
     }
     Component.onCompleted: startOver()
-    onRefusedChanged: if (refused && visible) {
+    onRefusedChanged: if (refused && visible && !managing) {
         password.focusInput()
         form.showFocus()
         refusal.announce()
     }
 
+    LeafPane {
+        anchors.fill: parent
+        visible: page.managing
+        title: page.handle
+        glyph: "lock"
+        ProfileAction {
+            anchors.fill: parent
+            locked: true
+            retryOnly: page.halfDeleted
+            handle: page.handle
+            picture: page.picture
+            profileId: page.profileId
+            downloadName: page.downloadName
+            busy: page.managementBusy
+            problem: page.managementProblem
+            onDeleteRequested: (id, handle) => page.deleteRequested(id, handle)
+            onCanceled: {
+                page.confirming = false
+                remove.forceActiveFocus(Qt.TabFocusReason)
+                page.managementCanceled()
+            }
+        }
+    }
     LeafColumn {
         id: form
 
+        visible: !page.managing
         anchors.fill: parent
         widest: Theme.form
         sideMargin: Theme.panePadding
@@ -146,8 +186,8 @@ Rectangle {
 
             visible: page.done
             // It can't get the focus before.
-            onVisibleChanged: if (visible)
-                page.startOver()
+            onVisibleChanged: if (visible && !page.expanded)
+                focusInput()
             readOnly: page.checking
             selectionColor: page.actionFill
             description: page.refused ? qsTr("Password for %1. %2").arg(page.handle)
@@ -187,6 +227,42 @@ Rectangle {
             wrapMode: Text.Wrap
             Layout.topMargin: 7
             Layout.fillWidth: true
+        }
+        LeafRule {
+            visible: page.done
+            Layout.topMargin: 12
+            Layout.bottomMargin: 0
+        }
+        FlatButton {
+            visible: page.done
+            enabled: !page.checking
+            text: qsTr("Forgot your password?")
+            font: Theme.noticeFont
+            ink: Theme.blue
+            glyph: page.expanded ? "up" : "down"
+            Layout.alignment: Qt.AlignHCenter
+            Accessible.description: page.expanded ? qsTr("Expanded") : qsTr("Collapsed")
+            onClicked: page.expanded = !page.expanded
+        }
+        UiText {
+            visible: page.expanded
+            text: qsTr("Nobody can open this profile without the password. You can still delete it.")
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            onVisibleChanged: if (visible) Accessible.announce(text, Accessible.Polite)
+        }
+        DeleteProfileButton {
+            id: remove
+            visible: page.expanded
+            enabled: !page.checking
+            Layout.alignment: Qt.AlignHCenter
+            onClicked: {
+                password.startOver()
+                page.confirming = true
+            }
         }
     }
 }
