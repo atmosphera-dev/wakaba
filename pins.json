@@ -2,10 +2,10 @@
   "dependencies": [
     {
       "name": "alloy-sdk",
-      "version": "0.3.6",
+      "version": "0.3.9",
       "platform": "linux-x64",
-      "url": "https://github.com/atmosphera-dev/alloy/releases/download/v0.3.6/alloy-0.3.6-linux-x64.tar.zst",
-      "sha256": "809d2b74a50512267eb1d1af1a114de2f208022d6d20606b5331a7ab52624670"
+      "url": "https://github.com/atmosphera-dev/alloy/releases/download/v0.3.9/alloy-0.3.9-linux-x64.tar.zst",
+      "sha256": "24f75bcb09d40f640f7c1c67d76da5091664db27d181eb9b9de65ce07eed9e63"
     },
     {
       "name": "wakaba-lists",
