@@ -253,7 +253,7 @@ FocusScope {
         case Theme.WindowKind.Profiles:
             return qsTr("Kept on disk, encrypted, for this profile. Each site is forgotten a week after its last visit")
         case Theme.WindowKind.Guest:
-            return qsTr("Kept in memory until you close this window")
+            return Words.guestExplanation()
         default:
             return Words.noProfileExplanation()
         }

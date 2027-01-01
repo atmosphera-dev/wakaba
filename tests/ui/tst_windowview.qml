@@ -690,7 +690,14 @@ Item {
             verify(!bar())
             keyClick(Qt.Key_Tab)
             mouseClick(named("No profile: nothing saved"))
-            compare(bar().text, "Nothing about your visits is saved. Back and Forward work until you close the tab.")
+            compare(bar().text, "Sites can't store anything here, not even while the tab is open.")
+        }
+
+        function test_guestExplanation() {
+            open(6)
+            mouseClick(named("Guest: kept until you close this window"))
+            const bar = Finder.all(window, (item) => item instanceof InfoBar)[0]
+            compare(bar.text, "Sites can store things here until you close this window. Then it's all gone.")
         }
 
         function test_popupNotice() {
