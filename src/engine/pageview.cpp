@@ -79,6 +79,15 @@ struct PageView::Private
                         setStopped(true);
                 },
                 Qt::QueuedConnection);
+        // What the page asks has to be seen where it belongs.
+        QObject::connect(&dialogs, &PageDialogs::changed, &fullScreen, [this] {
+            if (dialogs.kind() != PageDialogs::Kind::None)
+                fullScreen.leave();
+        });
+        QObject::connect(&files, &FileRequest::changed, &fullScreen, [this] {
+            if (files.kind() != FileRequest::Kind::None)
+                fullScreen.leave();
+        });
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
@@ -145,6 +154,24 @@ struct PageView::Private
                     [this] {
                         if (browser)
                             browser->GetHost()->StopFinding(true);
+                    },
+    }};
+    PageFullScreen fullScreen{{
+            .isPossible =
+                    [this] {
+                        return host() && q->isVisible() && isShown()
+                                && dialogs.kind() == PageDialogs::Kind::None;
+                    },
+            .site = [this] { return siteName(QUrl(shownAddress)); },
+            // Not from inside of Alloy's own work.
+            .leave =
+                    [this] {
+                        const auto leave = [this] {
+                            // The size of the view may stay, so the page has to be told.
+                            if (browser && !fullScreen.isActive())
+                                browser->GetHost()->ExitFullscreen(false);
+                        };
+                        QMetaObject::invokeMethod(q, leave, Qt::QueuedConnection);
                     },
     }};
     QTimer closingTime;
@@ -407,6 +434,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         title = OwnPages::titleToShow(newTitle);
         emit q->titleChanged();
     };
+    result.fullScreenChanged = [this](bool full) { fullScreen.pageChanged(full); };
     result.loadingChanged = [this](const PageClient::Loading &state) {
         if (!state.loading && context)
             context->notePageChange();
@@ -734,6 +762,7 @@ void PageView::Private::close()
     target.close();
     files.cancel();
     search.end();
+    fullScreen.leave();
     release();
     if (closing)
         closingClient->close(closing);
@@ -796,6 +825,7 @@ void PageView::Private::endRequests()
     target.forget();
     files.cancel();
     search.end();
+    fullScreen.leave();
 }
 
 void PageView::Private::closeAnyway()
@@ -1302,6 +1332,11 @@ PageSearch *PageView::search() const
     return &d->search;
 }
 
+PageFullScreen *PageView::fullScreen() const
+{
+    return &d->fullScreen;
+}
+
 std::shared_ptr<ProtocolTransport> PageView::transport() const
 {
     return d->transport;
@@ -1355,6 +1390,9 @@ void PageView::itemChange(ItemChange change, const ItemChangeData &data)
         break;
     case ItemVisibleHasChanged:
         d->updateHidden();
+        // Another tab, another place, or something of Wakaba lies over it.
+        if (!data.boolValue)
+            d->fullScreen.leave();
         break;
     default:
         break;
@@ -1381,6 +1419,7 @@ void PageView::mousePressEvent(QMouseEvent *event)
     // whole, must not take that for its own. Qt forgets this with every release.
     setKeepMouseGrab(true);
     d->mayOpenAnother = true;
+    d->fullScreen.noteUse();
     // What still waits was meant for the place where the caret is now.
     d->pendingInput.clear();
     if (!d->composing)
@@ -1466,8 +1505,10 @@ void PageView::keyPressEvent(QKeyEvent *event)
     // The page gets it, too: it may have something of its own to close.
     if (event->key() == Qt::Key_Escape && isLoading())
         stop();
-    if (!event->isAutoRepeat())
+    if (!event->isAutoRepeat()) {
         d->mayOpenAnother = true;
+        d->fullScreen.noteUse();
+    }
     d->sendKey(*event);
 }
 

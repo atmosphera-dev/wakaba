@@ -43,6 +43,7 @@ target_link_libraries(tst_ownpages PRIVATE wakaba_local)
 wakaba_add_browser_test(pagedialogs)
 wakaba_add_browser_test(pagedownloads)
 wakaba_add_browser_test(historywalk)
+wakaba_add_browser_test(pagefullscreen)
 wakaba_add_browser_test(pagesearch)
 wakaba_add_browser_test(pagetarget)
 wakaba_add_browser_test(place)
@@ -54,6 +55,7 @@ wakaba_add_browser_test(scriptwatch)
 wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
 wakaba_add_browser_test(windowentries)
+wakaba_add_browser_test(windowfullscreen)
 wakaba_add_browser_test(windowtabs)
 
 qt_add_executable(tst_problemwindow tst_problemwindow.cpp)
@@ -88,6 +90,7 @@ qt_add_resources(wakaba_browserfortests pages PREFIX / FILES
     pages/editing.html
     pages/form.html
     pages/input.html
+    pages/fullscreen.html
     pages/insisting.html
     pages/kolibri.html
     pages/links.html
@@ -229,6 +232,14 @@ wakaba_use_alloy_runtime(tst_searching)
 add_test(NAME searching COMMAND Python3::Interpreter -B
     ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_searching>)
 set_tests_properties(searching PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
+
+qt_add_executable(tst_fullscreen tst_fullscreen.cpp programfortests.h)
+target_include_directories(tst_fullscreen PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+target_link_libraries(tst_fullscreen PRIVATE wakaba_browserfortests Alloy::wrapper)
+wakaba_use_alloy_runtime(tst_fullscreen)
+add_test(NAME fullscreen COMMAND Python3::Interpreter -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/on_xserver.py --window-manager openbox $<TARGET_FILE:tst_fullscreen>)
+set_tests_properties(fullscreen PROPERTIES RUN_SERIAL ON TIMEOUT 1200 SKIP_RETURN_CODE 77)
 
 qt_add_executable(tst_startwindows tst_startwindows.cpp profilewindowfortests.h)
 target_include_directories(tst_startwindows PRIVATE ${PROJECT_SOURCE_DIR}/tests)

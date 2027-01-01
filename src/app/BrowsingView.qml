@@ -47,6 +47,7 @@ Item {
         surface.resetPointer()
     }
     function closeTransient() {
+        view?.fullScreen.leave()
         about.close()
         menu.close()
         surface.closeMenu()
@@ -305,6 +306,12 @@ Item {
         target: browser.displayedOwner
 
         function onClosingStarted() { browser.closeTransient() }
+    }
+    // A question about a file is above the page.
+    Connections {
+        target: browser.displayedOwner?.downloads ?? null
+
+        function onRowsInserted() { browser.view?.fullScreen.leave() }
     }
     Shortcut {
         sequence: "Ctrl+T"

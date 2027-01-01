@@ -246,6 +246,25 @@ Window {
     OtherPlaceKey {
         id: otherPlace
     }
+    WindowFullScreen {
+        id: screen
+
+        target: window
+        byPage: window.view?.fullScreen.active ?? false
+        onPageEndWanted: window.view?.fullScreen.leave()
+    }
+    Shortcut {
+        sequence: "F11"
+        autoRepeat: false
+        onActivated: screen.toggle()
+    }
+    // Before the page, which doesn't learn of it.
+    Shortcut {
+        sequence: "Escape"
+        enabled: screen.byPage
+        autoRepeat: false
+        onActivated: window.view.fullScreen.leave()
+    }
 
     ShellView {
         id: shell

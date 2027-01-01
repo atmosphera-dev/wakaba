@@ -120,6 +120,12 @@ void PageClient::OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title)
         m_callbacks.titleChanged(toQString(title));
 }
 
+void PageClient::OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool full)
+{
+    if (!m_released)
+        m_callbacks.fullScreenChanged(full);
+}
+
 // Handled means Alloy doesn't log it.
 bool PageClient::OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString &,
                                   const CefString &, int)
