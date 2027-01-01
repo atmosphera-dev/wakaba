@@ -1400,15 +1400,19 @@ private slots:
         QVERIFY(Program::press(window, u"Settings"_s));
         QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
         const Window shown(window->window());
+        const auto colorOf = [](const BrowserWindow *from) {
+            return Window(from->window()).itemWith("covered", false)->property("deep");
+        };
+        const QVariant usual = colorOf(window);
         QVERIFY(Program::pressControl(window, u"Show the source beside the page"_s));
         QTRY_VERIFY(!p.windows->computer()->showSource());
         QTRY_VERIFY(!isSourceShown(other));
         QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
         QVERIFY(hasText(window, u"Pick an icon for Guest"_s));
         window->window()->grabWindow();
-        // The picture of now is none of these, so the keyboard begins with the first one.
+        // Nothing has been picked yet, so the keyboard is on the usual picture.
         QTRY_VERIFY(window->window()->activeFocusItem()
-                    && window->window()->activeFocusItem()->property("iconId") == u"home"_s);
+                    && window->window()->activeFocusItem()->property("iconId") == u""_s);
         window->window()->grabWindow();
         QQuickItem *rocket = nullptr;
         QTRY_VERIFY((rocket = shown.itemWith("iconId", u"rocket"_s)));
@@ -1417,10 +1421,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(rocket, "clicked"));
         QTRY_COMPARE(p.windows->computer()->guestIcon(), u"rocket"_s);
         QVERIFY(hasText(window, u"Settings for Guest and No profile"_s));
-        const auto colorOf = [](const BrowserWindow *from) {
-            return Window(from->window()).itemWith("covered", false)->property("deep");
-        };
         const QVariant deep = colorOf(window);
+        QVERIFY(deep != usual);
         QVERIFY(deep != colorOf(other));
         // The setting also applied to the window where it was changed.
         QVERIFY(Program::pressControl(window, u"Back to Strict"_s));
@@ -1441,6 +1443,15 @@ private slots:
         QTRY_VERIFY(isSourceShown(next));
         QVERIFY(Program::choose(next, u"Guest"_s));
         QTRY_VERIFY(!isSourceShown(next));
+
+        // Back to the usual picture, in every window.
+        QVERIFY(Program::press(window, u"Settings"_s));
+        QVERIFY(Program::pressControl(window, u"Pick an icon"_s));
+        QVERIFY(Program::pressControl(window, u"The usual picture"_s));
+        QTRY_COMPARE(p.windows->computer()->guestIcon(), u"guest"_s);
+        QTRY_COMPARE(colorOf(window), usual);
+        QCOMPARE(colorOf(next), usual);
+        QCOMPARE(ComputerSettings(p.folder.path()).guestIcon(), u"guest"_s);
     }
 
     // The one it gets by itself, whatever No profile and Guest show at that moment.
