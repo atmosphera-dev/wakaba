@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 What is new in Wakaba, for those who use it.
 
-## 0.1.0 - 2027-01-01
+## 0.1.0 - 2027-01-02
 
 The first release.
 
