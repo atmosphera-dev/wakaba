@@ -72,8 +72,8 @@ LeafPane {
         const lock = lockMinutes === 0 ? qsTr("The lock timer is off.")
                                       : qsTr("The profile locks after %1 without use.")
                                           .arg(Durations.durationText(lockMinutes))
-        const local = homeDomains ? qsTr("Support for .home is on.") : qsTr("Support for .home is off.")
-        return qsTr("%1 %2 %3").arg(source).arg(lock).arg(local)
+        const both = qsTr("%1 %2").arg(source).arg(lock)
+        return homeDomains ? qsTr("%1 %2").arg(both).arg(qsTr("Support for .home is on.")) : both
     }
 
     function resetSection() {

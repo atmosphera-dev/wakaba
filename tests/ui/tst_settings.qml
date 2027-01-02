@@ -69,7 +69,7 @@ Item {
             open()
             compare(control("Sites for school").Accessible.description, page.sitesSummary)
             const row = control("Source, locking and pop-ups")
-            compare(row.Accessible.description, "The source is on. The profile locks after 15 minutes without use. Support for .home is off.")
+            compare(row.Accessible.description, "The source is on. The profile locks after 15 minutes without use.")
             page.showSource = false
             page.lockMinutes = 0
             page.homeDomains = true

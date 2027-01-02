@@ -1607,6 +1607,29 @@ private slots:
         QVERIFY(!isSourceShown(window));
     }
 
+    // From the switch to the next address.
+    void homeDomainsInTheSettings()
+    {
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        QVERIFY(Program::openSettingsOf(window, u"Source, locking and pop-ups"_s));
+        QQuickItem *control = nullptr;
+        QVERIFY(waitFor([&] {
+            return (control = Program::control(window, u"Support .home local domains"_s));
+        }));
+        // It can be further down than the window shows.
+        control->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window->window(), Qt::Key_Space);
+        const auto stored = [&] { return m_engine.profiles()->settings(m_home); };
+        QTRY_VERIFY(stored() && stored()->homeDomains);
+        QVERIFY(Program::choose(window, u"home"_s));
+        QTest::keyClick(window->window(), Qt::Key_L, Qt::ControlModifier);
+        typeInto(window->window()->activeFocusItem(), u"nas.home"_s);
+        QTest::keyClick(window->window(), Qt::Key_Return);
+        QVERIFY(waitFor(
+                [&] { return Program::pageOf(window)->address() == QUrl(u"http://nas.home"_s); }));
+    }
+
     void linkInANewTab_data()
     {
         QTest::addColumn<EntryKind>("kind");
