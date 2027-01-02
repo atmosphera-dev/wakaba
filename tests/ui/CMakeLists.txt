@@ -71,6 +71,8 @@ endforeach()
 
 set_property(TEST ui_records APPEND PROPERTY ENVIRONMENT "LC_ALL=en_US.UTF-8")
 
+add_test(NAME ui_icons COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/test_icons.py)
+
 foreach(name altkey codewrap fonts heldkeys passwordinput pointeraim profileicons quickdialogsurface roundedpicture rowheights
         rowview secrettext sourcemeasure sourceplaces tagrows wheelsteps)
     qt_add_executable(tst_${name} tst_${name}.cpp)
