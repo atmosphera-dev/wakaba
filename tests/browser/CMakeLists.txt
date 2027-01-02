@@ -18,6 +18,7 @@ function(wakaba_add_browser_test module)
 endfunction()
 
 wakaba_add_browser_test(aboutwakaba)
+target_compile_definitions(tst_aboutwakaba PRIVATE "WAKABA_LISTS_DIR=\"${WAKABA_LISTS_DIR}\"")
 wakaba_add_browser_test(activitywatcher)
 wakaba_add_browser_test(addressentry)
 wakaba_add_browser_test(alloyprofilebackend)

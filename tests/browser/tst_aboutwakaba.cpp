@@ -65,7 +65,10 @@ private slots:
                 {u"Logo"_s, QFINDTESTDATA("../../assets/logo/LICENSE")},
                 {u"Profile icons"_s, QFINDTESTDATA("../../assets/profile-icons/LICENSE")},
         };
-        QCOMPARE(licenses.size(), 12);
+        // Without the lists, there is no line about them.
+        const QString lists = QStringLiteral(WAKABA_LISTS_DIR);
+        bool isListsNamed = false;
+        QCOMPARE(licenses.size(), lists.isEmpty() ? 12 : 13);
         for (int row = 0; row < licenses.size(); ++row) {
             const QString name = licenses.at(row).toMap().value(u"name"_s).toString();
             const QString license = licenses.at(row).toMap().value(u"license"_s).toString();
@@ -76,10 +79,23 @@ private slots:
                 QCOMPARE(about.licenseText(row), QString::fromUtf8(file.readAll()).trimmed());
                 continue;
             }
+            if (name == u"Filter lists"_s) {
+                isListsNamed = true;
+                QCOMPARE(license, u"Each list has its own"_s);
+                for (const QString &part : {u"/LICENSE.md"_s, u"/REUSE.toml"_s}) {
+                    QFile file(lists + part);
+                    QVERIFY(file.open(QIODevice::ReadOnly));
+                    QVERIFY2(about.licenseText(row).contains(
+                                     QString::fromUtf8(file.readAll()).trimmed()),
+                             qPrintable(part));
+                }
+                continue;
+            }
             QVERIFY2(titles.contains(license), qPrintable(license));
             QVERIFY2(about.licenseText(row).contains(titles.value(license)), qPrintable(license));
         }
         QVERIFY(artwork.isEmpty());
+        QCOMPARE(isListsNamed, !lists.isEmpty());
         // Not only the notes that Alloy has about its own.
         QVERIFY(about.licenseText(1).contains(u"Alloy License"_s));
         QCOMPARE(about.licenseText(-1), QString());
