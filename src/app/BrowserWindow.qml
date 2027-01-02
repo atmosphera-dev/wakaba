@@ -33,6 +33,16 @@ Window {
     readonly property ProfileSettingsEditor settings: (currentOwner as EntryTabs)?.settings ?? null
     readonly property SiteRecordsModel records: (currentOwner as EntryTabs)?.records ?? null
 
+    // The lines between an element and its source, for Guest and No profile in this window.
+    // A profile remembers that itself.
+    property bool connectorLines: true
+    function setConnectorLines(shown: bool) {
+        if (settings)
+            settings.setConnectorLines(shown)
+        else
+            connectorLines = shown
+    }
+
     // Whether the site records or the settings ask something.
     property bool placeAsks: false
     // The files that are being saved from the selected profile, in all windows.
@@ -309,6 +319,8 @@ Window {
             else
                 window.entries.openProfile(id)
         }
+        connectorLines: window.settings?.connectorLines ?? window.connectorLines
+        onConnectorLinesRequested: (shown) => window.setConnectorLines(shown)
         onProfileCloseRequested: window.closing.closeEntry(window.entries.selectedEntry)
         onLockAllRequested: window.closing.lockAll()
         onNewWindowRequested: window.newWindowRequested()

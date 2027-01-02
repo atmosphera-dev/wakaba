@@ -16,6 +16,8 @@
 #include <QDirIterator>
 #include <QJsonDocument>
 
+#include <optional>
+
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 using State = ProfileSession::State;
@@ -1069,6 +1071,57 @@ private slots:
             QTRY_VERIFY(!window);
         QCOMPARE(Program::tabsOf(shows)->rowCount(), 2);
         QVERIFY(waitFor([&] { return Program::pageOf(shows)->title() == u"Volcanoes"; }));
+    }
+
+    // A profile remembers it, in all its windows. In Guest it is the window's.
+    void connectorLines()
+    {
+        Program &p = *m_program;
+        const QString hide = u"Hide connector lines"_s;
+        const QString show = u"Show connector lines"_s;
+        const auto has = [](const BrowserWindow *window, const QString &name) {
+            return waitFor([&] { return Program::control(window, name) != nullptr; });
+        };
+        // The line for what the mouse is on. It is there in any case, for the way to the source.
+        const auto lineInk = [](const BrowserWindow *window) -> std::optional<double> {
+            const Window shown(window->window());
+            QQuickItem *line = nullptr;
+            shown.moveOnPage(5, 5);
+            const bool isThere = waitFor([&] {
+                shown.moveOnPage(40, 40);
+                return (line = shown.itemWith("objectName", u"joiningLine"_s)) != nullptr;
+            });
+            return isThere ? std::optional(line->opacity()) : std::nullopt;
+        };
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first && p.open(first, u"volcano.html"_s, u"Volcanoes"_s));
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second && has(first, hide) && has(second, hide));
+        QVERIFY(Program::use(first));
+        QCOMPARE(lineInk(first), std::optional(1.0));
+        QVERIFY(Program::pressControl(first, hide));
+        QVERIFY(has(first, show) && has(second, show));
+        QCOMPARE(lineInk(first), std::optional(0.0));
+
+        BrowserWindow *guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && Program::pressControl(guest, hide) && has(guest, show));
+        // Another profile in the same window, and back.
+        QVERIFY(Program::choose(guest, u"school"_s));
+        QVERIFY(Program::unlock(guest) && has(guest, hide));
+        QVERIFY(Program::choose(guest, u"Guest"_s));
+        QVERIFY(has(guest, show));
+        BrowserWindow *otherGuest = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(otherGuest) && has(otherGuest, hide));
+
+        p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+        QVERIFY(p.allLock());
+        p.start();
+        first = openProfile(m_home);
+        QVERIFY(first && has(first, show));
+        QVERIFY(Program::pressControl(first, show));
+        QVERIFY(has(first, hide));
+        guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && has(guest, hide));
     }
 
     // Links from other programs wait behind the lock page of the window used last, all of them,

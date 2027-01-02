@@ -491,6 +491,23 @@ private slots:
         QVERIFY(store.value->popupNotice);
     }
 
+    void connectorLinesAreAValueOfTheirOwn()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(editor.connectorLines());
+        editor.setConnectorLines(false);
+        QVERIFY(!editor.connectorLines() && !store.value->connectorLines);
+        QVERIFY(store.value->popupNotice && store.value->showSource);
+        store.works = false;
+        editor.setConnectorLines(true);
+        QVERIFY(!editor.connectorLines());
+        store.works = true;
+        editor.retire();
+        editor.setConnectorLines(true);
+        QVERIFY(!store.value->connectorLines);
+    }
+
     void sourceSettingIsAValueOfItsOwn()
     {
         Settings store;

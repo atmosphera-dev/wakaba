@@ -23,6 +23,7 @@ class ProfileSettingsEditor : public QObject
     Q_PROPERTY(bool lockWithComputer READ lockWithComputer NOTIFY changed)
     Q_PROPERTY(bool popupNotice READ popupNotice NOTIFY changed)
     Q_PROPERTY(bool showSource READ showSource NOTIFY changed)
+    Q_PROPERTY(bool connectorLines READ connectorLines NOTIFY changed)
     Q_PROPERTY(QString lockProblem READ lockProblem NOTIFY changed)
     Q_PROPERTY(QString popupProblem READ popupProblem NOTIFY changed)
     Q_PROPERTY(QString sourceProblem READ sourceProblem NOTIFY changed)
@@ -44,6 +45,7 @@ public:
     bool lockWithComputer() const { return m_settings.autoLock.withComputer; }
     bool popupNotice() const { return m_settings.popupNotice; }
     bool showSource() const { return m_settings.showSource; }
+    bool connectorLines() const { return m_settings.connectorLines; }
     QString lockProblem() const { return m_lockProblem; }
     QString popupProblem() const { return m_popupProblem; }
     QString sourceProblem() const { return m_sourceProblem; }
@@ -67,6 +69,7 @@ public:
     Q_INVOKABLE void setLockWithComputer(bool on);
     Q_INVOKABLE void setPopupNotice(bool on);
     Q_INVOKABLE void setShowSource(bool show);
+    Q_INVOKABLE void setConnectorLines(bool shown);
     Q_INVOKABLE void reload();
     Q_INVOKABLE void retire();
 
