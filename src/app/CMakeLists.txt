@@ -102,6 +102,12 @@ qt_add_resources(wakaba_app license_alloy PREFIX "/licenses/alloy"
         "${ALLOY_SDK_DIR}/LICENSES/COPYING.LESSER"
         "${ALLOY_SDK_DIR}/LICENSES/Chromium-LICENSE"
 )
+if(WAKABA_LISTS_DIR)
+    qt_add_resources(wakaba_app license_lists PREFIX "/licenses/lists"
+        BASE "${WAKABA_LISTS_DIR}"
+        FILES "${WAKABA_LISTS_DIR}/LICENSE.md" "${WAKABA_LISTS_DIR}/REUSE.toml"
+    )
+endif()
 
 qt_add_executable(wakaba main.cpp)
 target_link_libraries(wakaba PRIVATE wakaba_app wakaba_appplugin)
