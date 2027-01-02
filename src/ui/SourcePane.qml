@@ -19,6 +19,14 @@ Rectangle {
     property alias titleRoom: label.titleRoom
     // Whether it is one of Wakaba's own pages.
     property bool ownPage: false
+    property bool showSave: false
+    property bool pageModified: false
+    property string saveProblem
+    property color actionFill: Theme.deepColor(Theme.WindowKind.Profiles)
+    signal saveRequested()
+
+    onPageModifiedChanged: if (!pageModified && showSave && visible)
+        Accessible.announce(confirmation.text, Accessible.Polite)
     // Somebody is changing something of the element. It should stay the same meanwhile.
     readonly property bool changing: styles.mixing || styles.typing || lines.editing
     property alias held: lines.held
@@ -82,8 +90,11 @@ Rectangle {
 
     // With less room the words in the heading get fewer.
     readonly property bool narrow: headingWidth < Theme.sourceNarrow
+    // With Save at the end, drop the language before shortening the editing hint.
+    readonly property bool compactActions: narrow && (!showSave || headingWidth < Theme.sourceWithoutKind)
     // Without what the title has more than usual.
     readonly property real headingWidth: width - Math.max(0, titleRoom - 90)
+        - (showSave ? saveSlot.implicitWidth + Theme.controlGap : 0)
 
     color: Theme.source
     Keys.onPressed: (event) => {
@@ -108,7 +119,7 @@ Rectangle {
         kind: pane.narrow ? "" : pane.ownPage ? "HTML / Wakaba" : "HTML"
 
         Icon {
-            visible: hint.visible && !pane.narrow
+            visible: hint.visible && !pane.compactActions
             name: "pencil"
             size: 17
             color: Theme.labelInk
@@ -117,8 +128,8 @@ Rectangle {
             id: hint
 
             visible: pane.hasPage && pane.headingWidth >= Theme.sourceNarrower
-            text: !pane.pointedNode ? (pane.narrow ? qsTr("Point to edit") : qsTr("Point at something to edit it"))
-                  : pane.narrow ? qsTr("Edit dotted text") : qsTr("Click dotted text to edit")
+            text: !pane.pointedNode ? (pane.compactActions ? qsTr("Point to edit") : qsTr("Point at something to edit it"))
+                  : pane.compactActions ? qsTr("Edit dotted text") : qsTr("Click dotted text to edit")
             font: pane.headingWidth < Theme.sourceSmall ? Theme.hintSmallFont : Theme.hintFont
             color: Theme.labelInk
         }
@@ -127,11 +138,54 @@ Rectangle {
 
             visible: pane.hasPage
             enabled: pane.sourceModel?.canUndo ?? false
-            glyph: pane.narrow ? "" : "undo"
+            glyph: pane.compactActions ? "" : "undo"
             text: qsTr("Undo")
             font: enabled ? Theme.undoFont : Theme.controlFont
             ink: Theme.undo
             onClicked: pane.sourceModel.undo()
+        }
+        Item {
+            id: saveSlot
+
+            // Leave Undo in place when the owner confirms the save.
+            visible: pane.showSave
+            implicitWidth: Math.max(save.implicitWidth, saved.implicitWidth, compact ? 0 : 88)
+            implicitHeight: Theme.control
+            readonly property bool compact: pane.width < Theme.sourceNarrower
+
+            FlatButton {
+                id: save
+
+                anchors.fill: parent
+                visible: pane.pageModified
+                text: qsTr("Save")
+                glyph: saveSlot.compact ? "" : "disk"
+                fill: pane.actionFill
+                ink: Theme.onDeep
+                Accessible.description: pane.saveProblem
+                onClicked: pane.saveRequested()
+            }
+            Row {
+                id: saved
+
+                anchors.centerIn: parent
+                visible: !pane.pageModified
+                spacing: Theme.controlGap
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "check"
+                    color: Theme.undo
+                }
+                UiText {
+                    id: confirmation
+
+                    text: qsTr("Saved")
+                    font: Theme.controlFont
+                    color: Theme.undo
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+            }
         }
     }
 
@@ -141,6 +195,15 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: label.bottom; bottom: parent.bottom }
         spacing: 0
         visible: pane.hasPage && !pane.onlyTags
+
+        ProblemText {
+            text: pane.showSave ? pane.saveProblem : ""
+            Layout.leftMargin: Theme.panePadding
+            Layout.rightMargin: Theme.panePadding
+            Layout.topMargin: 6
+            onTextChanged: if (text && pane.visible)
+                announce()
+        }
 
         SourceView {
             id: lines

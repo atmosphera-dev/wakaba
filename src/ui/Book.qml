@@ -22,6 +22,11 @@ Item {
     property alias pointedNode: sourcePane.pointedNode
     property alias hasPage: sourcePane.hasPage
     property alias ownPage: sourcePane.ownPage
+    property alias showSave: sourcePane.showSave
+    property alias pageModified: sourcePane.pageModified
+    property alias saveProblem: sourcePane.saveProblem
+    property alias actionFill: sourcePane.actionFill
+    signal saveRequested()
     // While something of it is being changed, keep pointing at the same element.
     readonly property alias changing: sourcePane.changing
     // The page's share of the width. Changes when the fold is moved.
@@ -170,6 +175,7 @@ Item {
             id: sourcePane
 
             visible: book.showSource
+            onSaveRequested: book.saveRequested()
             onlyTags: book.showPage && width > 0 && width < Theme.sourceTagsBelow
             titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.fillWidth: true

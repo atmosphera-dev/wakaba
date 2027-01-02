@@ -148,6 +148,7 @@ QtObject {
     // Below these widths the heading of the source says less.
     readonly property int sourceSmall: 560
     readonly property int sourceNarrow: 475
+    readonly property int sourceWithoutKind: 440
     readonly property int sourceNarrower: 305
     // How wide the book has to be to show both sides. Then the page has as much as a phone, which
     // sites are made for, and the source has more than sourceTagsBelow, so it starts with lines.

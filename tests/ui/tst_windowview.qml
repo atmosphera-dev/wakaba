@@ -149,6 +149,64 @@ Item {
             keyClick(Qt.Key_Escape)
         }
 
+        function test_save_data() {
+            return [1440, 900, 720, 480].map(width => ({ tag: String(width), width }))
+        }
+        function test_save(data) {
+            open(1)
+            resize(data.width)
+            if (window.oneSide)
+                mouseClick(side("Source"))
+            const saved = () => Finder.all(window, item => item.Accessible.name === "Saved")
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "saveRequested" })
+            verify(!names().includes("Save"))
+            compare(saved().length, 0)
+            window.ownPage = true
+            window.showSave = true
+            waitForPolish(root.Window.window)
+            compare(saved().length, 1)
+            compare(saved()[0].Accessible.role, Accessible.StaticText)
+            const undo = named("Undo")
+            const before = Finder.centerX(undo, window)
+            window.pageModified = true
+            waitForPolish(root.Window.window)
+            compare(saved().length, 0)
+            const save = named("Save")
+            compare(Finder.centerX(undo, window), before)
+            const box = Finder.placeIn(save, window)
+            verify(box.x + box.width <= window.width)
+            verify(box.x >= Finder.placeIn(undo, window).x + undo.width)
+            if (data.width === 1440 || data.width === 720) {
+                const hint = Finder.all(part(SourcePane), item => item instanceof UiText
+                                        && item.text === "Click dotted text to edit")[0]
+                verify(hint && !hint.truncated)
+                verify(Finder.placeIn(hint, window).x + hint.width <= Finder.placeIn(undo, window).x)
+            }
+            if (window.oneSide)
+                verify(Finder.placeIn(undo, window).x >= Finder.placeIn(side("Source"), window).x
+                       + side("Source").width)
+            save.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            compare(spy.count, 1)
+            verify(window.pageModified)
+            window.saveProblem = "The page is too big to save."
+            waitForPolish(root.Window.window)
+            compare(part(ProblemText).Accessible.name, window.saveProblem)
+            compare(save.Accessible.description, window.saveProblem)
+            mouseClick(save)
+            compare(spy.count, 2)
+            window.saveProblem = ""
+            window.source.canUndo = true
+            window.pageModified = false
+            verify(!part(ProblemText))
+            verify(undo.enabled)
+            compare(saved().length, 1)
+            verify(!names().includes("Save"))
+            window.showSave = false
+            compare(saved().length, 0)
+        }
+
         function test_connectorLines() {
             open(1)
             const spy = createTemporaryObject(spyComponent, root, { target: window,

@@ -386,6 +386,25 @@ Item {
         function tags() {
             return Finder.all(book, (item) => item.objectName === "sourceTags")[0]
         }
+        function test_saveAtLastWidthBeforeTags() {
+            book.showSave = true
+            book.pageModified = true
+            book.setPageWidth(book.available - Theme.sourceTagsBelow)
+            waitForPolish(root.Window.window)
+            const source = only(SourcePane)
+            compare(source.width, Theme.sourceTagsBelow)
+            const actions = Finder.all(source, item => item instanceof FlatButton
+                                       && ["Undo", "Save"].includes(item.Accessible.name))
+            compare(actions.length, 2)
+            const undo = Finder.placeIn(actions[0], source)
+            const save = Finder.placeIn(actions[1], source)
+            verify(undo.x + undo.width <= save.x)
+            verify(save.x + save.width <= source.width)
+            const title = Finder.all(source, item => item instanceof UiText && item.text === "Source")[0]
+            const words = Finder.placeIn(title, source)
+            verify(words.x + words.width <= undo.x)
+        }
+
         // At the least width the tags are there, and the element's one is lit.
         function test_onlyTags() {
             const spine = only(Spine)

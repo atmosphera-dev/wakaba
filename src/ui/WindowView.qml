@@ -73,6 +73,9 @@ FocusScope {
     property alias darkPage: book.darkPage
     // Whether it is one of Wakaba's own pages and not a site's.
     property alias ownPage: book.ownPage
+    property alias showSave: book.showSave
+    property alias pageModified: book.pageModified
+    property alias saveProblem: book.saveProblem
     property alias pointedBox: book.pointedBox
     property alias pointedHidden: book.pointedHidden
     property alias pointedNode: book.pointedNode
@@ -130,6 +133,7 @@ FocusScope {
     signal forwardRequested()
     signal reloadRequested()
     signal homeRequested()
+    signal saveRequested()
     signal stopRequested()
     signal addressEntered(string text)
     signal addressLeft()
@@ -481,6 +485,8 @@ FocusScope {
                     Book {
                         id: book
 
+                        actionFill: view.deep
+                        onSaveRequested: view.saveRequested()
                         visible: !view.placeShown
                         Layout.fillWidth: true
                         Layout.fillHeight: true
