@@ -63,6 +63,7 @@ FocusScope {
     property alias canGoBack: addressRow.canGoBack
     property alias canGoForward: addressRow.canGoForward
     property alias canReload: addressRow.canReload
+    property alias showHome: addressRow.showHome
     property alias loading: addressRow.loading
     property alias addressEditable: addressRow.addressEditable
 
@@ -128,6 +129,7 @@ FocusScope {
     signal backRequested()
     signal forwardRequested()
     signal reloadRequested()
+    signal homeRequested()
     signal stopRequested()
     signal addressEntered(string text)
     signal addressLeft()
@@ -270,6 +272,8 @@ FocusScope {
         deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
         hasSource: !view.locked && !view.placeShown && !view.covered
+        showHome: addressRow.visible && addressRow.homeInMenu
+        onHomeRequested: view.homeRequested()
         sourceShown: view.sides.source
         hasSettings: view.hasSettings && !view.covered
         onNewTabRequested: view.newTabRequested()
@@ -416,6 +420,7 @@ FocusScope {
                         onBackRequested: view.backRequested()
                         onForwardRequested: view.forwardRequested()
                         onReloadRequested: view.reloadRequested()
+                        onHomeRequested: view.homeRequested()
                         onStopRequested: view.stopRequested()
                         onAddressEntered: (text) => view.addressEntered(text)
                         onAddressLeft: view.addressLeft()

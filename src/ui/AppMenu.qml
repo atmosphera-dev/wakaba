@@ -14,6 +14,7 @@ PlainMenu {
     // Whether there is a source side that can be shown and hidden, and whether it is
     // shown now.
     property bool hasSource: false
+    property bool showHome: false
     property bool sourceShown: false
     property bool hasSettings: false
 
@@ -24,6 +25,7 @@ PlainMenu {
     signal newTabRequested()
     signal newWindowRequested()
     signal sourceToggled()
+    signal homeRequested()
     signal settingsRequested()
     signal aboutRequested()
     signal quitRequested()
@@ -130,6 +132,12 @@ PlainMenu {
         onTriggered: menu.chosen = menu.newWindowRequested
     }
     MenuLine {}
+    MenuEntry {
+        offered: menu.showHome
+        text: qsTr("Home")
+        glyph: "home"
+        onTriggered: menu.chosen = menu.homeRequested
+    }
     MenuEntry {
         offered: menu.hasSource
         text: menu.sourceShown ? qsTr("Hide the source") : qsTr("Show the source")

@@ -12,6 +12,12 @@ Rectangle {
     property alias canGoBack: back.enabled
     property alias canGoForward: forward.enabled
     property alias canReload: reload.enabled
+    property bool showHome: false
+    // Count Home even when hidden so moving it to the menu cannot change the answer.
+    readonly property bool homeInMenu: showHome && content.width < back.implicitWidth
+        + forward.implicitWidth + reload.implicitWidth + home.implicitWidth
+        + field.Layout.minimumWidth + field.Layout.leftMargin + field.Layout.rightMargin
+        + buttons.implicitWidth + 5 * content.spacing
     // While the page is loading, the button to reload it stops that instead.
     property bool loading: false
     property alias addressEditable: field.editable
@@ -25,6 +31,7 @@ Rectangle {
     signal backRequested()
     signal forwardRequested()
     signal reloadRequested()
+    signal homeRequested()
     signal stopRequested()
     signal addressEntered(string text)
     // The kid is done with the address field.
@@ -84,6 +91,15 @@ Rectangle {
             glyph: row.loading ? "close" : "reload"
             label: row.loading ? qsTr("Stop") : qsTr("Reload")
             onClicked: row.loading ? row.stopRequested() : row.reloadRequested()
+        }
+        FlatButton {
+            id: home
+
+            visible: row.showHome && !row.homeInMenu
+            glyph: "home"
+            label: qsTr("Home")
+            tip: label
+            onClicked: row.homeRequested()
         }
         AddressField {
             id: field

@@ -120,6 +120,35 @@ Item {
             compare(names().sort(), ["About Wakaba", ...data.controls].sort())
         }
 
+        function test_home() {
+            open(1)
+            verify(!names().includes("Home"))
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "homeRequested" })
+            window.showHome = true
+            for (const width of [1440, 720]) {
+                resize(width)
+                const home = named("Home")
+                compare(home.tip, "Home")
+                verify(Finder.centerX(named("Reload"), window) < Finder.centerX(home, window))
+                verify(Finder.centerX(home, window) < Finder.centerX(named("Address"), window))
+                home.forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Space)
+                mouseClick(home)
+            }
+            compare(spy.count, 4)
+            resize(480)
+            verify(!names().includes("Home"))
+            verify(named("Address").width >= 120)
+            chooseInMenu("Home", true)
+            tryCompare(spy, "count", 5)
+            window.showHome = false
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length > 0)
+            verify(!menuTexts().includes("Home"))
+            keyClick(Qt.Key_Escape)
+        }
+
         function test_connectorLines() {
             open(1)
             const spy = createTemporaryObject(spyComponent, root, { target: window,
