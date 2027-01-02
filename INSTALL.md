@@ -210,7 +210,6 @@ sudo rm /usr/local/bin/wakaba /usr/local/share/applications/wakaba.desktop \
 ```
 
 Your profiles are still there after that. If a finished download couldn't be saved, Wakaba has
-told you where it is: in `~/.cache/wakaba/downloads`, or in a hidden folder `.wakaba-...`
-where it should have gone. Move it from the first place before you go on.
-**This deletes the profiles and that folder for good:**
+told you where it is. If that is inside `~/.cache/wakaba`, move it out before you go on.
+**This deletes your profiles and Wakaba's cache for good:**
 `rm -rf ~/.local/share/wakaba ~/.cache/wakaba`.
