@@ -13,6 +13,7 @@ The first release.
 
 - The page and its HTML and CSS side by side. Point at one to find it in the other, and
   change texts, colors, numbers and styles in place.
+- A button hides the line between an element and its HTML. A password profile remembers that.
 - No profile, Guest and password profiles in one bar. No profile and Guest share a tile at
   its bottom: hold Alt for Guest. Password profiles are encrypted on disk, lock by
   themselves, and can be open in several windows.

@@ -19,8 +19,8 @@ Rectangle {
     property alias closeTarget: buttons.closeTarget
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
-    // Buttons without their texts.
-    property alias compact: buttons.compact
+    property alias showConnector: buttons.showConnector
+    property alias connectorLines: buttons.connectorLines
 
     signal backRequested()
     signal forwardRequested()
@@ -32,6 +32,7 @@ Rectangle {
     signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
+    signal connectorLinesRequested(bool shown)
 
     function focusAddress(reason: int) {
         field.forceActiveFocus(reason)
@@ -96,11 +97,11 @@ Rectangle {
         }
         PlaceButtons {
             id: buttons
-            labelRoom: row.width / 3
 
             onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()
             onSettingsRequested: row.settingsRequested()
+            onConnectorLinesRequested: (shown) => row.connectorLinesRequested(shown)
         }
     }
 }

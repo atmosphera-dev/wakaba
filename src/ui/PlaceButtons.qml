@@ -19,15 +19,15 @@ RowLayout {
     property int place: PlaceButtons.Place.None
     property bool showClose: false
     property string closeTarget
-    property real labelRoom
     property bool showRecords: false
     property bool showSettings: false
-    // Without their texts.
-    property bool compact: false
+    property bool showConnector: false
+    property bool connectorLines: true
 
     signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
+    signal connectorLinesRequested(bool shown)
 
     component PlaceButton: FlatButton {
         property bool current: false
@@ -40,28 +40,30 @@ RowLayout {
     spacing: 5
 
     FlatButton {
-        id: closeButton
-
-        TextMetrics {
-            id: caption
-            text: closeButton.label
-            font: closeButton.font
-        }
         visible: buttons.showClose
         glyph: "exit"
-        text: buttons.compact || caption.advanceWidth > buttons.labelRoom ? "" : label
         label: qsTr("Close %1").arg(buttons.closeTarget)
-        tip: text === "" ? label : ""
+        tip: label
         onClicked: buttons.profileCloseRequested()
     }
     PlaceButton {
         visible: buttons.showRecords
         current: buttons.place === PlaceButtons.Place.Records
         glyph: "records"
-        text: buttons.compact ? "" : label
         label: qsTr("Site records")
-        tip: buttons.compact ? label : ""
+        tip: label
         onClicked: buttons.recordsRequested()
+    }
+    FlatButton {
+        visible: buttons.showConnector
+        glyph: "route"
+        label: buttons.connectorLines ? qsTr("Hide connector lines") : qsTr("Show connector lines")
+        tip: label
+        Accessible.checkable: true
+        Accessible.checked: buttons.connectorLines
+        ink: buttons.connectorLines ? Theme.blue : Theme.ink
+        fill: buttons.connectorLines ? Theme.current : "transparent"
+        onClicked: buttons.connectorLinesRequested(!buttons.connectorLines)
     }
     PlaceButton {
         visible: buttons.showSettings

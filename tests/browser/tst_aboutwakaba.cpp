@@ -57,6 +57,7 @@ private slots:
                 {u"BSD-3-Clause"_s, u"Redistribution and use in source and binary forms"_s},
                 {u"MPL-2.0"_s, u"Mozilla Public License Version 2.0"_s},
                 {u"OFL-1.1"_s, u"SIL OPEN FONT LICENSE Version 1.1"_s},
+                {u"MIT"_s, u"MIT License"_s},
         };
         const AboutWakaba about;
         const QVariantList licenses = about.licenses();
@@ -64,7 +65,7 @@ private slots:
                 {u"Logo"_s, QFINDTESTDATA("../../assets/logo/LICENSE")},
                 {u"Profile icons"_s, QFINDTESTDATA("../../assets/profile-icons/LICENSE")},
         };
-        QCOMPARE(licenses.size(), 11);
+        QCOMPARE(licenses.size(), 12);
         for (int row = 0; row < licenses.size(); ++row) {
             const QString name = licenses.at(row).toMap().value(u"name"_s).toString();
             const QString license = licenses.at(row).toMap().value(u"license"_s).toString();

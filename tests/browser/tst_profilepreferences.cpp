@@ -23,6 +23,7 @@ public:
                   {u"wakaba.popup_notice"_s, u"shown"_s},
                   {u"wakaba.show_source"_s, u"shown"_s},
                   {u"wakaba.home_domains"_s, u"off"_s},
+                  {u"wakaba.connector_lines"_s, u"shown"_s},
                   {u"wakaba.site_lists"_s, siteListsToText({})}};
     }
 
@@ -74,6 +75,7 @@ ProfileSettings changed()
     settings.popupNotice = false;
     settings.showSource = false;
     settings.homeDomains = true;
+    settings.connectorLines = false;
     settings.sites.block(u"youtube.com"_s);
     settings.sites.allow(u"classroom.google.com"_s);
     return settings;
@@ -143,6 +145,13 @@ private slots:
     {
         CefRefPtr<Preferences> preferences = new Preferences;
         preferences->values[u"wakaba.home_domains"_s] = u"from a later version"_s;
+        QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
+    }
+
+    void unknownConnectorLinesAreShown()
+    {
+        CefRefPtr<Preferences> preferences = new Preferences;
+        preferences->values[u"wakaba.connector_lines"_s] = u"from a later version"_s;
         QCOMPARE(profilepreferences::read(preferences), std::optional(ProfileSettings()));
     }
 

@@ -252,6 +252,7 @@ public:
             settings.popupNotice = command["popupNotice"_L1].toBool();
             settings.showSource = command["showSource"_L1].toBool(true);
             settings.homeDomains = command["homeDomains"_L1].toBool();
+            settings.connectorLines = command["connectorLines"_L1].toBool(true);
             for (const QJsonValue &site : command["blocked"_L1].toArray())
                 settings.sites.block(site.toString());
             for (const QJsonValue &site : command["allowed"_L1].toArray())
@@ -415,6 +416,7 @@ private:
               {"popupNotice"_L1, settings->popupNotice},
               {"showSource"_L1, settings->showSource},
               {"homeDomains"_L1, settings->homeDomains},
+              {"connectorLines"_L1, settings->connectorLines},
               {"blocked"_L1, QJsonArray::fromStringList(settings->sites.blocked)},
               {"allowed"_L1, QJsonArray::fromStringList(settings->sites.allowed)}});
     }

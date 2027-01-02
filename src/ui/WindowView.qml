@@ -84,6 +84,7 @@ FocusScope {
     property string glimpse
     // Whether the kid closed the source. Whoever has the pages keeps it for each profile.
     property bool sourceClosed: false
+    property bool connectorLines: true
 
     // The site records or the settings, shown in place of the address and the book: which
     // of them, the item for it, and where the way back leads. Of a locked profile only
@@ -134,6 +135,7 @@ FocusScope {
     signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
+    signal connectorLinesRequested(bool shown)
     signal aboutRequested(bool byKeyboard)
     signal quitRequested()
     // Back from the site records or the settings.
@@ -403,7 +405,9 @@ FocusScope {
                         id: addressRow
 
                         visible: !view.placeShown
-                        compact: view.narrow
+                        showConnector: view.hasSettings && view.sides.page && view.sides.source
+                        connectorLines: view.connectorLines
+                        onConnectorLinesRequested: (shown) => view.connectorLinesRequested(shown)
                         showClose: view.canClose
                         closeTarget: view.closeTarget
                         showRecords: view.hasRecords
@@ -426,7 +430,6 @@ FocusScope {
                         visible: view.placeShown
                         backLabel: qsTr("Back")
                         place: view.place
-                        compact: view.narrow
                         showClose: view.canClose && !view.locked
                         closeTarget: view.closeTarget
                         showRecords: view.hasRecords && !view.locked
@@ -481,6 +484,7 @@ FocusScope {
                         onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
                         onSourceTouched: view.sourceTouched()
                         showPage: view.sides.page
+                        connectorLines: view.connectorLines
                         showSource: view.sides.source
                         oneSide: view.oneSide
                         glimpse: view.narrow ? "" : view.glimpse

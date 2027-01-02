@@ -24,6 +24,8 @@ struct ProfileSettings
     bool showSource = true;
     // Whether names in .home are computers at home; see withHomeDomains().
     bool homeDomains = false;
+    // The line between an element and its source.
+    bool connectorLines = true;
     // The sites that never open in this profile, and those that do when no others may.
     SiteLists sites;
 

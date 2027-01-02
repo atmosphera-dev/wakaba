@@ -84,6 +84,7 @@ see [LICENSE](LICENSE). Some parts have terms of their own:
 | Part | Terms |
 |---|---|
 | **The 50 profile icons**, `assets/profile-icons` | **Non-commercial use only**: [LICENSE](assets/profile-icons/LICENSE). Generated with Qwen-Image-2.1-Turbo |
+| [Tabler Icons](https://github.com/tabler/tabler-icons) 3.34.1 | [MIT](LICENSES/Tabler-Icons.txt) |
 | **The logo and the desktop icons**, `assets/logo` | **Non-commercial use only**: [LICENSE](assets/logo/LICENSE). Made with Ideogram-4.6-dev, refined with Qwen-Image-2.1-Turbo |
 | The fonts, `src/ui/fonts` | SIL Open Font License; the notices are beside them. Made from DM Sans, Source Serif 4 and JetBrains Mono with `tools/make_fonts.py` |
 | InterActive, `src/thirdparty/interactive` | LGPL-3.0-or-later; see the README there |

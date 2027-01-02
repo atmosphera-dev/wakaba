@@ -108,6 +108,15 @@ void ProfileSettingsEditor::setHomeDomains(bool on)
     emit changed();
 }
 
+void ProfileSettingsEditor::setConnectorLines(bool shown)
+{
+    if (m_retired)
+        return;
+    ProfileSettings next = m_settings;
+    next.connectorLines = shown;
+    save(next);
+}
+
 void ProfileSettingsEditor::retire()
 {
     m_retired = true;
