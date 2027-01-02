@@ -46,7 +46,7 @@ can Guest and No profile. A password profile can also have a picture of your own
 
 - Wakaba blocks ads and trackers with the lists it comes with, and tells you if they are
   missing or damaged.
-- It tries HTTPS first.
+- It tries HTTPS first. A password profile can have that off for names in `.home`.
 - A site can open another tab only when you click.
 - Sites get no camera, microphone or location, and can't send notifications.
 - There is no search engine and no suggestions: what you type in the address row goes

@@ -23,6 +23,8 @@ The first release.
 - Site records: see what each site has stored, and forget it. Sites are forgotten by
   themselves a week after the last visit.
 - Allowed and blocked sites for each password profile.
+- A switch in each password profile for computers at home: names in `.home` then open with
+  http right away.
 - Ads and trackers are blocked, with lists that come with Wakaba.
 - Tabs, several windows, and downloads that ask where to save.
 - Links open in a new tab, a new window or another profile, from the page's menu and from

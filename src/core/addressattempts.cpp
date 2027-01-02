@@ -28,6 +28,11 @@ bool isLocalhost(const QString &host)
     return host.section(u'.', -1).compare("localhost"_L1, Qt::CaseInsensitive) == 0;
 }
 
+bool isHomeDomain(const QString &host)
+{
+    return host.endsWith(".home"_L1, Qt::CaseInsensitive);
+}
+
 bool isSecureFirst(const QUrl &url)
 {
     // These two say it themselves.
@@ -51,6 +56,16 @@ AddressAttempts addressesToTry(const Address &address)
     https.setScheme(u"https"_s);
     return isSecureFirst(address.url) ? AddressAttempts{.first = https, .otherwise = http}
                                       : AddressAttempts{.first = http, .otherwise = https};
+}
+
+AddressAttempts withHomeDomains(const AddressAttempts &attempts)
+{
+    const bool wasSchemeTyped = attempts.otherwise.isEmpty();
+    if (wasSchemeTyped || !isHomeDomain(attempts.first.host()) || attempts.first.port() == 443)
+        return attempts;
+    QUrl http = attempts.first;
+    http.setScheme(u"http"_s);
+    return {.first = http};
 }
 
 } // namespace wakaba

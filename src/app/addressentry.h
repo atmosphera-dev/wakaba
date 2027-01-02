@@ -29,7 +29,11 @@ public:
     using QObject::QObject;
 
     // Opens that page in the view. False when the text names none; then nothing happens.
-    Q_INVOKABLE bool open(const QString &text, wakaba::PageView *view) const;
+    // homeDomains is the setting of the profile that the view belongs to.
+    Q_INVOKABLE bool open(const QString &text, bool homeDomains, wakaba::PageView *view) const;
+    // The same for what was made of a text before anybody knew where it opens.
+    Q_INVOKABLE void openAttempts(const QUrl &first, const QUrl &otherwise, bool homeDomains,
+                                  wakaba::PageView *view) const;
 };
 
 } // namespace wakaba

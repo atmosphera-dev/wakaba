@@ -1071,6 +1071,60 @@ private slots:
         QVERIFY(waitFor([&] { return Program::pageOf(shows)->title() == u"Volcanoes"; }));
     }
 
+    // Names in .home, wherever they come from, by the profile that they open in.
+    void homeDomains()
+    {
+        Program &p = *m_program;
+        const QUrl plain(u"http://nas.home"_s);
+        const QUrl safe(u"https://nas.home"_s);
+        const auto asksFor = [](const BrowserWindow *window, const QUrl &address) {
+            return waitFor([&] {
+                const PageView *view = Program::pageOf(window);
+                return view && view->address() == address;
+            });
+        };
+        const auto type = [](const BrowserWindow *window) {
+            QTest::keyClick(window->window(), Qt::Key_L, Qt::ControlModifier);
+            for (const char letter : "nas.home")
+                if (letter)
+                    QTest::keyClick(window->window(), letter);
+            QTest::keyClick(window->window(), Qt::Key_Return);
+        };
+        BrowserWindow *window = openPlace(EntryKind::Profile);
+        QVERIFY(window && Program::use(window));
+        type(window);
+        QVERIFY(asksFor(window, safe));
+        auto *settings =
+                shownOwner(window->window())->property("settings").value<ProfileSettingsEditor *>();
+        QVERIFY(settings);
+        settings->setHomeDomains(true);
+        // From the next address on.
+        QCOMPARE(Program::pageOf(window)->address(), safe);
+        type(window);
+        QVERIFY(asksFor(window, plain));
+
+        BrowserWindow *guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && Program::use(guest));
+        type(guest);
+        QVERIFY(asksFor(guest, safe));
+        // From another program, to the place used last and to one that it names.
+        StartAddress link = startAddress({u"nas.home"_s});
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QCOMPARE(Program::tabsOf(guest)->rowCount(), 2);
+        QVERIFY(asksFor(guest, safe));
+        link.place = idOf({EntryKind::Profile, m_home});
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QCOMPARE(guest->entries()->profile(), m_home);
+        QVERIFY(asksFor(guest, plain));
+
+        // It waits for the password, and the profile still knows.
+        p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+        QVERIFY(p.allLock());
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QVERIFY(Program::unlock(guest));
+        QVERIFY(asksFor(guest, plain));
+    }
+
     // Links from other programs wait behind the lock page of the window used last, all of them,
     // and one in the page's menu does the same.
     void openedFromOutsideOverALockPage()
