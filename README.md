@@ -49,8 +49,9 @@ can Guest and No profile. A password profile can also have a picture of your own
 
 - Wakaba blocks ads and trackers with [the lists it comes with](https://github.com/atmosphera-dev/wakaba-lists),
   and tells you if they are missing or damaged.
-- It tries HTTPS first, and HTTP only if a site doesn't answer there. In a password profile,
-  names in `.home` can open with HTTP right away.
+- It tries HTTPS first, and HTTP only if a site doesn't answer there. Numbers like
+  `192.168.1.1`, single names like `router` and `localhost` are tried with HTTP first. In a
+  password profile, names in `.home` can open with HTTP right away.
 - A site can open another tab only when you click.
 - Sites get no camera, microphone or location, and can't send notifications.
 - There is no search engine and no suggestions: what you type in the address row goes
