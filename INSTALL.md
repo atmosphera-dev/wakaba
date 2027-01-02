@@ -18,9 +18,9 @@ Wakaba as yourself, never as root.
 
 ## What it needs
 
-A Wayland desktop, or one with an X server, and Qt 6.8 or newer. A package needs at least
-the Qt it was built with, which `BUILD-INFO.json` in it names. If yours is older, build from
-source.
+A Wayland desktop, or one with an X server, and Qt 6.8 or newer. A package needs more: at
+least the Qt and the C library (glibc) it was built with, which the release names. With older
+ones it can be installed, but doesn't start. So on Debian 13, build Wakaba from source.
 
 Arch Linux, up to date:
 
@@ -40,10 +40,9 @@ by themselves; niri needs `xwayland-satellite`.
 
 ## From a package
 
-Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases),
-from the first release on. Download the file that ends in `linux-x64.tar.zst` and the one
-beside it that ends in `.sha256`. In the folder with both, with the name of your file
-without `.tar.zst`:
+Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases).
+Download the file that ends in `linux-x64.tar.zst` and the one beside it that ends in
+`.sha256`. In the folder with both, with the name of your file without `.tar.zst`:
 
 ```sh
 NAME=wakaba-<version>-linux-x64
