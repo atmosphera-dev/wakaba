@@ -4,6 +4,7 @@
 // The windows of the program, with any kind of context, for the tests in Python. Every line
 // on standard input is a JSON object with a command in "do"; answers are written the same way.
 
+#include "addressentry.h"
 #include "alloyprofilebackend.h"
 #include "contexts_p.h"
 #include "openpages.h"
@@ -145,6 +146,10 @@ public:
         } else if (what == "go on"_L1) {
             view(window)->open(QUrl(command["url"_L1].toString()),
                                QUrl(command["otherwise"_L1].toString()));
+        } else if (what == "type"_L1) {
+            // What the address row does with a text.
+            AddressEntry().open(command["text"_L1].toString(), command["homeDomains"_L1].toBool(),
+                                view(window));
         } else if (what == "status"_L1) {
             const auto *page = view(window);
             tell({{"event"_L1, "status"_L1},

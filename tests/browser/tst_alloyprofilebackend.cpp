@@ -125,7 +125,7 @@ private slots:
     {
         Setup setup;
         QVERIFY(setup.backend.canChangePassword());
-        QVERIFY(!AlloyProfileBackend().canChangePassword());
+        QVERIFY(AlloyProfileBackend().canChangePassword());
         // It waits for the engine, like everything.
         setup.changePassword(setup.folder(), u"right"_s);
         QTest::qWait(30);

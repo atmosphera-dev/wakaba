@@ -16,6 +16,8 @@
 #include <QDirIterator>
 #include <QJsonDocument>
 
+#include <optional>
+
 using namespace wakaba;
 using namespace Qt::StringLiterals;
 using State = ProfileSession::State;
@@ -1071,6 +1073,111 @@ private slots:
         QVERIFY(waitFor([&] { return Program::pageOf(shows)->title() == u"Volcanoes"; }));
     }
 
+    // Names in .home, wherever they come from, by the profile that they open in.
+    void homeDomains()
+    {
+        Program &p = *m_program;
+        const QUrl plain(u"http://nas.home"_s);
+        const QUrl safe(u"https://nas.home"_s);
+        const auto asksFor = [](const BrowserWindow *window, const QUrl &address) {
+            return waitFor([&] {
+                const PageView *view = Program::pageOf(window);
+                return view && view->address() == address;
+            });
+        };
+        const auto type = [](const BrowserWindow *window) {
+            QTest::keyClick(window->window(), Qt::Key_L, Qt::ControlModifier);
+            for (const char letter : "nas.home")
+                if (letter)
+                    QTest::keyClick(window->window(), letter);
+            QTest::keyClick(window->window(), Qt::Key_Return);
+        };
+        BrowserWindow *window = openPlace(EntryKind::Profile);
+        QVERIFY(window && Program::use(window));
+        type(window);
+        QVERIFY(asksFor(window, safe));
+        auto *settings =
+                shownOwner(window->window())->property("settings").value<ProfileSettingsEditor *>();
+        QVERIFY(settings);
+        settings->setHomeDomains(true);
+        // From the next address on.
+        QCOMPARE(Program::pageOf(window)->address(), safe);
+        type(window);
+        QVERIFY(asksFor(window, plain));
+
+        BrowserWindow *guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && Program::use(guest));
+        type(guest);
+        QVERIFY(asksFor(guest, safe));
+        // From another program, to the place used last and to one that it names.
+        StartAddress link = startAddress({u"nas.home"_s});
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QCOMPARE(Program::tabsOf(guest)->rowCount(), 2);
+        QVERIFY(asksFor(guest, safe));
+        link.place = idOf({EntryKind::Profile, m_home});
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QCOMPARE(guest->entries()->profile(), m_home);
+        QVERIFY(asksFor(guest, plain));
+
+        // It waits for the password, and the profile still knows.
+        p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+        QVERIFY(p.allLock());
+        QCOMPARE(p.windows->openFromOutside(link), Answer::Done);
+        QVERIFY(Program::unlock(guest));
+        QVERIFY(asksFor(guest, plain));
+    }
+
+    // A profile remembers it, in all its windows. In Guest it is the window's.
+    void connectorLines()
+    {
+        Program &p = *m_program;
+        const QString hide = u"Hide connector lines"_s;
+        const QString show = u"Show connector lines"_s;
+        const auto has = [](const BrowserWindow *window, const QString &name) {
+            return waitFor([&] { return Program::control(window, name) != nullptr; });
+        };
+        // The line for what the mouse is on. It is there in any case, for the way to the source.
+        const auto lineInk = [](const BrowserWindow *window) -> std::optional<double> {
+            const Window shown(window->window());
+            QQuickItem *line = nullptr;
+            shown.moveOnPage(5, 5);
+            const bool isThere = waitFor([&] {
+                shown.moveOnPage(40, 40);
+                return (line = shown.itemWith("objectName", u"joiningLine"_s)) != nullptr;
+            });
+            return isThere ? std::optional(line->opacity()) : std::nullopt;
+        };
+        BrowserWindow *first = openProfile(m_home);
+        QVERIFY(first && p.open(first, u"volcano.html"_s, u"Volcanoes"_s));
+        BrowserWindow *second = openAnother(first);
+        QVERIFY(second && has(first, hide) && has(second, hide));
+        QVERIFY(Program::use(first));
+        QCOMPARE(lineInk(first), std::optional(1.0));
+        QVERIFY(Program::pressControl(first, hide));
+        QVERIFY(has(first, show) && has(second, show));
+        QCOMPARE(lineInk(first), std::optional(0.0));
+
+        BrowserWindow *guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && Program::pressControl(guest, hide) && has(guest, show));
+        // Another profile in the same window, and back.
+        QVERIFY(Program::choose(guest, u"school"_s));
+        QVERIFY(Program::unlock(guest) && has(guest, hide));
+        QVERIFY(Program::choose(guest, u"Guest"_s));
+        QVERIFY(has(guest, show));
+        BrowserWindow *otherGuest = p.windows->open(EntryKind::Guest);
+        QVERIFY(Program::isShown(otherGuest) && has(otherGuest, hide));
+
+        p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+        QVERIFY(p.allLock());
+        p.start();
+        first = openProfile(m_home);
+        QVERIFY(first && has(first, show));
+        QVERIFY(Program::pressControl(first, show));
+        QVERIFY(has(first, hide));
+        guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && has(guest, hide));
+    }
+
     // Links from other programs wait behind the lock page of the window used last, all of them,
     // and one in the page's menu does the same.
     void openedFromOutsideOverALockPage()
@@ -1551,6 +1658,29 @@ private slots:
         QVERIFY(p.open(window, u"strict.html"_s, u"Strict"_s));
         QTest::qWait(300);
         QVERIFY(!isSourceShown(window));
+    }
+
+    // From the switch to the next address.
+    void homeDomainsInTheSettings()
+    {
+        BrowserWindow *window = openProfile(m_home);
+        QVERIFY(window);
+        QVERIFY(Program::openSettingsOf(window, u"Source, locking and pop-ups"_s));
+        QQuickItem *control = nullptr;
+        QVERIFY(waitFor([&] {
+            return (control = Program::control(window, u"Support .home local domains"_s));
+        }));
+        // It can be further down than the window shows.
+        control->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window->window(), Qt::Key_Space);
+        const auto stored = [&] { return m_engine.profiles()->settings(m_home); };
+        QTRY_VERIFY(stored() && stored()->homeDomains);
+        QVERIFY(Program::choose(window, u"home"_s));
+        QTest::keyClick(window->window(), Qt::Key_L, Qt::ControlModifier);
+        typeInto(window->window()->activeFocusItem(), u"nas.home"_s);
+        QTest::keyClick(window->window(), Qt::Key_Return);
+        QVERIFY(waitFor(
+                [&] { return Program::pageOf(window)->address() == QUrl(u"http://nas.home"_s); }));
     }
 
     void linkInANewTab_data()

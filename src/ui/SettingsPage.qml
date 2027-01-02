@@ -72,7 +72,8 @@ LeafPane {
         const lock = lockMinutes === 0 ? qsTr("The lock timer is off.")
                                       : qsTr("The profile locks after %1 without use.")
                                           .arg(Durations.durationText(lockMinutes))
-        return qsTr("%1 %2").arg(source).arg(lock)
+        const both = qsTr("%1 %2").arg(source).arg(lock)
+        return homeDomains ? qsTr("%1 %2").arg(both).arg(qsTr("Support for .home is on.")) : both
     }
 
     function resetSection() {
@@ -109,9 +110,11 @@ LeafPane {
     property bool showComputerLock: true
     property string lockProblem
     property string popupProblem
+    property string homeDomainsProblem
     property string sourceProblem
     // Only about pages a site tries to open. Other blocks are always shown.
     property bool showPopupNotice: true
+    property bool homeDomains: false
 
     // The global settings, in groups with glyph, title, text and settings. Every
     // setting has key, title, glyph, text, on, source and reason, and locked if it can't
@@ -122,6 +125,7 @@ LeafPane {
     signal lockMinutesRequested(int minutes)
     signal lockWithComputerRequested(bool on)
     signal popupNoticeRequested(bool on)
+    signal homeDomainsRequested(bool on)
     signal globalSettingRequested(string key, bool on)
 
     readonly property bool hasProfile: handle !== ""
@@ -436,6 +440,29 @@ LeafPane {
                     text: page.popupProblem
                     Layout.fillWidth: true
                     onTextChanged: if (text !== "") announce()
+                }
+                LeafHeading {
+                    visible: page.hasProfile
+                    section: true
+                    text: qsTr("Local addresses")
+                    Layout.topMargin: 30
+                    Layout.bottomMargin: 10
+                }
+                SettingSwitch {
+                    visible: page.hasProfile
+                    words: qsTr("Support .home local domains")
+                    on: page.homeDomains
+                    onChangeRequested: (on) => page.homeDomainsRequested(on)
+                }
+                LeafNote {
+                    visible: page.hasProfile
+                    words: qsTr("Addresses like search.home open over HTTP, which does not encrypt data on the way.")
+                }
+                ProblemText {
+                    visible: page.hasProfile && text !== ""
+                    text: page.homeDomainsProblem
+                    Layout.fillWidth: true
+                    onTextChanged: if (page.hasProfile && text !== "") announce()
                 }
             }
 

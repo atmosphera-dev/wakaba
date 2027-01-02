@@ -184,6 +184,13 @@ public:
         } else if (what == "unlock"_L1) {
             m_clock.start();
             m_sessions.session(id)->unlock(password(command));
+        } else if (what == "change"_L1) {
+            QString next = descramble(command["next"_L1].toString());
+            const bool isStarted = m_sessions.changePassword(
+                    id, password(command), Password::take(next),
+                    [this, id](PasswordChange change) { tellChange(id, change); });
+            if (!isStarted)
+                tell({{"event"_L1, "changed"_L1}, {"result"_L1, "NotStarted"_L1}});
         } else if (what == "keep password"_L1) {
             // To prove that a search of the memory would find it.
             m_kept = descramble(command["password"_L1].toString());
@@ -244,6 +251,8 @@ public:
             settings.autoLock.withComputer = command["withComputer"_L1].toBool();
             settings.popupNotice = command["popupNotice"_L1].toBool();
             settings.showSource = command["showSource"_L1].toBool(true);
+            settings.homeDomains = command["homeDomains"_L1].toBool();
+            settings.connectorLines = command["connectorLines"_L1].toBool(true);
             for (const QJsonValue &site : command["blocked"_L1].toArray())
                 settings.sites.block(site.toString());
             for (const QJsonValue &site : command["allowed"_L1].toArray())
@@ -284,6 +293,28 @@ public:
     }
 
 private:
+    void tellChange(const QUuid &id, PasswordChange change)
+    {
+        const char *result = "Unknown";
+        switch (change) {
+        case PasswordChange::Done:
+            result = "Done";
+            break;
+        case PasswordChange::WrongPassword:
+            result = "WrongPassword";
+            break;
+        case PasswordChange::Failed:
+            result = "Failed";
+            break;
+        case PasswordChange::Unknown:
+            break;
+        }
+        // Whether the lock page is going to say it, because a lock has come.
+        tell({{"event"_L1, "changed"_L1},
+              {"result"_L1, QLatin1StringView(result)},
+              {"on lock page"_L1, m_sessions.passwordChange(id).has_value()}});
+    }
+
     void rawForget(const QUuid &id, const QJsonObject &command, bool all)
     {
         const auto profile = m_native.forContext(m_engine.profiles()->context(id));
@@ -384,6 +415,8 @@ private:
               {"withComputer"_L1, settings->autoLock.withComputer},
               {"popupNotice"_L1, settings->popupNotice},
               {"showSource"_L1, settings->showSource},
+              {"homeDomains"_L1, settings->homeDomains},
+              {"connectorLines"_L1, settings->connectorLines},
               {"blocked"_L1, QJsonArray::fromStringList(settings->sites.blocked)},
               {"allowed"_L1, QJsonArray::fromStringList(settings->sites.allowed)}});
     }

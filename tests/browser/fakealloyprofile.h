@@ -91,6 +91,13 @@ public:
         return unlockWorks;
     }
 
+    alloy_password_result_t ChangePassword(const CefString &current, const CefString &next) override
+    {
+        changedFrom = current.ToString();
+        changedTo = next.ToString();
+        return changeResult;
+    }
+
     // For a lock in a worker.
     bool Lock() override
     {
@@ -229,6 +236,9 @@ public:
 
     std::atomic<alloy_profile_state_t> state = ALLOY_PROFILE_LOCKED;
     std::atomic<const char16_t *> passwordMemory = nullptr;
+    std::string changedFrom;
+    std::string changedTo;
+    alloy_password_result_t changeResult = ALLOY_PASSWORD_CHANGED;
     std::atomic<int> unlocks = 0;
     std::atomic<bool> unlockWorks = true;
     std::atomic<bool> decayWorks = true;

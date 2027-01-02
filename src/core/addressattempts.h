@@ -24,4 +24,8 @@ struct AddressAttempts
 // have a certificate: http first.
 AddressAttempts addressesToTry(const Address &address);
 
+// The same for a profile that knows names in .home as computers at home. They have no certificate
+// that counts anywhere, so https isn't tried unless somebody typed it, or its port.
+AddressAttempts withHomeDomains(const AddressAttempts &attempts);
+
 } // namespace wakaba

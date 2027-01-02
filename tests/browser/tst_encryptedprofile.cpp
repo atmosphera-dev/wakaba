@@ -1022,7 +1022,6 @@ private slots:
         QTest::newRow("done") << PasswordChange::Done;
         QTest::newRow("wrong password") << PasswordChange::WrongPassword;
         QTest::newRow("failed") << PasswordChange::Failed;
-        QTest::newRow("unknown") << PasswordChange::Unknown;
     }
 
     void changesThePassword()
@@ -1054,6 +1053,103 @@ private slots:
         QCOMPARE(setup.alloy->lockTries, 0);
     }
 
+    void lockedWhenItNeedsANewUnlock_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::addColumn<int>("state");
+        QTest::newRow("unknown") << PasswordChange::Unknown << int(ALLOY_PROFILE_ERROR);
+        QTest::newRow("unknown, and Alloy doesn't say more")
+                << PasswordChange::Unknown << int(ALLOY_PROFILE_UNLOCKED);
+        QTest::newRow("failed") << PasswordChange::Failed << int(ALLOY_PROFILE_ERROR);
+    }
+
+    void lockedWhenItNeedsANewUnlock()
+    {
+        QFETCH(PasswordChange, result);
+        QFETCH(int, state);
+        Setup setup;
+        QVERIFY(setup.open());
+        QStringList events;
+        connect(&setup.profile, &EncryptedProfile::lockedByItself, this, [&](LockReason reason) {
+            QCOMPARE(reason, LockReason::Trouble);
+            QVERIFY(!setup.profile.context());
+            events << u"locked"_s;
+        });
+        setup.changeEndsWith = result;
+        setup.profile.changePassword(passwordOf(u"right"_s), passwordOf(u"new"_s),
+                                     [&](PasswordChange change) {
+                                         QCOMPARE(change, result);
+                                         events << u"answer"_s;
+                                     });
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        setup.alloy->state = alloy_profile_state_t(state);
+        setup.mayChange.release();
+        // The lock page says what counts, so it has to be there when that is known.
+        QTRY_COMPARE(events, QStringList({u"locked"_s, u"answer"_s}));
+        QVERIFY(!setup.profile.isLocked());
+        QCOMPARE(setup.alloy->lockTries, 1);
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_VERIFY(setup.profile.isLocked());
+        // And then it is as good as before.
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        QCOMPARE(events.size(), 2);
+    }
+
+    // The engine's own lock is known a moment later here than in the engine.
+    void answersAfterAlloysOwnLock_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::newRow("before the change") << PasswordChange::Failed;
+        QTest::newRow("after it") << PasswordChange::Done;
+    }
+
+    void answersAfterAlloysOwnLock()
+    {
+        QFETCH(PasswordChange, result);
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy byItself(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.changeEndsWith = result;
+        setup.change();
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        setup.alloy->state = ALLOY_PROFILE_LOCKED;
+        setup.mayChange.release();
+        setup.workers.waitForDone();
+        QTest::qWait(50);
+        QVERIFY(setup.changes.isEmpty());
+        setup.alloy->handler->OnLocked(ALLOY_LOCK_SLEEP, ALLOY_SETTINGS_OK);
+        QCOMPARE(byItself.size(), 1);
+        QCOMPARE(byItself.first().first().value<LockReason>(), LockReason::Sleep);
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{result});
+        QVERIFY(setup.profile.isLocked());
+        // Only once.
+        setup.contexts.clear();
+        setup.answers.clear();
+        QVERIFY(setup.open());
+        QTest::qWait(20);
+        QCOMPARE(setup.changes.size(), 1);
+    }
+
+    // The lock that was asked for is enough, and its reason stays.
+    void lockedWhileAChangeGoesWrong()
+    {
+        Setup setup;
+        QVERIFY(setup.open());
+        QSignalSpy byItself(&setup.profile, &EncryptedProfile::lockedByItself);
+        setup.changeEndsWith = PasswordChange::Unknown;
+        setup.change();
+        QVERIFY(setup.changeStarted.tryAcquire(1, 10000));
+        setup.lock();
+        setup.alloy->state = ALLOY_PROFILE_ERROR;
+        setup.mayChange.release();
+        QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Unknown});
+        setup.alloy->answerLocks(ALLOY_SETTINGS_OK, ALLOY_PROFILE_LOCKED);
+        QTRY_COMPARE(setup.lockAnswers, QList<bool>{true});
+        QCOMPARE(byItself.size(), 0);
+    }
+
     void changesOneAtATime()
     {
         Setup setup;
@@ -1078,7 +1174,30 @@ private slots:
         setup.change();
         QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
         QVERIFY(setup.profile.unlocked());
-        QVERIFY(!AlloyCalls::real().changePassword);
+    }
+
+    void engineSaysHowTheChangeEnded_data()
+    {
+        QTest::addColumn<int>("result");
+        QTest::addColumn<PasswordChange>("change");
+        QTest::newRow("changed") << int(ALLOY_PASSWORD_CHANGED) << PasswordChange::Done;
+        QTest::newRow("wrong") << int(ALLOY_PASSWORD_WRONG) << PasswordChange::WrongPassword;
+        QTest::newRow("locked") << int(ALLOY_PASSWORD_LOCKED) << PasswordChange::Failed;
+        QTest::newRow("failed") << int(ALLOY_PASSWORD_FAILED) << PasswordChange::Failed;
+        QTest::newRow("uncertain") << int(ALLOY_PASSWORD_UNCERTAIN) << PasswordChange::Unknown;
+        // Nobody can say what counts after something that isn't known here.
+        QTest::newRow("a new one") << 99 << PasswordChange::Unknown;
+    }
+
+    void engineSaysHowTheChangeEnded()
+    {
+        QFETCH(int, result);
+        QFETCH(PasswordChange, change);
+        CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
+        alloy->changeResult = alloy_password_result_t(result);
+        QCOMPARE(AlloyCalls::real().changePassword(alloy, "right", "new"), change);
+        QCOMPARE(alloy->changedFrom, "right");
+        QCOMPARE(alloy->changedTo, "new");
     }
 
     // Asked for or not: it only counts as locked when nobody writes any more.
