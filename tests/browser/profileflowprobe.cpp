@@ -141,6 +141,9 @@ public:
             changePassword(current, next);
             current.wipe();
             next.wipe();
+            // In one go, or the change could have ended before the lock.
+            if (command.value(u"lock"_s).toBool())
+                m_windows.closing()->lockAll();
         } else if (action == u"keep password") {
             m_kept = passwordOf(command);
             tell({{u"event"_s, u"kept"_s}});

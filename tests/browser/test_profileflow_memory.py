@@ -89,9 +89,8 @@ class ProfileFlowMemory(unittest.TestCase):
                 self.assert_all_absent(app, (password, following), "changed")
 
                 # It ends before the writing or after it. Both are right, and it is known which.
-                self.change(app, following, last)
-                app.send("lock")
                 app.seen.clear()
+                self.change(app, following, last, lock=True)
                 while not {"change ended", "locked"} <= {event["event"] for event in app.seen}:
                     app.wait_any()
                 ended = next(e for e in app.seen if e["event"] == "change ended")
@@ -125,9 +124,9 @@ class ProfileFlowMemory(unittest.TestCase):
                 app.process.stdout.close()
                 app.close()
 
-    def change(self, app, current, following):
+    def change(self, app, current, following, lock=False):
         app.send("change password", password=support.scrambled(current),
-                 next=support.scrambled(following))
+                 next=support.scrambled(following), lock=lock)
 
     def assert_all_absent(self, app, texts, stage):
         for text in texts:
