@@ -150,6 +150,7 @@ Rectangle {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
+            onViewportResized: keepPosition(label.height)
             onPointed: (nodeId, byMouse) => {
                 if (!pane.changing)
                     pane.pointed(nodeId, byMouse)

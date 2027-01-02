@@ -100,6 +100,17 @@ FocusScope {
                                         list.height, list.beginning, list.beginning + list.length))
     }
 
+    // The new bounds are known, but Flickable hasn't yet moved the last line
+    // back into bounds. Account for the heading here so it doesn't move twice.
+    signal viewportResized()
+
+    function keepPosition(top: real) {
+        const before = list.previousTop
+        list.previousTop = top
+        if (before >= 0 && top !== before)
+            list.contentY = list.bounded(list.contentY + top - before)
+    }
+
     // Which line is at the top: how far it is below the first line of its element, and how
     // much of it is above the view. Another model can be shown meanwhile, and lines of this
     // one can come and go. Nothing when it is the beginning.
@@ -327,10 +338,15 @@ FocusScope {
         // When the CSS part takes room away, the pointed element must not end up behind it.
         // The mouse doesn't point at what moves under it then.
         property real room: 0
+        property real previousTop: -1
 
         onHeightChanged: {
             const before = room
             room = height
+            const oldTop = previousTop
+            view.viewportResized()
+            if (oldTop !== previousTop)
+                return
             const first = matchedRows.first
             const start = first < 0 ? 0 : lines.rowTop(first)
             if (height >= before || first < 0 || start < contentY || start >= contentY + before)
