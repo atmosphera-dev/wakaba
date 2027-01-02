@@ -286,6 +286,42 @@ private slots:
         QVERIFY(s.second->unlock(u"meow"_s));
     }
 
+    // After some failures the engine can't go on with the profile, and it is locked at once.
+    void lockedByTheChange_data()
+    {
+        QTest::addColumn<PasswordChange>("result");
+        QTest::addColumn<QString>("advice");
+        QTest::newRow("failed") << PasswordChange::Failed
+                                << u"Your password was not changed. Use the old one."_s;
+        QTest::newRow("unknown") << PasswordChange::Unknown
+                                 << u"Wakaba can't tell which password counts. Try the new one "
+                                    "first, then the old one."_s;
+    }
+
+    void lockedByTheChange()
+    {
+        QFETCH(PasswordChange, result);
+        QFETCH(QString, advice);
+        Setup s;
+        QVERIFY(s.unlock());
+        s.fake.backend().changeEndsWith = result;
+        s.fake.backend().beforeChangeEnds = [&] {
+            s.fake.lock(u"school"_s, int(ProfileSession::LockReason::Trouble));
+        };
+        QVERIFY(s.first->openForm());
+        s.first->fill(u"meow"_s, u"purr"_s);
+        for (const View *shown : {s.first.get(), s.second.get()}) {
+            QTRY_VERIFY(shown->shows(advice));
+            QTRY_COMPARE(shown->inputs().size(), 1);
+            QVERIFY(shown->isEmpty());
+        }
+        // Here the old one is right in both cases. Trying the new one doesn't take the advice away.
+        QVERIFY(!s.second->unlock(u"purr"_s));
+        QVERIFY(s.second->shows(advice));
+        QVERIFY(s.second->unlock(u"meow"_s));
+        QTRY_VERIFY(!s.first->shows(advice));
+    }
+
     // While it changes: the other window can't begin a second one, and both lock pages say how it
     // ended.
     void lockedInTheMiddle()

@@ -32,6 +32,8 @@ HOSTS = {
     'localhost': '127.0.0.1',
     'www.example.com': SITES,
     'www.example.org': SITES,
+    # A name with an umlaut, the way the engine looks for it.
+    'xn--mnchen-3ya.example.org': SITES,
     # The lists have rules for elements of this site.
     'www.familyhandyman.com': SITES,
     'sb.scorecardresearch.com': TRACKERS,

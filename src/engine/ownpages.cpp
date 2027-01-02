@@ -3,6 +3,8 @@
 
 #include "ownpages.h"
 
+#include "engineaddress.h"
+
 #include "include/cef_stream.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 
@@ -16,11 +18,6 @@ namespace wakaba {
 using namespace Qt::StringLiterals;
 
 namespace {
-
-bool isSameDocument(const QUrl &a, const QUrl &b)
-{
-    return a.matches(b, QUrl::RemoveFragment);
-}
 
 // The page isn't the site's, although it is at its address: "sandbox" gives it an origin
 // of its own. Scripts are allowed for Wakaba's own look at the page; the page has none
@@ -407,12 +404,12 @@ bool OwnPages::useLink(const QUrl &address)
 {
     if (!m_shown || m_coming || m_refusal == SiteAnswer::Opens)
         return false;
-    if (address == wayBack(m_offer.mark)) {
+    if (isSameDocument(address, wayBack(m_offer.mark))) {
         m_callbacks.wentBack();
         return true;
     }
     for (qsizetype i = 0; i < m_offer.places.size(); ++i) {
-        if (address == wayTo(i, m_offer.mark)) {
+        if (isSameDocument(address, wayTo(i, m_offer.mark))) {
             m_callbacks.placeChosen(m_offer.places.at(i), m_closedSite);
             return true;
         }

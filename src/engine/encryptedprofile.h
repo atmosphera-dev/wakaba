@@ -48,6 +48,10 @@ enum class Change {
 // Makes all parts in their order, or none.
 Change makeChange(const std::vector<ChangePart> &parts);
 
+PasswordChange toPasswordChange(alloy_password_result_t result);
+// Whether the profile can't be used after this until it was locked and unlocked again.
+bool needsNewUnlock(PasswordChange change, alloy_profile_state_t state);
+
 // The calls to Alloy that make things. Tests put their own in place.
 struct AlloyCalls
 {
@@ -56,7 +60,7 @@ struct AlloyCalls
     // These two take their time and run in a worker thread.
     std::function<CefRefPtr<AlloyProfile>(const QString &folder, const CefString &password)> create;
     std::function<CefRefPtr<AlloyProfile>(const QString &folder)> open;
-    // So does this one. Missing when the engine can't do it.
+    // So does this one. Tests leave it out, like an engine that can't do it.
     std::function<PasswordChange(CefRefPtr<AlloyProfile> profile, const CefString &current,
                                  const CefString &next)>
             changePassword;
@@ -174,6 +178,8 @@ private:
     void finishContext(int opening, bool creating, CefRefPtr<CefRequestContext> context, bool ok,
                        const std::shared_ptr<SiteGate> &sites, const Answer &answer);
     void answerLater(const Answer &answer, bool ok);
+
+    void finishChange(PasswordChange change, const ProfileBackend::PasswordAnswer &answer);
 
     void startLocking();
     // What counts now isn't what is saved.

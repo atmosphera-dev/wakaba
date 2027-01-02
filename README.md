@@ -33,11 +33,14 @@ locks, and after 15 minutes without use. You can change the last two. Its handle
 picture can be seen even when it is locked.
 
 **If you forget its password, nobody can open it, and nobody can reset it.** You can
-still delete it.
+still delete it. To change it, you need the current one.
 
-In the settings of a password profile you can change its handle, and list sites: allow
-only some, for example for school, or block some. In its Site records you see each site
-that is remembered, and can forget it with everything it has stored.
+In the settings of a password profile you can change its handle and its password, and list
+sites: allow only some, for example for school, or block some. In its Site records you see
+each site that is remembered, and can forget it with everything it has stored.
+
+An old copy of a profile still opens with its old password. If somebody knows that password
+and may have a copy, make a new profile: changing the password doesn't change the key inside.
 
 Every profile can have its own icon and its own color for the bar and the buttons, and so
 can Guest and No profile. A password profile can also have a picture of your own.

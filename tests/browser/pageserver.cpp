@@ -81,7 +81,9 @@ void PageServer::answer(QTcpSocket *socket)
         m_referrers << QString::fromLatin1(referrer);
         // The fonts of the look also serve the pages that show it.
         const bool isFont = target.path().startsWith(u"/fonts/");
-        QFile file((isFont ? u":/qt/qml/Wakaba/Ui"_s : u":/pages"_s) + target.path());
+        // A site has a page at its bare name, too.
+        const QString path = target.path() == u"/" ? u"/volcano.html"_s : target.path();
+        QFile file((isFont ? u":/qt/qml/Wakaba/Ui"_s : u":/pages"_s) + path);
         if (target.path() == u"/picture.png") {
             headers += "Content-Type: image/png\r\n";
             QImage picture(60, 40, QImage::Format_RGB32);
