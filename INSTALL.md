@@ -183,6 +183,11 @@ When you don't need it any more, delete it with `sudo rm -r /opt/wakaba/<earlier
 The folder is there as soon as you make the first password profile. Nobody can open a copy
 of a profile without its password either.
 
+To change a password: open the profile, then "Settings" and "Change password". A copy from
+before, as in [Update](#update), still opens with the old password, and has the same key as the
+profile now. So if somebody knows the old password and may have a copy, make a new profile and
+delete this one.
+
 ## Remove
 
 Close Wakaba first.

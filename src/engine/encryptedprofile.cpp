@@ -144,7 +144,10 @@ AlloyCalls AlloyCalls::real()
         return AlloyCreateProfile(folder.toStdString(), password);
     };
     calls.open = [](const QString &folder) { return AlloyOpenProfile(folder.toStdString()); };
-    // Alloy has no call for changePassword() yet. Until this is set, nobody is offered it.
+    calls.changePassword = [](CefRefPtr<AlloyProfile> profile, const CefString &current,
+                              const CefString &next) {
+        return toPasswordChange(profile->ChangePassword(current, next));
+    };
     calls.makeContext = [](CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready) {
         if (!AlloyCreateEncryptedRequestContext(profile, siteContextHandler(std::move(sites)),
                                                 new ContextReply(ready)))
@@ -274,15 +277,54 @@ void EncryptedProfile::changePassword(Password current, Password next,
         current->wipe();
         next->wipe();
         QMetaObject::invokeMethod(
-                this,
-                [this, answer, result] {
-                    m_working = false;
-                    answer(result);
-                    // A lock has waited for this.
-                    tryLock();
-                },
+                this, [this, answer, result] { finishChange(result, answer); },
                 Qt::QueuedConnection);
     });
+}
+
+PasswordChange toPasswordChange(alloy_password_result_t result)
+{
+    switch (result) {
+    case ALLOY_PASSWORD_CHANGED:
+        return PasswordChange::Done;
+    case ALLOY_PASSWORD_WRONG:
+        return PasswordChange::WrongPassword;
+    case ALLOY_PASSWORD_LOCKED:
+    case ALLOY_PASSWORD_FAILED:
+        return PasswordChange::Failed;
+    case ALLOY_PASSWORD_UNCERTAIN:
+        break;
+    }
+    return PasswordChange::Unknown;
+}
+
+bool needsNewUnlock(PasswordChange change, alloy_profile_state_t state)
+{
+    return change == PasswordChange::Unknown || state == ALLOY_PROFILE_ERROR;
+}
+
+void EncryptedProfile::finishChange(PasswordChange change,
+                                    const ProfileBackend::PasswordAnswer &answer)
+{
+    m_working = false;
+    if (m_phase != Phase::Open) {
+        answer(change);
+        // A lock has waited for this.
+        tryLock();
+        return;
+    }
+    const alloy_profile_state_t state = m_profile->GetState();
+    if (needsNewUnlock(change, state)) {
+        // The lock page says which password counts, so the lock comes first.
+        lockForTrouble();
+    } else if (state != ALLOY_PROFILE_UNLOCKED) {
+        // Alloy is locking it by itself and tells that in a moment. The same goes for this lock.
+        connect(
+                this, &EncryptedProfile::contextChanged, this, [answer, change] { answer(change); },
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        return;
+    }
+    answer(change);
 }
 
 void EncryptedProfile::lock(Answer answer)

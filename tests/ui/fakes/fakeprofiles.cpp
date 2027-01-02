@@ -46,7 +46,11 @@ void RememberingBackend::changePassword(const QString &folder, Password current,
             : changeEndsWith;
     if (result == PasswordChange::Done)
         passwords[folder] = received.last();
-    QTimer::singleShot(delay, this, [answer, result] { answer(result); });
+    QTimer::singleShot(delay, this, [this, answer, result] {
+        if (beforeChangeEnds)
+            beforeChangeEnds();
+        answer(result);
+    });
 }
 
 void RememberingBackend::answerLater(const Answer &answer, bool ok)
