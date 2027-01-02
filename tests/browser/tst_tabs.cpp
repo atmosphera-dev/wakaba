@@ -622,17 +622,25 @@ private slots:
         QVERIFY(browser->shows(u"Volcanoes"_s));
     }
 
+    void otherScheme_data()
+    {
+        QTest::addColumn<QString>("path");
+        QTest::newRow("path") << u"/volcano.html"_s;
+        QTest::newRow("no path") << QString();
+    }
     void otherScheme()
     {
+        QFETCH(QString, path);
         const auto browser = openEmpty();
         QVERIFY(browser);
         // As for a name with a dot: https first, and only http is spoken there.
-        const QUrl http = m_server.address(u"volcano.html"_s);
+        QUrl http = m_server.address({});
+        http.setPath(path);
         QUrl https = http;
         https.setScheme(u"https"_s);
         browser->page()->open(https, http);
         QVERIFY(browser->shows(u"Volcanoes"_s));
-        QCOMPARE(browser->fieldText(), http.toString());
+        QCOMPARE(browser->fieldText(), http.toString() + (path.isEmpty() ? u"/"_s : QString()));
         QVERIFY(!browser->page()->isOwnPage());
         QVERIFY(!browser->page()->canGoBack());
 

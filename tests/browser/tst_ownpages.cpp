@@ -65,6 +65,29 @@ private:
         }
     };
 
+    // Both addresses the way somebody wrote them, and the way the engine tells about them.
+    static void attempts()
+    {
+        QTest::addColumn<QUrl>("first");
+        QTest::addColumn<QUrl>("otherwise");
+        QTest::addColumn<QUrl>("site");
+        QTest::addColumn<QUrl>("other");
+
+        const auto row = [](const char *name, const QString &wanted, const QString &told) {
+            QTest::newRow(name) << QUrl(u"https://"_s + wanted) << QUrl(u"http://"_s + wanted)
+                                << QUrl(u"https://"_s + told) << QUrl(u"http://"_s + told);
+        };
+        row("path", u"site.example/a?b#c"_s, u"site.example/a?b#c"_s);
+        row("no path", u"site.example"_s, u"site.example/"_s);
+        row("no path, a question", u"site.example?b"_s, u"site.example/?b"_s);
+        row("capitals", u"Site.EXAMPLE"_s, u"site.example/"_s);
+        row("port", u"site.example:8080"_s, u"site.example:8080/"_s);
+        row("name that isn't ASCII", u"m\u00fcnchen.example"_s, u"xn--mnchen-3ya.example/"_s);
+        QTest::newRow("usual ports")
+                << QUrl(u"https://site.example:443"_s) << QUrl(u"http://site.example:80"_s)
+                << QUrl(u"https://site.example/"_s) << QUrl(u"http://site.example/"_s);
+    }
+
 private slots:
     void problems_data()
     {
@@ -153,16 +176,20 @@ private slots:
         QTEST(isWorthAnotherScheme(problem), "worth");
     }
 
+    void triesTheOtherAddress_data() { attempts(); }
     void triesTheOtherAddress()
     {
-        const QUrl other(u"http://site.example/a"_s);
+        QFETCH(QUrl, first);
+        QFETCH(QUrl, otherwise);
+        QFETCH(QUrl, site);
+        QFETCH(QUrl, other);
         Setup setup;
-        setup.pages.setAttempts(m_site, other);
-        setup.failAt(m_site, ERR_CONNECTION_REFUSED);
+        setup.pages.setAttempts(first, otherwise);
+        setup.failAt(site, ERR_CONNECTION_REFUSED);
         // Loaded once more, to be sent on to the other one.
-        QCOMPARE(setup.loaded, QList<QUrl>{m_site});
+        QCOMPARE(setup.loaded, QList<QUrl>{site});
         QVERIFY(setup.pages.isComing());
-        QVERIFY(setup.request(m_site));
+        QVERIFY(setup.request(site));
         QVERIFY(setup.pages.allows(other, Source::Redirect));
         QVERIFY(!setup.pages.answers()->handlerFor(other));
         setup.pages.arrived(other);
@@ -170,58 +197,67 @@ private slots:
         QVERIFY(!setup.pages.isShown());
 
         // A page was there, so a problem with its address is one like all others.
-        setup.failAt(m_site, ERR_CONNECTION_REFUSED);
+        setup.failAt(site, ERR_CONNECTION_REFUSED);
         QVERIFY(setup.request(setup.loaded.last()));
         setup.pages.arrived(setup.loaded.last());
         QVERIFY(setup.pages.isShown());
     }
 
+    void neitherAddressAnswers_data() { attempts(); }
     void neitherAddressAnswers()
     {
-        const QUrl other(u"http://site.example/a"_s);
+        QFETCH(QUrl, first);
+        QFETCH(QUrl, otherwise);
+        QFETCH(QUrl, site);
+        QFETCH(QUrl, other);
         Setup setup;
-        setup.pages.setAttempts(m_site, other);
+        setup.pages.setAttempts(first, otherwise);
         const auto failBoth = [&] {
             setup.loaded.clear();
-            setup.pages.failed(ERR_CONNECTION_REFUSED, m_site);
-            setup.request(m_site);
+            setup.pages.failed(ERR_CONNECTION_REFUSED, site);
+            setup.request(site);
             setup.pages.allows(other, Source::Redirect);
             setup.pages.failed(ERR_CONNECTION_REFUSED, other);
             const QUrl page = OwnPages::addressOf(LocalPage::NoAnswer, other);
-            QCOMPARE(setup.loaded, QList<QUrl>({m_site, page}));
+            QCOMPARE(setup.loaded, QList<QUrl>({site, page}));
             QVERIFY(setup.pages.isComing());
             QVERIFY(setup.request(page));
             setup.pages.arrived(page);
             QVERIFY(setup.pages.isShown());
         };
-        setup.request(m_site);
+        setup.request(site);
         failBoth();
 
         // Trying again asks both again, in the same order.
         QVERIFY(!setup.pages.allows(other, Source::Page));
         QCOMPARE(setup.followed, QList<QUrl>{other});
         QVERIFY(setup.request(other));
-        QVERIFY(setup.pages.allows(m_site, Source::Redirect));
+        QVERIFY(setup.pages.allows(site, Source::Redirect));
         failBoth();
     }
 
     void noOtherAddress_data()
     {
+        QTest::addColumn<QUrl>("first");
         QTest::addColumn<cef_errorcode_t>("problem");
         QTest::addColumn<QUrl>("failed");
 
-        QTest::newRow("bad certificate") << ERR_CERT_AUTHORITY_INVALID << m_site;
+        QTest::newRow("bad certificate") << m_site << ERR_CERT_AUTHORITY_INVALID << m_site;
+        QTest::newRow("bad certificate, no path")
+                << QUrl(u"https://site.example"_s) << ERR_CERT_AUTHORITY_INVALID
+                << QUrl(u"https://site.example/"_s);
         // The site sent the kid there, and it must be that one.
         QTest::newRow("somewhere else")
-                << ERR_CONNECTION_REFUSED << QUrl(u"https://elsewhere.example/"_s);
+                << m_site << ERR_CONNECTION_REFUSED << QUrl(u"https://elsewhere.example/"_s);
     }
     void noOtherAddress()
     {
+        QFETCH(QUrl, first);
         QFETCH(cef_errorcode_t, problem);
         QFETCH(QUrl, failed);
         Setup setup;
-        setup.pages.setAttempts(m_site, QUrl(u"http://site.example/a"_s));
-        setup.request(m_site);
+        setup.pages.setAttempts(first, QUrl(u"http://site.example/"_s));
+        setup.request(first);
         setup.pages.failed(problem, failed);
         const QUrl page = OwnPages::addressOf(pageAbout(problem).value(), failed);
         QCOMPARE(setup.loaded, QList<QUrl>{page});
