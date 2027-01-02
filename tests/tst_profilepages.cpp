@@ -491,6 +491,43 @@ private slots:
         QVERIFY(store.value->popupNotice);
     }
 
+    void homeDomainsAreAValueOfTheirOwn()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(!editor.homeDomains());
+        editor.setHomeDomains(true);
+        QVERIFY(editor.homeDomains() && store.value->homeDomains);
+        QVERIFY(store.value->popupNotice && store.value->showSource);
+        store.works = false;
+        editor.setHomeDomains(false);
+        QVERIFY(editor.homeDomains());
+        QVERIFY(!editor.homeDomainsProblem().isEmpty());
+        QVERIFY(editor.popupProblem().isEmpty() && editor.sourceProblem().isEmpty());
+        store.works = true;
+        editor.retire();
+        QVERIFY(!editor.homeDomains() && editor.homeDomainsProblem().isEmpty());
+        editor.setHomeDomains(false);
+        QVERIFY(store.value->homeDomains);
+    }
+
+    void connectorLinesAreAValueOfTheirOwn()
+    {
+        Settings store;
+        ProfileSettingsEditor editor(store, QUuid::createUuid());
+        QVERIFY(editor.connectorLines());
+        editor.setConnectorLines(false);
+        QVERIFY(!editor.connectorLines() && !store.value->connectorLines);
+        QVERIFY(store.value->popupNotice && store.value->showSource);
+        store.works = false;
+        editor.setConnectorLines(true);
+        QVERIFY(!editor.connectorLines());
+        store.works = true;
+        editor.retire();
+        editor.setConnectorLines(true);
+        QVERIFY(!store.value->connectorLines);
+    }
+
     void sourceSettingIsAValueOfItsOwn()
     {
         Settings store;

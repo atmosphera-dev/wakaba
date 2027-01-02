@@ -18,9 +18,9 @@ Wakaba as yourself, never as root.
 
 ## What it needs
 
-A Wayland desktop, or one with an X server, and Qt 6.8 or newer. A package needs at least
-the Qt it was built with, which `BUILD-INFO.json` in it names. If yours is older, build from
-source.
+A Wayland desktop, or one with an X server, and Qt 6.8 or newer. A package needs more: at
+least the Qt and the C library (glibc) it was built with, which the release names. With older
+ones it can be installed, but doesn't start. So on Debian 13, build Wakaba from source.
 
 Arch Linux, up to date:
 
@@ -40,10 +40,9 @@ by themselves; niri needs `xwayland-satellite`.
 
 ## From a package
 
-Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases),
-from the first release on. Download the file that ends in `linux-x64.tar.zst` and the one
-beside it that ends in `.sha256`. In the folder with both, with the name of your file
-without `.tar.zst`:
+Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases).
+Download the file that ends in `linux-x64.tar.zst` and the one beside it that ends in
+`.sha256`. In the folder with both, with the name of your file without `.tar.zst`:
 
 ```sh
 NAME=wakaba-<version>-linux-x64
@@ -61,11 +60,19 @@ Then [put it in place](#put-it-in-place).
 
 ## From source
 
-Get the source with `git`, and go into its folder:
+Get the source with `git`, which `sudo pacman -S --needed git` or `sudo apt-get install git`
+installs if it is missing, and go into its folder:
 
 ```sh
 git clone https://github.com/atmosphera-dev/wakaba.git
 cd wakaba
+```
+
+That is the newest state, also with what isn't released yet. For a release, go to its tag.
+`git tag` lists them:
+
+```sh
+git checkout <tag>
 ```
 
 What the build needs on Arch Linux, besides the packages above:
@@ -160,7 +167,9 @@ it again.
    `cp -a ~/.local/share/wakaba ~/wakaba-copy`.
    We don't promise that an older Wakaba can read what a newer one has written.
 3. Follow [from a package](#from-a-package) or [from source](#from-source) again. For source,
-   run `git pull` in the folder you have instead of `git clone`, and the rest as it stands.
+   use the folder you have instead of `git clone`: run `git fetch --tags` there and go to the
+   tag of the new release, or run `git checkout master` and `git pull` for the newest state.
+   The rest as it stands.
 4. [Put it in place](#put-it-in-place) and [check](#check) it.
 
 Your profiles stay as they are. The earlier version stays in `/opt/wakaba`, too. To go back to
@@ -183,6 +192,11 @@ When you don't need it any more, delete it with `sudo rm -r /opt/wakaba/<earlier
 The folder is there as soon as you make the first password profile. Nobody can open a copy
 of a profile without its password either.
 
+To change a password: open the profile, then "Settings" and "Change password". A copy from
+before, as in [Update](#update), still opens with the old password, and has the same key as the
+profile now. So if somebody knows the old password and may have a copy, make a new profile and
+delete this one.
+
 ## Remove
 
 Close Wakaba first.
@@ -194,5 +208,9 @@ sudo rm /usr/local/bin/wakaba /usr/local/share/applications/wakaba.desktop \
   /usr/local/share/icons/hicolor/*/apps/wakaba.*
 ```
 
-Your profiles are still there after that. **This deletes them for good:**
-`rm -r ~/.local/share/wakaba`.
+Your profiles are still there after that. A finished download that couldn't be saved may still
+be in Wakaba's cache, as a hidden file. This shows it, so that you can move it out:
+`find ~/.cache/wakaba -name .download.part`.
+
+**This deletes your profiles and Wakaba's cache for good:**
+`rm -rf ~/.local/share/wakaba ~/.cache/wakaba`.

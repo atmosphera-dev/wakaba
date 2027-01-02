@@ -16,7 +16,6 @@ Rectangle {
     property alias closeTarget: buttons.closeTarget
     property alias showRecords: buttons.showRecords
     property alias showSettings: buttons.showSettings
-    property alias compact: buttons.compact
 
     signal backRequested()
     signal profileCloseRequested()
@@ -48,7 +47,6 @@ Rectangle {
         }
         PlaceButtons {
             id: buttons
-            labelRoom: row.width / 3
 
             onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()

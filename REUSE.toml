@@ -45,6 +45,12 @@ path = "assets/profile-icons/manifest.json"
 SPDX-FileCopyrightText = "Copyright 2026 Alex Indigo"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# Shows the profile icons and the logo, which have the terms below.
+[[annotations]]
+path = "docs/images/wakaba.webp"
+SPDX-FileCopyrightText = "Copyright 2027 Alex Indigo"
+SPDX-License-Identifier = "GPL-3.0-or-later AND LicenseRef-Qwen-Research"
+
 # Not under the GPL, see assets/profile-icons/LICENSE.
 [[annotations]]
 path = ["assets/profile-icons/**.png", "assets/profile-icons/LICENSE"]

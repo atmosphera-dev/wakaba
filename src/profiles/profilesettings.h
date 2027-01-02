@@ -22,6 +22,10 @@ struct ProfileSettings
     // Whether the source is beside the page when the profile is opened in a window. The menu
     // changes that for the window, and not here.
     bool showSource = true;
+    // Whether names in .home are computers at home; see withHomeDomains().
+    bool homeDomains = false;
+    // The line between an element and its source.
+    bool connectorLines = true;
     // The sites that never open in this profile, and those that do when no others may.
     SiteLists sites;
 

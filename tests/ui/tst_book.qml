@@ -143,7 +143,13 @@ Item {
         }
 
         // The page tells about the mouse, the source hears of it itself.
-        function test_wayToTheSource() {
+        function test_wayToTheSource_data() {
+            return [{ tag: "drawn", shown: true }, { tag: "hidden", shown: false }]
+        }
+        function test_wayToTheSource(data) {
+            book.connectorLines = data.shown
+            checkLine()
+            compare(line().opacity, data.shown ? 1 : 0)
             const end = rowPlace(3)
             const from = Qt.point(500, 160)
             for (let i = 0; i <= 20; ++i) {

@@ -35,6 +35,7 @@ Item {
     property bool oneSide: false
     // The code that looks out of the strip; see FoldedSource.
     property alias glimpse: folded.glimpse
+    property bool connectorLines: true
 
     // The mouse or the keyboard is on the source of this element.
     signal pointed(int nodeId)
@@ -224,6 +225,9 @@ Item {
 
     JoiningLine {
         id: joiningLine
+
+        // PointerAim uses the visible line's geometry even when its ink is off.
+        opacity: book.connectorLines ? 1 : 0
 
         readonly property rect from: pagePane.outlineBox
         readonly property rect to: sourcePane.matchBox

@@ -63,7 +63,8 @@ public:
 
     // Changes the password of an unlocked profile, which stays unlocked, with its pages. When
     // it is locked meanwhile, the lock is only answered after this has ended, and the answer to
-    // this one still says what counts.
+    // this one still says what counts. After Unknown, and when a failure has damaged more than
+    // that, the profile has to be unlocked anew: it is locked before the answer.
     using PasswordAnswer = std::function<void(PasswordChange)>;
     virtual void changePassword(const QString &folder, Password current, Password next,
                                 PasswordAnswer answer) = 0;

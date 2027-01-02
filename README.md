@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 A privacy focused browser: the page on the left, its live editable source on the
 right.
 
+![Wakaba with a page about volcanoes on the left and its HTML on the right. The mouse is on the heading "How volcanoes form". It has a frame, and a line leads from it to its h1 element in the HTML, which is marked in green. Below the HTML is the CSS of the heading: its size, color and margin.](docs/images/wakaba.webp)
+
 Point at something on the page, and its HTML lights up beside it, with a line from
 one to the other. Point at the HTML, and the page shows what it makes. Click a word, a
 color or a number in the source and change it: the page follows at once. It is only
@@ -33,20 +35,25 @@ locks, and after 15 minutes without use. You can change the last two. Its handle
 picture can be seen even when it is locked.
 
 **If you forget its password, nobody can open it, and nobody can reset it.** You can
-still delete it.
+still delete it. To change the password, you need the current one.
 
-In the settings of a password profile you can change its handle, and list sites: allow
-only some, for example for school, or block some. In its Site records you see each site
-that is remembered, and can forget it with everything it has stored.
+An old copy of a profile still opens with its old password. If somebody knows that password
+and may have a copy, make a new profile: changing the password doesn't change the key inside.
+
+In the settings of a password profile you can change its handle and its password, and list
+sites: allow only some, for example for school, or block some. In its Site records you see
+each site that is remembered, and can forget it with everything it has stored.
 
 Every profile can have its own icon and its own color for the bar and the buttons, and so
 can Guest and No profile. A password profile can also have a picture of your own.
 
 ## Privacy
 
-- Wakaba blocks ads and trackers with the lists it comes with, and tells you if they are
-  missing or damaged.
-- It tries HTTPS first.
+- Wakaba blocks ads and trackers with [the lists it comes with](https://github.com/atmosphera-dev/wakaba-lists),
+  and tells you if they are missing or damaged.
+- It tries HTTPS first, and HTTP only if a site doesn't answer there. Numbers like
+  `192.168.1.1`, single names like `router` and `localhost` are tried with HTTP first. In a
+  password profile, names in `.home` can open with HTTP right away.
 - A site can open another tab only when you click.
 - Sites get no camera, microphone or location, and can't send notifications.
 - There is no search engine and no suggestions: what you type in the address row goes
@@ -62,6 +69,12 @@ can Guest and No profile. A password profile can also have a picture of your own
 - It doesn't open pages that are files on your computer.
 - It doesn't show PDF files. You can save them.
 - New lists against ads and trackers come only with a new Wakaba.
+
+## Report a fault
+
+Please tell us about a fault in the [issues](https://github.com/atmosphera-dev/wakaba/issues).
+For a security problem, write to us in private with
+[a security report](https://github.com/atmosphera-dev/wakaba/security/advisories/new).
 
 ## Install or build it
 
@@ -83,6 +96,12 @@ see [LICENSE](LICENSE). Some parts have terms of their own:
 | **The 50 profile icons**, `assets/profile-icons` | **Non-commercial use only**: [LICENSE](assets/profile-icons/LICENSE). Generated with Qwen-Image-2.1-Turbo |
 | **The logo and the desktop icons**, `assets/logo` | **Non-commercial use only**: [LICENSE](assets/logo/LICENSE). Made with Ideogram-4.6-dev, refined with Qwen-Image-2.1-Turbo |
 | The fonts, `src/ui/fonts` | SIL Open Font License; the notices are beside them. Made from DM Sans, Source Serif 4 and JetBrains Mono with `tools/make_fonts.py` |
+| The small icons, from [Tabler Icons](https://github.com/tabler/tabler-icons) 3.34.1 | [MIT](LICENSES/Tabler-Icons.txt) |
 | InterActive, `src/thirdparty/interactive` | LGPL-3.0-or-later; see the README there |
 
-For any commercial use, replace the icons and the logo with others.
+A package also has Alloy and the filter lists in it, with their own licenses. One of the
+lists, the Polish one, is for non-commercial use only.
+
+For any commercial use, replace the profile icons and the logo with others, also in the
+picture at the top, `docs/images/wakaba.webp`, and look at the
+[licenses of the lists](https://github.com/atmosphera-dev/wakaba-lists#licenses).

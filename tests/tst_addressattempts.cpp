@@ -63,6 +63,31 @@ private slots:
         QCOMPARE(attempts.first, QUrl(first));
         QCOMPARE(attempts.otherwise, QUrl(otherwise));
     }
+
+    // With the switch for them. Nothing else is different then.
+    void homeDomains_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("only");
+        QTest::newRow("name") << u"search.home"_s << u"http://search.home"_s;
+        QTest::newRow("capitals") << u"Search.HOME/a?b#c"_s << u"http://search.home/a?b#c"_s;
+        QTest::newRow("longer name") << u"a.b.home"_s << u"http://a.b.home"_s;
+        QTest::newRow("port") << u"nas.home:5000"_s << u"http://nas.home:5000"_s;
+        QTest::newRow("port of http") << u"nas.home:80"_s << u"http://nas.home:80"_s;
+        for (const char *same :
+             {"nas.home:443", "https://nas.home", "http://nas.home", "home.example", "nothome",
+              "home", "nothome.example", "a.nothome", "nas.homes", "router", "192.168.0.1",
+              "localhost", "wikipedia.org"})
+            QTest::newRow(same) << QString::fromLatin1(same) << QString();
+    }
+    void homeDomains()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, only);
+        const AddressAttempts usual = addressesToTry(std::get<Address>(parseAddress(typed)));
+        QCOMPARE(withHomeDomains(usual),
+                 only.isEmpty() ? usual : AddressAttempts{.first = QUrl(only)});
+    }
 };
 
 QTEST_GUILESS_MAIN(TestAddressAttempts)

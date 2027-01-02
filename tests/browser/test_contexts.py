@@ -80,6 +80,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.unquote(self.path)
         self.server.requests.append(Request(self.number, path, self.headers.get('Cookie')))
         kind, body, headers = {
+            '/': ('text/html', PAGE, {}),
             '/page': ('text/html', PAGE, {}),
             '/working': ('text/html', PAGE, {}),
             '/worker.js': ('text/javascript', WORKER, {}),
@@ -169,6 +170,29 @@ class ContextsTest(unittest.TestCase):
     def left(self):
         left = self.wakaba.ask('left')
         return left['contexts'], left['used']
+
+    def test_typed_names_of_a_site_without_https(self):
+        """Nobody listens on port 443 of it, and http answers. Names mostly come without a path."""
+        def shows(title, own_page):
+            def state():
+                now = self.wakaba.ask('status')
+                is_there = now['title'] == title and now['ownPage'] == own_page
+                return now if is_there and not now['loading'] else None
+            return state
+
+        self.wakaba.open('guest', 'http://www.example.com/page?n=0')
+        for text, path in (('www.example.com', '/'), ('WWW.Example.com', '/'),
+                           ('www.example.org/', '/'), ('www.example.com?a', '/?a'),
+                           ('www.example.com/page?a', '/page?a'), ('M\u00fcnchen.example.org', '/')):
+            with self.subTest(text):
+                # So that no page of the same name is there already.
+                self.wakaba.send('type', text='localhost/page?between')
+                self.wait_for(shows('No answer', True), 'no answer')
+                self.server.requests.clear()
+                self.wakaba.send('type', text=text)
+                status = self.wait_for(shows('Volcano', False), text)
+                self.assertTrue(status['address'].startswith('http://'), status['address'])
+                self.assertEqual(self.server.requests[0].path, path)
 
     def test_one_window_after_the_other(self):
         for mode in MODES:

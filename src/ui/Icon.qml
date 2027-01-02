@@ -13,54 +13,122 @@ Item {
     property real size: Theme.icon
 
     readonly property real grid: 24
+    // Official outline paths, without the invisible canvas. See LICENSES/Tabler-Icons.txt.
     readonly property var drawings: ({
-        about: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V17M12 7V7.1",
-        add: "M12 5V19M5 12H19",
-        minus: "M5 12H19",
-        alert: "M12 3L22 21H2ZM12 10V14M12 17V17.3",
-        back: "M20 12H4M11 5L4 12L11 19",
-        book: "M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21",
-        check: "M4 12L10 18L21 6",
-        close: "M6 6L18 18M6 18L18 6",
-        camera: "M3 6H15V18H3ZM15 10L21 6V18L15 14",
-        code: "M7 6L1 12L7 18M17 6L23 12L17 18M14 3L10 21",
-        copy: "M9 9H21V21H9ZM5 15H3V3H15V5",
-        disk: "M3 3H16L21 8V21H3ZM8 3V9H15V3M8 21V14H16V21",
-        exit: "M11 3H3V21H11M9 12H22M17 7L22 12L17 17",
-        window: "M3 4H21V20H3ZM3 9H21",
-        download: "M12 2V16M6 10L12 16L18 10M3 16V21H21V16",
-        down: "M6 9L12 15L18 9",
-        find: "M17 10.5A6.5 6.5 0 1 1 4 10.5A6.5 6.5 0 1 1 17 10.5M15.5 15.5L21 21",
-        eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12",
-        forward: "M4 12H20M13 5L20 12L13 19",
-        globe: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3Q3 12 12 21Q21 12 12 3",
-        forget: "M3 6H21M9 6V3H15V6M5 6L6 21H18L19 6M10 10V17M14 10V17",
-        guest: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
-        link: "M10 14A4.5 4.5 0 0 0 16.5 14L20 10.5A4.5 4.5 0 0 0 13.5 4L12 5.5"
-              + "M14 10A4.5 4.5 0 0 0 7.5 10L4 13.5A4.5 4.5 0 0 0 10.5 20L12 18.5",
-        loading: "M12 3A9 9 0 1 1 3 12",
-        lock: "M4 10H20V22H4ZM7 10V7A5 5 0 0 1 17 7V10M12 14V18",
-        menu: "M3 6H21M3 12H21M3 18H21",
-        microphone: "M9 5A3 3 0 0 1 15 5V11A3 3 0 0 1 9 11ZM5 10V11A7 7 0 0 0 19 11V10M12 18V22M9 22H15",
-        moon: "M14 3A9 9 0 1 0 21 15Q11 16 14 3Z",
-        mountain: "M2 20L9 7H15L22 20ZM8 11L12 14L16 11",
-        noProfile: "M3 3L21 21M3 9V20H14M8 4H16L21 9V15M10 4V8H15V4",
-        palette: "M12 3C0 3 0 21 12 21C18 21 10 14 17 14C25 14 21 3 12 3ZM7 11H7.5M11 7H11.5M16 8H16.5M8 16H8.5",
-        paste: "M8 4H5V21H19V4H16M8 2H16V7H8Z",
-        pencil: "M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10",
-        picture: "M3 3H21V21H3ZM3 17L10 10L16 16L19 13L21 15M17 8A2 2 0 1 1 13 8A2 2 0 1 1 17 8",
-        popup: "M9 8H3V21H16V15M9 3H21V13H9Z",
-        profile: "M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21Q4 14 12 14Q20 14 20 21",
-        question: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M9 9.5A3 3 0 1 1 12 13V14M12 17V17.1",
-        quit: "M14 3H4V21H14M9 12H21M16 7L21 12L16 17",
-        records: "M3 5H21V20H3ZM3 10H21M8 15H12",
-        reload: "M20 10A8.3 8.3 0 1 0 20 15M20 4V10H14",
-        settings: "M3 7H8M12 7H21M3 17H12M16 17H21M12 7A2 2 0 1 1 8 7A2 2 0 1 1 12 7"
-                  + "M16 17A2 2 0 1 1 12 17A2 2 0 1 1 16 17",
-        star: "M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z",
-        undo: "M9 4L3 10L9 16M3 10H15Q21 10 21 16V20",
-        unlock: "M2 11H15V22H2ZM11 11V7A5 5 0 0 1 21 7V9M8 15V18",
-        up: "M6 15L12 9L18 15"
+        // Tabler 3.34.1: outline/info-circle
+        about: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 9h.01M11 12h1v4h1",
+        // Tabler 3.34.1: outline/plus
+        add: "M12 5l0 14M5 12l14 0",
+        // Tabler 3.34.1: outline/alert-triangle
+        alert: "M12 9v4"
+             + "M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"
+             + "M12 16h.01",
+        // Tabler 3.34.1: outline/arrow-left
+        back: "M5 12l14 0M5 12l6 6M5 12l6 -6",
+        // Tabler 3.34.1: outline/book
+        book: "M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6l0 13M12 6l0 13"
+            + "M21 6l0 13",
+        // Tabler 3.34.1: outline/video
+        camera: "M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4z"
+              + "M3 6m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z",
+        // Tabler 3.34.1: outline/check
+        check: "M5 12l5 5l10 -10",
+        // Tabler 3.34.1: outline/x
+        close: "M18 6l-12 12M6 6l12 12",
+        // Tabler 3.34.1: outline/code
+        code: "M7 8l-4 4l4 4M17 8l4 4l-4 4M14 4l-4 16",
+        // Tabler 3.34.1: outline/copy
+        copy: "M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z"
+            + "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1",
+        // Tabler 3.34.1: outline/device-floppy
+        disk: "M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"
+            + "M12 14m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M14 4l0 4l-6 0l0 -4",
+        // Tabler 3.34.1: outline/chevron-down
+        down: "M6 9l6 6l6 -6",
+        // Tabler 3.34.1: outline/download
+        download: "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2M7 11l5 5l5 -5M12 4l0 12",
+        // Tabler 3.34.1: outline/logout
+        exit: "M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2"
+            + "M9 12h12l-3 -3M18 15l3 -3",
+        // Tabler 3.34.1: outline/eye
+        eye: "M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"
+           + "M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6",
+        // Tabler 3.34.1: outline/search
+        find: "M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6 -6",
+        // Tabler 3.34.1: outline/trash
+        forget: "M4 7l16 0M10 11l0 6M14 11l0 6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"
+              + "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
+        // Tabler 3.34.1: outline/arrow-right
+        forward: "M5 12l14 0M13 18l6 -6M13 6l6 6",
+        // Tabler 3.34.1: outline/world
+        globe: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18"
+             + "M12.5 3a17 17 0 0 1 0 18",
+        // Tabler 3.34.1: outline/clock
+        guest: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 7v5l3 3",
+        // Tabler 3.34.1: outline/link
+        link: "M9 15l6 -6M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464"
+            + "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463",
+        // Tabler 3.34.1: outline/loader-2
+        loading: "M12 3a9 9 0 1 0 9 9",
+        // Tabler 3.34.1: outline/lock
+        lock: "M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"
+            + "M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0M8 11v-4a4 4 0 1 1 8 0v4",
+        // Tabler 3.34.1: outline/menu-2
+        menu: "M4 6l16 0M4 12l16 0M4 18l16 0",
+        // Tabler 3.34.1: outline/microphone
+        microphone: "M9 2m0 3a3 3 0 0 1 3 -3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3z"
+                  + "M5 10a7 7 0 0 0 14 0M8 21l8 0M12 17l0 4",
+        // Tabler 3.34.1: outline/minus
+        minus: "M5 12l14 0",
+        // Tabler 3.34.1: outline/moon
+        moon: "M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z",
+        // Tabler 3.34.1: outline/mountain
+        mountain: "M3 20h18l-6.921 -14.612a2.3 2.3 0 0 0 -4.158 0l-6.921 14.612z"
+                + "M7.5 11l2 2.5l2.5 -2.5l2 3l2.5 -2",
+        // Tabler 3.34.1: outline/palette
+        palette: "M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"
+               + "M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"
+               + "M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"
+               + "M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        // Tabler 3.34.1: outline/clipboard
+        paste: "M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"
+             + "M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z",
+        // Tabler 3.34.1: outline/pencil
+        pencil: "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4",
+        // Tabler 3.34.1: outline/photo
+        picture: "M15 8h.01"
+               + "M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"
+               + "M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3",
+        // Tabler 3.34.1: outline/box-multiple
+        popup: "M7 3m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z"
+             + "M17 17v2a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2",
+        // Tabler 3.34.1: outline/user
+        profile: "M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2",
+        // Tabler 3.34.1: outline/help-circle
+        question: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 16v.01"
+                + "M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483",
+        // Tabler 3.34.1: outline/power
+        quit: "M7 6a7.75 7.75 0 1 0 10 0M12 4l0 8",
+        // Tabler 3.34.1: outline/history
+        records: "M12 8l0 4l2 2M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5",
+        // Tabler 3.34.1: outline/reload
+        reload: "M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747M20 4v5h-5",
+        // Tabler 3.34.1: outline/route
+        route: "M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4z"
+             + "M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5",
+        // Tabler 3.34.1: outline/settings
+        settings: "M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"
+                + "M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
+        // Tabler 3.34.1: outline/arrow-back-up
+        undo: "M9 14l-4 -4l4 -4M5 10h11a4 4 0 1 1 0 8h-1",
+        // Tabler 3.34.1: outline/lock-open
+        unlock: "M5 11m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z"
+              + "M12 16m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M8 11v-5a4 4 0 0 1 8 0",
+        // Tabler 3.34.1: outline/chevron-up
+        up: "M6 15l6 -6l6 6",
+        // Tabler 3.34.1: outline/app-window
+        window: "M3 5m0 2a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"
+              + "M6 8h.01M9 8h.01"
     })
 
     implicitWidth: size
@@ -77,7 +145,7 @@ Item {
 
         ShapePath {
             strokeColor: icon.color
-            strokeWidth: 1.9
+            strokeWidth: 2
             fillColor: "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin

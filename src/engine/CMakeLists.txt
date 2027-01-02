@@ -23,6 +23,7 @@ qt_add_qml_module(wakaba_engine
         downloadtypes.h
         encryptedprofile.cpp encryptedprofile.h
         engine.cpp engine.h
+        engineaddress.cpp engineaddress.h
         filerequest.cpp filerequest.h
         framesource.cpp framesource.h
         historywalk.cpp historywalk.h
