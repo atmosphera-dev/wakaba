@@ -38,6 +38,7 @@ const QList<Part> &parts()
             {"JetBrains Mono", "OFL-1.1", {u"fonts/WakabaMono-LICENSE.txt"_s}},
             {"Logo", "Non-commercial use only", {u"artwork/logo/LICENSE"_s}},
             {"Profile icons", "Non-commercial use only", {u"artwork/profile-icons/LICENSE"_s}},
+            {"Tabler Icons", "MIT", {u"wakaba/Tabler-Icons.txt"_s}},
     };
     return all;
 }

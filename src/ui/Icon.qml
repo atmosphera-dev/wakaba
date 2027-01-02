@@ -53,6 +53,9 @@ Item {
         quit: "M14 3H4V21H14M9 12H21M16 7L21 12L16 17",
         records: "M3 5H21V20H3ZM3 10H21M8 15H12",
         reload: "M20 10A8.3 8.3 0 1 0 20 15M20 4V10H14",
+        // Tabler Icons 3.34.1, outline/route (MIT)
+        route: "M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4z"
+               + "M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5",
         settings: "M3 7H8M12 7H21M3 17H12M16 17H21M12 7A2 2 0 1 1 8 7A2 2 0 1 1 12 7"
                   + "M16 17A2 2 0 1 1 12 17A2 2 0 1 1 16 17",
         star: "M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z",

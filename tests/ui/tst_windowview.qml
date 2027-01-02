@@ -90,7 +90,7 @@ Item {
         }
 
         function test_controls_data() {
-            const book = ["Fold between page and source", "Undo", "Source",
+            const book = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
@@ -109,7 +109,8 @@ Item {
                 { tag: "guest", frame: 6, controls: [
                     "Guest", "school", "personal", "general", "Add profile", "Lock all",
                     "New tab", "Close New tab", "Add tab", "Guest: kept until you close this window", "Menu",
-                    "Back", "Forward", "Reload", "Address", "Close Guest", "Site records", "Settings",
+                    "Back", "Forward", "Reload", "Address", "Close Guest", "Site records",
+                    "Hide connector lines", "Settings",
                     "Fold between page and source"
                 ] }
             ]
@@ -117,6 +118,35 @@ Item {
         function test_controls(data) {
             open(data.frame)
             compare(names().sort(), ["About Wakaba", ...data.controls].sort())
+        }
+
+        function test_connectorLines() {
+            open(1)
+            const spy = createTemporaryObject(spyComponent, root, { target: window,
+                                                                   signalName: "connectorLinesRequested" })
+            const button = named("Hide connector lines")
+            verify(button.Accessible.checkable)
+            verify(button.Accessible.checked)
+            compare(button.tip, button.Accessible.name)
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(spy.count, 1)
+            compare(spy.signalArguments[0][0], false)
+            verify(window.connectorLines)
+            window.connectorLines = false
+            compare(named("Show connector lines"), button)
+            compare(button.tip, button.Accessible.name)
+            verify(!button.Accessible.checked)
+            verify(!part(Book).connectorLines)
+            mouseClick(button)
+            compare(spy.count, 2)
+            compare(spy.signalArguments[1][0], true)
+            window.sourceClosed = true
+            verify(!button.visible)
+            window.sourceClosed = false
+            verify(button.visible)
+            window.hasSettings = false
+            verify(!button.visible)
         }
 
         // Tab reaches every control that is on, and comes back to the first.
@@ -544,7 +574,7 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const inSource = ["Fold between page and source", "Undo", "Source",
+            const inSource = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
                               "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.slice().sort())
             for (const name of ["Close school", "Site records", "Lock all", "Add profile"])

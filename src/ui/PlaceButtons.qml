@@ -22,12 +22,15 @@ RowLayout {
     property real labelRoom
     property bool showRecords: false
     property bool showSettings: false
+    property bool showConnector: false
+    property bool connectorLines: true
     // Without their texts.
     property bool compact: false
 
     signal profileCloseRequested()
     signal recordsRequested()
     signal settingsRequested()
+    signal connectorLinesRequested(bool shown)
 
     component PlaceButton: FlatButton {
         property bool current: false
@@ -62,6 +65,17 @@ RowLayout {
         label: qsTr("Site records")
         tip: buttons.compact ? label : ""
         onClicked: buttons.recordsRequested()
+    }
+    FlatButton {
+        visible: buttons.showConnector
+        glyph: "route"
+        label: buttons.connectorLines ? qsTr("Hide connector lines") : qsTr("Show connector lines")
+        tip: label
+        Accessible.checkable: true
+        Accessible.checked: buttons.connectorLines
+        ink: buttons.connectorLines ? Theme.blue : Theme.ink
+        fill: buttons.connectorLines ? Theme.current : "transparent"
+        onClicked: buttons.connectorLinesRequested(!buttons.connectorLines)
     }
     PlaceButton {
         visible: buttons.showSettings
