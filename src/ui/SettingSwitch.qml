@@ -103,9 +103,18 @@ ColumnLayout {
                         }
                     }
                     UiText {
+                        id: stateLabel
+
                         text: setting.stateText
                         font: Theme.fieldLabelFont
                         color: palette.text
+                        // Reserve both labels so the track stays in its column.
+                        Layout.minimumWidth: Math.max(implicitWidth, Math.ceil(other.advanceWidth))
+                        TextMetrics {
+                            id: other
+                            font: stateLabel.font
+                            text: setting.on ? qsTr("Off") : qsTr("On")
+                        }
                     }
                 }
             }
