@@ -17,12 +17,58 @@ Rectangle {
     default property alias actions: actions.data
     readonly property real minimumWidth: row.Layout.minimumWidth + 2 * Theme.panePadding
 
-    implicitHeight: Theme.paneLabel
+    // Only a pinned heading takes room from the content. A preview covers it.
+    property bool collapsible: false
+    property color lineColor
+    readonly property bool preview: collapsible && (strip.activeFocus || strip.resting)
+    readonly property bool expanded: !collapsible || preview
+
+    implicitHeight: collapsible ? Theme.spine / 2 : Theme.paneLabel
+    z: preview ? 1 : 0
+
+    Rectangle {
+        id: face
+
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: label.expanded ? Theme.paneLabel : label.height
+        color: label.expanded ? label.color : label.lineColor
+
+        MouseArea {
+            id: strip
+
+            property bool resting: false
+
+            anchors.fill: parent
+            visible: label.collapsible
+            hoverEnabled: true
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Heading
+            Accessible.name: qsTr("%1 bar").arg(label.title)
+            Accessible.focusable: true
+            Accessible.onPressAction: forceActiveFocus(Qt.TabFocusReason)
+            onContainsMouseChanged: if (!containsMouse)
+                resting = false
+            onVisibleChanged: if (!visible)
+                resting = false
+            onClicked: resting = true
+
+            Timer {
+                interval: 250
+                running: strip.visible && strip.containsMouse && !label.expanded
+                onTriggered: strip.resting = true
+            }
+        }
+        FocusRing {
+            visible: strip.visible && strip.activeFocus
+            anchors.margins: gap + thickness
+        }
+    }
 
     RowLayout {
         id: row
 
-        anchors { fill: parent; leftMargin: Theme.panePadding; rightMargin: Theme.panePadding }
+        visible: label.expanded
+        anchors { fill: face; leftMargin: Theme.panePadding; rightMargin: Theme.panePadding }
         spacing: Theme.controlGap
 
         Item {

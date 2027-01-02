@@ -91,6 +91,7 @@ Item {
             book.ratio = 0.51
             book.darkPage = false
             source.page = ""
+            source.canUndo = false
             source.page = "volcanoes"
             book.pointedNode = 3
             book.pointedBox = heading
@@ -109,12 +110,52 @@ Item {
             return Finder.all(book, (item) => item instanceof HiddenNote)[0]
         }
 
+        function test_thinBars() {
+            const labels = Finder.all(book, item => item instanceof PaneLabel)
+            const start = line().start.y
+            const end = line().end.y
+            compare(labels[0].lineColor, Theme.spinePage)
+            compare(labels[1].lineColor, Theme.spineSource)
+            for (const label of labels) {
+                compare(label.height, only(Spine).width / 2)
+                mouseMove(label, 50, 2)
+                mouseMove(root, 5, root.height - 2)
+                verify(!label.expanded)
+                mouseMove(label, 50, 2)
+                tryCompare(label, "expanded", true)
+                mouseMove(label, 50, 30)
+                verify(label.expanded)
+                compare(line().start.y, start)
+                compare(line().end.y, end)
+                checkLine()
+                mouseMove(root, 5, root.height - 2)
+                tryCompare(label, "expanded", false)
+            }
+            source.canUndo = true
+            waitForPolish(root.Window.window)
+            compare(labels[1].height, Theme.paneLabel)
+            compare(line().start.y, start)
+            compare(line().end.y - end, Theme.paneLabel - Theme.spine / 2)
+            checkLine()
+            source.canUndo = false
+            waitForPolish(root.Window.window)
+            compare(line().end.y, end)
+            book.hasPage = false
+            for (const label of labels)
+                compare(label.height, Theme.paneLabel)
+        }
+
         function test_editHint() {
+            only(Spine).forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Tab)
+            compare(root.Window.activeFocusItem.Accessible.name, "Source bar")
             book.pointedNode = 0
             const hints = () => Finder.all(book, item => item instanceof UiText && item.text.includes("to edit"))
             compare(hints()[0].text, "Point at something to edit it")
             book.pointedNode = 3
             compare(hints()[0].text, "Click dotted text to edit")
+            keyClick(Qt.Key_Tab)
+            compare(hints().length, 0)
         }
 
         function test_hiddenElement() {
@@ -367,7 +408,9 @@ Item {
         function test_lineOfABoxThatIsPartlyVisible() {
             book.pointedBox = Qt.rect(34, -100, 500, 150)
             // Between the top of the page, under its label, and the outline's bottom.
-            compare(line().start.y, 45 + (50 + 9) / 2)
+            compare(line().start.y, Theme.spine / 2 + (50 + 9) / 2)
+            book.ownPage = true
+            compare(line().start.y, Theme.paneLabel + (50 + 9) / 2)
         }
 
         function test_draggingTheFold() {

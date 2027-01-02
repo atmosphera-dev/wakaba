@@ -9,6 +9,8 @@ What is new in Wakaba, for those who use it.
 
 ## Unreleased
 
+- On websites the Page and Source bars shrink to colored lines. Rest the pointer
+  on a line or Tab to it to see the bar. Search and Undo keep their bars open.
 - Find words in the page with Ctrl+F. Enter or F3 goes on, with Shift back.
 - Videos can fill the screen. A note says each time which site it is; Escape or F11 always
   ends it. F11 alone is for the whole window.

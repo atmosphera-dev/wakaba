@@ -13,6 +13,7 @@ Rectangle {
     property var stylesModel: null
     property alias pointedNode: lines.pointedNode
     property bool hasPage: false
+    property bool thinBar: false
     // There is only room for the tags; see SourceTags.
     property bool onlyTags: false
     // See PaneLabel.
@@ -101,6 +102,8 @@ Rectangle {
         id: label
 
         visible: !pane.onlyTags
+        collapsible: pane.thinBar && !undo.enabled
+        lineColor: Theme.spineSource
         anchors { left: parent.left; right: parent.right; top: parent.top }
         color: Theme.sourceLabel
         glyph: "code"

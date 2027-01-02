@@ -90,7 +90,7 @@ Item {
         }
 
         function test_controls_data() {
-            const book = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
+            const book = ["Hide connector lines", "Page bar", "Fold between page and source", "Source bar", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
@@ -574,7 +574,7 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const inSource = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
+            const inSource = ["Hide connector lines", "Page bar", "Fold between page and source", "Source bar", "Source",
                               "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.slice().sort())
             for (const name of ["Close school", "Site records", "Lock all", "Add profile"])
@@ -604,6 +604,7 @@ Item {
             compare(kind(), "HTML / Wakaba")
             verify(named("Address").activeFocus)
             open(1)
+            named("Source bar").forceActiveFocus(Qt.TabFocusReason)
             compare(kind(), "HTML")
         }
 
@@ -953,6 +954,11 @@ Item {
             open(1)
             if (data.fold)
                 window.bookRatio = 0
+            waitForPolish(root.Window.window)
+            const page = part(PagePane)
+            const before = Finder.placeIn(part(FakePage), page)
+            const line = part(JoiningLine)
+            const start = line?.start.y
             const steps = []
             const edits = []
             let closed = false
@@ -964,7 +970,12 @@ Item {
             waitForPolish(root.Window.window)
             const field = named("Find in page")
             verify(field.activeFocus)
-            const page = part(PagePane)
+            const top = Finder.placeIn(part(FakePage), page).y
+            verify(top >= Theme.paneLabel)
+            if (data.tag === "wide") {
+                compare(before.y, Theme.spine / 2)
+                compare(line.start.y - start, top - before.y)
+            }
             const rect = Finder.placeIn(field, page)
             verify(rect.width > 40 && rect.x >= 0)
             verify(Finder.placeIn(named("Close search"), page).right <= page.width)
@@ -993,6 +1004,8 @@ Item {
             compare(edits, ["a"])
             keyClick(Qt.Key_Escape)
             verify(closed)
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(part(FakePage), page), before)
             compare(field.text, "")
             verify(!field.canUndo)
         }
