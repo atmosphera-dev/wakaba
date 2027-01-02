@@ -19,11 +19,13 @@ The first release.
   themselves, and can be open in several windows.
 - One of 50 icons, and one of eight colors for the bar and the buttons, for each profile and
   for Guest and No profile. A password profile can have a picture of your own instead.
-- Change the handle of a profile, or delete it with everything in it, also when its
-  password is forgotten.
+- Change the handle or the password of a profile, or delete it with everything in it, also
+  when its password is forgotten. Old copies still open with the old password.
 - Site records: see what each site has stored, and forget it. Sites are forgotten by
   themselves a week after the last visit.
 - Allowed and blocked sites for each password profile.
+- A switch in each password profile for computers at home: names in `.home` then open with
+  http right away.
 - Ads and trackers are blocked, with lists that come with Wakaba.
 - Tabs, several windows, and downloads that ask where to save.
 - Links open in a new tab, a new window or another profile, from the page's menu and from

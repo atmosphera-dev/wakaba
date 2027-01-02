@@ -33,8 +33,25 @@ private slots:
         QFETCH(QString, text);
         QFETCH(QUrl, address);
         PageView view;
-        QCOMPARE(AddressEntry().open(text, &view), !address.isEmpty());
+        QCOMPARE(AddressEntry().open(text, false, &view), !address.isEmpty());
         QCOMPARE(view.address(), address);
+    }
+
+    void homeDomains()
+    {
+        PageView view;
+        QVERIFY(AddressEntry().open(u"nas.home"_s, false, &view));
+        QCOMPARE(view.address(), QUrl(u"https://nas.home"_s));
+        QVERIFY(AddressEntry().open(u"nas.home"_s, true, &view));
+        QCOMPARE(view.address(), QUrl(u"http://nas.home"_s));
+        QVERIFY(AddressEntry().open(u"https://nas.home"_s, true, &view));
+        QCOMPARE(view.address(), QUrl(u"https://nas.home"_s));
+        // From another program.
+        const AddressAttempts asked = *webAddress(u"search.home"_s);
+        AddressEntry().openAttempts(asked.first, asked.otherwise, true, &view);
+        QCOMPARE(view.address(), QUrl(u"http://search.home"_s));
+        AddressEntry().openAttempts(asked.first, asked.otherwise, false, &view);
+        QCOMPARE(view.address(), QUrl(u"https://search.home"_s));
     }
 };
 

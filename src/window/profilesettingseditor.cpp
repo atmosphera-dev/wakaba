@@ -97,6 +97,17 @@ void ProfileSettingsEditor::setShowSource(bool show)
     emit changed();
 }
 
+void ProfileSettingsEditor::setHomeDomains(bool on)
+{
+    if (m_retired)
+        return;
+    ProfileSettings next = m_settings;
+    next.homeDomains = on;
+    m_homeDomainsProblem =
+            save(next) ? QString() : tr("This setting could not be saved. Try again.");
+    emit changed();
+}
+
 void ProfileSettingsEditor::setConnectorLines(bool shown)
 {
     if (m_retired)
@@ -114,6 +125,7 @@ void ProfileSettingsEditor::retire()
     m_lockProblem.clear();
     m_popupProblem.clear();
     m_sourceProblem.clear();
+    m_homeDomainsProblem.clear();
     m_sitesProblem.clear();
     m_removed = {};
     emit changed();

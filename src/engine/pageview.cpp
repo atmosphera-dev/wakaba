@@ -5,6 +5,7 @@
 
 #include "contexts_p.h"
 #include "devtoolstransport.h"
+#include "engineaddress.h"
 #include "framesource.h"
 #include "inputmapping.h"
 #include "openpages.h"
@@ -570,8 +571,7 @@ void PageView::Private::navigate(const QUrl &destination)
     // somewhere else than the site that it is about.
     const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
     const bool isHere = entry
-            && destination.matches(QUrl::fromEncoded(entry->GetURL().ToString().c_str()),
-                                   QUrl::RemoveFragment);
+            && isSameDocument(destination, QUrl::fromEncoded(entry->GetURL().ToString().c_str()));
     if (isHere && processGone && !hasSentForm())
         browser->Reload();
     else

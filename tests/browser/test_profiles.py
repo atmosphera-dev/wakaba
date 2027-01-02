@@ -29,6 +29,7 @@ from proofchecks import (at_rest, proof_exit_code, require_complete_scan, requir
 
 PASSWORD = "correct hors\u00e9 battery staple"
 WRONG = "correct horse battery staple"
+NEXT = "new hors\u00e9 battery staple"
 BLOCKED = "obsidian-arcade.example"
 ALLOWED = "basalt-academy.example"
 SITE = "volcano-school.localhost"
@@ -274,6 +275,10 @@ class Wakaba:
         self.send("unlock", name=name, password=scrambled(password))
         return self.wait("refused")
 
+    def change(self, name, current=PASSWORD, next=NEXT):
+        self.send("change", name=name, password=scrambled(current), next=scrambled(next))
+        return self.wait("changed")["result"]
+
     def lock(self, name):
         self.send("lock", name=name)
         return self.wait("state", name=name, state="Locked")
@@ -475,8 +480,8 @@ class Profiles(unittest.TestCase):
         self.assertEqual(list(visited), [SITE])
         self.assertLess(abs(visited[SITE] / 1000 - time.time()), 60)
         wakaba.send("set", name="school", time="4h", withComputer=False, popupNotice=False,
-                    showSource=False, connectorLines=False, blocked=[BLOCKED],
-                    allowed=[ALLOWED, SITE])
+                    showSource=False, homeDomains=True, connectorLines=False,
+                    blocked=[BLOCKED], allowed=[ALLOWED, SITE])
         self.assertTrue(wakaba.wait("set")["ok"])
         self.search_everything("unlocked")
         self.assertEqual(wakaba.stop(), 0)
@@ -492,9 +497,54 @@ class Profiles(unittest.TestCase):
         wakaba.send("settings", name="school")
         self.assertEqual(wakaba.wait("settings"), {
             "event": "settings", "ok": True, "time": "4h", "withComputer": False,
-            "popupNotice": False, "showSource": False, "connectorLines": False,
-            "blocked": [BLOCKED], "allowed": [ALLOWED, SITE]})
+            "popupNotice": False, "showSource": False, "homeDomains": True,
+            "connectorLines": False, "blocked": [BLOCKED], "allowed": [ALLOWED, SITE]})
         self.assertEqual(self.records(wakaba, "school"), visited)
+        self.assertEqual(wakaba.stop(), 0)
+
+    def test_changed_password(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        self.visit(wakaba, "school")
+        self.assertEqual(wakaba.change("school", current=WRONG), "WrongPassword")
+        self.assertEqual(wakaba.change("school"), "Done")
+        # It stays open.
+        self.assertEqual(self.visit(wakaba, "school"), FOUND)
+        wakaba.lock("school")
+        wakaba.refused("school", PASSWORD)
+        wakaba.unlock("school", NEXT)
+        self.assertEqual(self.visit(wakaba, "school"), FOUND)
+        self.assertEqual(wakaba.stop(), 0)
+
+        wakaba = self.start()
+        wakaba.refused("school", PASSWORD)
+        wakaba.unlock("school", NEXT)
+        self.assertEqual(self.visit(wakaba, "school"), FOUND)
+        self.assertEqual(wakaba.stop(), 0)
+        for path, content in content_of(self.home / "wakaba").items():
+            for password in (PASSWORD, NEXT):
+                for pattern in forms(password).values():
+                    self.assertNotIn(pattern, content, str(path))
+
+    def test_lock_while_the_password_changes(self):
+        wakaba = self.start()
+        wakaba.create("school")
+        self.visit(wakaba, "school")
+        now = PASSWORD
+        for turn, delay in enumerate((0, 0.05, 0.1, 0.2, 0.3, 0.5)):
+            following = f"{NEXT} {turn}"
+            wakaba.seen.clear()
+            wakaba.send("change", name="school", password=scrambled(now),
+                        next=scrambled(following))
+            time.sleep(delay)
+            wakaba.lock("school")
+            ended = next(item for item in wakaba.seen if item["event"] == "changed")
+            report(check="lock while the password changes", delay=delay, ended=ended)
+            self.assertIn(ended["result"], ("Done", "Failed"))
+            was, now = (now, following) if ended["result"] == "Done" else (following, now)
+            wakaba.refused("school", was)
+            wakaba.unlock("school", now)
+        self.assertEqual(self.visit(wakaba, "school"), FOUND)
         self.assertEqual(wakaba.stop(), 0)
 
     # These were expected failures before Alloy 0.2.1 persisted site stores.
@@ -699,8 +749,8 @@ class Profiles(unittest.TestCase):
         self.assertGreater(len(files), 5)
         searched = [SITE, "volcano-school", COOKIE, STORED, TEXT, "Lava diary", "pumice",
                     "auto_lock", "wakaba.", "popup_notice", "lock_with_computer", "hidden",
-                    "site_lists", "connector_lines", BLOCKED, ALLOWED,
-                    PASSWORD, WRONG]
+                    "site_lists", "home_domains", "connector_lines",
+                    BLOCKED, ALLOWED, PASSWORD, WRONG]
         found = {text: places for text in searched if (places := self.search_files(text))}
         report(check=2, when=when, files=len(files), bytes=sum(map(len, files.values())),
                searched=searched, found=found)

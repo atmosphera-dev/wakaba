@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <functional>
+
 namespace wakaba {
 
 // A backend that encrypts nothing, but remembers which password belongs to which
@@ -43,6 +45,8 @@ public:
     bool canChange = true;
     // In place of Done.
     PasswordChange changeEndsWith = PasswordChange::Done;
+    // What the engine does before it says how a change has ended.
+    std::function<void()> beforeChangeEnds;
 
 private:
     void answerLater(const Answer &answer, bool ok);
