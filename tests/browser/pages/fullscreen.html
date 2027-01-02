@@ -1,0 +1,22 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2027 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Full screen</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #d0d0ff }
+#film { width: 200px; height: 200px; background: #ff0000 }
+</style>
+</head><body>
+<div id="film"></div>
+<input id="file" type="file">
+<script>
+const say = text => fetch(`/say?${text}`);
+const fill = () => film.requestFullscreen().catch(() => say('refused'));
+film.onclick = () => document.fullscreenElement ? document.exitFullscreen() : fill();
+addEventListener('keydown', event => { say(`key ${event.key}`); if (event.key === 'g') fill(); });
+addEventListener('fullscreenchange', () => say(document.fullscreenElement ? 'full' : 'not full'));
+</script>
+</body></html>

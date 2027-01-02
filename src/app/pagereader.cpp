@@ -54,6 +54,7 @@ void PageReader::open()
     m_page->setMouseEnabled(m_shown);
     connect(m_view, &PageView::touched, m_page.get(), &LivePage::touchPage);
     connect(m_page.get(), &LivePage::chosen, m_view, &PageView::forgetMovement);
+    connect(m_page.get(), &LivePage::contentChanged, m_view->search(), &PageSearch::notePageChange);
     const auto passOn = [this] { m_page->setEngineMessageShown(m_view->isEngineMessage()); };
     passOn();
     connect(m_view, &PageView::ownPageChanged, m_page.get(), passOn);

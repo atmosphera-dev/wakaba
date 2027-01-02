@@ -9,6 +9,9 @@ Rectangle {
     id: row
 
     property alias address: field.address
+    property alias canSizePage: field.canSizePage
+    property alias pageSizePercent: field.pageSizePercent
+    signal resetSizeRequested()
     property alias canGoBack: back.enabled
     property alias canGoForward: forward.enabled
     property alias canReload: reload.enabled
@@ -93,6 +96,7 @@ Rectangle {
             Layout.leftMargin: 9
             Layout.rightMargin: 9
             onEntered: (text) => row.addressEntered(text)
+            onResetSizeRequested: row.resetSizeRequested()
             onEscaped: row.addressLeft()
         }
         PlaceButtons {

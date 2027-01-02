@@ -60,6 +60,12 @@ FocusScope {
     property alias canCloseTabs: top.canCloseTabs
 
     property alias address: addressRow.address
+    property bool canSizePage: false
+    property int pageSizePercent: 100
+    readonly property bool sizing: canSizePage && hasPage && !pageOnly && !locked && !covered && !placeShown
+    signal pageSizeRequested(int step)
+    onPageSizePercentChanged: if (sizing)
+        Accessible.announce(qsTr("Page size %1%").arg(pageSizePercent), Accessible.Polite)
     property alias canGoBack: addressRow.canGoBack
     property alias canGoForward: addressRow.canGoForward
     property alias canReload: addressRow.canReload
@@ -69,6 +75,27 @@ FocusScope {
     // The page goes here; see Book.
     default property alias page: pageSlot.data
     property alias hasPage: book.hasPage
+    property bool pageFullScreen: false
+    property string fullScreenSite
+    property int fullScreenNoticeId: 0
+    readonly property bool pageOnly: pageFullScreen && hasPage && !locked && !covered && !placeShown
+    onPageOnlyChanged: if (pageOnly) {
+        closeMenu()
+        resetPointer()
+    }
+    property bool findOpen: false
+    property string findText
+    property int findCount: -1
+    property int findIndex: 0
+    signal findRequested()
+    signal findEdited(string text)
+    signal findStepRequested(bool forward)
+    signal findCloseRequested()
+
+    function focusFind(reason: int) {
+        if (findOpen)
+            findBar.takeFocus(reason)
+    }
     property alias darkPage: book.darkPage
     // Whether it is one of Wakaba's own pages and not a site's.
     property alias ownPage: book.ownPage
@@ -171,7 +198,8 @@ FocusScope {
     }
     // Opens the menu for the keyboard, or closes it.
     function toggleMenu() {
-        top.toggleMenu()
+        if (!pageOnly)
+            top.toggleMenu()
     }
     function closeMenu() {
         appMenu.close()
@@ -221,7 +249,8 @@ FocusScope {
     readonly property bool oneSide: rightArea.width > 0 && rightArea.width < Theme.bothSidesFrom
     // Whether that is the source.
     property bool turned: false
-    readonly property var sides: Geometry.bookSides(oneSide, sourceClosed, turned)
+    readonly property var sides: pageOnly ? { page: true, source: false }
+                                          : Geometry.bookSides(oneSide, sourceClosed, turned)
     readonly property bool withProfiles: kind === Theme.WindowKind.Profiles
     // No profile stays as long as the window.
     readonly property bool canClose: kind !== Theme.WindowKind.NoProfile
@@ -269,6 +298,11 @@ FocusScope {
 
         deep: view.deep
         canOpenTab: view.canAddTabs && !view.locked && !view.covered
+        canFind: hasSource && view.hasPage
+        canSizePage: view.sizing
+        pageSizePercent: view.pageSizePercent
+        onPageSizeRequested: step => view.pageSizeRequested(step)
+        onFindRequested: view.findRequested()
         hasSource: !view.locked && !view.placeShown && !view.covered
         sourceShown: view.sides.source
         hasSettings: view.hasSettings && !view.covered
@@ -297,7 +331,7 @@ FocusScope {
     }
     Shortcut {
         sequence: "F10"
-        enabled: view.visible
+        enabled: view.visible && !view.pageOnly
         autoRepeat: false
         onActivated: view.toggleMenu()
     }
@@ -309,6 +343,7 @@ FocusScope {
 
         ProfileColumn {
             id: profileColumn
+            visible: !view.pageOnly
 
             entries: view.profileEntries
             color: view.base
@@ -332,6 +367,7 @@ FocusScope {
 
         TopRow {
             id: top
+            visible: !view.pageOnly
 
             Layout.fillWidth: true
             color: view.base
@@ -403,8 +439,11 @@ FocusScope {
 
                     AddressRow {
                         id: addressRow
+                        canSizePage: view.sizing
+                        pageSizePercent: view.pageSizePercent
+                        onResetSizeRequested: view.pageSizeRequested(0)
 
-                        visible: !view.placeShown
+                        visible: !view.placeShown && !view.pageOnly
                         showConnector: view.hasSettings && view.sides.page && view.sides.source
                         connectorLines: view.connectorLines
                         onConnectorLinesRequested: (shown) => view.connectorLinesRequested(shown)
@@ -442,13 +481,13 @@ FocusScope {
                     }
 
                     InfoBar {
-                        visible: view.explained && !view.locked
+                        visible: view.explained && !view.locked && !view.pageOnly
                         text: view.explanation
                         Layout.fillWidth: true
                     }
 
                     PopupNotice {
-                        visible: view.popupBlocked && view.popupNotice && !view.placeShown
+                        visible: view.popupBlocked && view.popupNotice && !view.placeShown && !view.pageOnly
                         actionFill: view.deep
                         Layout.fillWidth: true
                         onOpenRequested: view.popupOpenRequested()
@@ -460,7 +499,7 @@ FocusScope {
                     Column {
                         id: stripSlot
 
-                        visible: !view.locked
+                        visible: !view.locked && !view.pageOnly
                         Layout.fillWidth: true
                     }
 
@@ -484,6 +523,7 @@ FocusScope {
                         onSourceChosen: (nodeId) => view.sourceChosen(nodeId)
                         onSourceTouched: view.sourceTouched()
                         showPage: view.sides.page
+                        pageOnly: view.pageOnly
                         connectorLines: view.connectorLines
                         showSource: view.sides.source
                         oneSide: view.oneSide
@@ -491,6 +531,26 @@ FocusScope {
                         onCloseSourceRequested: (reason) => view.closeSource(reason)
                         onOpenSourceRequested: (reason) => view.openSource(reason)
 
+                        pageActions: FindBar {
+                            id: findBar
+
+                            visible: view.findOpen && view.hasPage && !view.locked
+                            anchors.right: parent.right
+                            width: Math.min(implicitWidth, parent.width)
+                            words: visible ? view.findText : ""
+                            count: view.findCount
+                            current: view.findIndex
+                            onEdited: text => view.findEdited(text)
+                            onStep: forward => view.findStepRequested(forward)
+                            onDismissed: view.findCloseRequested()
+                            // Equal words in different tabs must not share Undo.
+                            Connections {
+                                target: view
+                                function onActiveTabChanged() { findBar.replaceWords() }
+                                function onProfileIdChanged() { findBar.replaceWords() }
+                                function onKindChanged() { findBar.replaceWords() }
+                            }
+                        }
                         Item {
                             id: pageSlot
 
@@ -518,5 +578,13 @@ FocusScope {
                 }
             }
         }
+    }
+    FullScreenNotice {
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 44 }
+        width: Math.min(implicitWidth, parent.width - 32)
+        active: view.pageOnly
+        site: view.fullScreenSite
+        entry: view.fullScreenNoticeId
+        z: 1
     }
 }

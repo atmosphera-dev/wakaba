@@ -12,6 +12,9 @@ T.TextField {
     id: field
 
     property string address
+    property bool canSizePage: false
+    property int pageSizePercent: 100
+    signal resetSizeRequested()
     property bool editable: true
     // Whether the text is something the kid is typing and not the address of the page.
     property bool edited: false
@@ -38,7 +41,7 @@ T.TextField {
     implicitWidth: 400
     implicitHeight: Theme.addressHeight
     leftPadding: 15
-    rightPadding: 15
+    rightPadding: 15 + (reset.visible ? reset.width : 0)
     font: Theme.addressFont
     color: Theme.ink
     selectionColor: Theme.deepColor(Theme.WindowKind.Profiles)
@@ -79,6 +82,14 @@ T.TextField {
         }
     }
 
+    PageSizeReset {
+        id: reset
+
+        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+        visible: field.canSizePage && percent !== 100
+        percent: field.pageSizePercent
+        onClicked: field.resetSizeRequested()
+    }
     UiText {
         anchors { fill: parent; leftMargin: field.leftPadding; rightMargin: field.rightPadding }
         visible: field.text === "" && field.preeditText === ""

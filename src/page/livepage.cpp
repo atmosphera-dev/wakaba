@@ -39,6 +39,7 @@ void LivePage::connectTree()
 {
     connect(&m_inspector, &PageInspector::documentRead, this, &LivePage::readDocument);
     connect(&m_inspector, &PageInspector::domEvent, &m_tree, &DomTree::handleEvent);
+    connect(&m_inspector, &PageInspector::domEvent, this, &LivePage::contentChanged);
     connect(&m_inspector, &PageInspector::attributesRead, &m_tree, &DomTree::setAttributes);
     connect(&m_inspector, &PageInspector::pageLeft, this, &LivePage::leavePage);
 

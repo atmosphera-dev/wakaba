@@ -52,7 +52,9 @@ QString initialSourceLayoutReason(const QSize &clientSize)
 }
 
 const QString hideSource = u"Hide the source"_s;
-const QStringList entries{u"New tab"_s,  u"New window"_s,   hideSource,
+const QStringList emptyEntries{u"New tab"_s,  u"New window"_s,   hideSource,
+                               u"Settings"_s, u"About Wakaba"_s, u"Quit"_s};
+const QStringList entries{u"New tab"_s, u"New window"_s, u"Find in page"_s, hideSource,
                           u"Settings"_s, u"About Wakaba"_s, u"Quit"_s};
 
 QAccessibleInterface *accessible(QObject *item)
@@ -424,7 +426,7 @@ private slots:
         if (!reason.isEmpty())
             QSKIP(qPrintable(reason));
         QVERIFY(openMenu(second));
-        QCOMPARE(menuTexts(second), entries);
+        QCOMPARE(menuTexts(second), emptyEntries);
         press(second, Qt::Key_Escape);
 
         QVERIFY(openAddress(second, m_server.address(u"colors.html"_s)));
@@ -477,7 +479,7 @@ private slots:
         if (!reason.isEmpty())
             QSKIP(qPrintable(reason));
         QVERIFY(openMenu(another));
-        QCOMPARE(menuTexts(another), entries);
+        QCOMPARE(menuTexts(another), emptyEntries);
         press(another, Qt::Key_Escape);
         another->close();
         QTRY_VERIFY(!another);
@@ -1063,6 +1065,7 @@ private slots:
                      text == u"Quit"                 ? u"Ctrl+Q"_s
                              : text == u"New tab"    ? u"Ctrl+T"_s
                              : text == u"New window" ? u"Ctrl+N"_s
+                             : text == u"Find in page" ? u"Ctrl+F"_s
                                                      : QString());
             press(open, Qt::Key_Down);
         }

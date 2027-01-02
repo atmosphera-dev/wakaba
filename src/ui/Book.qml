@@ -13,6 +13,7 @@ Item {
 
     // The page goes here; see PagePane.
     default property alias page: pagePane.page
+    property alias pageActions: pagePane.headingActions
     property alias pointedBox: pagePane.pointedBox
     // Whether the pointed element can't be seen on the page. It has no box then.
     property bool pointedHidden: false
@@ -29,6 +30,7 @@ Item {
     // Which sides are shown. Without the source a strip shows where it is, unless there is only
     // room for one side: then the heading has a switch between the two.
     property bool showPage: true
+    property bool pageOnly: false
     property bool showSource: true
     property bool oneSide: false
     // The code that looks out of the strip; see FoldedSource.
@@ -47,6 +49,8 @@ Item {
 
     // The mouse moves over the page. The source tells about itself.
     function movePointer(scenePosition: point) {
+        if (pageOnly)
+            return
         forgetMovement()
         aim.moveOnPage(book.mapFromItem(null, scenePosition))
     }
@@ -151,6 +155,7 @@ Item {
             id: pagePane
 
             visible: book.showPage
+            pageOnly: book.pageOnly
             pointing: book.showSource
             titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.preferredWidth: book.pageWidth
@@ -196,7 +201,7 @@ Item {
     Item {
         anchors { left: parent.left; leftMargin: Theme.panePadding; top: parent.top }
         height: Theme.paneLabel
-        visible: book.oneSide
+        visible: book.oneSide && !book.pageOnly
 
         SideSwitch {
             id: sideSwitch
@@ -213,7 +218,7 @@ Item {
 
         objectName: "foldedSource"
         anchors.right: parent.right
-        visible: !book.showSource && !book.oneSide
+        visible: !book.showSource && !book.oneSide && !book.pageOnly
         width: Math.min(implicitWidth, book.width * 0.6)
         onClicked: book.openSourceRequested(visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason)
     }

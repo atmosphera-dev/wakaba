@@ -34,6 +34,7 @@ Item {
 
             onNewTabRequested: wanted.push("New tab")
             onNewWindowRequested: wanted.push("New window")
+            onFindRequested: wanted.push("Find in page")
             onSourceToggled: wanted.push("source")
             onSettingsRequested: wanted.push("Settings")
             onAboutRequested: wanted.push("About Wakaba")
@@ -50,7 +51,7 @@ Item {
         name: "AppMenu"
         when: windowShown
 
-        readonly property var switches: ["canOpenTab", "hasSource", "hasSettings"]
+        readonly property var switches: ["canOpenTab", "canFind", "hasSource", "hasSettings"]
         readonly property MenuEntry currentEntry:
             (menu.contentItem as ListView).currentItem as MenuEntry
         property size originalWindowSize
@@ -131,6 +132,10 @@ Item {
             return text === "Hide the source" || text === "Show the source" ? "source" : text
         }
 
+        function initTestCase() {
+            compare(menu.canFind, false)
+        }
+
         function init() {
             originalWindowSize = Qt.size(root.Window.window.width, root.Window.window.height)
             originalRootSize = Qt.size(root.width, root.height)
@@ -154,10 +159,12 @@ Item {
         function test_entries_data() {
             return [
                 { tag: "everything", off: [], lines: 2,
-                  texts: ["New tab", "New window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
+                  texts: ["New tab", "New window", "Find in page", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "nothing special", off: switches, lines: 2, texts: ["New window", "About Wakaba", "Quit"] },
+                { tag: "without find", off: ["canFind"], lines: 2,
+                  texts: ["New tab", "New window", "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "settings", off: ["hasSource"], lines: 2,
-                  texts: ["New tab", "New window", "Settings", "About Wakaba", "Quit"] }
+                  texts: ["New tab", "New window", "Find in page", "Settings", "About Wakaba", "Quit"] }
             ]
         }
         function test_entries(data) {
@@ -179,7 +186,7 @@ Item {
         }
 
         function test_choosing() {
-            for (const text of ["New tab", "New window", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
+            for (const text of ["New tab", "New window", "Find in page", "Hide the source", "Settings", "About Wakaba", "Quit"]) {
                 open()
                 mouseClick(entry(text))
                 tryVerify(() => !menu.visible)
@@ -232,6 +239,33 @@ Item {
                 verify(Qt.colorEqual(image.pixel(button.x + button.width / 2, y), Theme.card))
         }
 
+        function test_backgroundAfterSizeEnabled() {
+            open()
+            menu.close()
+            tryVerify(() => !menu.visible)
+            menu.canSizePage = true
+            open()
+            waitForPolish(root.Window.window)
+            const quit = entry("Quit")
+            const spot = quit.mapToItem(null, quit.width / 2, quit.height / 2)
+            const image = grabImage(root.Window.window.contentItem)
+            verify(Qt.colorEqual(image.pixel(spot.x, spot.y), Theme.card))
+            menu.canSizePage = false
+        }
+
+        function test_findWithKeyboard() {
+            openWithKeyboard()
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            compare(currentEntry.text, "Find in page")
+            compare(currentEntry.keys, "Ctrl+F")
+            verify(currentEntry.activeFocus)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => !menu.visible)
+            compare(menu.wanted, ["Find in page"])
+            verify(button.activeFocus)
+        }
+
         function test_keyboardAlone() {
             button.forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Return)
@@ -242,7 +276,8 @@ Item {
                 verify(currentEntry.activeFocus)
                 reached.push(currentEntry.text)
             }
-            compare(reached, texts())
+            compare(reached, ["New tab", "New window", "Find in page", "Hide the source",
+                              "Settings", "About Wakaba", "Quit"])
             keyClick(Qt.Key_Return)
             tryVerify(() => !menu.visible)
             compare(menu.wanted, ["Quit"])

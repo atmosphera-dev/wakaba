@@ -30,8 +30,7 @@ class Icons(unittest.TestCase):
     def test_drawings(self):
         source = (ROOT / "src/ui/Icon.qml").read_text()
         drawings = set(re.findall(r'^\s+(\w+): "M[^"]+"', source, re.MULTILINE))
-        # Reserved for the search and zoom controls on the goodies branch.
-        used = {"find", "minus"}
+        used = set()
         for folder in (ROOT / "src", ROOT / "tests/ui/fakes"):
             for path in folder.rglob("*.qml"):
                 used.update(icon_names(path.read_text()))

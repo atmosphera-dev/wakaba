@@ -3,6 +3,8 @@
 
 import QtQuick
 import QtQuick.Shapes
+import QtQuick.Layouts
+import QtQuick.Templates as T
 
 // The menu of the program, which opens below the button that asks for it. What can't be
 // done is not in it. It says what is wanted once it is closed, so that whatever comes
@@ -11,6 +13,10 @@ PlainMenu {
     id: menu
 
     property bool canOpenTab: false
+    property bool canFind: false
+    property bool canSizePage: false
+    property int pageSizePercent: 100
+    signal pageSizeRequested(int step)
     // Whether there is a source side that can be shown and hidden, and whether it is
     // shown now.
     property bool hasSource: false
@@ -23,6 +29,7 @@ PlainMenu {
 
     signal newTabRequested()
     signal newWindowRequested()
+    signal findRequested()
     signal sourceToggled()
     signal settingsRequested()
     signal aboutRequested()
@@ -75,7 +82,7 @@ PlainMenu {
 
         Shape {
             anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
+            preferredRendererType: Shape.GeometryRenderer
             ShapePath {
                 fillColor: Theme.card
                 strokeColor: Theme.cardBorder
@@ -130,6 +137,65 @@ PlainMenu {
         onTriggered: menu.chosen = menu.newWindowRequested
     }
     MenuLine {}
+    // A single stop in the menu. Left and Right change size without closing it.
+    T.MenuItem {
+        id: sizeRow
+
+        visible: menu.canSizePage
+        height: menu.canSizePage ? implicitHeight : 0
+        implicitHeight: Theme.control
+        implicitWidth: Theme.menuWidth
+        activeFocusOnTab: visible
+        text: qsTr("Page size")
+        Accessible.name: qsTr("Page size %1%").arg(menu.pageSizePercent)
+        Accessible.description: qsTr("Left for smaller, Right for larger, Enter to reset")
+        Keys.onLeftPressed: if (smaller.enabled) menu.pageSizeRequested(-1)
+        Keys.onRightPressed: if (larger.enabled) menu.pageSizeRequested(1)
+        Keys.onReturnPressed: menu.pageSizeRequested(0)
+        Keys.onEnterPressed: menu.pageSizeRequested(0)
+        Keys.onSpacePressed: menu.pageSizeRequested(0)
+        background: Rectangle {
+            radius: Theme.controlRadius - 2
+            color: sizeRow.highlighted ? Theme.menuCurrent : "transparent"
+        }
+        contentItem: RowLayout {
+            spacing: 0
+            UiText {
+                Layout.leftMargin: 13
+                Layout.fillWidth: true
+                text: sizeRow.text
+                font: Theme.controlFont
+                Accessible.ignored: true
+            }
+            FlatButton {
+                id: smaller
+                label: qsTr("Smaller page")
+                glyph: "minus"
+                enabled: menu.pageSizePercent > 50
+                onClicked: menu.pageSizeRequested(-1)
+            }
+            PageSizeReset {
+                percent: menu.pageSizePercent
+                fill: Theme.addressField
+                onClicked: menu.pageSizeRequested(0)
+            }
+            FlatButton {
+                id: larger
+                label: qsTr("Larger page")
+                glyph: "add"
+                enabled: menu.pageSizePercent < 300
+                onClicked: menu.pageSizeRequested(1)
+            }
+        }
+    }
+    MenuLine { offered: menu.canSizePage }
+    MenuEntry {
+        offered: menu.canFind
+        text: qsTr("Find in page")
+        glyph: "find"
+        keys: "Ctrl+F"
+        onTriggered: menu.chosen = menu.findRequested
+    }
     MenuEntry {
         offered: menu.hasSource
         text: menu.sourceShown ? qsTr("Hide the source") : qsTr("Show the source")

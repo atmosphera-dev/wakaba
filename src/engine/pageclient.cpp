@@ -73,7 +73,8 @@ void PageClient::release()
     // What the page asks from now on is nobody's business any more.
     m_handlers = {handlerFor(static_cast<PageDialogs *>(nullptr)),
                   handlerFor(static_cast<PageTarget *>(nullptr)),
-                  handlerFor(static_cast<FileRequest *>(nullptr))};
+                  handlerFor(static_cast<FileRequest *>(nullptr)),
+                  handlerFor(static_cast<PageSearch *>(nullptr))};
 }
 
 void PageClient::close(CefRefPtr<CefBrowser> browser)
@@ -117,6 +118,12 @@ void PageClient::OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title)
 {
     if (!m_released)
         m_callbacks.titleChanged(toQString(title));
+}
+
+void PageClient::OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool full)
+{
+    if (!m_released)
+        m_callbacks.fullScreenChanged(full);
 }
 
 // Handled means Alloy doesn't log it.

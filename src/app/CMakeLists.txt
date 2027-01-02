@@ -33,6 +33,7 @@ qt_add_qml_module(wakaba_app
         startwakaba.h startwakaba_linux.cpp
         untiltheend.cpp untiltheend.h
         windowentries.cpp windowentries.h
+        windowfullscreen.cpp windowfullscreen.h
         windowtabs.cpp windowtabs.h
     QML_FILES
         BrowserWindow.qml

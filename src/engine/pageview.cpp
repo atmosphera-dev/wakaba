@@ -80,6 +80,15 @@ struct PageView::Private
                         setStopped(true);
                 },
                 Qt::QueuedConnection);
+        // What the page asks has to be seen where it belongs.
+        QObject::connect(&dialogs, &PageDialogs::changed, &fullScreen, [this] {
+            if (dialogs.kind() != PageDialogs::Kind::None)
+                fullScreen.leave();
+        });
+        QObject::connect(&files, &FileRequest::changed, &fullScreen, [this] {
+            if (files.kind() != FileRequest::Kind::None)
+                fullScreen.leave();
+        });
         closingTime.setSingleShot(true);
         QObject::connect(&dialogs, &PageDialogs::stayed, q, [this] {
             closingTime.stop();
@@ -132,6 +141,41 @@ struct PageView::Private
     PageDialogs dialogs;
     PageTarget target;
     FileRequest files;
+    PageSearch search{{
+            .isPossible = [this] { return host() && hasPage; },
+            .find =
+                    [this](const QString &words) {
+                        if (const auto page = host()) {
+                            page->StopFinding(false);
+                            findNext(words, true);
+                        }
+                    },
+            .step = [this](bool forward) { findNext(search.words(), forward); },
+            .stop =
+                    [this] {
+                        if (browser)
+                            browser->GetHost()->StopFinding(true);
+                    },
+    }};
+    PageFullScreen fullScreen{{
+            .isPossible =
+                    [this] {
+                        return host() && q->isVisible() && isShown()
+                                && dialogs.kind() == PageDialogs::Kind::None
+                                && files.kind() == FileRequest::Kind::None;
+                    },
+            .site = [this] { return siteName(QUrl(shownAddress)); },
+            // Not from inside of Alloy's own work.
+            .leave =
+                    [this] {
+                        const auto leave = [this] {
+                            // The size of the view may stay, so the page has to be told.
+                            if (browser && !fullScreen.isActive())
+                                browser->GetHost()->ExitFullscreen(false);
+                        };
+                        QMetaObject::invokeMethod(q, leave, Qt::QueuedConnection);
+                    },
+    }};
     QTimer closingTime;
     // The page is asked whether it may be closed, but stays open for now.
     PageCloseQuestion closeQuestion;
@@ -236,6 +280,13 @@ struct PageView::Private
 
     qreal scale() const { return q->window() ? q->window()->effectiveDevicePixelRatio() : 1; }
 
+    void findNext(const QString &words, bool forward) const
+    {
+        // Without the last one, Alloy only counts.
+        if (const auto page = host())
+            page->Find(words.toStdU16String(), forward, false, true);
+    }
+
     // Null until the page is open, and while it can't take any input.
     CefRefPtr<CefBrowserHost> host() const
     {
@@ -326,9 +377,10 @@ void PageView::Private::openWhenPossible()
 void PageView::Private::makeClient()
 {
     ownPages.setSites(context->native().sites);
-    client = new PageClient(callbacks(),
-                            {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
-                            context->native().pages, ownPages.answers());
+    client = new PageClient(
+            callbacks(),
+            {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files), handlerFor(&search)},
+            context->native().pages, ownPages.answers());
     client->setDownloads(downloads);
 }
 
@@ -384,6 +436,7 @@ PageClient::Callbacks PageView::Private::callbacks()
         title = OwnPages::titleToShow(newTitle);
         emit q->titleChanged();
     };
+    result.fullScreenChanged = [this](bool full) { fullScreen.pageChanged(full); };
     result.loadingChanged = [this](const PageClient::Loading &state) {
         if (!state.loading && context)
             context->notePageChange();
@@ -709,6 +762,8 @@ void PageView::Private::close()
     dialogs.end();
     target.close();
     files.cancel();
+    search.end();
+    fullScreen.leave();
     release();
     if (closing)
         closingClient->close(closing);
@@ -770,6 +825,8 @@ void PageView::Private::endRequests()
     dialogs.pageStarted();
     target.forget();
     files.cancel();
+    search.end();
+    fullScreen.leave();
 }
 
 void PageView::Private::closeAnyway()
@@ -1271,6 +1328,16 @@ FileRequest *PageView::files() const
     return &d->files;
 }
 
+PageSearch *PageView::search() const
+{
+    return &d->search;
+}
+
+PageFullScreen *PageView::fullScreen() const
+{
+    return &d->fullScreen;
+}
+
 std::shared_ptr<ProtocolTransport> PageView::transport() const
 {
     return d->transport;
@@ -1324,6 +1391,9 @@ void PageView::itemChange(ItemChange change, const ItemChangeData &data)
         break;
     case ItemVisibleHasChanged:
         d->updateHidden();
+        // Another tab, another place, or something of Wakaba lies over it.
+        if (!data.boolValue)
+            d->fullScreen.leave();
         break;
     default:
         break;
@@ -1350,6 +1420,7 @@ void PageView::mousePressEvent(QMouseEvent *event)
     // whole, must not take that for its own. Qt forgets this with every release.
     setKeepMouseGrab(true);
     d->mayOpenAnother = true;
+    d->fullScreen.noteUse();
     // What still waits was meant for the place where the caret is now.
     d->pendingInput.clear();
     if (!d->composing)
@@ -1435,8 +1506,10 @@ void PageView::keyPressEvent(QKeyEvent *event)
     // The page gets it, too: it may have something of its own to close.
     if (event->key() == Qt::Key_Escape && isLoading())
         stop();
-    if (!event->isAutoRepeat())
+    if (!event->isAutoRepeat()) {
         d->mayOpenAnother = true;
+        d->fullScreen.noteUse();
+    }
     d->sendKey(*event);
 }
 

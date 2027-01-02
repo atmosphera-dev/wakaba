@@ -7,6 +7,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 What is new in Wakaba, for those who use it.
 
+## Unreleased
+
+- Find words in the page with Ctrl+F. Enter or F3 goes on, with Shift back.
+- Videos can fill the screen. A note says each time which site it is; Escape or F11 always
+  ends it. F11 alone is for the whole window.
+
 ## 0.1.0 - 2027-01-02
 
 The first release.

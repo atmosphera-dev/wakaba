@@ -1,0 +1,23 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: Copyright 2027 Alex Indigo
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Search</title>
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; font: 20px/30px sans-serif }
+#far { margin-top: 3000px }
+iframe { border: 0; width: 300px; height: 60px }
+</style>
+</head><body>
+<p>A Lemur and another lemur.</p>
+<input id="field" value="">
+<p id="more"></p>
+<iframe srcdoc="<p>A lemur in a frame</p>"></iframe>
+<p id="far">The last lemur is far down.</p>
+<script>
+addEventListener('message', event => { more.textContent = event.data; });
+addEventListener('keydown', event => fetch(`/say?keydown ${event.key}`));
+</script>
+</body></html>

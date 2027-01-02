@@ -816,9 +816,9 @@ Item {
 
         function test_menuEntries_data() {
             return [
-                { tag: "profiles", frame: 1, texts: ["New tab", "New window",
+                { tag: "profiles", frame: 1, texts: ["New tab", "New window", "Find in page",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
-                { tag: "no profile", frame: 5, texts: ["New tab", "New window",
+                { tag: "no profile", frame: 5, texts: ["New tab", "New window", "Find in page",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
                 { tag: "guest", frame: 6, texts: ["New tab", "New window",
                     "Hide the source", "Settings", "About Wakaba", "Quit"] },
@@ -847,6 +847,7 @@ Item {
             return [
                 { tag: "New tab", name: "newTabRequested" },
                 { tag: "New window", name: "newWindowRequested" },
+                { tag: "Find in page", name: "findRequested" },
                 { tag: "Settings", name: "settingsRequested" },
                 { tag: "About Wakaba", name: "aboutRequested" },
                 { tag: "Quit", name: "quitRequested" }
@@ -858,6 +859,142 @@ Item {
                                                                    signalName: data.name })
             chooseInMenu(data.tag)
             compare(spy.count, 1)
+        }
+
+        function test_pageSize() {
+            open(1)
+            const requests = []
+            window.pageSizeRequested.connect(step => requests.push(step))
+            window.pageSizePercent = 150
+            verify(!part(PageSizeReset))
+            window.canSizePage = true
+            const reset = part(PageSizeReset)
+            compare(reset.text, "150%")
+            verify(part(AddressField).rightPadding > reset.width)
+            mouseClick(reset)
+            window.pageSizePercent = 100
+            verify(!part(PageSizeReset))
+            window.toggleMenu()
+            const scene = root.Window.window.contentItem
+            const button = label => Finder.all(scene, i => i.Accessible.name === label)[0]
+            tryVerify(() => !!button("Larger page"))
+            waitForPolish(root.Window.window)
+            const row = button("Larger page").parent
+            mouseClick(button("Larger page"))
+            mouseClick(button("Larger page"))
+            window.pageSizePercent = 300
+            verify(!button("Larger page").enabled)
+            mouseClick(button("Smaller page"))
+            window.pageSizePercent = 50
+            verify(!button("Smaller page").enabled)
+            mouseClick(Finder.all(row, i => i instanceof PageSizeReset)[0])
+            compare(requests, [0, 1, 1, -1, 0])
+            verify(button("Larger page"))
+            window.closeMenu()
+            window.pageSizePercent = 150
+            window.toggleMenu()
+            tryVerify(() => !!button("Larger page"))
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Left)
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Return)
+            compare(requests.slice(5), [-1, 1, 0])
+            verify(button("Larger page"))
+            window.closeMenu()
+            window.canSizePage = false
+            window.toggleMenu()
+            tryVerify(() => menuTexts().length > 0)
+            verify(!button("Larger page"))
+            window.closeMenu()
+        }
+
+        function test_pageOnly_data() {
+            return [{ tag: "spread", width: 1440 }, { tag: "switch", width: 720 }]
+        }
+        function test_pageOnly(data) {
+            root.width = data.width
+            open(1)
+            window.findOpen = true
+            waitForPolish(root.Window.window)
+            const page = part(FakePage)
+            const before = Finder.placeIn(page, window)
+            const changes = createTemporaryObject(spyComponent, root,
+                                                   { target: page, signalName: "visibleChanged" })
+            page.forceActiveFocus()
+            page.z = 9000
+            window.fullScreenSite = "films.example"
+            window.pageFullScreen = true
+            ++window.fullScreenNoticeId
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(page, window), Qt.rect(0, 0, window.width, window.height))
+            verify(!part(TopRow) && !part(FindBar) && !part(SourcePane) && !part(SideSwitch))
+            const note = part(FullScreenNotice)
+            compare(note.Accessible.name, "films.example. Press Escape to leave full screen")
+            verify(page.activeFocus)
+            tryCompare(note, "visible", false, 7000)
+            ++window.fullScreenNoticeId
+            verify(note.visible)
+            window.pageFullScreen = false
+            verify(!note.visible)
+            waitForPolish(root.Window.window)
+            compare(part(FakePage), page)
+            compare(Finder.placeIn(page, window), before)
+            compare(changes.count, 0)
+            verify(page.activeFocus)
+        }
+
+        function test_find_data() {
+            return [{ tag: "wide", width: 1440 }, { tag: "switch", width: 720 },
+                    { tag: "minimum", width: 480 }, { tag: "fold", width: 1440, fold: true }]
+        }
+        function test_find(data) {
+            root.width = data.width
+            open(1)
+            if (data.fold)
+                window.bookRatio = 0
+            const steps = []
+            const edits = []
+            let closed = false
+            window.findEdited.connect(text => { edits.push(text); window.findText = text })
+            window.findStepRequested.connect(forward => steps.push(forward))
+            window.findCloseRequested.connect(() => { closed = true; window.findOpen = false })
+            window.findOpen = true
+            window.focusFind(Qt.ShortcutFocusReason)
+            waitForPolish(root.Window.window)
+            const field = named("Find in page")
+            verify(field.activeFocus)
+            const page = part(PagePane)
+            const rect = Finder.placeIn(field, page)
+            verify(rect.width > 40 && rect.x >= 0)
+            verify(Finder.placeIn(named("Close search"), page).right <= page.width)
+            if (data.width === 720)
+                verify(rect.left > Finder.placeIn(part(SideSwitch), page).right)
+            keyClick("a")
+            compare(edits, ["a"])
+            compare(field.Accessible.description, "")
+            window.findCount = 0
+            compare(field.Accessible.description, "No matches")
+            verify(!named("Next match").enabled)
+            window.findCount = 3
+            window.findIndex = 2
+            compare(field.Accessible.description, "2 of 3")
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Enter, Qt.ShiftModifier)
+            mouseClick(named("Next match"))
+            mouseClick(named("Previous match"))
+            compare(steps, [true, false, true, false])
+            window.focusFind(Qt.ShortcutFocusReason)
+            compare(field.selectedText, "a")
+            window.activeTab = 2
+            verify(!field.canUndo)
+            window.findText = "another"
+            compare(field.text, "another")
+            compare(edits, ["a"])
+            keyClick(Qt.Key_Escape)
+            verify(closed)
+            compare(field.text, "")
+            verify(!field.canUndo)
         }
 
         function test_sourceInTheMenu_data() {

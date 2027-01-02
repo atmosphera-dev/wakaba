@@ -74,6 +74,8 @@ qt_add_qml_module(wakaba_ui
         EmptyPane.qml
         ExpandedBox.qml
         FieldLabel.qml
+        FindBar.qml
+        FullScreenNotice.qml
         Fields.js
         FirstStartPage.qml
         FlatButton.qml
@@ -105,6 +107,7 @@ qt_add_qml_module(wakaba_ui
         NumberScrubber.qml
         PageMenu.qml
         PagePane.qml
+        PageSizeReset.qml
         PaneLabel.qml
         PasswordChoice.qml
         PasswordField.qml
