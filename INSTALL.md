@@ -40,10 +40,9 @@ by themselves; niri needs `xwayland-satellite`.
 
 ## From a package
 
-Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases),
-from the first release on. Download the file that ends in `linux-x64.tar.zst` and the one
-beside it that ends in `.sha256`. In the folder with both, with the name of your file
-without `.tar.zst`:
+Packages are on the [releases page](https://github.com/atmosphera-dev/wakaba/releases).
+Download the file that ends in `linux-x64.tar.zst` and the one beside it that ends in
+`.sha256`. In the folder with both, with the name of your file without `.tar.zst`:
 
 ```sh
 NAME=wakaba-<version>-linux-x64
