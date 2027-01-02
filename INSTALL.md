@@ -69,6 +69,13 @@ git clone https://github.com/atmosphera-dev/wakaba.git
 cd wakaba
 ```
 
+That is the newest state, also with what isn't released yet. For a release, go to its tag.
+`git tag` lists them:
+
+```sh
+git checkout <tag>
+```
+
 What the build needs on Arch Linux, besides the packages above:
 
 ```sh
@@ -161,7 +168,8 @@ it again.
    `cp -a ~/.local/share/wakaba ~/wakaba-copy`.
    We don't promise that an older Wakaba can read what a newer one has written.
 3. Follow [from a package](#from-a-package) or [from source](#from-source) again. For source,
-   run `git pull` in the folder you have instead of `git clone`, and the rest as it stands.
+   use the folder you have instead of `git clone`: run `git fetch --tags` there and go to the
+   tag of the new release, or run `git pull` for the newest state. The rest as it stands.
 4. [Put it in place](#put-it-in-place) and [check](#check) it.
 
 Your profiles stay as they are. The earlier version stays in `/opt/wakaba`, too. To go back to

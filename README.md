@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 A privacy focused browser: the page on the left, its live editable source on the
 right.
 
+![Wakaba with a page about volcanoes on the left and its HTML on the right. The mouse is on the heading "How volcanoes form". It has a frame, and a line leads from it to its h1 element in the HTML, which is marked in green. Below the HTML is the CSS of the heading: its size, color and margin.](docs/images/wakaba.webp)
+
 Point at something on the page, and its HTML lights up beside it, with a line from
 one to the other. Point at the HTML, and the page shows what it makes. Click a word, a
 color or a number in the source and change it: the page follows at once. It is only
@@ -67,6 +69,12 @@ can Guest and No profile. A password profile can also have a picture of your own
 - It doesn't open pages that are files on your computer.
 - It doesn't show PDF files. You can save them.
 - New lists against ads and trackers come only with a new Wakaba.
+
+## Report a fault
+
+Please tell us about a fault in the [issues](https://github.com/atmosphera-dev/wakaba/issues).
+For a security problem, write to us in private with
+[a security report](https://github.com/atmosphera-dev/wakaba/security/advisories/new).
 
 ## Install or build it
 
