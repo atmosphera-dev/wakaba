@@ -553,7 +553,7 @@ private slots:
         QCOMPARE(tabs->rowCount(), 1);
         QCOMPARE(wanted.size(), 0);
         QVERIFY(p.window->isVisible());
-        QTRY_VERIFY(p.view() && p.view() != page && p.view()->isEmpty());
+        QTRY_VERIFY(p.view() && p.view() != page && (p.view()->isEmpty() || p.view()->isStartPage()));
         QVERIFY(!p.owner()->property("retired").toBool());
     }
 
@@ -603,7 +603,7 @@ private slots:
             QCOMPARE(tabs->activeTab(), original);
             QCOMPARE(p.view(), opener);
         } else {
-            QTRY_VERIFY(p.view() && p.view()->isEmpty());
+            QTRY_VERIFY(p.view() && (p.view()->isEmpty() || p.view()->isStartPage()));
         }
     }
 
@@ -970,7 +970,7 @@ private slots:
         QVERIFY(p.select(u"Volcano"_s));
         QVERIFY(p.entries()->selectedEntry() != entry);
         QCOMPARE(p.tabs()->rowCount(), 1);
-        QVERIFY(p.view()->isEmpty());
+        QVERIFY((p.view()->isEmpty() || p.view()->isStartPage()));
         QVERIFY(p.select(u"Ocean"_s));
         QCOMPARE(p.owner(), secondOwner.data());
         QCOMPARE(reset.size(), 0);
@@ -992,7 +992,7 @@ private slots:
         const QString firstDraft = p.draft();
         QVERIFY(p.select(u"Ocean"_s));
         QCOMPARE(p.tabs()->rowCount(), 1);
-        QVERIFY(p.view()->isEmpty());
+        QVERIFY((p.view()->isEmpty() || p.view()->isStartPage()));
         QVERIFY(p.downloads() != firstDownloads);
         QVERIFY(p.open(m_server.address(u"volcano.html"_s)));
         QVERIFY(p.shows(u"Volcanoes"_s));
@@ -1055,7 +1055,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(firstTabs->rowCount(), 2, patience);
         QCOMPARE(p.tabs()->rowCount(), 1);
         QCOMPARE(p.view(), second.data());
-        QVERIFY(second->isEmpty());
+        QVERIFY(second->isEmpty() || second->isStartPage());
         QVERIFY(p.select(u"Volcano"_s));
         QVERIFY(p.shows(u"Volcanoes"_s));
         QCOMPARE(p.view()->context(), p.backend.context(p.controller().selected()));

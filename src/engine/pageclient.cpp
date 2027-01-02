@@ -373,11 +373,20 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame
 }
 
 CefRefPtr<CefResourceRequestHandler>
-PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+PageClient::GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                                       CefRefPtr<CefRequest> request, bool isNavigation, bool,
-                                      const CefString &, bool &disableDefault)
+                                      const CefString &initiator, bool &disableDefault)
 {
     const QUrl address(toQString(request->GetURL()));
+    if (StartPage::isNear(address)) {
+        // Its origin is its own, and so has no name.
+        const bool isOfPage = frame && frame->IsMain() && toQString(initiator) == u"null";
+        return m_answers->startPageHandler(address,
+                                           request->GetResourceType() == RT_MAIN_FRAME
+                                                   ? StartPage::Asker::View
+                                                   : isOfPage ? StartPage::Asker::Page
+                                                              : StartPage::Asker::Other);
+    }
     // Alloy doesn't call it a navigation when the kid comes back to one of Wakaba's own pages.
     const bool isPage = request->GetResourceType() == RT_MAIN_FRAME
             && (isNavigation || OwnPages::isOwnAddress(address));

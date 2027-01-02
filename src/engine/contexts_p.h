@@ -6,6 +6,7 @@
 #include "contexts.h"
 #include "listswatcher.h"
 #include "sitegate.h"
+#include "startpage.h"
 
 #include "include/cef_request_context.h"
 
@@ -26,6 +27,8 @@ struct BrowsingContext::Native
     OpenPages *pages = nullptr;
     // Shared with the pages, which can be closed later.
     std::shared_ptr<SiteGate> sites = std::make_shared<SiteGate>();
+    // Shared in the same way.
+    std::shared_ptr<StartPage> startPage = std::make_shared<StartPage>();
     // Empty where nobody needs to know.
     std::function<void()> activity;
     std::function<void()> pageChange;

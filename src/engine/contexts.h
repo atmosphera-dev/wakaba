@@ -5,6 +5,7 @@
 
 #include "siterules.h"
 
+#include <QByteArray>
 #include <QObject>
 #include <QtQmlIntegration/qqmlintegration.h>
 
@@ -25,6 +26,8 @@ class BrowsingContext : public QObject
     Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged)
     // Ads and trackers are not blocked, because the lists for that are missing or damaged.
     Q_PROPERTY(bool unprotected READ isUnprotected NOTIFY unprotectedChanged)
+    // Whether a new tab begins with a page here; see StartPage.
+    Q_PROPERTY(bool startPage READ hasStartPage NOTIFY startPageChanged)
 
 public:
     struct Native;
@@ -55,6 +58,11 @@ public:
     // Which sites open here, from now on and in the pages that are open already.
     void setSites(const SiteLists &sites);
 
+    // The page that a new tab begins with: as it comes, and what was saved instead of it.
+    void setUsualStartPage(const QByteArray &html, const QByteArray &picture);
+    void setSavedStartPage(const QByteArray &html);
+    bool hasStartPage() const;
+
     bool isReady() const;
     bool isUnprotected() const;
     const Native &native() const;
@@ -63,6 +71,8 @@ signals:
     void readyChanged();
     void unprotectedChanged();
     void sitesChanged();
+    // It is there now, or it is another one.
+    void startPageChanged();
 
 private:
     void watchLists();

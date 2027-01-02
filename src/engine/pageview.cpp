@@ -143,6 +143,9 @@ struct PageView::Private
     bool goneOn = false;
 
     QString shownAddress;
+    // Whether the page that is there is the start page, and the same for isStartPage().
+    bool isAtStart = false;
+    bool startPage = false;
     QString title;
     PageClient::Loading loading;
 
@@ -252,6 +255,7 @@ struct PageView::Private
     void setPage(bool isExpected, bool isThere);
     void endLoading();
     void updateEmpty();
+    void updateStartPage();
     void load();
     void navigate(const QUrl &destination);
     enum class Past { Closed, Refused };
@@ -325,7 +329,7 @@ void PageView::Private::openWhenPossible()
 
 void PageView::Private::makeClient()
 {
-    ownPages.setSites(context->native().sites);
+    ownPages.setSites(context->native().sites, context->native().startPage);
     client = new PageClient(callbacks(),
                             {handlerFor(&dialogs), handlerFor(&target), handlerFor(&files)},
                             context->native().pages, ownPages.answers());
@@ -518,7 +522,9 @@ void PageView::Private::setShownAddress(const QString &shown)
     // The address row is about the site, and not about where Wakaba says that it doesn't open.
     const QUrl address(shown);
     shownAddress = OwnPages::isForSites(address) ? shown : OwnPages::addressToShow(address);
+    isAtStart = address == StartPage::address();
     emit q->shownAddressChanged();
+    updateStartPage();
 }
 
 void PageView::Private::setPendingAddress(const QUrl &destination)
@@ -535,6 +541,7 @@ void PageView::Private::setPage(bool isExpected, bool isThere)
     const bool changed = std::exchange(expecting, isExpected) != isExpected;
     hasPage = isThere;
     updateEmpty();
+    updateStartPage();
     if (changed)
         emit q->loadingChanged();
 }
@@ -555,6 +562,13 @@ void PageView::Private::updateEmpty()
     const bool isEmpty = !expecting && !hasPage && !stopped && !ownPages.isEngineMessage();
     if (std::exchange(empty, isEmpty) != isEmpty)
         emit q->emptyChanged();
+}
+
+void PageView::Private::updateStartPage()
+{
+    const bool is = expecting ? wanted == StartPage::address() : hasPage && isAtStart;
+    if (std::exchange(startPage, is) != is)
+        emit q->startPageChanged();
 }
 
 void PageView::Private::load()
@@ -752,6 +766,7 @@ void PageView::Private::forget(bool requested)
     processGone = false;
     firstPage.clear();
     shownAddress.clear();
+    isAtStart = false;
     title.clear();
     loading = {};
     setPage(false, false);
@@ -1039,6 +1054,25 @@ void PageView::setDownloads(DownloadList *downloads)
 bool PageView::isEmpty() const
 {
     return d->empty;
+}
+
+bool PageView::isStartPage() const
+{
+    return d->startPage;
+}
+
+void PageView::openStartPage()
+{
+    if (d->retired || !d->context || !d->context->hasStartPage())
+        return;
+    if (!d->address.isEmpty()) {
+        d->address.clear();
+        emit addressChanged();
+    }
+    // In an empty view nobody has gone on with it: what was agreed about closing still counts.
+    const bool hadGoneOn = d->goneOn || !d->empty;
+    d->go(StartPage::address());
+    d->goneOn = hadGoneOn;
 }
 
 bool PageView::isStopped() const

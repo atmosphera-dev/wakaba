@@ -30,6 +30,7 @@ qt_add_qml_module(wakaba_app
         profileholders.cpp profileholders.h
         standin.cpp standin.h
         startaddress.cpp startaddress.h
+        startpages.cpp startpages.h
         startwakaba.h startwakaba_linux.cpp
         untiltheend.cpp untiltheend.h
         windowentries.cpp windowentries.h
@@ -53,6 +54,7 @@ target_include_directories(wakaba_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wakaba_app
     PUBLIC wakaba_core wakaba_engine wakaba_engineplugin wakaba_ui wakaba_uiplugin wakaba_page
         wakaba_window wakaba_windowplugin Qt6::DBus Qt6::Network
+    PRIVATE wakaba_local
 )
 
 # What "About" says. The commit is looked up at every build.

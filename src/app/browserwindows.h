@@ -10,6 +10,7 @@
 #include "openentries.h"
 #include "profileholders.h"
 #include "profilesessions.h"
+#include "startpages.h"
 #include "startaddress.h"
 
 #include <QPointer>
@@ -98,6 +99,7 @@ private:
     ProfileHolders m_holders;
     EntryClosing m_closing;
     ComputerSettings m_computer;
+    StartPages m_startPages;
     QQmlEngine m_qml;
     Forgetting m_forgetting;
     QQmlComponent m_component;

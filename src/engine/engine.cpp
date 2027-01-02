@@ -97,6 +97,7 @@ public:
     void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override
     {
         OwnPages::registerScheme(registrar);
+        StartPage::registerScheme(registrar);
     }
 
     void OnRegisterCustomPreferences(cef_preferences_type_t type,
@@ -134,6 +135,7 @@ public:
     void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override
     {
         OwnPages::registerScheme(registrar);
+        StartPage::registerScheme(registrar);
     }
 
 private:

@@ -87,6 +87,12 @@ public:
     {
         return window->window()->property("view").value<PageView *>();
     }
+    // Nothing was opened yet: there is no page, or the one that new tabs of a profile begin with.
+    static bool hasNewTab(const BrowserWindow *window)
+    {
+        const PageView *view = pageOf(window);
+        return view && (view->isEmpty() || view->isStartPage());
+    }
     static WindowTabs *tabsOf(const BrowserWindow *window)
     {
         return window->window()->property("tabs").value<WindowTabs *>();

@@ -23,6 +23,7 @@ qt_add_resources(wakaba_local wakaba_local_pages
         pages/no-such-place.html
         pages/not-an-address.html
         pages/not-safe.html
+        pages/start.html
         pages/stopped.html
         pages/style.css
         "${mark}"

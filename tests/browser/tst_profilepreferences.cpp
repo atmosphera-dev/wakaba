@@ -24,6 +24,7 @@ public:
                   {u"wakaba.show_source"_s, u"shown"_s},
                   {u"wakaba.home_domains"_s, u"off"_s},
                   {u"wakaba.connector_lines"_s, u"shown"_s},
+                  {u"wakaba.start_page"_s, u""_s},
                   {u"wakaba.site_lists"_s, siteListsToText({})}};
     }
 
@@ -76,6 +77,7 @@ ProfileSettings changed()
     settings.showSource = false;
     settings.homeDomains = true;
     settings.connectorLines = false;
+    settings.startPage = u"<h1>B\u00fccher & \U0001f30b</h1>\n"_s;
     settings.sites.block(u"youtube.com"_s);
     settings.sites.allow(u"classroom.google.com"_s);
     return settings;

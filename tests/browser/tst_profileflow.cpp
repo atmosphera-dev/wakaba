@@ -128,7 +128,7 @@ private slots:
         QVERIFY(create(u"caf\u00e9-profile-test"_s));
         QCOMPARE(controller()->handle(), u"Volcano"_s);
         QCOMPARE(tabs()->rowCount(), 1);
-        QVERIFY(view()->isEmpty());
+        QVERIFY(view()->isStartPage() || view()->isEmpty());
         QCOMPARE(view()->context(), m_engine.profiles()->context(controller()->selected()));
         const QUuid id = controller()->selected();
         const EntryId entry = m_opened->entries()->selectedEntry();
@@ -144,7 +144,7 @@ private slots:
         QVERIFY(waitFor([&] { return !controller()->isLocked() && view() && tabs(); }));
         QCOMPARE(controller()->selected(), id);
         QCOMPARE(tabs()->rowCount(), 1);
-        QVERIFY(view()->isEmpty());
+        QVERIFY(view()->isStartPage() || view()->isEmpty());
         QVERIFY(m_opened->entries()->selectedEntry() != entry);
     }
 

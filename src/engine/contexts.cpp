@@ -51,6 +51,8 @@ BrowsingContext::~BrowsingContext()
 {
     if (d->handler)
         d->handler->release();
+    // Pages that are still closing share it.
+    d->startPage->clear();
 }
 
 void BrowsingContext::open()
@@ -96,6 +98,23 @@ void BrowsingContext::setSites(const SiteLists &sites)
 {
     d->sites->setLists(sites);
     emit sitesChanged();
+}
+
+void BrowsingContext::setUsualStartPage(const QByteArray &html, const QByteArray &picture)
+{
+    if (d->startPage->setUsual(html, picture))
+        emit startPageChanged();
+}
+
+void BrowsingContext::setSavedStartPage(const QByteArray &html)
+{
+    if (d->startPage->setSaved(html))
+        emit startPageChanged();
+}
+
+bool BrowsingContext::hasStartPage() const
+{
+    return d->startPage->exists();
 }
 
 bool BrowsingContext::isReady() const

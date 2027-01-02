@@ -6,6 +6,7 @@
 #include "localpage.h"
 #include "otherplaces.h"
 #include "sitegate.h"
+#include "startpage.h"
 
 #include "include/cef_request_handler.h"
 #include "include/cef_scheme.h"
@@ -34,8 +35,9 @@ class OwnPageAnswers : public CefBaseRefCounted
 {
 public:
     // Without lists of sites everything opens.
-    explicit OwnPageAnswers(std::shared_ptr<const SiteGate> sites = std::make_shared<SiteGate>())
-        : m_sites(std::move(sites))
+    explicit OwnPageAnswers(std::shared_ptr<const SiteGate> sites = std::make_shared<SiteGate>(),
+                            std::shared_ptr<const StartPage> startPage = nullptr)
+        : m_sites(std::move(sites)), m_startPage(std::move(startPage))
     {
     }
 
@@ -67,9 +69,15 @@ public:
     // Null when the site itself should answer. Called on Alloy's IO thread. A site that may not
     // be shown never does, whatever was expected: requests can come out of order.
     CefRefPtr<CefResourceRequestHandler> handlerFor(const QUrl &address);
+    // The same for the page that a new tab begins with, and the files beside it.
+    CefRefPtr<CefResourceRequestHandler> startPageHandler(const QUrl &address,
+                                                          StartPage::Asker asker);
+    // The view has this page now.
+    void pageArrived(const QUrl &address);
 
 private:
     const std::shared_ptr<const SiteGate> m_sites;
+    const std::shared_ptr<const StartPage> m_startPage;
     mutable QMutex m_mutex;
     Offer m_offer;
     // The last one of these pages that was answered, and why.
@@ -77,6 +85,8 @@ private:
     SiteAnswer m_refusal = SiteAnswer::Opens;
     QByteArray m_html;
     QUrl m_redirect;
+    // Whether the view has the page that a new tab begins with, or just asked for it.
+    bool m_atStart = false;
 
     IMPLEMENT_REFCOUNTING(OwnPageAnswers);
 };
@@ -133,8 +143,9 @@ public:
     static QUrl closedAddress(const QUrl &site);
     static std::optional<QUrl> closedSite(const QUrl &address);
 
-    // The lists of sites that count, before the view goes anywhere.
-    void setSites(std::shared_ptr<const SiteGate> sites);
+    // The lists of sites that count and the start page, before the view goes anywhere.
+    void setSites(std::shared_ptr<const SiteGate> sites,
+                  std::shared_ptr<const StartPage> startPage = nullptr);
     // Whether it is at an address that only Wakaba can answer; see registerScheme().
     static bool isOwnAddress(const QUrl &address);
     // What people see of an address, or of the title that the engine makes of one: nothing of

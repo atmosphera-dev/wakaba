@@ -36,6 +36,10 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
       m_holders(m_entries, m_sessions, *engine->profiles(), *engine->profiles()),
       m_closing(m_entries, m_holders, m_sessions),
       m_computer(profileDirectory),
+      m_startPages(m_sessions,
+                   [backend = engine->profiles()](const QUuid &profile) {
+                       return backend->context(profile);
+                   }),
       m_forgetting(m_entries, m_qml),
       m_component(&m_qml, "Wakaba", "BrowserWindow"),
       m_settings(*engine->profiles()),
@@ -46,6 +50,8 @@ BrowserWindows::BrowserWindows(Engine *engine, const QString &profileDirectory, 
             &ProfileSessions::backendLocked);
     connect(backend, &AlloyProfileBackend::changesLost, &m_sessions,
             &ProfileSessions::noteChangesLost);
+    // Before a window shows it.
+    connect(backend, &AlloyProfileBackend::contextChanged, &m_startPages, &StartPages::update);
     connect(backend, &AlloyProfileBackend::contextChanged, &m_holders,
             &ProfileHolders::contextChanged);
     // The kid turns away from Wakaba, perhaps to end the session.

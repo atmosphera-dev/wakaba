@@ -37,6 +37,9 @@ OTHER = "deep-ocean.localhost"
 COOKIE = "obsidiancookie"
 STORED = "basaltstorage"
 TEXT = "The mountain opened at dawn"
+# What somebody wrote on the page that new tabs begin with.
+START_TEXT = "Gneiss garden diary"
+START_PAGE = f"<!doctype html><h1>{START_TEXT}</h1>"
 PATIENCE = 60
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>Lava diary</title>
@@ -481,7 +484,7 @@ class Profiles(unittest.TestCase):
         self.assertLess(abs(visited[SITE] / 1000 - time.time()), 60)
         wakaba.send("set", name="school", time="4h", withComputer=False, popupNotice=False,
                     showSource=False, homeDomains=True, connectorLines=False,
-                    blocked=[BLOCKED], allowed=[ALLOWED, SITE])
+                    startPage=START_PAGE, blocked=[BLOCKED], allowed=[ALLOWED, SITE])
         self.assertTrue(wakaba.wait("set")["ok"])
         self.search_everything("unlocked")
         self.assertEqual(wakaba.stop(), 0)
@@ -498,7 +501,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(wakaba.wait("settings"), {
             "event": "settings", "ok": True, "time": "4h", "withComputer": False,
             "popupNotice": False, "showSource": False, "homeDomains": True,
-            "connectorLines": False, "blocked": [BLOCKED], "allowed": [ALLOWED, SITE]})
+            "connectorLines": False, "startPage": START_PAGE, "blocked": [BLOCKED], "allowed": [ALLOWED, SITE]})
         self.assertEqual(self.records(wakaba, "school"), visited)
         self.assertEqual(wakaba.stop(), 0)
 
@@ -749,7 +752,7 @@ class Profiles(unittest.TestCase):
         self.assertGreater(len(files), 5)
         searched = [SITE, "volcano-school", COOKIE, STORED, TEXT, "Lava diary", "pumice",
                     "auto_lock", "wakaba.", "popup_notice", "lock_with_computer", "hidden",
-                    "site_lists", "home_domains", "connector_lines",
+                    "site_lists", "home_domains", "connector_lines", "start_page", START_TEXT,
                     BLOCKED, ALLOWED, PASSWORD, WRONG]
         found = {text: places for text in searched if (places := self.search_files(text))}
         report(check=2, when=when, files=len(files), bytes=sum(map(len, files.values())),
