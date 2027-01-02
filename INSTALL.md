@@ -61,7 +61,8 @@ Then [put it in place](#put-it-in-place).
 
 ## From source
 
-Get the source with `git`, and go into its folder:
+Get the source with `git`, which `sudo pacman -S --needed git` or `sudo apt-get install git`
+installs if it is missing, and go into its folder:
 
 ```sh
 git clone https://github.com/atmosphera-dev/wakaba.git
