@@ -32,6 +32,9 @@ class PageView : public QQuickItem
     Q_PROPERTY(QUrl address READ address WRITE setAddress NOTIFY addressChanged)
     // Whether there is no page and none on its way, as in a new tab.
     Q_PROPERTY(bool empty READ isEmpty NOTIFY emptyChanged)
+    // Whether it is the page that a new tab begins with, or that one is on its way. It has no
+    // address to show.
+    Q_PROPERTY(bool startPage READ isStartPage NOTIFY startPageChanged)
     // Where the page can offer downloads while the user is on it. Without it they are
     // refused.
     Q_PROPERTY(wakaba::DownloadList *downloads READ downloads WRITE setDownloads NOTIFY
@@ -78,6 +81,7 @@ public:
     void setDownloads(DownloadList *downloads);
 
     bool isEmpty() const;
+    bool isStartPage() const;
     bool isStopped() const;
 
     bool isAwake() const;
@@ -108,6 +112,8 @@ public:
     // Takes the page that another one wants to open; see popupAsked(). It keeps its link to
     // that page. Only for a view that never had a page, in the same context.
     void adopt(const PopupRequest &request);
+    // Goes to the page that a new tab begins with, where there is one; see BrowsingContext.
+    Q_INVOKABLE void openStartPage();
     // Shows that what was typed is not an address.
     Q_INVOKABLE void showNotAnAddress();
     Q_INVOKABLE void reload();
@@ -142,6 +148,7 @@ signals:
     void contextChanged();
     void addressChanged();
     void emptyChanged();
+    void startPageChanged();
     void downloadsChanged();
     void stoppedChanged();
     void awakeChanged();

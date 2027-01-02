@@ -26,6 +26,8 @@ struct ProfileSettings
     bool homeDomains = false;
     // The line between an element and its source.
     bool connectorLines = true;
+    // The page that a new tab begins with, as HTML. Empty for the one that comes with Wakaba.
+    QString startPage;
     // The sites that never open in this profile, and those that do when no others may.
     SiteLists sites;
 

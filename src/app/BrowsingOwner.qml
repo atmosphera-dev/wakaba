@@ -88,6 +88,7 @@ FocusScope {
         surface = nextSurface
         surface.sourceClosed = sourceClosed
         restorePlace()
+        Qt.callLater(beginAtStart)
     }
     function beginWithSource(shown: bool) {
         sourceClosed = !shown
@@ -108,7 +109,7 @@ FocusScope {
         if (current.asking) {
             surface.showPage()
             current.takeFocus()
-        } else if (view.empty) {
+        } else if (view.empty || view.startPage) {
             surface.focusAddress(Qt.OtherFocusReason)
         } else if (!(Window.window?.activeFocusItem as FlatButton)?.visualFocus) {
             current.takeFocus()
@@ -134,6 +135,7 @@ FocusScope {
         current = next
         restorePlace()
         openPending()
+        Qt.callLater(beginAtStart)
     }
     function open(address: url, otherAddress: url) {
         if (retired)
@@ -172,7 +174,8 @@ FocusScope {
     // What waited for this place, or comes from another one. It needs no new tab if there is
     // only an unused one.
     function openLink(address: url, otherAddress: url, text: string, started: real) {
-        const isUnused = current && tabList.rowCount() === 1 && view.empty && !current.draft
+        const isUnused = current && tabList.rowCount() === 1
+                         && (view.empty || view.startPage) && !current.draft
         if (!isUnused) {
             openFromOutside(address, otherAddress, text, started)
             return
@@ -182,6 +185,12 @@ FocusScope {
             openNotAnAddress(text)
         else
             open(address, otherAddress)
+    }
+    // A new tab begins with the start page, in a place that has one. Later, because an address can
+    // follow at once.
+    function beginAtStart() {
+        if (shown && view?.empty && !openingPending)
+            view.openStartPage()
     }
     function openPending() {
         if (!view || !openingPending)
@@ -334,6 +343,13 @@ FocusScope {
 
         interval: 800
         onTriggered: owner.goingToSource = false
+    }
+    Connections {
+        target: owner.admittedContext
+
+        function onStartPageChanged() {
+            Qt.callLater(owner.beginAtStart)
+        }
     }
     Connections {
         target: owner.view

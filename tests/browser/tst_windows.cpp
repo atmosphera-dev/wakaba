@@ -9,6 +9,7 @@
 
 #include "idtext.h"
 #include "profilesettingseditor.h"
+#include "siterecordsmodel.h"
 #include "testfiles.h"
 
 #include <QAccessible>
@@ -311,7 +312,7 @@ private slots:
             QTRY_COMPARE(second->entries()->profile(), m_home);
             // Tabs are not shared, only what the profile remembers.
             QCOMPARE(Program::tabsOf(second)->rowCount(), 1);
-            QVERIFY(Program::pageOf(second)->isEmpty());
+            QVERIFY(Program::hasNewTab(second));
         }
         QVERIFY(Program::choose(window, u"No profile"_s));
         QVERIFY(Program::choose(window, u"home"_s));
@@ -341,7 +342,7 @@ private slots:
         QTRY_VERIFY(second->entries()->profile() == m_home && Program::pageOf(second));
         QVERIFY(passwordInputs(second->window()).isEmpty());
         QCOMPARE(Program::tabsOf(second)->rowCount(), 1);
-        QVERIFY(Program::pageOf(second)->isEmpty());
+        QVERIFY(Program::hasNewTab(second));
         QCOMPARE(cookies(second), u"stone=lava"_s);
     }
 
@@ -390,7 +391,7 @@ private slots:
         QTRY_COMPARE(window->entries()->kind(), WindowEntries::NoProfile);
         QTRY_VERIFY(!page);
         QVERIFY(window->window()->isVisible());
-        QVERIFY(Program::pageOf(window)->isEmpty());
+        QVERIFY(Program::hasNewTab(window));
         if (second) {
             QTest::qWait(500);
             QVERIFY(p.isUnlocked(m_home));
@@ -424,7 +425,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(places(window) == left, Program::profilePatience);
         for (const BrowserWindow *shown : {window, second}) {
             QCOMPARE(shown->entries()->kind(), WindowEntries::NoProfile);
-            QTRY_VERIFY(Program::pageOf(shown) && Program::pageOf(shown)->isEmpty());
+            QTRY_VERIFY(Program::hasNewTab(shown));
             QCOMPARE(places(shown), left);
             QVERIFY(!Window(shown->window()).itemWith("text", u"Profile settings"_s));
         }
@@ -819,7 +820,7 @@ private slots:
         QTest::keyClick(window->window(), Qt::Key_W, Qt::ControlModifier);
         QTRY_VERIFY_WITH_TIMEOUT(Program::tabsOf(window)->activeTab() != tab, patience);
         QTRY_COMPARE(Program::tabsOf(window)->rowCount(), 1);
-        QTRY_VERIFY(Program::pageOf(window)->isEmpty());
+        QTRY_VERIFY(Program::hasNewTab(window));
         QCOMPARE(Program::pageOf(window)->context(), context.data());
         QVERIFY(window->window()->isVisible());
         QCOMPARE(int(window->entries()->kind()), kind);
@@ -838,7 +839,7 @@ private slots:
         BrowserWindow *second = openAnother(window);
         QVERIFY(second);
         QCOMPARE(int(second->entries()->kind()), kind);
-        QTRY_VERIFY(Program::pageOf(second) && Program::pageOf(second)->isEmpty());
+        QTRY_VERIFY(Program::hasNewTab(second));
         for (const BrowserWindow *one : {window, second})
             QTRY_VERIFY(Program::pageOf(one)->context());
         QCOMPARE(Program::pageOf(second)->context() == Program::pageOf(window)->context(),
@@ -1127,6 +1128,154 @@ private slots:
         QVERIFY(asksFor(guest, plain));
     }
 
+    // The page that a new tab of a profile begins with.
+    void startPage()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window) && Program::unlock(window));
+        const auto isThere = [](const BrowserWindow *shown) {
+            return waitFor([&] {
+                const PageView *view = Program::pageOf(shown);
+                return view && view->isStartPage() && !view->isLoading();
+            });
+        };
+        // What the page says about itself.
+        const auto says = [](const BrowserWindow *shown, const QString &script,
+                             const QString &expected) {
+            PageView *view = Program::pageOf(shown);
+            run(view, u"Promise.resolve(%1).then(said => document.title = said)"_s.arg(script));
+            const bool isRight = waitFor([&] { return view->title() == expected; });
+            if (!isRight)
+                qWarning() << "The page says" << view->title();
+            return isRight;
+        };
+        const QString heading = u"document.querySelector('h1').textContent"_s;
+        QVERIFY(isThere(window));
+        PageView *view = Program::pageOf(window);
+        QCOMPARE(view->title(), u"New tab"_s);
+        QCOMPARE(view->shownAddress(), QString());
+        QCOMPARE(addressText(window), QString());
+        QVERIFY(window->window()->activeFocusItem()->inherits("QQuickTextField"));
+        QVERIFY(!view->isOwnPage() && !view->isEmpty() && !view->canGoBack());
+        QVERIFY(says(window, heading, u"home is unlocked"_s));
+        QVERIFY(says(window,
+                     u"document.fonts.ready.then(fonts => [...fonts].map(font => font.status) + ' '"
+                     " + document.images[0].naturalWidth)"_s,
+                     u"loaded,loaded 140"_s));
+
+        // No script runs in it, and nothing comes from elsewhere.
+        p.server.clear();
+        run(view,
+            u"document.title = 'quiet';"
+            "document.body.insertAdjacentHTML('beforeend',"
+            " `<img src=x onerror=\"document.title = 'loud'\"><img src=\"%1\">`);"
+            "const script = document.createElement('script');"
+            "script.textContent = \"document.title = 'loud'\"; document.body.append(script);"
+            "fetch('%1').catch(() => {})"_s.arg(server(u"picture.png"_s)));
+        QTest::qWait(700);
+        QCOMPARE(view->title(), u"quiet"_s);
+        QCOMPARE(p.server.requests(), QStringList());
+
+        // Links lead from it as from any page, and Back leads to it.
+        run(view,
+            u"const link = document.createElement('a'); link.href = '%1';"
+            "document.body.append(link); link.click()"_s.arg(server(u"volcano.html"_s)));
+        QVERIFY(waitFor([&] { return view->title() == u"Volcanoes" && !view->isLoading(); }));
+        QVERIFY(!view->isStartPage());
+        QCOMPARE(p.server.referrers().value(0), QString());
+
+        // No site can show it, lead to it or read it.
+        const int tabs = Program::tabsOf(window)->rowCount();
+        QVERIFY(says(
+                window,
+                u"(async () => {"
+                " const image = await new Promise(done => { const image = new Image;"
+                "  image.onload = () => done('shown'); image.onerror = () => done('hidden');"
+                "  image.src = 'page://start/picture.png'; });"
+                " const text = await fetch('page://start/').then(() => 'read', () => 'closed');"
+                " const frame = document.createElement('iframe'); frame.src = 'page://start/';"
+                " document.body.append(frame);"
+                " const link = document.createElement('a'); link.href = 'page://start/';"
+                " document.body.append(link); link.click(); window.open('page://start/');"
+                " await new Promise(done => setTimeout(done, 500)); location = 'page://start/';"
+                " await new Promise(done => setTimeout(done, 500));"
+                " return image + ' ' + text })()"_s,
+                u"hidden closed"_s));
+        QVERIFY(!view->isStartPage());
+        QCOMPARE(Program::tabsOf(window)->rowCount(), tabs);
+
+        QVERIFY(Program::use(window));
+        QTest::keyClick(window->window(), Qt::Key_Left, Qt::AltModifier);
+        QVERIFY(isThere(window));
+        QCOMPARE(addressText(window), QString());
+
+        // Guest and No profile have none.
+        BrowserWindow *guest = openPlace(EntryKind::Guest);
+        QVERIFY(guest && Program::use(guest));
+        QTest::keyClick(guest->window(), Qt::Key_T, Qt::ControlModifier);
+        QTest::qWait(300);
+        QVERIFY(Program::pageOf(guest)->isEmpty() && !Program::pageOf(guest)->isStartPage());
+    }
+
+    void startPageWithoutARecord()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window) && Program::unlock(window));
+        QVERIFY(waitFor([&] { return Program::pageOf(window)->title() == u"New tab"; }));
+        SiteRecordsModel *records =
+                p.windows->holders()->recordsOf(window->entries()->selectedEntry());
+        QVERIFY(records);
+        QVERIFY(p.open(window, u"volcano.html"_s, u"Volcanoes"_s));
+        records->setActive(true);
+        // Only the site has one.
+        QTRY_COMPARE_WITH_TIMEOUT(records->rowCount(), 1, patience);
+        QCOMPARE(records->index(0, 0).data(SiteRecordsModel::Site).toString(), u"127.0.0.1"_s);
+    }
+
+    // It follows the handle as long as nobody has saved another one. That one stays in the profile.
+    void savedStartPage()
+    {
+        Program &p = *m_program;
+        BrowserWindow *window = p.windows->open(EntryKind::Profile, m_home);
+        QVERIFY(Program::isShown(window) && Program::unlock(window));
+        const auto begins = [&](const QString &heading) {
+            QTest::keyClick(window->window(), Qt::Key_T, Qt::ControlModifier);
+            return waitFor([&] {
+                PageView *view = Program::pageOf(window);
+                if (!view || !view->isStartPage() || view->isLoading())
+                    return false;
+                run(view, u"document.title = document.querySelector('h1').textContent"_s);
+                return view->title() == heading;
+            });
+        };
+        QVERIFY(Program::use(window));
+        QVERIFY(begins(u"home is unlocked"_s));
+        QCOMPARE(p.windows->sessions()->registry().setHandle(m_home, u"den"_s),
+                 RegistryResult::Done);
+        QVERIFY(begins(u"den is unlocked"_s));
+
+        ProfileSettings settings = *m_engine.profiles()->settings(m_home);
+        settings.startPage = u"<!doctype html><h1>M\u00fc\U0001f30b</h1>"_s;
+        QVERIFY(m_engine.profiles()->setSettings(m_home, settings));
+        QVERIFY(begins(u"M\u00fc\U0001f30b"_s));
+        QCOMPARE(p.windows->sessions()->registry().setHandle(m_home, u"nest"_s),
+                 RegistryResult::Done);
+        QVERIFY(begins(u"M\u00fc\U0001f30b"_s));
+        QVERIFY(!isWrittenDown(u"M\u00fc\U0001f30b"_s.toUtf8()));
+
+        p.windows->sessions()->lockAll(ProfileSession::LockReason::Kid);
+        QVERIFY(p.allLock());
+        QVERIFY(!isWrittenDown(u"M\u00fc\U0001f30b"_s.toUtf8()));
+        QVERIFY(Program::unlock(window));
+        QVERIFY(begins(u"M\u00fc\U0001f30b"_s));
+        // Another profile has its own.
+        QVERIFY(Program::choose(window, u"school"_s));
+        QVERIFY(Program::unlock(window));
+        QVERIFY(begins(u"school is unlocked"_s));
+    }
+
     // A profile remembers it, in all its windows. In Guest it is the window's.
     void connectorLines()
     {
@@ -1257,7 +1406,7 @@ private slots:
         QVERIFY(Program::pressControl(window, u"Cancel"_s));
         QTRY_COMPARE(passwordInputs(window->window()).size(), 1);
         QVERIFY(Program::unlock(window));
-        QVERIFY(Program::pageOf(window)->isEmpty());
+        QVERIFY(Program::hasNewTab(window));
         QCOMPARE(Program::tabsOf(window)->rowCount(), 1);
     }
 
@@ -1878,9 +2027,9 @@ private slots:
         }
         QVERIFY(Program::choose(window, u"school"_s));
         QVERIFY(Program::unlock(window));
-        QVERIFY(Program::pageOf(window)->isEmpty());
+        QVERIFY(Program::hasNewTab(window));
         QTest::qWait(500);
-        QVERIFY(Program::pageOf(window)->isEmpty());
+        QVERIFY(Program::hasNewTab(window));
         QCOMPARE(p.server.requests(), QStringList());
     }
 

@@ -85,6 +85,7 @@ to update it, and where your data is. To work on Wakaba itself, see
 
 Wakaba is made with [Qt](https://www.qt.io) and
 [Alloy](https://github.com/atmosphera-dev/alloy), an engine from Chromium and Brave.
+[Gumbo](https://codeberg.org/gumbo-parser/gumbo-parser) finds the places in the text of a page.
 
 ## License
 

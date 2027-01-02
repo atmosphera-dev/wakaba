@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -57,6 +58,12 @@ QString localPage(LocalPage page, const LocalPageDetails &details = {});
 
 // The title for the tab, the same as in the page.
 QString localPageTitle(LocalPage page, const LocalPageDetails &details = {});
+
+// The page that a new tab of a profile begins with, as long as nobody has saved another one.
+QString startPage(const QString &handle);
+
+// A font that those pages use, by the name of its file. Empty when there is no such font.
+QByteArray localFont(const QString &name);
 
 // Replaces every {{name}} by its value. The values are not looked through again, so
 // a value can't bring in another one. A name without a value becomes nothing.

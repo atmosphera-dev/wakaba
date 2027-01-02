@@ -33,6 +33,7 @@ qt_add_qml_module(wakaba_engine
         openpages.cpp openpages.h
         otherplaces.h
         ownpages.cpp ownpages.h
+        pageanswers.cpp pageanswers.h
         pageclient.cpp pageclient.h
         pagedialogs.cpp pagedialogs.h
         pagedownloads.cpp pagedownloads.h
@@ -49,6 +50,7 @@ qt_add_qml_module(wakaba_engine
         siteaddress.cpp siteaddress.h
         sitegate.cpp sitegate.h
         siterequests.cpp siterequests.h
+        startpage.cpp startpage.h
 )
 
 set_source_files_properties(engine.cpp PROPERTIES

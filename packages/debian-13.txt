@@ -27,6 +27,9 @@ qt6-wayland
 # Fingers resting on a touchpad
 libwayland-client0
 
+# Finding in the text of a page what was changed in it
+libgumbo3
+
 # Copying and pasting between pages and other programs
 libglib2.0-0t64
 libxcb-res0

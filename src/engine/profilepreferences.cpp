@@ -15,6 +15,7 @@ constexpr auto popupNotice = "wakaba.popup_notice";
 constexpr auto showSource = "wakaba.show_source";
 constexpr auto homeDomains = "wakaba.home_domains";
 constexpr auto connectorLines = "wakaba.connector_lines";
+constexpr auto startPage = "wakaba.start_page";
 constexpr auto siteLists = "wakaba.site_lists";
 
 constexpr auto shown = "shown";
@@ -30,7 +31,7 @@ struct Preference
 
 // All of them are texts, so that a value written by a later Wakaba can be told apart
 // from one that is missing.
-std::array<Preference, 7> toPreferences(const ProfileSettings &settings)
+std::array<Preference, 8> toPreferences(const ProfileSettings &settings)
 {
     const auto toText = [](bool on) { return QString(QLatin1StringView(on ? shown : hidden)); };
     return {{
@@ -40,6 +41,7 @@ std::array<Preference, 7> toPreferences(const ProfileSettings &settings)
             {showSource, toText(settings.showSource)},
             {homeDomains, QLatin1StringView(settings.homeDomains ? on : off)},
             {connectorLines, toText(settings.connectorLines)},
+            {startPage, settings.startPage},
             {siteLists, siteListsToText(settings.sites)},
     }};
 }
@@ -77,8 +79,9 @@ std::optional<ProfileSettings> read(CefRefPtr<CefPreferenceManager> preferences)
     const auto source = textOf(preferences, showSource);
     const auto home = textOf(preferences, homeDomains);
     const auto lines = textOf(preferences, connectorLines);
+    const auto page = textOf(preferences, startPage);
     const auto sites = textOf(preferences, siteLists);
-    if (!time || !withComputer || !notice || !source || !home || !lines || !sites)
+    if (!time || !withComputer || !notice || !source || !home || !lines || !page || !sites)
         return std::nullopt;
 
     ProfileSettings settings;
@@ -88,6 +91,7 @@ std::optional<ProfileSettings> read(CefRefPtr<CefPreferenceManager> preferences)
     settings.showSource = *source != QLatin1StringView(hidden);
     settings.homeDomains = *home == QLatin1StringView(on);
     settings.connectorLines = *lines != QLatin1StringView(hidden);
+    settings.startPage = *page;
     settings.sites = siteListsFromText(*sites);
     return settings;
 }

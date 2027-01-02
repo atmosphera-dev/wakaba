@@ -148,6 +148,22 @@ QString localPage(LocalPage page, const LocalPageDetails &details)
                           });
 }
 
+QString startPage(const QString &handle)
+{
+    // Without the comment in front, which is about the program.
+    static const QString page = [] {
+        const QString all = QString::fromUtf8(resource(u"pages/start.html"_s));
+        return all.sliced(all.indexOf("<!doctype"_L1));
+    }();
+    return filledTemplate(page, {{u"handle"_s, handle.toHtmlEscaped()}});
+}
+
+QByteArray localFont(const QString &name)
+{
+    static const QStringList fonts{u"WakabaMono.ttf"_s, u"WakabaSans.ttf"_s, u"WakabaSerif.ttf"_s};
+    return fonts.contains(name) ? resource(u"fonts/"_s + name) : QByteArray();
+}
+
 QString localPageTitle(LocalPage page, const LocalPageDetails &details)
 {
     static const QRegularExpression title(u"<title>(.*)</title>"_s);

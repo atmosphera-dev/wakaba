@@ -54,6 +54,7 @@ wakaba_add_browser_test(pumpschedule)
 wakaba_add_browser_test(scriptwatch)
 wakaba_add_browser_test(siteaddress)
 wakaba_add_browser_test(startaddress)
+wakaba_add_browser_test(startpage)
 wakaba_add_browser_test(windowentries)
 wakaba_add_browser_test(windowtabs)
 

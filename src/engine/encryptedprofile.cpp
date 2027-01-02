@@ -450,6 +450,8 @@ bool EncryptedProfile::setSettings(const ProfileSettings &settings)
     const Change change = makeChange(parts);
     if (change == Change::Made && isOther)
         m_context->setSites(settings.sites);
+    if (change == Change::Made)
+        m_context->setSavedStartPage(settings.startPage.toUtf8());
     // Unlocking applies what is saved. Not from inside of this, because whoever asked goes with
     // the pages.
     if (change == Change::Broken)
@@ -627,6 +629,7 @@ void EncryptedProfile::finishContext(int opening, bool creating,
     // Before any page can be opened.
     native->sites = sites;
     sites->setLists(stored->sites);
+    native->startPage->setSaved(stored->startPage.toUtf8());
     m_context = new BrowsingContext(std::move(native), this);
     m_phase = Phase::Open;
     emit contextChanged();

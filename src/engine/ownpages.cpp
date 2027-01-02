@@ -4,6 +4,7 @@
 #include "ownpages.h"
 
 #include "engineaddress.h"
+#include "pageanswers.h"
 
 #include "include/cef_stream.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
@@ -30,25 +31,6 @@ CefResponse::HeaderMap headers()
     };
 }
 
-class Answer : public CefResourceRequestHandler
-{
-public:
-    explicit Answer(QByteArray html) : m_html(std::move(html)) { }
-
-    CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                                     CefRefPtr<CefRequest>) override
-    {
-        // Copies the data.
-        const auto stream = CefStreamReader::CreateForData(m_html.data(), size_t(m_html.size()));
-        return new CefStreamResourceHandler(200, "OK", "text/html", headers(), stream);
-    }
-
-private:
-    QByteArray m_html;
-
-    IMPLEMENT_REFCOUNTING(Answer);
-};
-
 // Says that the page is somewhere else. For the history, the first address was never there.
 class Redirect : public CefResourceRequestHandler
 {
@@ -69,20 +51,6 @@ private:
     const QUrl m_destination;
 
     IMPLEMENT_REFCOUNTING(Redirect);
-};
-
-// Nothing is asked for, and nothing arrives.
-class Refusal : public CefResourceRequestHandler
-{
-public:
-    ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-                                     CefRefPtr<CefRequest>, CefRefPtr<CefCallback>) override
-    {
-        return RV_CANCEL;
-    }
-
-private:
-    IMPLEMENT_REFCOUNTING(Refusal);
 };
 
 QString reasonFor(SiteAnswer refusal)
@@ -239,16 +207,16 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
 {
     // The lists have changed since the view was asked about it.
     if (mayShow(address) != SiteAnswer::Opens)
-        return new Refusal;
+        return refusal();
     const std::optional<QUrl> site = OwnPages::closedSite(address);
-    const SiteAnswer refusal = site ? m_sites->page(*site) : SiteAnswer::Opens;
-    if (site && refusal == SiteAnswer::Opens)
-        return new Refusal;
+    const SiteAnswer answer = site ? m_sites->page(*site) : SiteAnswer::Opens;
+    if (site && answer == SiteAnswer::Opens)
+        return refusal();
     const QMutexLocker lock(&m_mutex);
     if (site) {
         m_closed = address;
-        m_refusal = refusal;
-        return new Answer(closedPage(*site, refusal, m_offer).toUtf8());
+        m_refusal = answer;
+        return answerWith(closedPage(*site, answer, m_offer).toUtf8(), "text/html", headers());
     }
     if (!m_redirect.isEmpty())
         return new Redirect(std::exchange(m_redirect, {}));
@@ -256,8 +224,40 @@ CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::handlerFor(const QUrl &addr
     if (m_html.isEmpty() && isSameDocument(address, OwnPages::notAnAddress()))
         m_html = localPage(LocalPage::NotAnAddress).toUtf8();
     if (m_html.isEmpty())
-        return OwnPages::isOwnAddress(address) ? new Refusal : nullptr;
-    return new Answer(std::exchange(m_html, {}));
+        return OwnPages::isOwnAddress(address) ? refusal() : nullptr;
+    return answerWith(std::exchange(m_html, {}), "text/html", headers());
+}
+
+CefRefPtr<CefResourceRequestHandler> OwnPageAnswers::startPageHandler(const QUrl &address,
+                                                                      StartPage::Asker asker)
+{
+    const QMutexLocker lock(&m_mutex);
+    // Only what is there, or about to be, can be the page itself.
+    if (asker == StartPage::Asker::Page && !m_atStart)
+        asker = StartPage::Asker::Other;
+    const auto file = m_startPage ? m_startPage->fileAt(address, asker) : std::nullopt;
+    if (!file)
+        return refusal();
+    if (asker == StartPage::Asker::View)
+        m_atStart = true;
+    // "sandbox" gives it an origin of its own, and so Alloy keeps no record of it. Scripts are for
+    // Wakaba's own look at the page; the page can have none. Its links work as anywhere.
+    static const CefResponse::HeaderMap headers{
+            {"Content-Security-Policy",
+             "sandbox allow-scripts allow-forms allow-downloads allow-popups "
+             "allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; "
+             "img-src page: data:; font-src page:; base-uri 'none'"},
+            {"Access-Control-Allow-Origin", "null"},
+            {"Referrer-Policy", "no-referrer"},
+            {"Cache-Control", "no-store"},
+    };
+    return answerWith(file->data, file->type, headers);
+}
+
+void OwnPageAnswers::pageArrived(const QUrl &address)
+{
+    const QMutexLocker lock(&m_mutex);
+    m_atStart = address == StartPage::address();
 }
 
 OwnPages::OwnPages(Callbacks callbacks) : m_callbacks(std::move(callbacks)) { }
@@ -314,11 +314,14 @@ QString OwnPages::addressToShow(const QUrl &address)
 {
     if (const std::optional<QUrl> site = siteOf(address))
         return site->toString(QUrl::FullyEncoded);
-    return isOwnAddress(address) ? QString() : address.toString();
+    return isOwnAddress(address) || StartPage::isNear(address) ? QString() : address.toString();
 }
 
 QString OwnPages::titleToShow(const QString &title)
 {
+    // What the engine says for a page without a title.
+    if (StartPage::isNear(QUrl(title)) && !title.contains(u' '))
+        return {};
     // Not a page that is called "Wakaba: a word".
     if (!title.startsWith(scheme + u':') || title.contains(u' '))
         return title;
@@ -326,9 +329,10 @@ QString OwnPages::titleToShow(const QString &title)
     return site ? site->host() : QString();
 }
 
-void OwnPages::setSites(std::shared_ptr<const SiteGate> sites)
+void OwnPages::setSites(std::shared_ptr<const SiteGate> sites,
+                        std::shared_ptr<const StartPage> startPage)
 {
-    m_answers = new OwnPageAnswers(std::move(sites));
+    m_answers = new OwnPageAnswers(std::move(sites), std::move(startPage));
 }
 
 int OwnPages::stepsBack(const QList<QUrl> &history, bool fromHere,
@@ -352,7 +356,8 @@ int OwnPages::stepsBack(const QList<QUrl> &history, bool fromHere,
 
 bool OwnPages::isForSites(const QUrl &address)
 {
-    return !isOwnAddress(address) && address.host() != backHost && address.host() != placeHost;
+    return !isOwnAddress(address) && !StartPage::isNear(address) && address.host() != backHost
+            && address.host() != placeHost;
 }
 
 void OwnPages::setAttempts(const QUrl &first, const QUrl &otherwise)
@@ -496,6 +501,7 @@ bool OwnPages::arrived(const QUrl &address)
     m_newest.reset();
     m_underWay = false;
     giveUp();
+    m_answers->pageArrived(address);
     m_refusal = m_answers->refusalAt(address);
     const bool isOwn = isOwnAddress(address);
     if (!isOwn)

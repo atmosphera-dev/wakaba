@@ -45,6 +45,8 @@ private slots:
     void escapes();
     void offersOtherPlaces();
     void hasNoWayAroundABadCertificate();
+    void startPages();
+    void fonts();
 };
 
 void TestLocalPage::fillsTemplates()
@@ -177,6 +179,28 @@ void TestLocalPage::hasNoWayAroundABadCertificate()
     const QString article = articleOf(localPage(LocalPage::NotSafe, Details));
     QVERIFY(!article.contains(u"<a "_s));
     QVERIFY(!article.contains(u"<button"_s));
+}
+
+void TestLocalPage::startPages()
+{
+    const QString page = startPage(u"<volcano & me>"_s);
+    QVERIFY(page.startsWith(u"<!doctype html>"_s));
+    QVERIFY(page.contains(u"<h1>&lt;volcano &amp; me&gt; is unlocked</h1>"_s));
+    QVERIFY(!page.contains(u"{{"_s) && !page.contains(u"SPDX"_s) && !page.contains(u"<script"_s));
+    // All that it uses is beside it.
+    static const QRegularExpression used(u"(?:src=\"|url\\()([^\")]*)"_s);
+    QStringList files;
+    for (const auto &match : used.globalMatch(page))
+        files << match.captured(1);
+    QCOMPARE(files, QStringList({u"WakabaSans.ttf"_s, u"WakabaSerif.ttf"_s, u"picture.png"_s}));
+}
+
+void TestLocalPage::fonts()
+{
+    QVERIFY(localFont(u"WakabaSans.ttf"_s).size() > 1000);
+    QVERIFY(localFont(u"WakabaSerif.ttf"_s).size() > 1000);
+    for (const QString &name : {u""_s, u"other.ttf"_s, u"../pages/start.html"_s, u"WakabaSans"_s})
+        QVERIFY(localFont(name).isEmpty());
 }
 
 QTEST_APPLESS_MAIN(TestLocalPage)

@@ -27,7 +27,7 @@ Arch Linux, up to date:
 ```sh
 sudo pacman -S --needed zstd qt6-base qt6-declarative qt6-svg qt6-imageformats \
   qt6-wayland glib2 libxcb nss alsa-lib at-spi2-core libcups libxcomposite libxdamage \
-  libxrandr libxkbcommon mesa pango ttf-liberation
+  libxrandr libxkbcommon mesa pango gumbo-parser ttf-liberation
 ```
 
 On Debian 13, `packages/debian-13.txt` in the source lists the packages.
@@ -87,7 +87,7 @@ On Debian 13, with what Wakaba needs to run:
 sudo apt-get install $(grep -v '^#' packages/debian-13.txt) \
   g++ cmake ninja-build pkg-config git zstd python3 ca-certificates \
   qt6-base-dev qt6-declarative-dev libglib2.0-dev libxcb1-dev libxcb-res0-dev \
-  libxcb-xfixes0-dev libwayland-dev libwayland-bin wayland-protocols
+  libxcb-xfixes0-dev libwayland-dev libwayland-bin wayland-protocols libgumbo-dev
 ```
 
 Get the engine and the lists against ads and trackers. Both are checked against `pins.json`.

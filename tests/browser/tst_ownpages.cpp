@@ -3,6 +3,8 @@
 
 #include "ownpages.h"
 
+#include "include/cef_api_hash.h"
+
 #include <QTest>
 
 using namespace wakaba;
@@ -89,6 +91,12 @@ private:
     }
 
 private slots:
+    void initTestCase()
+    {
+        // Answers are made of the engine's values, and those need to know its version.
+        QVERIFY(cef_api_hash(CEF_API_VERSION, 0));
+    }
+
     void problems_data()
     {
         QTest::addColumn<cef_errorcode_t>("problem");
@@ -397,6 +405,54 @@ private slots:
         }
         QCOMPARE(setup.followed.size(), 1);
         QCOMPARE(setup.loaded.size(), 1);
+    }
+
+    // The page that a new tab begins with. Only Wakaba goes there, and from there links lead
+    // anywhere.
+    void startPage()
+    {
+        const QUrl start = StartPage::address();
+        Setup setup;
+        QVERIFY(!setup.pages.allows(start, Source::Page));
+        QVERIFY(!setup.pages.allows(start, Source::Redirect));
+        QVERIFY(setup.pages.allows(start, Source::Wakaba));
+        setup.pages.arrived(start);
+        QVERIFY(!setup.pages.isShown());
+        QVERIFY(setup.pages.allows(m_site, Source::Page));
+        QVERIFY(!OwnPages::isForSites(start));
+        QCOMPARE(OwnPages::addressToShow(start), QString());
+        QCOMPARE(OwnPages::titleToShow(u"page://start"_s), QString());
+        QCOMPARE(OwnPages::titleToShow(u"page://start is its name"_s),
+                 u"page://start is its name"_s);
+        // Back leads there, as to any page.
+        QCOMPARE(OwnPages::stepsBack({start, m_site}, false, [](const QUrl &) { return true; }), 1);
+    }
+
+    // The picture beside the start page is only for the view that is there.
+    void filesOfTheStartPage()
+    {
+        using Asker = StartPage::Asker;
+        const auto start = std::make_shared<StartPage>();
+        start->setUsual("<h1>x</h1>", "picture");
+        const QUrl picture = StartPage::address().resolved(QUrl(u"picture.png"_s));
+        const CefRefPtr<OwnPageAnswers> answers =
+                new OwnPageAnswers(std::make_shared<SiteGate>(), start);
+        const auto gets = [&](const QUrl &address, Asker asker) {
+            return answers->startPageHandler(address, asker)
+                           ->GetResourceHandler(nullptr, nullptr, nullptr)
+                    != nullptr;
+        };
+        QVERIFY(!gets(picture, Asker::Page));
+        QVERIFY(gets(StartPage::address(), Asker::View));
+        QVERIFY(gets(picture, Asker::Page) && !gets(picture, Asker::Other));
+        answers->pageArrived(StartPage::address());
+        QVERIFY(gets(picture, Asker::Page));
+        answers->pageArrived(m_site);
+        QVERIFY(!gets(picture, Asker::Page));
+        // Without a profile there is none.
+        const CefRefPtr<OwnPageAnswers> none = new OwnPageAnswers;
+        QVERIFY(!none->startPageHandler(StartPage::address(), Asker::View)
+                         ->GetResourceHandler(nullptr, nullptr, nullptr));
     }
 
     void linksOfASite()
