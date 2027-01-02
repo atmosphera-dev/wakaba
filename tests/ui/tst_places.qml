@@ -51,6 +51,23 @@ Item {
             mouseClick(named(name))
         }
 
+        function test_iconButtons_data() {
+            return [{ tag: "wide", width: 1440 }, { tag: "narrow", width: 720 }]
+        }
+        function test_iconButtons(data) {
+            open({ width: data.width })
+            for (const place of ["", "Site records", "Settings"]) {
+                if (place)
+                    click(place)
+                for (const name of ["Close school", "Site records"]) {
+                    const button = named(name)
+                    compare(button.text, "")
+                    compare(button.tip, name)
+                    verify(button.glyph !== "")
+                }
+            }
+        }
+
         function test_records() {
             open({})
             click("Site records")
@@ -86,7 +103,8 @@ Item {
             tryCompare(window, "place", PlaceButtons.Place.Settings)
             compare(count(SettingsPage), 1)
             compare(count(LockPage) + count(TabStrip) + count(AddressField) + count(Book), 0)
-            compare(Finder.all(window, (item) => ["Close personal", "Site records"].includes(item.text)).length, 0)
+            compare(Finder.all(window, (item) => ["Close personal", "Site records"]
+                               .includes(item.Accessible.name)).length, 0)
             click("Back to personal")
             compare(count(LockPage), 1)
         }

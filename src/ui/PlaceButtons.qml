@@ -19,13 +19,10 @@ RowLayout {
     property int place: PlaceButtons.Place.None
     property bool showClose: false
     property string closeTarget
-    property real labelRoom
     property bool showRecords: false
     property bool showSettings: false
     property bool showConnector: false
     property bool connectorLines: true
-    // Without their texts.
-    property bool compact: false
 
     signal profileCloseRequested()
     signal recordsRequested()
@@ -43,27 +40,18 @@ RowLayout {
     spacing: 5
 
     FlatButton {
-        id: closeButton
-
-        TextMetrics {
-            id: caption
-            text: closeButton.label
-            font: closeButton.font
-        }
         visible: buttons.showClose
         glyph: "exit"
-        text: buttons.compact || caption.advanceWidth > buttons.labelRoom ? "" : label
         label: qsTr("Close %1").arg(buttons.closeTarget)
-        tip: text === "" ? label : ""
+        tip: label
         onClicked: buttons.profileCloseRequested()
     }
     PlaceButton {
         visible: buttons.showRecords
         current: buttons.place === PlaceButtons.Place.Records
         glyph: "records"
-        text: buttons.compact ? "" : label
         label: qsTr("Site records")
-        tip: buttons.compact ? label : ""
+        tip: label
         onClicked: buttons.recordsRequested()
     }
     FlatButton {

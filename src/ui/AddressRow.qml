@@ -21,8 +21,6 @@ Rectangle {
     property alias showSettings: buttons.showSettings
     property alias showConnector: buttons.showConnector
     property alias connectorLines: buttons.connectorLines
-    // Buttons without their texts.
-    property alias compact: buttons.compact
 
     signal backRequested()
     signal forwardRequested()
@@ -99,7 +97,6 @@ Rectangle {
         }
         PlaceButtons {
             id: buttons
-            labelRoom: row.width / 3
 
             onProfileCloseRequested: row.profileCloseRequested()
             onRecordsRequested: row.recordsRequested()

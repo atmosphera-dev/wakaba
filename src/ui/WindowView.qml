@@ -405,7 +405,6 @@ FocusScope {
                         id: addressRow
 
                         visible: !view.placeShown
-                        compact: view.narrow
                         showConnector: view.hasSettings && view.sides.page && view.sides.source
                         connectorLines: view.connectorLines
                         onConnectorLinesRequested: (shown) => view.connectorLinesRequested(shown)
@@ -431,7 +430,6 @@ FocusScope {
                         visible: view.placeShown
                         backLabel: qsTr("Back")
                         place: view.place
-                        compact: view.narrow
                         showClose: view.canClose && !view.locked
                         closeTarget: view.closeTarget
                         showRecords: view.hasRecords && !view.locked
