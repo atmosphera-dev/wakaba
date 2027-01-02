@@ -323,7 +323,8 @@ Item {
                     { frame: 4 }),
                 row("settings", "sourceProblem", "This can't be saved.", "", { screen: "settings" }),
                 row("settings", "lockProblem", "This can't be saved.", "", { screen: "settings" }),
-                row("settings", "popupProblem", "This can't be saved.", "", { screen: "settings" })
+                row("settings", "popupProblem", "This can't be saved.", "", { screen: "settings" }),
+                row("settings", "homeDomainsProblem", "This can't be saved.", "", { screen: "settings" })
             ]
         }
         function test_messagesKeepTheFocusInSight(data) {
