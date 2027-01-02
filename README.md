@@ -102,5 +102,6 @@ see [LICENSE](LICENSE). Some parts have terms of their own:
 A package also has Alloy and the filter lists in it, with their own licenses. One of the
 lists, the Polish one, is for non-commercial use only.
 
-For any commercial use, replace the profile icons and the logo with others, and look at the
+For any commercial use, replace the profile icons and the logo with others, also in the
+picture at the top, `docs/images/wakaba.webp`, and look at the
 [licenses of the lists](https://github.com/atmosphera-dev/wakaba-lists#licenses).
