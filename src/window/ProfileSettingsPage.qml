@@ -17,6 +17,8 @@ SettingsPage {
     showPopupNotice: controller?.popupNotice ?? true
     lockProblem: controller?.lockProblem ?? ""
     popupProblem: controller?.popupProblem ?? ""
+    homeDomains: controller?.homeDomains ?? false
+    homeDomainsProblem: controller?.homeDomainsProblem ?? ""
     showSource: controller?.showSource ?? true
     sourceProblem: controller?.sourceProblem ?? ""
     enabled: controller?.available ?? false
@@ -59,4 +61,5 @@ SettingsPage {
     onLockWithComputerRequested: (on) => { if (controller) controller.setLockWithComputer(on) }
     onSourceRequested: (shown) => { if (controller) controller.setShowSource(shown) }
     onPopupNoticeRequested: (on) => { if (controller) controller.setPopupNotice(on) }
+    onHomeDomainsRequested: (on) => { if (controller) controller.setHomeDomains(on) }
 }

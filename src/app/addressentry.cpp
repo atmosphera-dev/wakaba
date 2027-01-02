@@ -19,12 +19,20 @@ std::optional<AddressAttempts> webAddress(const QString &text)
     return addressesToTry(*address);
 }
 
-bool AddressEntry::open(const QString &text, PageView *view) const
+bool AddressEntry::open(const QString &text, bool homeDomains, PageView *view) const
 {
     const auto address = webAddress(text);
     if (address)
-        view->open(address->first, address->otherwise);
+        openAttempts(address->first, address->otherwise, homeDomains, view);
     return address.has_value();
+}
+
+void AddressEntry::openAttempts(const QUrl &first, const QUrl &otherwise, bool homeDomains,
+                                PageView *view) const
+{
+    const AddressAttempts asked{.first = first, .otherwise = otherwise};
+    const AddressAttempts attempts = homeDomains ? withHomeDomains(asked) : asked;
+    view->open(attempts.first, attempts.otherwise);
 }
 
 } // namespace wakaba

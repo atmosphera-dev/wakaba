@@ -72,7 +72,8 @@ Item {
             compare(row.Accessible.description, "The source is on. The profile locks after 15 minutes without use.")
             page.showSource = false
             page.lockMinutes = 0
-            compare(row.Accessible.description, "The source is off. The lock timer is off.")
+            page.homeDomains = true
+            compare(row.Accessible.description, "The source is off. The lock timer is off. Support for .home is on.")
             row.forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Return)
             verify(control("Back to profile settings").visualFocus)
@@ -272,6 +273,31 @@ Item {
             verify(page[data.property])
         }
 
+        function test_homeDomains() {
+            open()
+            options()
+            const toggle = control("Support .home local domains")
+            const requests = spyOn("homeDomainsRequested")
+            verify(!page.homeDomains && !toggle.Accessible.checked)
+            toggle.forceActiveFocus(Qt.TabFocusReason)
+            waitForPolish(root.Window.window)
+            mouseClick(toggle)
+            compare(requests.count, 1)
+            compare(requests.signalArguments[0][0], true)
+            // Only a value returned by the profile changes the switch.
+            page.homeDomainsProblem = "Could not save this setting."
+            verify(texts().includes(page.homeDomainsProblem))
+            verify(!toggle.Accessible.checked)
+            page.homeDomainsProblem = ""
+            page.homeDomains = true
+            verify(toggle.Accessible.checked)
+            keyClick(Qt.Key_Space)
+            compare(requests.count, 2)
+            compare(requests.signalArguments[1][0], false)
+            page.homeDomains = false
+            verify(!toggle.Accessible.checked)
+        }
+
         function test_accessibleSwitchUsesTheSettingRequest() {
             open()
             options()
@@ -363,6 +389,9 @@ Item {
 
         function test_withoutProfile() {
             open({ handle: "" })
+            page.homeDomainsProblem = "Could not save this setting."
+            verify(!texts().includes(page.homeDomainsProblem))
+            verify(!texts().includes("Local addresses"))
             verify(!page.global)
             compare(all((item) => item.Accessible.name === "Global settings"
                                   && item instanceof T.AbstractButton).length, 0)
@@ -400,16 +429,17 @@ Item {
             waitForPolish(root.Window.window)
             const switches = all((item) => item instanceof T.AbstractButton
                                            && item.parent.parent instanceof SettingSwitch)
-            compare(switches.length, 3)
-            fuzzyCompare(Finder.centerX(switches[0], page), Finder.centerX(switches[1], page), 0.51)
-            fuzzyCompare(Finder.centerX(switches[1], page), Finder.centerX(switches[2], page), 0.51)
+            compare(switches.length, 4)
+            for (const toggle of switches.slice(1))
+                fuzzyCompare(Finder.centerX(switches[0], page), Finder.centerX(toggle, page), 0.51)
             for (const text of all((item) => item instanceof UiText)) {
                 const place = Finder.placeIn(text, page)
                 verify(!text.truncated, text.text)
                 verify(place.x + text.contentWidth <= page.width + 1, text.text)
             }
             // Everything can be reached.
-            for (const name of ["Never", "Show a notice when a site tries to open another page."]) {
+            for (const name of ["Never", "Show a notice when a site tries to open another page.",
+                                "Support .home local domains"]) {
                 control(name).forceActiveFocus(Qt.TabFocusReason)
                 const place = Finder.placeIn(control(name), page)
                 verify(place.y >= 45 && place.y + place.height <= page.height, name)

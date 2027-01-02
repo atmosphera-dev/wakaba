@@ -251,6 +251,7 @@ public:
             settings.autoLock.withComputer = command["withComputer"_L1].toBool();
             settings.popupNotice = command["popupNotice"_L1].toBool();
             settings.showSource = command["showSource"_L1].toBool(true);
+            settings.homeDomains = command["homeDomains"_L1].toBool();
             for (const QJsonValue &site : command["blocked"_L1].toArray())
                 settings.sites.block(site.toString());
             for (const QJsonValue &site : command["allowed"_L1].toArray())
@@ -413,6 +414,7 @@ private:
               {"withComputer"_L1, settings->autoLock.withComputer},
               {"popupNotice"_L1, settings->popupNotice},
               {"showSource"_L1, settings->showSource},
+              {"homeDomains"_L1, settings->homeDomains},
               {"blocked"_L1, QJsonArray::fromStringList(settings->sites.blocked)},
               {"allowed"_L1, QJsonArray::fromStringList(settings->sites.allowed)}});
     }

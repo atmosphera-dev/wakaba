@@ -13,6 +13,7 @@ BrowsingOwner {
     required property SiteRecordsModel records
     required property ProfileSettingsEditor settings
     required property ComputerSettings computer
+    homeDomains: settings?.homeDomains ?? false
     // Observe this value alone. Other settings must not undo a local menu choice.
     readonly property var sourcePreference: !settings ? computer.showSource
                                             : settings.available ? settings.showSource : null

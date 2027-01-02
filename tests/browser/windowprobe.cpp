@@ -148,7 +148,8 @@ public:
                                QUrl(command["otherwise"_L1].toString()));
         } else if (what == "type"_L1) {
             // What the address row does with a text.
-            AddressEntry().open(command["text"_L1].toString(), view(window));
+            AddressEntry().open(command["text"_L1].toString(), command["homeDomains"_L1].toBool(),
+                                view(window));
         } else if (what == "status"_L1) {
             const auto *page = view(window);
             tell({{"event"_L1, "status"_L1},

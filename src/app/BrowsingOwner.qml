@@ -18,6 +18,8 @@ FocusScope {
     readonly property alias tabs: tabList
     // Whether the kid closed the source here.
     property bool sourceClosed: false
+    // Whether names in .home are computers at home; see AddressEntry.
+    property bool homeDomains: false
     property WindowView surface: null
     readonly property bool shown: surface !== null
     readonly property list<QtObject> notices: [
@@ -163,7 +165,7 @@ FocusScope {
         if (text !== "")
             sayNotAnAddress(page, text)
         else
-            page.view.open(address, otherAddress)
+            AddressEntry.openAttempts(address, otherAddress, homeDomains, page.view)
         if (!tabList.activeAsks() && !tabList.activeStartedAfter(started))
             tabList.choose(tab)
     }
@@ -188,7 +190,7 @@ FocusScope {
         if (pendingText !== "")
             sayNotAnAddress(current, pendingText)
         else
-            view.open(pendingAddress, pendingOtherAddress)
+            AddressEntry.openAttempts(pendingAddress, pendingOtherAddress, homeDomains, view)
         pendingAddress = ""
         pendingOtherAddress = ""
         pendingText = ""
@@ -198,7 +200,7 @@ FocusScope {
     function go(text: string) {
         if (!view)
             return
-        if (AddressEntry.open(text, view)) {
+        if (AddressEntry.open(text, homeDomains, view)) {
             current.takeFocus()
         } else {
             sayNotAnAddress(current, text)
