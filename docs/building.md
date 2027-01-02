@@ -11,9 +11,9 @@ it lists the packages that the build needs, too.
 ## Build
 
 Needs CMake 3.25+, Ninja, a C++20 compiler, Qt 6.8+ (Base, Declarative and the SVG image
-plugin), GLib, libxcb, and two things that `pins.json` names with their checksums: the
-Alloy SDK and the filter lists. `tools/fetch_deps.py` gets them, with Python 3.12+ and the
-`zstd` and `git` commands:
+plugin), GLib, libxcb, Gumbo, and two things that `pins.json` names with their checksums:
+the Alloy SDK and the filter lists. `tools/fetch_deps.py` gets them, with Python 3.12+ and
+the `zstd` and `git` commands:
 
 ```sh
 tools/fetch_deps.py
