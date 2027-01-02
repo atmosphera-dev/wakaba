@@ -4,6 +4,7 @@
 // Tabs, popups and the address field, in the real window with real pages.
 
 #include "browserfortests.h"
+#include "windowfortests.h"
 
 #include "livepage.h"
 #include "pageview.h"
@@ -658,6 +659,35 @@ private slots:
         QTRY_VERIFY(browser->page()->canGoBack());
         browser->key(Qt::Key_Left, Qt::AltModifier);
         QVERIFY(browser->shows(u"Volcanoes"_s));
+    }
+
+    // The engine goes there and says that nobody answers. For Qt it is no address at all.
+    void nameThatQtRefuses_data()
+    {
+        QTest::addColumn<QString>("script");
+        QTest::newRow("link") << u"const link = document.createElement('a'); link.href = '%1';"
+                                 "document.body.append(link); link.click()"_s;
+        QTest::newRow("script") << u"location = '%1'"_s;
+    }
+    void nameThatQtRefuses()
+    {
+        QFETCH(QString, script);
+        const auto browser = open(u"volcano.html"_s, u"Volcanoes"_s);
+        QVERIFY(browser);
+        const QString there = u"http://a!b.localhost/"_s;
+        QVERIFY(!QUrl(there).isValid());
+        run(browser->page(), script.arg(there));
+        QTRY_VERIFY_WITH_TIMEOUT(
+                !browser->page()->isLoading() && browser->page()->isEngineMessage(), patience);
+        QCOMPARE(browser->page()->title(), u"a!b.localhost"_s);
+        browser->page()->reload();
+        QTRY_VERIFY_WITH_TIMEOUT(
+                !browser->page()->isLoading() && browser->page()->isEngineMessage(), patience);
+        // And everything goes on.
+        browser->key(Qt::Key_Left, Qt::AltModifier);
+        QVERIFY(browser->shows(u"Volcanoes"_s));
+        browser->go(typed(u"strict.html"_s));
+        QVERIFY(browser->shows(u"Strict"_s));
     }
 
     void redirectLoop()

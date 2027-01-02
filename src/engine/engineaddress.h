@@ -15,6 +15,9 @@ QUrl engineAddress(const QUrl &address);
 
 // Whether both lead to the same page, or to places in it, however they are written. An address
 // of Wakaba's and one of the engine's are never compared in another way.
+// The engine takes some names that Qt refuses, like "a!b.com", and then tells about them. Such a
+// QUrl has no host: it is never the same as one of ours, and two of them differ only by what else
+// is in them.
 bool isSameDocument(const QUrl &a, const QUrl &b);
 
 } // namespace wakaba

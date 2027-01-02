@@ -56,6 +56,22 @@ private slots:
         QVERIFY(isSameDocument(QUrl::fromEncoded(written), QUrl(address)));
     }
 
+    // Web content can lead there: the engine takes such a name.
+    void nameThatQtRefuses()
+    {
+        const auto told = [](const char *address) { return QUrl::fromEncoded(address); };
+        const QUrl address = told("https://a!b.com/a");
+        QVERIFY(!address.isValid() && !address.isEmpty() && address.toEncoded().isEmpty());
+        QCOMPARE(engineAddress(address), address);
+        QVERIFY(isSameDocument(address, told("https://a!b.com/a#c")));
+        QVERIFY(!isSameDocument(address, told("https://a!b.com/b")));
+        QVERIFY(!isSameDocument(address, told("http://a!b.com/a")));
+        for (const QUrl &ours : {QUrl(u"https://b.com/a"_s), QUrl(u"wakaba:a"_s), QUrl()}) {
+            QVERIFY(!isSameDocument(address, ours));
+            QVERIFY(!isSameDocument(ours, address));
+        }
+    }
+
     void sameDocument_data()
     {
         QTest::addColumn<QUrl>("other");

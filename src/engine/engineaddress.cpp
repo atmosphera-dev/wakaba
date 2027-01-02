@@ -9,11 +9,10 @@ namespace wakaba {
 
 QUrl engineAddress(const QUrl &address)
 {
-    // CEF ends the program when it is asked about nothing.
-    if (address.isEmpty())
-        return address;
+    // Empty also for an address that Qt refuses. CEF may end the program when asked about nothing.
+    const std::string text = address.toEncoded().toStdString();
     CefURLParts parts;
-    if (!CefParseURL(address.toEncoded().toStdString(), parts))
+    if (text.empty() || !CefParseURL(text, parts))
         return address;
     return QUrl::fromEncoded(CefString(&parts.spec).ToString().c_str());
 }
