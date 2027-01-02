@@ -69,6 +69,70 @@ class ProfileFlowMemory(unittest.TestCase):
                 app.process.stdout.close()
                 app.close()
 
+    def test_changed_password_is_not_retained(self):
+        password = "before-caf\u00e9-" + secrets.token_hex(16)
+        following = "after-caf\u00e9-" + secrets.token_hex(16)
+        last = "last-" + secrets.token_hex(16)
+        wrong = "wrong-" + secrets.token_hex(16)
+        with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:
+            root = pathlib.Path(directory)
+            app = support.Wakaba(root, PROBE).ready()
+            try:
+                app.create("school", password)
+                self.change(app, wrong, following)
+                self.assertTrue(app.wait("change ended")["wrong"])
+                self.assert_all_absent(app, (wrong, password, following), "wrong password")
+
+                self.change(app, password, following)
+                ended = app.wait("change ended")
+                self.assertTrue(ended["done"] and not ended["wrong"], ended)
+                self.assert_all_absent(app, (password, following), "changed")
+
+                # It ends before the writing or after it. Both are right, and it is known which.
+                self.change(app, following, last)
+                app.send("lock")
+                app.seen.clear()
+                while not {"change ended", "locked"} <= {event["event"] for event in app.seen}:
+                    app.wait_any()
+                ended = next(e for e in app.seen if e["event"] == "change ended")
+                self.assertTrue(ended["locked"], ended)
+                print(f"locked in the middle, changed: {ended['done']}", flush=True)
+                self.assert_all_absent(app, (following, last), "locked in the middle")
+                right, other = (last, following) if ended["done"] else (following, last)
+                for refused in (password, other):
+                    app.send("unlock", password=support.scrambled(refused))
+                    app.wait("refused")
+                app.send("unlock", password=support.scrambled(right))
+                app.wait("unlocked")
+                for path, content in support.content_of(root).items():
+                    for text in (password, following, last, wrong):
+                        for pattern in support.forms(text).values():
+                            self.assertNotIn(pattern, content, str(path))
+
+                # Positive control: the same search finds one that somebody keeps.
+                app.send("keep password", password=support.scrambled(last))
+                app.wait("kept")
+                found, unread = scan_until_complete(lambda: app.search(last))
+                require_complete_scan(unread)
+                self.assertTrue(found, "positive-control password was not found")
+                app.send("stop")
+                app.wait("stopped")
+                self.assertEqual(app.process.wait(support.PATIENCE), 0)
+            finally:
+                if app.process.poll() is None:
+                    app.process.kill()
+                    app.process.wait()
+                app.process.stdout.close()
+                app.close()
+
+    def change(self, app, current, following):
+        app.send("change password", password=support.scrambled(current),
+                 next=support.scrambled(following))
+
+    def assert_all_absent(self, app, texts, stage):
+        for text in texts:
+            self.assert_absent(app, text, f"{stage}, {text.split('-')[0]}")
+
     def test_closing_in_two_windows(self):
         password = "profile-" + secrets.token_hex(16)
         with tempfile.TemporaryDirectory(prefix="profileflow-") as directory:

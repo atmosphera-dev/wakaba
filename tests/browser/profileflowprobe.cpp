@@ -66,6 +66,11 @@ public:
                 [this](const QUuid &) { tellState(); });
         connect(m_windows.sessions(), &ProfileSessions::unlockRefused, this,
                 [](const QUuid &) { tell({{u"event"_s, u"refused"_s}}); });
+        connect(m_windows.sessions(), &ProfileSessions::changingPasswordChanged, this,
+                [this](const QUuid &id) {
+                    if (!m_windows.sessions()->isChangingPassword(id))
+                        tellChange();
+                });
         connect(m_windows.closing(), &EntryClosing::windowClosed, this,
                 [] { tell({{u"event"_s, u"window closed"_s}}); });
         connect(m_windows.forgetting(), &Forgetting::forgotten, this,
@@ -129,6 +134,13 @@ public:
             typeSecret(inputs.first(), secret);
             secret.wipe();
             QTest::keyClick(m_window, Qt::Key_Return);
+        } else if (action == u"change password") {
+            Password current = passwordOf(command);
+            QString text = unscrambled(command.value(u"next"_s));
+            Password next = Password::take(text);
+            changePassword(current, next);
+            current.wipe();
+            next.wipe();
         } else if (action == u"keep password") {
             m_kept = passwordOf(command);
             tell({{u"event"_s, u"kept"_s}});
@@ -139,6 +151,37 @@ public:
     }
 
 private:
+    // On the page for it, which is still open after a wrong password.
+    void changePassword(const Password &current, const Password &next)
+    {
+        if (passwordInputs(m_window).size() != 3) {
+            if (!waitFor([&] { return Program::pageOf(m_shown); })
+                || !Program::openSettingsOf(m_shown, u"Change password"_s)
+                || !waitFor([&] { return passwordInputs(m_window).size() == 3; })
+                || !confirmPasswordWarning(m_window))
+                qFatal("The page for a new password did not open");
+        }
+        const auto inputs = passwordInputs(m_window);
+        typeSecret(inputs.at(0), current);
+        typeSecret(inputs.at(1), next);
+        typeSecret(inputs.at(2), next);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        if (!m_windows.sessions()->isChangingPassword(m_profile))
+            qFatal("The change of the password did not begin");
+    }
+    void tellChange()
+    {
+        // What the lock page says is known by now, and what the form says, too.
+        const auto locked = m_windows.sessions()->passwordChange(m_profile);
+        const bool isWrong = Window(m_window).itemWith(
+                "text", u"The current password is wrong. Nothing changed."_s);
+        tell({{u"event"_s, u"change ended"_s},
+              {u"wrong"_s, isWrong},
+              {u"locked"_s, locked.has_value()},
+              {u"done"_s,
+               locked ? *locked == PasswordChange::Done : passwordInputs(m_window).isEmpty()}});
+    }
+
     // The page at this address has a link to the one that is meant, so nobody says here what
     // is searched for later.
     void usePageBehind(const QUrl &address)

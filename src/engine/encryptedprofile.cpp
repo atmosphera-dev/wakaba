@@ -144,7 +144,10 @@ AlloyCalls AlloyCalls::real()
         return AlloyCreateProfile(folder.toStdString(), password);
     };
     calls.open = [](const QString &folder) { return AlloyOpenProfile(folder.toStdString()); };
-    // Alloy has no call for changePassword() yet. Until this is set, nobody is offered it.
+    calls.changePassword = [](CefRefPtr<AlloyProfile> profile, const CefString &current,
+                              const CefString &next) {
+        return toPasswordChange(profile->ChangePassword(current, next));
+    };
     calls.makeContext = [](CefRefPtr<AlloyProfile> profile, Sites sites, ContextReady ready) {
         if (!AlloyCreateEncryptedRequestContext(profile, siteContextHandler(std::move(sites)),
                                                 new ContextReply(ready)))
@@ -277,6 +280,22 @@ void EncryptedProfile::changePassword(Password current, Password next,
                 this, [this, answer, result] { finishChange(result, answer); },
                 Qt::QueuedConnection);
     });
+}
+
+PasswordChange toPasswordChange(alloy_password_result_t result)
+{
+    switch (result) {
+    case ALLOY_PASSWORD_CHANGED:
+        return PasswordChange::Done;
+    case ALLOY_PASSWORD_WRONG:
+        return PasswordChange::WrongPassword;
+    case ALLOY_PASSWORD_LOCKED:
+    case ALLOY_PASSWORD_FAILED:
+        return PasswordChange::Failed;
+    case ALLOY_PASSWORD_UNCERTAIN:
+        break;
+    }
+    return PasswordChange::Unknown;
 }
 
 bool needsNewUnlock(PasswordChange change, alloy_profile_state_t state)

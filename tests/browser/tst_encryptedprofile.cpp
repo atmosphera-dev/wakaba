@@ -1174,7 +1174,30 @@ private slots:
         setup.change();
         QTRY_COMPARE(setup.changes, QList<PasswordChange>{PasswordChange::Failed});
         QVERIFY(setup.profile.unlocked());
-        QVERIFY(!AlloyCalls::real().changePassword);
+    }
+
+    void engineSaysHowTheChangeEnded_data()
+    {
+        QTest::addColumn<int>("result");
+        QTest::addColumn<PasswordChange>("change");
+        QTest::newRow("changed") << int(ALLOY_PASSWORD_CHANGED) << PasswordChange::Done;
+        QTest::newRow("wrong") << int(ALLOY_PASSWORD_WRONG) << PasswordChange::WrongPassword;
+        QTest::newRow("locked") << int(ALLOY_PASSWORD_LOCKED) << PasswordChange::Failed;
+        QTest::newRow("failed") << int(ALLOY_PASSWORD_FAILED) << PasswordChange::Failed;
+        QTest::newRow("uncertain") << int(ALLOY_PASSWORD_UNCERTAIN) << PasswordChange::Unknown;
+        // Nobody can say what counts after something that isn't known here.
+        QTest::newRow("a new one") << 99 << PasswordChange::Unknown;
+    }
+
+    void engineSaysHowTheChangeEnded()
+    {
+        QFETCH(int, result);
+        QFETCH(PasswordChange, change);
+        CefRefPtr<FakeAlloyProfile> alloy = new FakeAlloyProfile;
+        alloy->changeResult = alloy_password_result_t(result);
+        QCOMPARE(AlloyCalls::real().changePassword(alloy, "right", "new"), change);
+        QCOMPARE(alloy->changedFrom, "right");
+        QCOMPARE(alloy->changedTo, "new");
     }
 
     // Asked for or not: it only counts as locked when nobody writes any more.
