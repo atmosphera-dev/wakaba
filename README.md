@@ -33,23 +33,25 @@ locks, and after 15 minutes without use. You can change the last two. Its handle
 picture can be seen even when it is locked.
 
 **If you forget its password, nobody can open it, and nobody can reset it.** You can
-still delete it. To change it, you need the current one.
+still delete it. To change the password, you need the current one.
+
+An old copy of a profile still opens with its old password. If somebody knows that password
+and may have a copy, make a new profile: changing the password doesn't change the key inside.
 
 In the settings of a password profile you can change its handle and its password, and list
 sites: allow only some, for example for school, or block some. In its Site records you see
 each site that is remembered, and can forget it with everything it has stored.
-
-An old copy of a profile still opens with its old password. If somebody knows that password
-and may have a copy, make a new profile: changing the password doesn't change the key inside.
 
 Every profile can have its own icon and its own color for the bar and the buttons, and so
 can Guest and No profile. A password profile can also have a picture of your own.
 
 ## Privacy
 
-- Wakaba blocks ads and trackers with the lists it comes with, and tells you if they are
-  missing or damaged.
-- It tries HTTPS first. A password profile can have that off for names in `.home`.
+- Wakaba blocks ads and trackers with [the lists it comes with](https://github.com/atmosphera-dev/wakaba-lists),
+  and tells you if they are missing or damaged.
+- It tries HTTPS first, and HTTP only if a site doesn't answer there. Numbers like
+  `192.168.1.1`, single names like `router` and `localhost` are tried with HTTP first. In a
+  password profile, names in `.home` can open with HTTP right away.
 - A site can open another tab only when you click.
 - Sites get no camera, microphone or location, and can't send notifications.
 - There is no search engine and no suggestions: what you type in the address row goes
@@ -84,9 +86,13 @@ see [LICENSE](LICENSE). Some parts have terms of their own:
 | Part | Terms |
 |---|---|
 | **The 50 profile icons**, `assets/profile-icons` | **Non-commercial use only**: [LICENSE](assets/profile-icons/LICENSE). Generated with Qwen-Image-2.1-Turbo |
-| [Tabler Icons](https://github.com/tabler/tabler-icons) 3.34.1 | [MIT](LICENSES/Tabler-Icons.txt) |
 | **The logo and the desktop icons**, `assets/logo` | **Non-commercial use only**: [LICENSE](assets/logo/LICENSE). Made with Ideogram-4.6-dev, refined with Qwen-Image-2.1-Turbo |
 | The fonts, `src/ui/fonts` | SIL Open Font License; the notices are beside them. Made from DM Sans, Source Serif 4 and JetBrains Mono with `tools/make_fonts.py` |
+| The small icons, from [Tabler Icons](https://github.com/tabler/tabler-icons) 3.34.1 | [MIT](LICENSES/Tabler-Icons.txt) |
 | InterActive, `src/thirdparty/interactive` | LGPL-3.0-or-later; see the README there |
 
-For any commercial use, replace the icons and the logo with others.
+A package also has Alloy and the filter lists in it, with their own licenses. One of the
+lists, the Polish one, is for non-commercial use only.
+
+For any commercial use, replace the profile icons and the logo with others, and look at the
+[licenses of the lists](https://github.com/atmosphera-dev/wakaba-lists#licenses).

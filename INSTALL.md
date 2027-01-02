@@ -200,5 +200,9 @@ sudo rm /usr/local/bin/wakaba /usr/local/share/applications/wakaba.desktop \
   /usr/local/share/icons/hicolor/*/apps/wakaba.*
 ```
 
-Your profiles are still there after that. **This deletes them for good:**
-`rm -r ~/.local/share/wakaba`.
+Your profiles are still there after that. A finished download that couldn't be saved may still
+be in Wakaba's cache, as a hidden file. This shows it, so that you can move it out:
+`find ~/.cache/wakaba -name .download.part`.
+
+**This deletes your profiles and Wakaba's cache for good:**
+`rm -rf ~/.local/share/wakaba ~/.cache/wakaba`.
