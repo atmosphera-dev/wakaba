@@ -33,6 +33,7 @@ Item {
     property bool pageOnly: false
     property bool showSource: true
     property bool oneSide: false
+    readonly property bool thinBars: hasPage && !ownPage && !oneSide && !pageOnly
     // The code that looks out of the strip; see FoldedSource.
     property alias glimpse: folded.glimpse
     property bool connectorLines: true
@@ -156,6 +157,7 @@ Item {
 
             visible: book.showPage
             pageOnly: book.pageOnly
+            thinBar: book.thinBars
             pointing: book.showSource
             titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.preferredWidth: book.pageWidth
@@ -175,6 +177,7 @@ Item {
             id: sourcePane
 
             visible: book.showSource
+            thinBar: book.thinBars
             onlyTags: book.showPage && width > 0 && width < Theme.sourceTagsBelow
             titleRoom: book.oneSide ? sideSwitch.width : 0
             Layout.fillWidth: true

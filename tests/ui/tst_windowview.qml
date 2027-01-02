@@ -90,7 +90,7 @@ Item {
         }
 
         function test_controls_data() {
-            const book = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
+            const book = ["Hide connector lines", "Page bar", "Fold between page and source", "Source bar", "Source",
                           "Drag font size", "Mix color", "Change color", "+ Add a line"]
             return [
                 { tag: "profiles", frame: 1, controls: [
@@ -574,7 +574,7 @@ Item {
             open(1)
             const wide = names()
             resize(900)
-            const inSource = ["Hide connector lines", "Fold between page and source", "Undo", "Source",
+            const inSource = ["Hide connector lines", "Page bar", "Fold between page and source", "Source bar", "Source",
                               "Drag font size", "Mix color", "Change color", "+ Add a line"]
             compare(names().sort(), wide.slice().sort())
             for (const name of ["Close school", "Site records", "Lock all", "Add profile"])
@@ -604,6 +604,7 @@ Item {
             compare(kind(), "HTML / Wakaba")
             verify(named("Address").activeFocus)
             open(1)
+            named("Source bar").forceActiveFocus(Qt.TabFocusReason)
             compare(kind(), "HTML")
         }
 
@@ -944,6 +945,72 @@ Item {
             verify(page.activeFocus)
         }
 
+        function test_sourcePosition_data() {
+            const cases = []
+            for (const place of ["top", "middle", "bottom"]) {
+                cases.push({ tag: place + "-edit", place, edit: true })
+                cases.push({ tag: place + "-search", place, edit: false })
+            }
+            return cases
+        }
+        function test_sourcePosition(data) {
+            open(1)
+            const source = window.source
+            if (data.place !== "top")
+                source.addLines(80)
+            if (data.place !== "bottom") {
+                for (let i = 0; i < 80; ++i)
+                    source.addLine(300 + i, 0, [{ kind: "text", text: "Line " + i }])
+            }
+            waitForPolish(root.Window.window)
+            if (data.place === "top")
+                window.goToSourcePlace(undefined)
+            else if (data.place === "middle")
+                window.followSource(3, 0.5)
+            else
+                window.goToSourcePlace({ nodeId: 3, below: 0, hidden: 0 })
+            waitForPolish(root.Window.window)
+
+            const heading = () => Finder.all(part(SourceView),
+                item => item instanceof SourceRow && item.nodeId === 3)[0]
+            const y = Finder.centerY(heading(), window)
+            function checkPosition() {
+                waitForPolish(root.Window.window)
+                compare(Finder.centerY(heading(), window), y)
+                const line = part(JoiningLine)
+                tryCompare(line, "drawnEnd", line.end)
+                fuzzyCompare(line.mapToItem(window, line.end).y, y, 0.51)
+            }
+            checkPosition()
+            if (data.edit) {
+                // The fake delegates the undo stack to the test.
+                source.undoWanted.connect(() => {
+                    source.startEdit(1003, "", 0)
+                    source.edit("How volcanoes form")
+                    source.endEdit()
+                    source.canUndo = false
+                })
+                mouseClick(heading(), 116, 12)
+                verify(source.editing)
+                keyClick("x")
+                verify(heading().Accessible.name.includes("x"))
+                source.canUndo = true
+                checkPosition()
+                mouseClick(named("Undo"))
+                compare(heading().Accessible.name, "<h1>How volcanoes form</h1>")
+                verify(!source.canUndo)
+            } else {
+                window.findCloseRequested.connect(() => { window.findOpen = false })
+                window.findOpen = true
+                window.focusFind(Qt.ShortcutFocusReason)
+                checkPosition()
+                verify(named("Find in page").activeFocus)
+                keyClick(Qt.Key_Escape)
+                verify(!window.findOpen)
+            }
+            checkPosition()
+        }
+
         function test_find_data() {
             return [{ tag: "wide", width: 1440 }, { tag: "switch", width: 720 },
                     { tag: "minimum", width: 480 }, { tag: "fold", width: 1440, fold: true }]
@@ -953,6 +1020,11 @@ Item {
             open(1)
             if (data.fold)
                 window.bookRatio = 0
+            waitForPolish(root.Window.window)
+            const page = part(PagePane)
+            const before = Finder.placeIn(part(FakePage), page)
+            const line = part(JoiningLine)
+            const start = line?.start.y
             const steps = []
             const edits = []
             let closed = false
@@ -964,7 +1036,12 @@ Item {
             waitForPolish(root.Window.window)
             const field = named("Find in page")
             verify(field.activeFocus)
-            const page = part(PagePane)
+            const top = Finder.placeIn(part(FakePage), page).y
+            verify(top >= Theme.paneLabel)
+            if (data.tag === "wide") {
+                compare(before.y, Theme.spine / 2)
+                compare(line.start.y - start, top - before.y)
+            }
             const rect = Finder.placeIn(field, page)
             verify(rect.width > 40 && rect.x >= 0)
             verify(Finder.placeIn(named("Close search"), page).right <= page.width)
@@ -993,6 +1070,8 @@ Item {
             compare(edits, ["a"])
             keyClick(Qt.Key_Escape)
             verify(closed)
+            waitForPolish(root.Window.window)
+            compare(Finder.placeIn(part(FakePage), page), before)
             compare(field.text, "")
             verify(!field.canUndo)
         }

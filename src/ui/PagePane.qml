@@ -14,6 +14,7 @@ Item {
     default property alias page: area.data
     property alias headingActions: actions.data
     property bool pageOnly: false
+    property bool thinBar: false
     // The element's box in the coordinates of the page. Empty when there is none.
     property rect pointedBox
     // Whether the outline is shown at all.
@@ -46,6 +47,8 @@ Item {
     PaneLabel {
         id: label
         visible: !pane.pageOnly
+        collapsible: pane.thinBar && actions.height === 0
+        lineColor: Theme.spinePage
 
         anchors { left: parent.left; right: parent.right; top: parent.top }
         color: Theme.pageLabel
