@@ -200,5 +200,5 @@ sudo rm /usr/local/bin/wakaba /usr/local/share/applications/wakaba.desktop \
   /usr/local/share/icons/hicolor/*/apps/wakaba.*
 ```
 
-Your profiles are still there after that. **This deletes them for good:**
-`rm -r ~/.local/share/wakaba`.
+Your profiles are still there after that. **This deletes them for good**, and what is left of
+downloads that didn't finish: `rm -rf ~/.local/share/wakaba ~/.cache/wakaba`.
