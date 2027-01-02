@@ -107,6 +107,11 @@ private slots:
         // The browser shows it above the table. In the text it stays where it is.
         QTest::newRow("moved") << "<table>a<tr>b</table>"_ba << u"a"_s << none << u"c"_s
                                << "<table>c<tr>b</table>"_ba;
+        QTest::newRow("style of a drawing")
+                << "<svg><style>a &amp; b</style></svg>"_ba << u"a & b"_s << none << u"a & c"_s
+                << "<svg><style>a &amp; c</style></svg>"_ba;
+        QTest::newRow("name with other letters") << "<X-\xc3\x84 id=a>"_ba << u"<x-\u00c4"_s
+                                                 << u"id"_s << u"b"_s << "<X-\xc3\x84 id=b>"_ba;
         QTest::newRow("in a template") << "<template><p>x</p></template>"_ba << u"x"_s << none
                                        << u"y"_s << "<template><p>y</p></template>"_ba;
     }
@@ -140,6 +145,12 @@ private slots:
         // Both belong behind "hidden".
         QCOMPARE(page.withEdits({{first, u"style"_s, u"top: 0"_s}, {first, u"hidden"_s, u"x"_s}}),
                  "<p class=a title='b' hidden=\"x\" style=\"top: 0\">one</p>\n<p>two"_ba);
+        // One goes where the other gets its value.
+        const HtmlText two("<p a b>");
+        const Edit gone{element(two, u"p"_s), u"b"_s, std::nullopt};
+        const Edit set{element(two, u"p"_s), u"a"_s, u"x"_s};
+        QCOMPARE(two.withEdits({gone, set}), "<p a=\"x\">"_ba);
+        QCOMPARE(two.withEdits({set, gone}), "<p a=\"x\">"_ba);
         QCOMPARE(page.withEdits({{first, u"title"_s, std::nullopt}}),
                  "<p class=a hidden>one</p>\n<p>two"_ba);
     }
@@ -167,6 +178,16 @@ private slots:
         const int node = text(page, where);
         QVERIFY(node > 0);
         QCOMPARE(page.withEdits({{node, {}, value}}), std::nullopt);
+    }
+
+    // The children would be HTML then, with the same names.
+    void otherKindOfChildren()
+    {
+        const HtmlText page("<math><annotation-xml encoding=\"application/xml\"><a>x</a>"
+                            "</annotation-xml></math>");
+        const int node = element(page, u"annotation-xml"_s);
+        QVERIFY(page.withEdits({{node, u"encoding"_s, u"text/plain"_s}}));
+        QCOMPARE(page.withEdits({{node, u"encoding"_s, u"text/html"_s}}), std::nullopt);
     }
 
     // What isn't in the text has no place.

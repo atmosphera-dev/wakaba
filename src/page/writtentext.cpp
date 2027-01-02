@@ -4,6 +4,7 @@
 #include "writtentext.h"
 
 #include <QHash>
+#include <QStringDecoder>
 
 #include <gumbo.h>
 
@@ -46,9 +47,9 @@ QString meaningOf(const QByteArray &reference, bool inAttribute)
     QString result;
     if (inAttribute) {
         if (const auto *a = gumbo_get_attribute(&paragraph->v.element.attributes, "a"))
-            result = QString::fromUtf8(a->value);
+            result = fromUtf8(a->value);
     } else if (const GumboNode *text = last(paragraph)) {
-        result = QString::fromUtf8(text->v.text.text);
+        result = fromUtf8(text->v.text.text);
     }
     gumbo_destroy_output(&options, output);
     return result;
@@ -56,13 +57,18 @@ QString meaningOf(const QByteArray &reference, bool inAttribute)
 
 } // namespace
 
+QString fromUtf8(QByteArrayView text)
+{
+    return QStringDecoder(QStringDecoder::Utf8, QStringDecoder::Flag::ConvertInitialBom)(text);
+}
+
 WrittenText::WrittenText(const QByteArray &written, Kind kind) : m_written(written), m_kind(kind)
 {
     const bool isAttribute = kind != Text && kind != Raw;
     QHash<QByteArray, QString> meanings;
     for (qsizetype at = 0; at < written.size();) {
         if (written.at(at) == '\r') {
-            const bool isPair = written.sliced(at).startsWith("\r\n");
+            const bool isPair = at + 1 < written.size() && written.at(at + 1) == '\n';
             m_parts.append({at, at + (isPair ? 2 : 1), u"\n"_s});
         } else if (written.at(at) == '&' && kind != Raw) {
             qsizetype end = at + 1;
@@ -85,7 +91,7 @@ WrittenText::WrittenText(const QByteArray &written, Kind kind) : m_written(writt
             m_parts.append({at, end, meaning, !isClosed});
         } else {
             const qsizetype end = std::min(at + sizeOfCharacter(written.at(at)), written.size());
-            m_parts.append({at, end, QString::fromUtf8(written.sliced(at, end - at))});
+            m_parts.append({at, end, fromUtf8(written.sliced(at, end - at))});
         }
         at = m_parts.last().to;
     }
@@ -109,7 +115,13 @@ QByteArray WrittenText::withValue(const QString &value) const
         begin += m_parts.at(first++).text.size();
     if (first == m_parts.size() && begin == value.size())
         return m_written;
-    while (first > 0 && m_parts.at(first - 1).open)
+    // What is in front must not get another meaning from what comes now: "&" from a name, or the end
+    // of a line from another one.
+    const auto needsMore = [&](const Part &part) {
+        const bool isHalfEnd = m_written.at(part.to - 1) == '\r';
+        return part.open || (isHalfEnd && begin < value.size() && value.at(begin) == u'\n');
+    };
+    while (first > 0 && needsMore(m_parts.at(first - 1)))
         begin -= m_parts.at(--first).text.size();
 
     qsizetype last = m_parts.size();
@@ -150,6 +162,9 @@ QByteArray WrittenText::escaped(const QString &value, Kind kind)
             result += u"&quot;"_s;
         else if (c == u'\'' && kind == InSingleQuotes)
             result += u"&#39;"_s;
+        // It would be the end of a line.
+        else if (c == u'\r')
+            result += u"&#13;"_s;
         // Nobody could tell it from a space.
         else if (c == QChar(0xa0))
             result += u"&nbsp;"_s;

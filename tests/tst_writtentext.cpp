@@ -30,6 +30,12 @@ private slots:
         QTest::newRow("without ;") << "&copy 2027 &notit;"_ba << text << u"\u00a9 2027 \u00acit;"_s;
         QTest::newRow("no name") << "AT&T & &nonsense; &"_ba << text << u"AT&T & &nonsense; &"_s;
         QTest::newRow("line ends") << "a\r\nb\rc\nd"_ba << text << u"a\nb\nc\nd"_s;
+        QTest::newRow("mark in the middle") << "a\xef\xbb\xbf"
+                                               "b&#65279;"_ba
+                                            << text << u"a\ufeffb\ufeff"_s;
+        QTest::newRow("mark in front") << "\xef\xbb\xbf"
+                                          "b"_ba
+                                       << text << u"\ufeffb"_s;
         QTest::newRow("raw") << "a &amp; b > c"_ba << int(WrittenText::Raw) << u"a &amp; b > c"_s;
         QTest::newRow("parameters")
                 << "?a=1&copy=2&copy;&reg&lt=3"_ba << quotes << u"?a=1&copy=2\u00a9\u00ae&lt=3"_s;
@@ -64,6 +70,11 @@ private slots:
         QTest::newRow("signs") << "x"_ba << text << u"<b>&amp;\u00a0"_s
                                << "&lt;b>&amp;amp;&nbsp;"_ba;
         QTest::newRow("line ends") << "a\r\nb\r\nc"_ba << text << u"a\nB\nc"_s << "a\r\nB\r\nc"_ba;
+        // Two of them, and not one.
+        QTest::newRow("end of a line behind \\r")
+                << "a\rb"_ba << text << u"a\n\nb"_s << "a\n\rb"_ba;
+        QTest::newRow("nothing left between") << "\rx\n"_ba << text << u"\n\n"_s << "\n\n"_ba;
+        QTest::newRow("\\r itself") << "x"_ba << text << u"\rx"_s << "&#13;x"_ba;
         // What was no name before must not become one.
         QTest::newRow("behind &") << "a & b"_ba << text << u"a &lt; b"_s << "a &amp;lt; b"_ba;
         QTest::newRow("closer to &") << "a & lt;"_ba << text << u"a &lt;"_s << "a &amp;lt;"_ba;

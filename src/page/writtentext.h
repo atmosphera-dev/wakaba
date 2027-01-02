@@ -4,10 +4,15 @@
 #pragma once
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QList>
 #include <QString>
 
 namespace wakaba {
+
+// What these bytes say, with every character: QString::fromUtf8() leaves out a mark for the order of
+// bytes at the beginning, which the browser only does for a whole page.
+QString fromUtf8(QByteArrayView text);
 
 // A text or the value of an attribute, as it is written in HTML: "&amp;" for "&", and the like.
 // What doesn't change in it stays as somebody wrote it.

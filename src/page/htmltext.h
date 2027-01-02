@@ -53,6 +53,8 @@ public:
         QList<int> children = {};
         // The start tag of an element, or a text.
         Range place = {};
+        // Of an element that is no HTML, like those of a drawing.
+        enum { Html, Svg, MathMl } space = Html;
     };
     // A node of the page and the same one in the text.
     struct Pair

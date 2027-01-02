@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <memory>
 #include <numeric>
+#include <tuple>
 #include <utility>
 
 namespace wakaba {
@@ -36,8 +37,13 @@ QString nameOf(const GumboElement &element)
         if (const char *known = gumbo_normalize_svg_tagname(&name))
             return QString::fromLatin1(known);
     }
-    // The browser makes them small, too.
-    return QString::fromUtf8(name.data, qsizetype(name.length)).toLower();
+    // The browser makes only these letters small, too.
+    QString small = QString::fromUtf8(name.data, qsizetype(name.length));
+    for (QChar &c : small) {
+        if (c >= u'A' && c <= u'Z')
+            c = c.toLower();
+    }
+    return small;
 }
 
 QString nameOf(const GumboAttribute &attribute)
@@ -56,7 +62,7 @@ bool isRaw(const Node &element)
 {
     static const QSet<QString> names{u"script"_s,  u"style"_s,    u"xmp"_s,      u"iframe"_s,
                                      u"noembed"_s, u"noframes"_s, u"plaintext"_s};
-    return names.contains(element.name);
+    return element.space == Node::Html && names.contains(element.name);
 }
 
 // How the text at a place says something. Nothing when it doesn't say this.
@@ -147,7 +153,7 @@ private:
             return elementFrom(node.v.element, parent);
         return {.type = node.type == GUMBO_NODE_COMMENT ? DomNode::Comment : DomNode::Text,
                 .parent = parent,
-                .value = QString::fromUtf8(node.v.text.text),
+                .value = fromUtf8(node.v.text.text),
                 .place = node.type == GUMBO_NODE_COMMENT ? Range()
                                                          : rangeOf(node.v.text.original_text)};
     }
@@ -157,7 +163,10 @@ private:
         Node result{.type = DomNode::Element,
                     .parent = parent,
                     .name = nameOf(element),
-                    .place = rangeOf(element.original_tag)};
+                    .place = rangeOf(element.original_tag),
+                    .space = element.tag_namespace == GUMBO_NAMESPACE_SVG     ? Node::Svg
+                            : element.tag_namespace == GUMBO_NAMESPACE_MATHML ? Node::MathMl
+                                                                              : Node::Html};
         for (unsigned i = 0; i < element.attributes.length; ++i) {
             const auto &attribute =
                     *static_cast<const GumboAttribute *>(element.attributes.data[i]);
@@ -169,7 +178,7 @@ private:
             // Without a value, Gumbo says the name again.
             const bool hasValue = isHere && value.from >= name.to;
             result.attributes.append({.name = nameOf(attribute),
-                                      .value = QString::fromUtf8(attribute.value),
+                                      .value = fromUtf8(attribute.value),
                                       .place = !isHere   ? Range()
                                               : hasValue ? Range{name.from, value.to}
                                                          : name,
@@ -433,9 +442,9 @@ std::optional<QByteArray> HtmlText::withEdits(const QList<Edit> &edits) const
         changes << *change;
     }
     // From the end, so that the places before stay where they are. A new attribute comes behind a
-    // value that the last one gets.
+    // value that the last one gets, and that value behind what is taken away there.
     std::ranges::stable_sort(changes, {}, [](const Change &change) {
-        return std::pair(change.place.from, change.isNewAttribute);
+        return std::tuple(change.place.from, change.isNewAttribute, change.place.to);
     });
     QByteArray result = m_text;
     for (auto change = changes.crbegin(); change != changes.crend(); ++change)
@@ -470,7 +479,8 @@ bool HtmlText::isThisWith(const HtmlText &result, const QList<Edit> &edits) cons
         const auto [ours, theirs] = pending.takeLast();
         const Node &wanted = expected.at(ours);
         const Node &found = result.m_nodes.at(theirs);
-        if (wordsOf(wanted) != wordsOf(found) || wanted.name != found.name)
+        if (wordsOf(wanted) != wordsOf(found) || wanted.name != found.name
+            || wanted.space != found.space)
             return false;
         // A text with nothing in it isn't there when the page is read again.
         QList<int> children = wanted.children;
